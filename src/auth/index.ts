@@ -11,6 +11,12 @@ export function createAuth(env: Bindings) {
   return betterAuth({
     database: drizzleAdapter(db, {
       provider: "sqlite",
+      schema: {
+        user: schema.users,
+        session: schema.session,
+        account: schema.account,
+        verification: schema.verification,
+      },
     }),
     baseURL: env.APP_URL,
     secret: env.BETTER_AUTH_SECRET,
@@ -33,11 +39,11 @@ export function createAuth(env: Bindings) {
       additionalFields: {
         githubId: {
           type: "string",
-          required: true,
+          required: false,
         },
         username: {
           type: "string",
-          required: true,
+          required: false,
         },
         displayName: {
           type: "string",
@@ -45,20 +51,8 @@ export function createAuth(env: Bindings) {
         },
         avatarUrl: {
           type: "string",
-          required: true,
+          required: false,
         },
-      },
-    },
-    callbacks: {
-      session: async ({ session, user }) => {
-        return {
-          ...session,
-          user: {
-            ...session.user,
-            githubId: user.githubId,
-            username: user.username,
-          },
-        };
       },
     },
     trustedOrigins: [
