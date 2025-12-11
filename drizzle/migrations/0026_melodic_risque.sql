@@ -1,0 +1,1 @@
+ALTER TABLE `github_extended_datas` DROP COLUMN `fetch_config`;

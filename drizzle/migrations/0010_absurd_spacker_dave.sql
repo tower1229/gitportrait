@@ -1,0 +1,1 @@
+ALTER TABLE `contribute_datas` DROP COLUMN `contribution_grade`;

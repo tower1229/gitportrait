@@ -1,0 +1,155 @@
+/**
+ * GitHub 扩展数据缓存配置
+ * 统一管理所有与 GitHub 扩展数据缓存相关的配置
+ *
+ * 设计原则：
+ * - 单一数据源：所有缓存时间配置都在这里定义
+ * - 类型安全：提供完整的 TypeScript 类型定义
+ * - 约定大于配置：提供合理的默认值
+ * - 复用优先：避免重复定义相同的配置
+ */
+
+// ==================== 核心缓存配置 ====================
+
+/**
+ * GitHub 扩展数据缓存时间配置（30天）
+ * 这是整个系统的唯一缓存时间配置源
+ */
+export const GITHUB_EXTENDED_CACHE_DURATION = {
+  /** 缓存天数 */
+  DAYS: 30,
+  /** 缓存小时数 (30 * 24 = 720) */
+  HOURS: 30 * 24,
+  /** 缓存秒数 (30 * 24 * 60 * 60 = 2592000) */
+  SECONDS: 30 * 24 * 60 * 60,
+  /** 缓存毫秒数 (30 * 24 * 60 * 60 * 1000 = 2592000000) */
+  MILLISECONDS: 30 * 24 * 60 * 60 * 1000,
+} as const;
+
+// ==================== 各层级配置 ====================
+
+/**
+ * 数据库层配置
+ * 用于设置数据库记录的过期时间
+ */
+export const DATABASE_CONFIG = {
+  /** 数据库记录过期时间（小时） */
+  EXPIRY_HOURS: GITHUB_EXTENDED_CACHE_DURATION.HOURS,
+  /** 最大更新尝试次数 */
+  MAX_UPDATE_ATTEMPTS: 3,
+  /** 更新超时时间（毫秒） */
+  UPDATE_TIMEOUT_MS: 30000,
+  /** 后台更新延迟（毫秒） */
+  BACKGROUND_UPDATE_DELAY: 1000,
+} as const;
+
+/**
+ * KV缓存层配置
+ * 用于 Cloudflare KV 缓存的 TTL 设置
+ */
+export const KV_CACHE_CONFIG = {
+  /** KV缓存TTL（秒） */
+  TTL_SECONDS: GITHUB_EXTENDED_CACHE_DURATION.SECONDS,
+  /** 缓存键前缀 */
+  KEY_PREFIX: "unified:extended",
+  /** 分析结果缓存键前缀 */
+  ANALYSIS_KEY_PREFIX: "analysis:extended",
+} as const;
+
+/**
+ * API缓存层配置
+ * 用于 Next.js fetch 缓存的 revalidate 设置
+ */
+export const API_CACHE_CONFIG = {
+  /** API缓存重新验证时间（秒） */
+  REVALIDATE_SECONDS: GITHUB_EXTENDED_CACHE_DURATION.SECONDS,
+  /** 获取配置中的缓存有效期（小时） */
+  VALIDITY_HOURS: GITHUB_EXTENDED_CACHE_DURATION.HOURS,
+} as const;
+
+// ==================== 获取配置 ====================
+
+/**
+ * 扩展数据获取配置
+ * 基于统一的缓存时间配置
+ */
+export const EXTENDED_FETCH_CONFIG = {
+  /** 最大最近更新仓库数 */
+  maxRecentRepositories: 10,
+  /** 最大受欢迎仓库数 */
+  maxPopularRepositories: 10,
+  /** 最大commit总数 */
+  maxCommitsTotal: 500,
+  /** 是否获取README内容 */
+  includeReadme: true,
+  /** 是否获取技术栈文件 */
+  includeTechStackFiles: true,
+  /** 是否获取时间分布统计 */
+  includeTimeStats: true,
+  /** 请求间隔（毫秒） */
+  requestDelay: 100,
+  /** 缓存有效期（小时） */
+  cacheValidityHours: API_CACHE_CONFIG.VALIDITY_HOURS,
+} as const;
+
+// ==================== 工具函数 ====================
+
+/**
+ * 计算过期时间戳
+ * @param baseTime 基准时间戳（默认为当前时间）
+ * @returns 过期时间戳
+ */
+export function calculateExpirationTimestamp(
+  baseTime: number = Date.now()
+): number {
+  return baseTime + GITHUB_EXTENDED_CACHE_DURATION.MILLISECONDS;
+}
+
+/**
+ * 检查是否过期
+ * @param expiresAt 过期时间戳
+ * @param currentTime 当前时间戳（默认为当前时间）
+ * @returns 是否已过期
+ */
+export function isExpired(
+  expiresAt: number,
+  currentTime: number = Date.now()
+): boolean {
+  return currentTime > expiresAt;
+}
+
+/**
+ * 获取剩余缓存时间（毫秒）
+ * @param expiresAt 过期时间戳
+ * @param currentTime 当前时间戳（默认为当前时间）
+ * @returns 剩余时间（毫秒），如果已过期则返回0
+ */
+export function getRemainingCacheTime(
+  expiresAt: number,
+  currentTime: number = Date.now()
+): number {
+  const remaining = expiresAt - currentTime;
+  return Math.max(0, remaining);
+}
+
+// ==================== 类型定义 ====================
+
+/**
+ * 缓存配置类型
+ */
+export type CacheConfig = typeof GITHUB_EXTENDED_CACHE_DURATION;
+
+/**
+ * 数据库配置类型
+ */
+export type DatabaseConfig = typeof DATABASE_CONFIG;
+
+/**
+ * KV缓存配置类型
+ */
+export type KVCacheConfig = typeof KV_CACHE_CONFIG;
+
+/**
+ * API缓存配置类型
+ */
+export type APICacheConfig = typeof API_CACHE_CONFIG;

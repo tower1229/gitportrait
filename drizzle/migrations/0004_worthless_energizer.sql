@@ -1,0 +1,1 @@
+ALTER TABLE `share_links` ADD `background_image_id` text;

@@ -1,0 +1,44 @@
+// wrangler.jsonc - Cloudflare Workers 配置文件 (Hono + React SPA)
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gitportrait",
+  "compatibility_date": "2025-04-02",
+  "main": "dist/worker/index.js",
+  "compatibility_flags": ["nodejs_compat", "nodejs_als"],
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "dist/client",
+    "binding": "ASSETS"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "KV",
+      "id": "ee963ddf7c4d40c5bf12bb090b0c46fb"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "github-card-db",
+      "database_id": "03bbbfb8-d68a-4528-978e-74bd50742dea",
+      "migrations_dir": "drizzle/migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "R2",
+      "bucket_name": "github-card-images"
+    }
+  ],
+  "vars": {
+    "APP_URL": "https://gitportrait.refined-x.workers.dev",
+    "ENABLE_DETAILED_LANGUAGE_ANALYSIS": "true",
+    "MAX_LANGUAGE_ANALYSIS_REPOS": "50",
+    "R2_PUBLIC_URL": "https://pub-7fc4aeafd81144928c2b7700b70025da.r2.dev"
+  },
+  "triggers": {
+    "crons": ["0 0 * * *"]
+  }
+}
