@@ -358,9 +358,9 @@ null
 
 ## Stripe Payments
 
-### POST /stripe/checkout
+### POST /stripe/create-checkout
 
-Create a Stripe checkout session.
+Create a Stripe checkout session and get redirect URL.
 
 **Authentication:** Required
 
@@ -368,7 +368,10 @@ Create a Stripe checkout session.
 
 ```json
 {
-  "priceId": "price_123"
+  "priceId": "price_123",
+  "successUrl": "https://example.com/dashboard",
+  "cancelUrl": "https://example.com/subscription",
+  "interval": "month"
 }
 ```
 
@@ -376,28 +379,53 @@ Create a Stripe checkout session.
 
 ```json
 {
-  "success": true,
-  "data": {
-    "checkoutUrl": "https://checkout.stripe.com/..."
-  }
+  "url": "https://checkout.stripe.com/c/pay/...",
+  "sessionId": "cs_test_..."
 }
 ```
 
-### POST /stripe/portal
+**Client Usage:**
 
-Create a Stripe customer portal session.
+```typescript
+import { createCheckoutSession } from "@/lib/stripe-client";
+
+// Redirects to Stripe Checkout
+await createCheckoutSession({
+  priceId: "price_123",
+  successUrl: "/dashboard",
+  cancelUrl: "/subscription",
+});
+```
+
+### POST /stripe/create-portal-session
+
+Create a Stripe billing portal session for subscription management.
 
 **Authentication:** Required
 
+**Request Body:**
+
+```json
+{
+  "returnUrl": "https://example.com/dashboard"
+}
+```
+
 **Response:**
 
 ```json
 {
-  "success": true,
-  "data": {
-    "portalUrl": "https://billing.stripe.com/..."
-  }
+  "url": "https://billing.stripe.com/p/session/..."
 }
+```
+
+**Client Usage:**
+
+```typescript
+import { redirectToBillingPortal } from "@/lib/stripe-client";
+
+// Redirects to Stripe Billing Portal
+await redirectToBillingPortal("/dashboard");
 ```
 
 ### POST /stripe/webhook
@@ -407,6 +435,12 @@ Stripe webhook endpoint for payment events.
 **Headers:**
 
 - `stripe-signature` - Stripe signature for verification
+
+**Handled Events:**
+
+- `checkout.session.completed` - New subscription created
+- `customer.subscription.updated` - Subscription status changed
+- `customer.subscription.deleted` - Subscription cancelled
 
 ---
 

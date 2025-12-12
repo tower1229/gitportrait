@@ -76,10 +76,13 @@ This document describes the project dependencies, their purposes, and upgrade co
 
 ### Payments
 
-| Package             | Version | Purpose             |
-| ------------------- | ------- | ------------------- |
-| `stripe`            | ^20.0.0 | Stripe SDK (server) |
-| `@stripe/stripe-js` | ^8.5.3  | Stripe SDK (client) |
+| Package             | Version | Purpose                                     |
+| ------------------- | ------- | ------------------------------------------- |
+| `stripe`            | ^20.0.0 | Stripe SDK (server-side only)               |
+| `@stripe/stripe-js` | ^8.5.3  | Stripe SDK (unused - checkout URL redirect) |
+
+> **Note:** The app uses Stripe Checkout URL redirect flow, so `@stripe/stripe-js`
+> is not actively used and can be removed in a future cleanup.
 
 ### Utilities
 

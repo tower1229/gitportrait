@@ -79,19 +79,30 @@ wrangler r2 bucket create gitportrait-assets
 
 ```bash
 # GitHub OAuth
-wrangler secret put GITHUB_CLIENT_ID
-wrangler secret put GITHUB_CLIENT_SECRET
+wrangler secret put GITHUB_ID
+wrangler secret put GITHUB_SECRET
+wrangler secret put GITHUB_TOKENS  # Comma-separated PATs for API rate limiting
 
-# Better Auth
+# Better Auth (session encryption)
 wrangler secret put BETTER_AUTH_SECRET
 
-# Stripe (optional)
+# Stripe (server-side only, no client SDK needed)
 wrangler secret put STRIPE_SECRET_KEY
 wrangler secret put STRIPE_WEBHOOK_SECRET
 
-# OpenAI/Anthropic (for AI features)
-wrangler secret put OPENAI_API_KEY
+# Image APIs
+wrangler secret put PEXELS_API_KEY
+wrangler secret put PIXABAY_API_KEY
+wrangler secret put UNSPLASH_ACCESS_KEY
+
+# AI Services
+wrangler secret put AI_GATEWAY_API_KEY
+wrangler secret put DOUBAO_API_KEY
+wrangler secret put OPENROUTER_API_KEY
 ```
+
+> **Note:** Stripe uses server-side checkout session redirect. No client-side
+> `VITE_STRIPE_PUBLISHABLE_KEY` is needed as the app uses Stripe Checkout URLs.
 
 ### Production Config
 
