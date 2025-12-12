@@ -4,11 +4,11 @@ import { create } from "zustand";
  * Share link response from API
  */
 export interface ShareLinkResponse {
-  success: boolean;
   linkToken: string;
   shareLink: string;
-  url: string;
   expiresAt: number;
+  exists: boolean;
+  templateType: string;
 }
 
 interface ShareLinksState {
@@ -60,6 +60,12 @@ export async function generateShareLink(
 ): Promise<ShareLinkResponse> {
   const { setLoading, setShareLink, setError } = useShareLinksStore.getState();
 
+  console.log("🔗 [ShareLinksStore] Generating share link:", {
+    templateType,
+    backgroundId,
+    forceUpdate,
+  });
+
   try {
     setLoading(true);
 
@@ -77,10 +83,12 @@ export async function generateShareLink(
     }
 
     const data = (await response.json()) as ShareLinkResponse;
+    console.log("✅ [ShareLinksStore] Share link generated:", data);
     setShareLink(data);
     return data;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
+    console.error("❌ [ShareLinksStore] Error generating share link:", message);
     setError(message);
     throw error;
   } finally {

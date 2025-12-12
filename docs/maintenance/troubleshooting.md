@@ -290,15 +290,54 @@ wrangler d1 execute DB --command="SELECT name FROM sqlite_master WHERE type='tab
 wrangler d1 execute DB --command="SELECT * FROM user LIMIT 5"
 ```
 
+## Architecture Migration Issues
+
+When migrating code from the original Next.js project, common issues include:
+
+### Next.js Specific Code in Client
+
+**Symptom**: `process is not defined` or `Cannot find module 'next/...'`
+
+**Solution**: See [Migration Checklist](../guides/migration-checklist.md) for complete list of changes needed:
+
+- Replace `process.env` with `import.meta.env`
+- Replace `next/router` with `react-router-dom`
+- Replace `next/image` with native `<img>` tags
+- Replace `next/dynamic` with React `lazy`
+- Replace `next-auth/react` with `@/hooks/use-auth`
+- Remove `"use client"` directives
+
+### Dynamic Import Path Mismatch
+
+**Symptom**: `Failed to resolve import` for lazy-loaded components
+
+**Solution**: Ensure import paths match actual file names exactly (case-sensitive):
+
+```typescript
+// ❌ File is ProfileContributePage.tsx, but import uses kebab-case
+lazy(() => import("./profile-contribute-page"));
+
+// ✅ Match the actual file name
+lazy(() => import("./ProfileContributePage"));
+```
+
+### API Endpoint Not Found
+
+**Symptom**: 404 errors for API calls
+
+**Solution**: Check the Hono route mounting in `src/api/routes/index.ts` and verify paths match client expectations.
+
 ## Getting Help
 
 1. Check existing [GitHub Issues](https://github.com/tower1229/gitportrait/issues)
 2. Search error message in codebase
 3. Review [Cloudflare Workers docs](https://developers.cloudflare.com/workers/)
 4. Review [Better Auth docs](https://www.better-auth.com/)
+5. Check [Migration Checklist](../guides/migration-checklist.md) for architecture-specific issues
 
 ## Related Documentation
 
 - [Development Guide](../guides/development.md)
 - [Deployment Guide](../guides/deployment.md)
 - [Performance Optimization](./performance.md)
+- [Migration Checklist](../guides/migration-checklist.md)

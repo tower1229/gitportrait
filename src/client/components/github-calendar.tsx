@@ -2,10 +2,10 @@
 import React, { useState, useEffect, lazy, Suspense } from "react";
 import { BlurFade } from "./blur-fade";
 
-// Lazy import for the calendar component
+// Lazy import for the calendar component (named export)
 const GitHubCalendar = lazy(() =>
   import("react-github-calendar").then((mod) => ({
-    default: mod.default,
+    default: mod.GitHubCalendar,
   }))
 );
 

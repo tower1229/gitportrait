@@ -24,6 +24,7 @@ api.route("/github", github);
 api.route("/ai", ai);
 api.route("/background", background);
 api.route("/share", share);
+api.route("/share-links", share); // Alias for backwards compatibility with original project
 api.route("/leaderboard", leaderboard);
 api.route("/subscription", subscription);
 api.route("/stripe", stripe);

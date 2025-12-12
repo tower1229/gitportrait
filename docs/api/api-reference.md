@@ -179,21 +179,104 @@ Generate AI-powered profile description with streaming response.
 
 ```json
 {
-  "userId": "user_123"
+  "sessionId": "optional-session-id",
+  "githubData": { ... },
+  "githubExtendedData": { ... },
+  "style": "professional",
+  "options": {
+    "optimizationEnabled": true,
+    "enableStreaming": true
+  }
 }
 ```
 
 **Response:** Server-Sent Events (SSE) stream
 
+**Event Types:**
+
+| Event Type       | Description                    |
+| ---------------- | ------------------------------ |
+| `stage_start`    | A processing stage has started |
+| `stage_progress` | Progress update within a stage |
+| `stage_complete` | A stage has completed          |
+| `content_chunk`  | Partial content generated      |
+| `complete`       | Generation complete            |
+| `error`          | Error occurred                 |
+
+**Event Data Structure:**
+
+```typescript
+interface SSEEvent {
+  type:
+    | "stage_start"
+    | "stage_progress"
+    | "stage_complete"
+    | "content_chunk"
+    | "complete"
+    | "error";
+  stage: string; // "initialize" | "analyzer" | "writer" | "finalize" | "done" | "error"
+  data: {
+    content?: string;
+    progress?: number;
+    metadata?: Record<string, unknown>;
+    error?: string;
+  };
+  timestamp: number;
+  sessionId: string;
+}
 ```
-event: stage_start
-data: {"stage": "analyzer", "timestamp": 1702339200000}
 
-event: content_chunk
-data: {"content": "Based on your GitHub profile...", "stage": "writer"}
+**Example Stream:**
 
-event: complete
-data: {"sessionId": "session_123", "processingTime": 5000}
+```
+data: {"type":"stage_start","stage":"analyzer","data":{"progress":10},"timestamp":1702339200000,"sessionId":"abc123"}
+
+data: {"type":"stage_complete","stage":"analyzer","data":{"progress":40,"metadata":{}},"timestamp":1702339201000,"sessionId":"abc123"}
+
+data: {"type":"content_chunk","stage":"writer","data":{"content":"This developer ","progress":60},"timestamp":1702339202000,"sessionId":"abc123"}
+
+data: {"type":"complete","stage":"done","data":{"content":"Full description...","progress":100},"timestamp":1702339205000,"sessionId":"abc123"}
+
+data: [DONE]
+```
+
+### GET /ai/description
+
+Get current AI description for user.
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "description": "Generated description...",
+  "generatedAt": 1702339200000,
+  "style": "professional"
+}
+```
+
+### POST /ai/description/custom
+
+Save a custom (user-edited) description.
+
+**Authentication:** Required
+
+**Request Body:**
+
+```json
+{
+  "description": "My custom description..."
+}
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "description": "My custom description..."
+}
 ```
 
 ---
@@ -244,7 +327,9 @@ Get ranked list of users by contribution score.
 
 ## Share Links
 
-### POST /share/create
+Share links can be accessed via `/api/share` or `/api/share-links` (alias for compatibility).
+
+### POST /share or /share/create
 
 Create a shareable link for a Git Card.
 
@@ -254,8 +339,10 @@ Create a shareable link for a Git Card.
 
 ```json
 {
-  "template": "default",
-  "expiresIn": 604800
+  "templateType": "contribute",
+  "backgroundId": "abc123",
+  "expiresIn": 2592000000,
+  "forceUpdate": false
 }
 ```
 
@@ -263,29 +350,85 @@ Create a shareable link for a Git Card.
 
 ```json
 {
-  "success": true,
-  "data": {
-    "token": "abc123xyz",
-    "url": "https://gitportrait.com/share/abc123xyz",
-    "expiresAt": "2024-12-19T00:00:00.000Z"
-  }
+  "shareLink": "https://gitportrait.com/shared/abc123xy",
+  "linkToken": "abc123xy",
+  "expiresAt": 1735689600000,
+  "exists": false,
+  "templateType": "contribute"
 }
 ```
 
-### GET /share/:token
+> **Note:** If a share link for the same template type already exists, it will be returned with `exists: true`.
 
-Get shared card data by token.
+### GET /share/:token or /share-links/:token
+
+Get shared card data by token. Used by SharedCard page to render shared cards.
+
+**Authentication:** Not required (public endpoint)
+
+**Response:**
+
+```json
+{
+  "userData": {
+    "commits": 1234,
+    "contributedRepos": 56,
+    "pullRequests": 78,
+    ...
+  },
+  "multiDimensionScore": { ... },
+  "user": {
+    "username": "johndoe",
+    "displayName": "John Doe",
+    "avatarUrl": "https://..."
+  },
+  "templateType": "contribute",
+  "backgroundId": "abc123",
+  "expiresAt": 1735689600000,
+  "linkToken": "abc123xy"
+}
+```
+
+### GET /share/links
+
+List current user's share links.
+
+**Authentication:** Required
 
 **Response:**
 
 ```json
 {
   "success": true,
-  "data": {
-    "userData": { ... },
-    "template": "default",
-    "createdAt": "2024-12-12T00:00:00.000Z"
-  }
+  "links": [
+    {
+      "id": "link_123",
+      "linkToken": "abc123xy",
+      "shareLink": "https://gitportrait.com/shared/abc123xy",
+      "templateType": "contribute",
+      "backgroundId": "bg_123",
+      "expiresAt": 1735689600000,
+      "createdAt": 1702339200000,
+      "isActive": true
+    }
+  ],
+  "totalCount": 5,
+  "activeCount": 3
+}
+```
+
+### GET /share/user/:userId
+
+Get share links for a specific user (own links only).
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "links": [ ... ]
 }
 ```
 
@@ -300,17 +443,27 @@ Get share link statistics for current user.
 ```json
 {
   "success": true,
-  "data": {
+  "stats": {
     "totalLinks": 5,
-    "totalViews": 150,
-    "links": [
-      {
-        "token": "abc123",
-        "views": 50,
-        "createdAt": "2024-12-10T00:00:00.000Z"
-      }
-    ]
+    "activeLinks": 3,
+    "expiredLinks": 2
   }
+}
+```
+
+### DELETE /share/:token
+
+Delete (revoke) a share link.
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "message": "Share link deleted successfully",
+  "token": "abc123xy"
 }
 ```
 
@@ -318,7 +471,7 @@ Get share link statistics for current user.
 
 ## Subscription
 
-### GET /subscription
+### GET /subscription or /subscription/status
 
 Get current user's subscription status.
 
@@ -328,37 +481,115 @@ Get current user's subscription status.
 
 ```json
 {
-  "id": "sub_123",
-  "userId": "user_123",
-  "planId": "pro",
-  "status": "active",
-  "priceId": "price_123",
-  "currentPeriodStart": 1702339200,
-  "currentPeriodEnd": 1704931200,
-  "cancelAtPeriodEnd": false,
-  "plan": {
-    "id": "pro",
-    "name": "Pro",
-    "description": "Professional features",
-    "price": 9.99,
-    "currency": "USD",
-    "interval": "month",
-    "features": ["AI descriptions", "Unlimited shares"]
-  }
+  "success": true,
+  "subscription": {
+    "id": "sub_123",
+    "planId": "pro",
+    "status": "active",
+    "currentPeriodStart": 1702339200000,
+    "currentPeriodEnd": 1704931200000,
+    "isActive": true
+  },
+  "plan": "pro",
+  "status": "active"
 }
 ```
 
 **Response (no subscription):**
 
 ```json
-null
+{
+  "success": true,
+  "subscription": null,
+  "plan": "free",
+  "status": "none"
+}
+```
+
+### GET /subscription/plans
+
+Get available subscription plans.
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "plans": [
+    {
+      "id": "free",
+      "name": "Free",
+      "description": "Basic access to GitPortrait",
+      "price": 0,
+      "interval": "month",
+      "features": [
+        "Basic GitHub card",
+        "Public profile sharing",
+        "Standard templates"
+      ],
+      "isActive": true
+    },
+    {
+      "id": "pro",
+      "name": "Pro",
+      "description": "Enhanced features for serious developers",
+      "price": 9.99,
+      "interval": "month",
+      "features": [
+        "All Free features",
+        "AI-powered descriptions",
+        "Custom backgrounds"
+      ],
+      "isActive": true
+    }
+  ]
+}
+```
+
+### POST /subscription/checkout
+
+Create checkout session and get redirect URL.
+
+**Authentication:** Required
+
+**Request Body:**
+
+```json
+{
+  "planId": "pro",
+  "isYearly": false
+}
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "checkoutUrl": "https://checkout.stripe.com/..."
+}
+```
+
+### POST /subscription/cancel
+
+Cancel current subscription.
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "message": "Subscription canceled successfully"
+}
 ```
 
 ---
 
 ## Stripe Payments
 
-### POST /stripe/create-checkout
+### POST /stripe/create-checkout or /stripe/checkout
 
 Create a Stripe checkout session and get redirect URL.
 
@@ -444,27 +675,76 @@ Stripe webhook endpoint for payment events.
 
 ---
 
-## Background Tasks
+## Background Images
 
-### GET /background/images
+### GET /background
 
-Get available background images.
+Get a random or specific background image. Returns image binary data.
+
+**Authentication:** Not required (public endpoint)
+
+**Query Parameters:**
+
+- `backgroundId` (optional) - Specific background ID to fetch
+
+**Response:** Image binary (SVG/JPEG/PNG)
+
+**Response Headers:**
+
+```
+Content-Type: image/svg+xml | image/jpeg | image/png
+Cache-Control: public, max-age=300
+Image-Id: <generated-image-id>
+```
+
+**Example:**
+
+```bash
+# Get random background
+curl /api/background
+
+# Get specific background
+curl /api/background?backgroundId=abc123
+```
+
+### GET /background/proxy
+
+Development proxy for R2 images. Used when direct R2 access is not available.
+
+**Query Parameters:**
+
+- `imageId` - Image identifier
+- `r2Url` - URL to proxy
+
+### GET /background/presets
+
+Get list of preset background themes.
+
+**Response:**
+
+```json
+{
+  "presets": [
+    { "id": "gradient-1", "name": "Ocean Blue" },
+    { "id": "gradient-2", "name": "Sunset Orange" },
+    { "id": "gradient-3", "name": "Forest Green" },
+    { "id": "gradient-4", "name": "Royal Purple" }
+  ]
+}
+```
+
+### GET /background/list
+
+List user's uploaded background images.
+
+**Authentication:** Required
 
 **Response:**
 
 ```json
 {
   "success": true,
-  "data": {
-    "images": [
-      {
-        "id": "bg_1",
-        "url": "https://...",
-        "thumbnail": "https://...",
-        "category": "nature"
-      }
-    ]
-  }
+  "backgrounds": []
 }
 ```
 

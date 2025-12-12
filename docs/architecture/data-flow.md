@@ -95,9 +95,52 @@ Extended GitHub data (detailed stats, language analysis) is fetched asynchronous
 
 ## Share Link Flow
 
+### Auto-Generation on Page Load
+
+当用户访问 Git Card 页面时，系统会自动生成分享链接：
+
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│                   Share Link Generation                          │
+│                   Auto Share Link Generation                     │
+│                                                                   │
+│  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
+│  │ GitCard    │────▶│  BingImg     │────▶│ GET /api/background│  │
+│  │ Page Load  │     │  Component   │     │                    │  │
+│  └────────────┘     └──────────────┘     └────────────────────┘  │
+│                                                   │               │
+│                                                   ▼               │
+│  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
+│  │ Background │◀────│ Response     │◀────│ Image-Id Header    │  │
+│  │ Store      │     │ Headers      │     │ (e.g. "abc123")    │  │
+│  └────────────┘     └──────────────┘     └────────────────────┘  │
+│        │                                                          │
+│        │ backgroundId 更新触发 useEffect                          │
+│        ▼                                                          │
+│  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
+│  │ Generate   │────▶│ POST /api/   │────▶│ Create/Return      │  │
+│  │ ShareLink  │     │ share/create │     │ Share Link         │  │
+│  └────────────┘     └──────────────┘     └────────────────────┘  │
+│                                                   │               │
+│                                                   ▼               │
+│  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
+│  │ ShareLinks │◀────│ Response     │◀────│ { shareLink,       │  │
+│  │ Store      │     │              │     │   templateType }   │  │
+│  └────────────┘     └──────────────┘     └────────────────────┘  │
+│        │                                                          │
+│        │ shareLink 存在后按钮可用                                 │
+│        ▼                                                          │
+│  ┌────────────┐                                                   │
+│  │ Copy Link  │  ← 按钮启用                                       │
+│  │ Open Link  │                                                   │
+│  └────────────┘                                                   │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+### Manual Share (Click Share Button)
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                   Manual Share Link Generation                   │
 │                                                                   │
 │  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
 │  │ Click Share│────▶│ POST /api/   │────▶│ Generate Token     │  │
@@ -110,13 +153,17 @@ Extended GitHub data (detailed stats, language analysis) is fetched asynchronous
 │  │            │     │              │     │                    │  │
 │  └────────────┘     └──────────────┘     └────────────────────┘  │
 └──────────────────────────────────────────────────────────────────┘
+```
 
+### Share Link Viewing (Public)
+
+```
 ┌──────────────────────────────────────────────────────────────────┐
 │                   Share Link Viewing                             │
 │                                                                   │
 │  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
-│  │ Visit      │────▶│ GET /shared/ │────▶│ Lookup Token in D1 │  │
-│  │ Share Link │     │    {token}   │     │ Fetch User Data    │  │
+│  │ Visit      │────▶│ GET /api/    │────▶│ Lookup Token in D1 │  │
+│  │ Share Link │     │ share/{token}│     │ Fetch User Data    │  │
 │  └────────────┘     └──────────────┘     └────────────────────┘  │
 │                                                   │               │
 │                                                   ▼               │
@@ -126,6 +173,16 @@ Extended GitHub data (detailed stats, language analysis) is fetched asynchronous
 │  └────────────┘     └──────────────┘     └────────────────────┘  │
 └──────────────────────────────────────────────────────────────────┘
 ```
+
+### Key Implementation Details
+
+1. **backgroundId 来源**: 从 `/api/background` 响应头 `Image-Id` 获取
+2. **自动生成条件**:
+   - 用户已认证 (`isAuthenticated`)
+   - backgroundId 已获取 (非 null)
+   - 当前模板类型未尝试过生成
+   - 现有链接不存在或模板类型不匹配
+3. **防重复机制**: 使用 `useRef` 跟踪已尝试的 templateType
 
 ## Subscription Flow
 

@@ -7,8 +7,8 @@ import Stripe from "stripe";
 
 const stripe = new Hono<{ Bindings: Bindings }>();
 
-// POST /api/stripe/create-checkout - Create Stripe checkout session
-stripe.post("/create-checkout", async (c) => {
+// Handler for creating Stripe checkout session
+async function createCheckoutHandler(c: any) {
   try {
     // Verify authentication
     const auth = createAuth(c.env);
@@ -98,7 +98,13 @@ stripe.post("/create-checkout", async (c) => {
       500
     );
   }
-});
+}
+
+// POST /api/stripe/create-checkout - Create Stripe checkout session
+stripe.post("/create-checkout", createCheckoutHandler);
+
+// POST /api/stripe/checkout - Alias for create-checkout
+stripe.post("/checkout", createCheckoutHandler);
 
 // POST /api/stripe/create-portal-session - Create billing portal session
 stripe.post("/create-portal-session", async (c) => {

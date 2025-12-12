@@ -82,8 +82,8 @@ subscription.get("/plans", async (c) => {
   }
 });
 
-// GET /api/subscription - Get current user's subscription status
-subscription.get("/", authMiddleware, async (c) => {
+// Handler for getting current user's subscription status
+async function getSubscriptionStatus(c: any) {
   const { user } = c.get("auth");
 
   try {
@@ -132,7 +132,13 @@ subscription.get("/", authMiddleware, async (c) => {
       500
     );
   }
-});
+}
+
+// GET /api/subscription - Get current user's subscription status
+subscription.get("/", authMiddleware, getSubscriptionStatus);
+
+// GET /api/subscription/status - Alias for subscription status
+subscription.get("/status", authMiddleware, getSubscriptionStatus);
 
 // POST /api/subscription/checkout - Create checkout session
 subscription.post("/checkout", authMiddleware, async (c) => {

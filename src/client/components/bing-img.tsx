@@ -48,15 +48,16 @@ export function BingImg({
         throw new Error(`Failed to fetch background: ${response.status}`);
       }
 
-      // Extract imageId from final URL
-      const finalUrl = new URL(response.url);
-      const fetchedImageId = finalUrl.searchParams.get("imageId");
+      // Extract imageId from response headers (set by background API)
+      // Fallback to a unique ID if header is not accessible (CORS) or missing
+      const headerImageId = response.headers.get("Image-Id");
+      const fetchedImageId = headerImageId || `bg-${Date.now().toString(36)}`;
 
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
 
       if (import.meta.env.DEV) {
-        console.log("✅ [BingImg] Background loaded successfully:", fetchedImageId);
+        console.log("✅ [BingImg] Background loaded successfully, imageId:", fetchedImageId, "(from header:", !!headerImageId, ")");
       }
 
       // Only update state if component is still mounted
@@ -68,9 +69,10 @@ export function BingImg({
         setImageId(fetchedImageId);
         setIsLoading(false);
 
-        // Update background ID in store
-        if (fetchedImageId) {
-          setBackgroundId(fetchedImageId);
+        // Update background ID in store - this triggers share link generation
+        setBackgroundId(fetchedImageId);
+        if (import.meta.env.DEV) {
+          console.log("🔗 [BingImg] Updated backgroundId in store:", fetchedImageId);
         }
       } else {
         // Clean up URL if component unmounted
@@ -94,12 +96,12 @@ export function BingImg({
     }
   };
 
-  // Fetch background on mount
+  // Fetch background on mount and when backgroundId changes
   useEffect(() => {
     isMounted.current = true;
 
     if (import.meta.env.DEV) {
-      console.log("🔧 [BingImg] Component mounted");
+      console.log("🔧 [BingImg] Component mounted/updated, backgroundId:", backgroundId);
     }
 
     fetchBackground();
@@ -112,13 +114,18 @@ export function BingImg({
       if (controllerRef.current) {
         controllerRef.current.abort();
       }
-      // Clean up URL
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backgroundId]); // Re-fetch when backgroundId changes
+
+  // Cleanup URL on unmount
+  useEffect(() => {
+    return () => {
       if (bgUrl) {
         URL.revokeObjectURL(bgUrl);
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [bgUrl]);
 
   return bgUrl ? (
     <img

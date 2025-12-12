@@ -1,6 +1,12 @@
 import { ImageSource } from "../types";
 
-// 新的图片源配置系统
+/**
+ * 图片源配置
+ *
+ * ⚠️ 注意: 此文件位于 src/shared/，会被客户端导入
+ * 不能使用 process.env（浏览器中不存在）
+ * enabled 字段设为 true，服务端运行时根据实际环境变量判断可用性
+ */
 export const IMAGE_SOURCES: ImageSource[] = [
   {
     id: "bimg-cc",
@@ -30,7 +36,7 @@ export const IMAGE_SOURCES: ImageSource[] = [
       ],
       exclude_keywords: ["person", "people", "human", "face", "portrait"],
     },
-    enabled: !!process.env.PEXELS_API_KEY,
+    enabled: true,
   },
   {
     id: "pixabay-nature",
@@ -77,7 +83,7 @@ export const IMAGE_SOURCES: ImageSource[] = [
         "sport",
       ],
     },
-    enabled: !!process.env.PIXABAY_API_KEY,
+    enabled: true,
   },
   {
     id: "pixabay-space",
@@ -109,7 +115,7 @@ export const IMAGE_SOURCES: ImageSource[] = [
       ],
       exclude_keywords: ["person", "people", "human"],
     },
-    enabled: !!process.env.PIXABAY_API_KEY,
+    enabled: true,
   },
   // Unsplash 图片源配置
   {
@@ -137,7 +143,7 @@ export const IMAGE_SOURCES: ImageSource[] = [
       ],
       exclude_keywords: ["person", "people", "human", "face", "portrait"],
     },
-    enabled: !!process.env.UNSPLASH_ACCESS_KEY,
+    enabled: true,
   },
   {
     id: "unsplash-space",
@@ -164,7 +170,7 @@ export const IMAGE_SOURCES: ImageSource[] = [
       ],
       exclude_keywords: ["person", "people", "human"],
     },
-    enabled: !!process.env.UNSPLASH_ACCESS_KEY,
+    enabled: true,
   },
   {
     id: "unsplash-abstract",
@@ -189,6 +195,6 @@ export const IMAGE_SOURCES: ImageSource[] = [
       ],
       exclude_keywords: ["person", "people", "human", "face"],
     },
-    enabled: !!process.env.UNSPLASH_ACCESS_KEY,
+    enabled: true,
   },
 ];

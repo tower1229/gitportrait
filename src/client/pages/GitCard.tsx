@@ -4,7 +4,9 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { useAuth } from "../hooks/use-auth";
 import Loading from "../components/loading";
+import { Navbar } from "../components/layout";
 import { ProfileStatisticsPage } from "../components/cards/ProfileStatisticsPage";
+import { useBackgroundStore, useShareLinksStore, generateShareLink } from "@/stores";
 
 // Types
 interface UserData {
@@ -68,37 +70,37 @@ function isValidTemplateType(value: string): value is TemplateType {
 
 // Dynamic imports with loading fallbacks
 const ProfileContributePage = lazy(
-  () => import("../components/cards/profile-contribute-page").then((mod) => ({
+  () => import("../components/cards/ProfileContributePage").then((mod) => ({
     default: mod.ProfileContributePage,
   }))
 );
 
 const ProfileLinktreePage = lazy(
-  () => import("../components/cards/profile-linktree-page").then((mod) => ({
+  () => import("../components/cards/ProfileLinktreePage").then((mod) => ({
     default: mod.ProfileLinktreePage,
   }))
 );
 
 const ProfileFlomoPage = lazy(
-  () => import("../components/cards/profile-flomo-page").then((mod) => ({
+  () => import("../components/cards/ProfileFlomoPage").then((mod) => ({
     default: mod.ProfileFlomoPage,
   }))
 );
 
 const ProfileMultiDimensionPage = lazy(
-  () => import("../components/cards/profile-multidimension-page").then((mod) => ({
+  () => import("../components/cards/ProfileMultidimensionPage").then((mod) => ({
     default: mod.ProfileMultiDimensionPage,
   }))
 );
 
 const ProfileActivityPage = lazy(
-  () => import("../components/cards/profile-activity-page").then((mod) => ({
+  () => import("../components/cards/ProfileActivityPage").then((mod) => ({
     default: mod.ProfileActivityPage,
   }))
 );
 
 const ProfileDimensionPage = lazy(
-  () => import("../components/cards/profile-dimension-page").then((mod) => ({
+  () => import("../components/cards/ProfileDimensionPage").then((mod) => ({
     default: mod.ProfileDimensionPage,
   }))
 );
@@ -121,7 +123,14 @@ function GitCardContent() {
   const [isDownloading, setIsDownloading] = useState(false);
   const [userData, setUserData] = useState<CompleteUserResponse | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(true);
-  const [backgroundId, setBackgroundId] = useState<string>("default");
+
+  // Use Zustand stores for background and share links
+  const backgroundId = useBackgroundStore((state) => state.backgroundId);
+  const shareLink = useShareLinksStore((state) => state.shareLink);
+  const shareLinkLoading = useShareLinksStore((state) => state.isLoading);
+
+  // Ref to track if share link generation was attempted for current template
+  const shareLinkAttemptedRef = useRef<string | null>(null);
 
   // Get template from URL params
   const template = searchParams.get("template") || "contribute";
@@ -178,6 +187,48 @@ function GitCardContent() {
     }
   }, [authLoading, isAuthenticated, user, userData, navigate, fetchUserData]);
 
+  // Auto-generate share link when authenticated
+  useEffect(() => {
+    if (import.meta.env.DEV) {
+      console.log("🔗 [DEV] Share link check:", {
+        isAuthenticated,
+        backgroundId,
+        shareLinkLoading,
+        hasShareLink: !!shareLink,
+        shareLinkTemplateType: shareLink?.templateType,
+        currentTemplateType: templateType,
+        attemptedRef: shareLinkAttemptedRef.current,
+      });
+    }
+
+    // Strategy to prevent infinite loops:
+    // 1. Check if loading
+    // 2. Check if already attempted for current templateType
+    // 3. Only generate when shareLink doesn't exist or templateType doesn't match
+    const shouldGenerateLink =
+      isAuthenticated &&
+      backgroundId &&
+      !shareLinkLoading &&
+      shareLinkAttemptedRef.current !== templateType &&
+      (!shareLink || shareLink.templateType !== templateType);
+
+    if (shouldGenerateLink) {
+      shareLinkAttemptedRef.current = templateType; // Mark as attempted
+      if (import.meta.env.DEV) {
+        console.log("🔗 [DEV] Generating share link for template:", templateType, "backgroundId:", backgroundId);
+      }
+      generateShareLink(templateType, backgroundId).catch((error) => {
+        console.error("Failed to generate share link:", error);
+        // Don't auto-retry to avoid infinite loops
+      });
+    }
+  }, [isAuthenticated, backgroundId, shareLinkLoading, shareLink, templateType]);
+
+  // Reset attempt ref when templateType changes
+  useEffect(() => {
+    shareLinkAttemptedRef.current = null;
+  }, [templateType]);
+
   // Loading state
   if (authLoading || (isAuthenticated && (isLoading || !userData))) {
     return <Loading />;
@@ -186,6 +237,8 @@ function GitCardContent() {
   // Render main content
   return user?.username ? (
     <div className="min-h-screen bg-base-100 text-base-content">
+      {/* Hide Navbar during download/screenshot mode */}
+      {!isDownloading && <Navbar />}
       <Suspense fallback={<Loading />}>
         <SelectedComponent
           username={user.username}
@@ -197,6 +250,7 @@ function GitCardContent() {
     </div>
   ) : (
     <div className="min-h-screen bg-base-100 text-base-content">
+      <Navbar />
       <div className="container mx-auto py-16 px-4">
         <div className="mx-auto max-w-md text-center">
           <h2 className="font-bold mb-4 text-3xl">Login Required</h2>

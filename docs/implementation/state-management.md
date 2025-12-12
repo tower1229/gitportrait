@@ -55,11 +55,11 @@ Manages share link generation state:
 import { create } from "zustand";
 
 export interface ShareLinkResponse {
-  success: boolean;
   linkToken: string;
   shareLink: string;
-  url: string;
   expiresAt: number;
+  exists: boolean;
+  templateType: string;
 }
 
 interface ShareLinksState {

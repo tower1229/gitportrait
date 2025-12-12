@@ -37,6 +37,17 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 export function AppRouter() {
   return (
     <Routes>
+      {/* Full-screen pages without MainLayout (for download/screenshot mode) */}
+      <Route
+        path="/git-card"
+        element={
+          <ProtectedRoute>
+            <GitCard />
+          </ProtectedRoute>
+        }
+      />
+      <Route path="/shared/:token" element={<SharedCard />} />
+
       {/* Main Layout Routes */}
       <Route element={<MainLayout />}>
         {/* Public Routes */}
@@ -46,18 +57,7 @@ export function AppRouter() {
         <Route path="/subscription" element={<Subscription />} />
         <Route path="/auth/error" element={<AuthError />} />
 
-        {/* Shared Card Route (Public) */}
-        <Route path="/shared/:token" element={<SharedCard />} />
-
         {/* Protected Routes */}
-        <Route
-          path="/git-card"
-          element={
-            <ProtectedRoute>
-              <GitCard />
-            </ProtectedRoute>
-          }
-        />
         <Route
           path="/git-insights"
           element={

@@ -4,12 +4,13 @@ Welcome to the GitPortrait v2 technical documentation. This documentation covers
 
 ## Quick Links
 
-| Document                                            | Description              |
-| --------------------------------------------------- | ------------------------ |
-| [Quick Start](./guides/getting-started.md)          | Get running in 5 minutes |
-| [Development Guide](./guides/development.md)        | Local development setup  |
-| [Architecture Overview](./architecture/overview.md) | System design            |
-| [API Reference](./api/api-reference.md)             | API endpoints            |
+| Document                                               | Description              |
+| ------------------------------------------------------ | ------------------------ |
+| [Quick Start](./guides/getting-started.md)             | Get running in 5 minutes |
+| [Development Guide](./guides/development.md)           | Local development setup  |
+| [Architecture Overview](./architecture/overview.md)    | System design            |
+| [API Reference](./api/api-reference.md)                | API endpoints            |
+| [Migration Checklist](./guides/migration-checklist.md) | 复用旧代码必查清单       |
 
 ## Documentation Structure
 
@@ -29,7 +30,8 @@ docs/
 │   ├── getting-started.md    # Quick start guide
 │   ├── development.md        # Local development
 │   ├── coding-standards.md   # Coding conventions
-│   └── deployment.md         # Deployment process
+│   ├── deployment.md         # Deployment process
+│   └── migration-checklist.md # 架构迁移代码复用检查清单
 ├── maintenance/              # Operations & maintenance
 │   ├── troubleshooting.md    # Common issues
 │   ├── performance.md        # Performance optimization
