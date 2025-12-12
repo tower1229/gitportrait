@@ -1,47 +1,50 @@
 /**
- * GitHub 扩展数据服务模块统一导出
- * 按功能分组导出各个子模块
+ * GitHub Services Module
+ * Unified exports for GitHub-related functionality
  */
 
-// 核心服务类
-export { GitHubExtendedService, githubExtendedService } from "./core-service";
-
-// 状态管理
+// Token Management
 export {
-  checkExtendedDataStatus,
-  markAsUpdating,
-  markAsFailed,
-  waitForUpdateCompletion,
-} from "./status-manager";
+  GitHubTokenManager,
+  getTokenManager,
+  initializeTokenManager,
+  createTokenManager,
+  type TokenInfo,
+  type RateLimitInfo,
+} from "./token-manager";
 
-// 分析功能
-export { AnalysisManager } from "./analysis-manager";
-
-// 存储管理
-export { saveExtendedData, getExtendedDataFromDb } from "./storage-manager";
-
-// 缓存管理
+// Score Calculation
 export {
-  getFromCache,
-  setToCache,
-  updateCacheAsync,
-  deleteFromCache,
-} from "./cache-manager";
+  calculateMultiDimensionScores,
+  calculateCommitScore,
+  calculateCollaborationScore,
+  calculateInfluenceScore,
+  calculateExplorationScore,
+  getOptimizedContributionGrade,
+  getBestDimension,
+  type DimensionScores,
+  type MultiDimensionScore,
+} from "./score";
 
-// 更新机制
-export { updateExtendedDataInBackground } from "./update-manager";
-
-// 序列化工具
+// GitHub API Fetching
 export {
-  serializeExtendedData,
-  serializeAnalysisResult,
-  deserializeExtendedData,
-  enrichExtendedDataWithAnalysis,
-} from "./serialization-utils";
+  GitHubService,
+  createGitHubService,
+  type GitHubUserData,
+  type GitHubContributionsData,
+  type LanguageStatsSummary,
+  type LanguageStatEntry,
+  type GitHubRepoResponse,
+} from "./fetch";
 
-// 类型定义
-export type {
-  GitHubExtendedData,
-  ExpansionAnalysisResult,
-  ExtendedDataStatusInfo,
-} from '@/types';
+// NOTE: The following modules use legacy `getDb()` pattern incompatible with Hono + D1
+// They need to be refactored to accept db instance as parameter before being re-enabled
+//
+// Temporarily disabled exports (TODO: refactor for Hono architecture):
+// - core-service.ts
+// - status-manager.ts
+// - storage-manager.ts
+// - cache-manager.ts
+// - update-manager.ts
+// - analysis-manager.ts
+// - serialization-utils.ts
