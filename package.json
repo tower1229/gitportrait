@@ -9,6 +9,7 @@
     "scripts": {
         "dev": "concurrently -k -n \"API,CLIENT\" -c \"cyan,green\" \"yarn dev:api\" \"yarn dev:client\"",
         "dev:api": "concurrently -k -n \"BUILD,SERVE\" -c \"yellow,cyan\" \"yarn dev:api:watch\" \"yarn dev:api:serve\"",
+        "dev:init": "yarn build && yarn dev",
         "dev:api:watch": "vite build --mode worker --watch",
         "dev:api:serve": "wrangler dev --port 8787",
         "dev:client": "vite --port 3000",
@@ -84,7 +85,7 @@
         "typescript": "^5.9.3",
         "vite": "^6.3.5",
         "vitest": "^3.2.4",
-        "wrangler": "^4.53.0"
+        "wrangler": "^4.54.0"
     },
     "packageManager": "yarn@1.22.22"
 }
