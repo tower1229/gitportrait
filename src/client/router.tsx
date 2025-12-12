@@ -1,10 +1,19 @@
 import { Routes, Route, Navigate } from "react-router-dom";
-import { useAuth } from "./hooks/useAuth";
-
-// Pages
-import Home from "./pages/Home";
-import Leaderboard from "./pages/Leaderboard";
-import About from "./pages/About";
+import { MainLayout } from "./components/layout";
+import { useAuth } from "./hooks/use-auth";
+import {
+  Home,
+  About,
+  Leaderboard,
+  GitCard,
+  GitInsights,
+  MySpace,
+  Dashboard,
+  DashboardSettings,
+  Subscription,
+  SharedCard,
+  AuthError,
+} from "./pages";
 
 // Protected route wrapper
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -13,7 +22,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <span className="loading loading-spinner loading-lg"></span>
+        <span className="loading loading-spinner loading-lg text-primary"></span>
       </div>
     );
   }
@@ -28,24 +37,60 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 export function AppRouter() {
   return (
     <Routes>
-      {/* Public routes */}
-      <Route path="/" element={<Home />} />
-      <Route path="/leaderboard" element={<Leaderboard />} />
-      <Route path="/about" element={<About />} />
-      
-      {/* TODO: Add more routes as pages are migrated */}
-      {/* <Route path="/shared/:username" element={<Shared />} /> */}
-      {/* <Route path="/auth/error" element={<AuthError />} /> */}
+      {/* Main Layout Routes */}
+      <Route element={<MainLayout />}>
+        {/* Public Routes */}
+        <Route path="/" element={<Home />} />
+        <Route path="/about" element={<About />} />
+        <Route path="/leaderboard" element={<Leaderboard />} />
+        <Route path="/subscription" element={<Subscription />} />
+        <Route path="/auth/error" element={<AuthError />} />
 
-      {/* Protected routes */}
-      {/* <Route path="/git-card" element={<ProtectedRoute><GitCard /></ProtectedRoute>} /> */}
-      {/* <Route path="/git-insights" element={<ProtectedRoute><GitInsights /></ProtectedRoute>} /> */}
-      {/* <Route path="/dashboard/*" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} /> */}
-      {/* <Route path="/subscription" element={<ProtectedRoute><Subscription /></ProtectedRoute>} /> */}
-      {/* <Route path="/my-space" element={<ProtectedRoute><MySpace /></ProtectedRoute>} /> */}
+        {/* Shared Card Route (Public) */}
+        <Route path="/shared/:token" element={<SharedCard />} />
 
-      {/* Catch-all redirect */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+        {/* Protected Routes */}
+        <Route
+          path="/git-card"
+          element={
+            <ProtectedRoute>
+              <GitCard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/git-insights"
+          element={
+            <ProtectedRoute>
+              <GitInsights />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/my-space"
+          element={
+            <ProtectedRoute>
+              <MySpace />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/settings"
+          element={
+            <ProtectedRoute>
+              <DashboardSettings />
+            </ProtectedRoute>
+          }
+        />
+      </Route>
     </Routes>
   );
 }

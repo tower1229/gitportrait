@@ -8,7 +8,7 @@ import {
 import { relations } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 
-// 用户表
+// 用户表 - Better Auth 兼容
 export const users = sqliteTable("users", {
   id: text("id")
     .primaryKey()
@@ -16,19 +16,20 @@ export const users = sqliteTable("users", {
     .$defaultFn(() => crypto.randomUUID()),
   name: text("name"),
   email: text("email"),
-  emailVerified: integer("email_verified"),
+  emailVerified: integer("email_verified", { mode: "boolean" }),
   image: text("image"),
   // 以下是自定义字段
   githubId: text("github_id").notNull().unique(),
   username: text("username").notNull(),
   displayName: text("display_name"),
   avatarUrl: text("avatar_url").notNull(),
-  createdAt: integer("created_at")
+  // Better Auth 需要 timestamp 模式来正确处理 Date 对象
+  createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
-    .default(sql`(unixepoch())`),
-  updatedAt: integer("updated_at")
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" })
     .notNull()
-    .default(sql`(unixepoch())`),
+    .$defaultFn(() => new Date()),
 });
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -548,8 +549,12 @@ export const account = sqliteTable("account", {
   accessToken: text("access_token"),
   refreshToken: text("refresh_token"),
   idToken: text("id_token"),
-  accessTokenExpiresAt: integer("access_token_expires_at", { mode: "timestamp" }),
-  refreshTokenExpiresAt: integer("refresh_token_expires_at", { mode: "timestamp" }),
+  accessTokenExpiresAt: integer("access_token_expires_at", {
+    mode: "timestamp",
+  }),
+  refreshTokenExpiresAt: integer("refresh_token_expires_at", {
+    mode: "timestamp",
+  }),
   scope: text("scope"),
   password: text("password"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),

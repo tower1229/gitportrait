@@ -1,0 +1,364 @@
+---
+description: Hono API Design Patterns for Cloudflare Workers
+globs:
+  - "src/api/**/*.ts"
+  - "src/worker/**/*.ts"
+alwaysApply: false
+---
+
+# Hono API Design Patterns
+
+Guidelines for designing APIs with Hono on Cloudflare Workers.
+
+## Route Structure
+
+### File Organization
+
+```
+src/api/
+├── routes/
+│   ├── index.ts          # Route aggregator
+│   ├── auth.ts           # Authentication routes
+│   ├── github.ts         # GitHub data routes
+│   ├── subscription.ts   # Subscription routes
+│   └── ...
+└── middleware/
+    ├── auth.ts           # Auth middleware
+    └── ...
+```
+
+### Route Module Template
+
+```typescript
+// src/api/routes/example.ts
+import { Hono } from "hono";
+import type { Bindings } from "@/shared/types/platform/cloudflare";
+
+// Create route app with typed bindings
+const app = new Hono<{ Bindings: Bindings }>();
+
+// Define routes
+app.get("/", async (c) => {
+  return c.json({ success: true, data: "Hello" });
+});
+
+app.get("/:id", async (c) => {
+  const id = c.req.param("id");
+  return c.json({ success: true, data: { id } });
+});
+
+app.post("/", async (c) => {
+  const body = await c.req.json();
+  return c.json({ success: true, data: body });
+});
+
+// Export for mounting
+export { app as example };
+```
+
+### Route Aggregator
+
+```typescript
+// src/api/routes/index.ts
+import { Hono } from "hono";
+import type { Bindings } from "@/shared/types";
+
+import { auth } from "./auth";
+import { github } from "./github";
+import { example } from "./example";
+
+const api = new Hono<{ Bindings: Bindings }>();
+
+// Health check
+api.get("/health", (c) => {
+  return c.json({ status: "ok", timestamp: new Date().toISOString() });
+});
+
+// Mount routes
+api.route("/auth", auth);
+api.route("/github", github);
+api.route("/example", example);
+
+export { api };
+```
+
+## Response Format
+
+### Standard Success Response
+
+```typescript
+// Always use consistent structure
+app.get("/data", async (c) => {
+  const result = await fetchData();
+
+  return c.json({
+    success: true,
+    data: result,
+    message: "Optional success message",
+  });
+});
+```
+
+### Standard Error Response
+
+```typescript
+app.get("/data", async (c) => {
+  try {
+    const result = await fetchData();
+    return c.json({ success: true, data: result });
+  } catch (error) {
+    console.error("[API /data]", error);
+
+    return c.json(
+      {
+        success: false,
+        error: "Failed to fetch data",
+        message: error instanceof Error ? error.message : undefined,
+      },
+      500
+    );
+  }
+});
+```
+
+### Type-Safe Responses
+
+```typescript
+import type { APIResponse } from "@/shared/types/api/responses";
+
+app.get("/user", async (c) => {
+  const user = await getUser(c.get("userId"));
+
+  const response: APIResponse<User> = {
+    success: true,
+    data: user,
+  };
+
+  return c.json(response);
+});
+```
+
+## Dependency Injection
+
+### Accessing Cloudflare Bindings
+
+```typescript
+app.get("/data", async (c) => {
+  // Database
+  const db = c.env.DB;
+
+  // KV Cache
+  const cache = c.env.CACHE;
+
+  // R2 Storage
+  const storage = c.env.R2;
+
+  // Environment secrets
+  const apiKey = c.env.GITHUB_TOKENS;
+
+  // Use dependencies
+  const result = await db.prepare("SELECT * FROM users").all();
+
+  return c.json({ success: true, data: result });
+});
+```
+
+### Passing Dependencies to Services
+
+```typescript
+import { createGitHubService } from "@/services/github";
+
+app.get("/github/data", async (c) => {
+  // Create service with injected dependencies
+  const githubService = createGitHubService(c.env.DB, c.env.CACHE);
+
+  const data = await githubService.getUserData(userId);
+
+  return c.json({ success: true, data });
+});
+```
+
+## Authentication
+
+### Middleware Pattern
+
+```typescript
+// src/api/middleware/auth.ts
+import { createMiddleware } from "hono/factory";
+import type { Bindings } from "@/shared/types";
+import { createAuth } from "@/auth";
+
+export const authMiddleware = createMiddleware<{ Bindings: Bindings }>(
+  async (c, next) => {
+    const auth = createAuth(c.env);
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+
+    if (!session?.user) {
+      return c.json({ success: false, error: "Unauthorized" }, 401);
+    }
+
+    // Store user in context for downstream handlers
+    c.set("userId", session.user.id);
+    c.set("user", session.user);
+
+    await next();
+  }
+);
+```
+
+### Using Auth Middleware
+
+```typescript
+// Apply to entire router
+const protectedRoutes = new Hono<{ Bindings: Bindings }>();
+protectedRoutes.use("*", authMiddleware);
+
+protectedRoutes.get("/profile", async (c) => {
+  const userId = c.get("userId");
+  // ...
+});
+
+// Or apply to specific routes
+app.get("/public", async (c) => { ... });
+app.get("/private", authMiddleware, async (c) => {
+  const userId = c.get("userId");
+  // ...
+});
+```
+
+## Request Validation
+
+### Query Parameters
+
+```typescript
+app.get("/users", async (c) => {
+  const page = parseInt(c.req.query("page") || "1");
+  const limit = Math.min(parseInt(c.req.query("limit") || "50"), 100);
+
+  if (isNaN(page) || page < 1) {
+    return c.json({ success: false, error: "Invalid page" }, 400);
+  }
+
+  // ...
+});
+```
+
+### Request Body
+
+```typescript
+interface CreateUserBody {
+  name: string;
+  email: string;
+}
+
+app.post("/users", async (c) => {
+  const body = await c.req.json<CreateUserBody>();
+
+  if (!body.name || !body.email) {
+    return c.json(
+      { success: false, error: "Name and email are required" },
+      400
+    );
+  }
+
+  // Validate email format
+  if (!body.email.includes("@")) {
+    return c.json({ success: false, error: "Invalid email format" }, 400);
+  }
+
+  // ...
+});
+```
+
+## Error Handling
+
+### Try-Catch Pattern
+
+```typescript
+app.get("/data/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const data = await fetchById(id);
+
+    if (!data) {
+      return c.json({ success: false, error: "Not found" }, 404);
+    }
+
+    return c.json({ success: true, data });
+  } catch (error) {
+    console.error("[API /data/:id]", error);
+    return c.json({ success: false, error: "Internal server error" }, 500);
+  }
+});
+```
+
+### Global Error Handler
+
+```typescript
+// src/worker/index.ts
+app.onError((err, c) => {
+  console.error("[Global Error]", err);
+  return c.json({ success: false, error: "Internal server error" }, 500);
+});
+```
+
+## HTTP Status Codes
+
+| Status | Use Case                       |
+| ------ | ------------------------------ |
+| 200    | Success                        |
+| 201    | Resource created               |
+| 400    | Bad request / validation error |
+| 401    | Unauthorized (not logged in)   |
+| 403    | Forbidden (no permission)      |
+| 404    | Resource not found             |
+| 429    | Rate limited                   |
+| 500    | Server error                   |
+
+## Streaming Responses
+
+### Server-Sent Events
+
+```typescript
+app.get("/stream", async (c) => {
+  return streamSSE(c, async (stream) => {
+    for (let i = 0; i < 10; i++) {
+      await stream.writeSSE({
+        event: "message",
+        data: JSON.stringify({ count: i }),
+      });
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  });
+});
+```
+
+## Best Practices
+
+1. **Use typed bindings** - Always use `Hono<{ Bindings: Bindings }>`
+2. **Inject dependencies** - Never use global state
+3. **Consistent responses** - Always use `{ success, data/error }` format
+4. **Log errors** - Console.error with context
+5. **Validate inputs** - Check params, query, and body
+6. **Use middleware** - Factor out common logic
+7. **Return early** - Fail fast on validation errors
+
+## Anti-Patterns
+
+```typescript
+// Don't use global state
+let db: D1Database; // ❌
+
+// Don't hardcode secrets
+const apiKey = "sk_xxx"; // ❌ Use c.env
+
+// Don't ignore errors
+app.get("/data", async (c) => {
+  const data = await fetchData(); // ❌ No try-catch
+  return c.json(data);
+});
+
+// Don't return inconsistent formats
+app.get("/a", (c) => c.json({ data: "x" }));
+app.get("/b", (c) => c.json({ result: "y" })); // ❌ Inconsistent
+```

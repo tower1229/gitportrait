@@ -1,0 +1,261 @@
+# Backend Architecture
+
+The GitPortrait backend runs on Cloudflare Workers using the Hono framework, providing a fast, globally-distributed API.
+
+## Technology Stack
+
+| Technology    | Version | Purpose                   |
+| ------------- | ------- | ------------------------- |
+| Hono          | 4.x     | Edge-native web framework |
+| Better Auth   | 1.x     | Authentication            |
+| Drizzle ORM   | 0.36.x  | Database ORM              |
+| Cloudflare D1 | -       | SQLite database           |
+| Cloudflare KV | -       | Key-value cache           |
+| Cloudflare R2 | -       | Object storage            |
+
+## Directory Structure
+
+```
+src/
+├── api/                    # Hono API routes
+│   └── routes/
+│       ├── ai.ts          # AI generation endpoints
+│       ├── github.ts      # GitHub data endpoints
+│       ├── leaderboard.ts # Leaderboard endpoints
+│       ├── share.ts       # Share link endpoints
+│       ├── stripe.ts      # Payment endpoints
+│       └── subscription.ts # Subscription endpoints
+├── auth/
+│   └── index.ts           # Better Auth configuration
+├── services/              # Business logic
+│   ├── cloudflare/       # KV, R2 services
+│   ├── db/               # Drizzle schema
+│   ├── github/           # GitHub API integration
+│   ├── leaderboard.ts    # Leaderboard service
+│   ├── stripe/           # Payment service
+│   └── user-data-service.ts
+└── worker.ts              # Worker entry point
+```
+
+## Worker Entry Point
+
+```typescript
+// src/worker.ts
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { createAuth } from "./auth";
+import { githubRoutes } from "./api/routes/github";
+import { shareRoutes } from "./api/routes/share";
+
+export type Bindings = {
+  DB: D1Database;
+  KV: KVNamespace;
+  R2: R2Bucket;
+  GITHUB_CLIENT_ID: string;
+  GITHUB_CLIENT_SECRET: string;
+  // ... other bindings
+};
+
+const app = new Hono<{ Bindings: Bindings }>();
+
+// Middleware
+app.use("*", cors({ origin: "*", credentials: true }));
+
+// Auth routes
+app.on(["POST", "GET"], "/api/auth/*", (c) => {
+  const auth = createAuth(c.env);
+  return auth.handler(c.req.raw);
+});
+
+// API routes
+app.route("/api/github", githubRoutes);
+app.route("/api/share", shareRoutes);
+// ... other routes
+
+export default app;
+```
+
+## Authentication
+
+Better Auth handles GitHub OAuth and session management:
+
+```typescript
+// src/auth/index.ts
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+
+export function createAuth(env: Bindings) {
+  const db = drizzle(env.DB, { schema });
+
+  return betterAuth({
+    database: drizzleAdapter(db, {
+      provider: "sqlite",
+    }),
+    socialProviders: {
+      github: {
+        clientId: env.GITHUB_CLIENT_ID,
+        clientSecret: env.GITHUB_CLIENT_SECRET,
+      },
+    },
+    session: {
+      expiresIn: 60 * 60 * 24 * 7, // 7 days
+      updateAge: 60 * 60 * 24, // 1 day
+    },
+  });
+}
+```
+
+## API Route Pattern
+
+All routes follow a consistent pattern:
+
+```typescript
+// src/api/routes/github.ts
+import { Hono } from "hono";
+import type { Bindings } from "../../worker";
+
+export const githubRoutes = new Hono<{ Bindings: Bindings }>();
+
+// GET /api/github/data
+githubRoutes.get("/data", async (c) => {
+  const auth = createAuth(c.env);
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+
+  if (!session) {
+    return c.json({ success: false, error: "Unauthorized" }, 401);
+  }
+
+  const db = drizzle(c.env.DB, { schema });
+  const userData = await getUserData(db, session.user.id);
+
+  return c.json({ success: true, data: userData });
+});
+```
+
+## Database Schema
+
+Drizzle ORM with D1:
+
+```typescript
+// src/services/db/schema.ts
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+
+export const user = sqliteTable("user", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  name: text("name"),
+  image: text("image"),
+  githubId: text("github_id"),
+  createdAt: integer("created_at", { mode: "timestamp" }),
+  updatedAt: integer("updated_at", { mode: "timestamp" }),
+});
+
+export const session = sqliteTable("session", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").references(() => user.id),
+  expiresAt: integer("expires_at", { mode: "timestamp" }),
+  // ...
+});
+
+export const userSubscriptions = sqliteTable("user_subscriptions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").references(() => user.id),
+  planId: text("plan_id"),
+  status: text("status"),
+  expiresAt: integer("expires_at", { mode: "timestamp" }),
+  // ...
+});
+```
+
+## Service Layer
+
+Services use dependency injection:
+
+```typescript
+// src/services/github/fetch.ts
+import { DrizzleD1Database } from "drizzle-orm/d1";
+
+export async function fetchGitHubData(
+  db: DrizzleD1Database,
+  kv: KVNamespace,
+  userId: string,
+  accessToken: string
+) {
+  // Check KV cache first
+  const cached = await kv.get(`github:${userId}`, "json");
+  if (cached) return cached;
+
+  // Fetch from GitHub API
+  const data = await fetchFromGitHub(accessToken);
+
+  // Cache in KV
+  await kv.put(`github:${userId}`, JSON.stringify(data), {
+    expirationTtl: 3600, // 1 hour
+  });
+
+  // Store in D1
+  await db.insert(githubData).values({ userId, ...data });
+
+  return data;
+}
+```
+
+## Cloudflare Bindings
+
+Environment bindings defined in `wrangler.jsonc`:
+
+```jsonc
+{
+  "name": "gitportrait",
+  "main": "./dist/worker.js",
+  "compatibility_date": "2024-01-01",
+  "d1_databases": [{ "binding": "DB", "database_name": "gitportrait-db" }],
+  "kv_namespaces": [{ "binding": "KV", "id": "xxx" }],
+  "r2_buckets": [{ "binding": "R2", "bucket_name": "gitportrait-assets" }]
+}
+```
+
+## Error Handling
+
+Consistent error responses:
+
+```typescript
+// Standard API response format
+interface ApiResponse<T> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
+// Error handling middleware
+app.onError((err, c) => {
+  console.error("API Error:", err);
+  return c.json(
+    {
+      success: false,
+      error: err.message || "Internal server error",
+    },
+    500
+  );
+});
+```
+
+## Development
+
+```bash
+# Local development with Wrangler
+yarn dev:api
+
+# Database migrations
+yarn db:generate   # Generate migration
+yarn db:push       # Apply to local D1
+
+# Deploy
+yarn deploy        # Deploy to Cloudflare Workers
+```
+
+## Related Documentation
+
+- [API Reference](../api/api-reference.md)
+- [GitHub Integration](../implementation/github-integration.md)
+- [Authentication System](../implementation/auth-system.md)

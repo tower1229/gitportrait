@@ -1,0 +1,301 @@
+# Development Guide
+
+Complete guide for local development of GitPortrait v2.
+
+## Development Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                     Development Setup                        │
+├──────────────────────────┬──────────────────────────────────┤
+│    Vite Dev Server       │      Wrangler Dev Server         │
+│    (Port 3000)           │      (Port 8787)                 │
+├──────────────────────────┼──────────────────────────────────┤
+│  • React SPA             │  • Hono API                      │
+│  • Hot Module Reload     │  • Local D1 Database             │
+│  • Tailwind CSS          │  • Local KV Namespace            │
+│  • Proxies /api → 8787   │  • Better Auth                   │
+└──────────────────────────┴──────────────────────────────────┘
+```
+
+## Available Scripts
+
+### Development
+
+| Command          | Description                                   |
+| ---------------- | --------------------------------------------- |
+| `yarn dev`       | Start both frontend (3000) and backend (8787) |
+| `yarn dev:fresh` | Clean cache, apply migrations, then start     |
+| `yarn dev:reset` | Full reset: clean all, reinstall, then start  |
+| `yarn dev:api`   | Start only the API server with watch mode     |
+
+### Build
+
+| Command             | Description                                 |
+| ------------------- | ------------------------------------------- |
+| `yarn build`        | Build both client and worker for production |
+| `yarn build:client` | Build only the React SPA                    |
+| `yarn build:worker` | Build only the Cloudflare Worker            |
+
+### Database
+
+| Command               | Description                                |
+| --------------------- | ------------------------------------------ |
+| `yarn db:generate`    | Generate new migration from schema changes |
+| `yarn db:push`        | Apply migrations to local D1 database      |
+| `yarn db:push-remote` | Apply migrations to production D1          |
+
+### Utilities
+
+| Command            | Description                          |
+| ------------------ | ------------------------------------ |
+| `yarn clean:cache` | Clear Vite and Wrangler caches       |
+| `yarn clean:all`   | Clear all caches and build artifacts |
+| `yarn typecheck`   | Run TypeScript type checking         |
+| `yarn lint`        | Run ESLint                           |
+
+## Hot Reload
+
+Both frontend and backend support hot reload:
+
+### Frontend (Vite HMR)
+
+- Changes to `src/client/**` trigger instant browser updates
+- No page refresh needed for most changes
+- State is preserved during updates
+
+### Backend (Wrangler Watch)
+
+- Changes to `src/api/**` or `src/services/**` trigger worker rebuild
+- Wrangler automatically reloads the worker
+- API changes available in ~2-3 seconds
+
+## Project Structure
+
+```
+src/
+├── api/                    # API Routes (Hono)
+│   ├── middleware/         # Auth middleware
+│   └── routes/             # Individual route handlers
+├── auth/                   # Better Auth configuration
+├── client/                 # React SPA
+│   ├── components/         # UI components
+│   ├── hooks/              # Custom React hooks
+│   ├── lib/                # Utilities and helpers
+│   ├── pages/              # Route page components
+│   └── stores/             # Zustand state stores
+├── services/               # Business logic
+│   ├── ai/                 # AI analysis system
+│   ├── cloudflare/         # KV, R2 services
+│   ├── db/                 # Drizzle schema
+│   ├── github/             # GitHub API integration
+│   └── stripe/             # Payment processing
+├── shared/                 # Shared code
+│   ├── constants/          # Configuration constants
+│   └── types/              # TypeScript types
+└── worker/                 # Worker entry point
+```
+
+## Import Aliases
+
+| Alias          | Path                     | Use For             |
+| -------------- | ------------------------ | ------------------- |
+| `@/`           | `src/client/`            | Client code imports |
+| `@/components` | `src/client/components/` | UI components       |
+| `@/hooks`      | `src/client/hooks/`      | React hooks         |
+| `@/lib`        | `src/client/lib/`        | Client utilities    |
+| `@/constants`  | `src/shared/constants/`  | Constants           |
+| `@/types`      | `src/shared/types/`      | Type definitions    |
+| `@/services`   | `src/services/`          | Business logic      |
+| `@shared/`     | `src/shared/`            | Shared modules      |
+
+## Environment Variables
+
+### Local Development (`.dev.vars`)
+
+```bash
+# Required
+APP_URL=http://localhost:3000
+BETTER_AUTH_SECRET=your-secret-key
+GITHUB_ID=your-github-oauth-id
+GITHUB_SECRET=your-github-oauth-secret
+GITHUB_TOKENS=ghp_your_token
+
+# Optional (for full features)
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+DOUBAO_API_KEY=...
+OPENROUTER_API_KEY=...
+```
+
+### Client-Side Environment
+
+Use `import.meta.env.VITE_*` for client-side variables:
+
+```typescript
+// ✅ Correct
+const isDev = import.meta.env.DEV;
+const apiUrl = import.meta.env.VITE_API_URL;
+
+// ❌ Wrong (process.env not available in browser)
+const isDev = process.env.NODE_ENV === "development";
+```
+
+## Database Development
+
+### Schema Changes
+
+1. Edit `src/services/db/schema.ts`
+2. Generate migration: `yarn db:generate`
+3. Apply locally: `yarn db:push`
+4. Test the changes
+5. Apply to production: `yarn db:push-remote`
+
+### Reset Local Database
+
+```bash
+# Clear wrangler cache (resets D1)
+yarn clean:cache
+
+# Reapply migrations
+yarn db:push
+```
+
+## API Development
+
+### Adding a New Route
+
+1. Create route file in `src/api/routes/`:
+
+```typescript
+// src/api/routes/example.ts
+import { Hono } from "hono";
+import type { Bindings } from "@shared/types";
+
+const app = new Hono<{ Bindings: Bindings }>();
+
+app.get("/", async (c) => {
+  return c.json({ success: true, data: "Hello" });
+});
+
+export default app;
+```
+
+2. Register in `src/api/routes/index.ts`:
+
+```typescript
+import example from "./example";
+
+app.route("/example", example);
+```
+
+### Using Cloudflare Bindings
+
+```typescript
+app.get("/data", async (c) => {
+  // Database
+  const db = c.env.DB;
+
+  // KV Cache
+  const cache = c.env.CACHE;
+
+  // R2 Storage
+  const storage = c.env.R2;
+
+  // Environment secrets
+  const apiKey = c.env.GITHUB_TOKENS;
+});
+```
+
+## Common Development Tasks
+
+### Adding a New Hook
+
+1. Create in `src/client/hooks/` with kebab-case:
+
+```typescript
+// src/client/hooks/use-example.ts
+import useSWR from "swr";
+import { fetcher, swrConfigs } from "@/lib/swr-config";
+
+export function useExample() {
+  const { data, error, isLoading } = useSWR(
+    "/api/example",
+    fetcher,
+    swrConfigs.default
+  );
+  return { data, error, isLoading };
+}
+```
+
+### Adding a New Component
+
+1. Create in `src/client/components/` with PascalCase:
+
+```typescript
+// src/client/components/ExampleCard.tsx
+interface ExampleCardProps {
+  title: string;
+}
+
+export function ExampleCard({ title }: ExampleCardProps) {
+  return (
+    <div className="card bg-base-200">
+      <h2>{title}</h2>
+    </div>
+  );
+}
+```
+
+### Adding a New Page
+
+1. Create in `src/client/pages/`:
+
+```typescript
+// src/client/pages/Example.tsx
+export default function ExamplePage() {
+  return (
+    <div className="container mx-auto py-8">
+      <h1>Example Page</h1>
+    </div>
+  );
+}
+```
+
+2. Add route in `src/client/router.tsx`:
+
+```typescript
+{ path: "/example", element: <ExamplePage /> }
+```
+
+## Debugging
+
+### View API Requests
+
+Open browser DevTools → Network tab to see all API calls.
+
+### View Wrangler Logs
+
+Wrangler outputs logs to the terminal where `yarn dev` is running.
+
+### Check TypeScript Errors
+
+```bash
+yarn typecheck
+```
+
+### Inspect Local Database
+
+```bash
+# Open D1 database shell
+wrangler d1 execute gitportrait --local --command "SELECT * FROM users LIMIT 10"
+```
+
+## Best Practices
+
+1. **Use SWR for data fetching** - Don't use `useState` + `useEffect` for API calls
+2. **Use Zustand for client state** - Don't create new React Contexts
+3. **Use kebab-case for hooks** - `use-example.ts`, not `useExample.ts`
+4. **Use PascalCase for components** - `ExampleCard.tsx`, not `example-card.tsx`
+5. **Import from `@/` aliases** - Don't use relative paths like `../../`
+6. **Add types** - Don't use `any`, define proper interfaces

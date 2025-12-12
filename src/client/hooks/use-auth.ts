@@ -11,16 +11,16 @@ export const useSession = authClient.useSession;
 // Convenience hook for checking authentication status
 export function useAuth() {
   const { data: session, isPending, error } = useSession();
-  
+
   return {
     user: session?.user ?? null,
-    session: session?.session ?? null,
+    session: session,
     isAuthenticated: !!session?.user,
     isLoading: isPending,
     error,
-    signIn: {
-      github: () => authClient.signIn.social({ provider: "github" }),
-    },
+    // Simple signIn function that triggers GitHub OAuth
+    signIn: () => authClient.signIn.social({ provider: "github" }),
+    // Simple signOut function
     signOut: () => authClient.signOut(),
   };
 }

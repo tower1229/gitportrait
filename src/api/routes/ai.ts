@@ -5,7 +5,33 @@ import type { Bindings } from "../../worker/index";
 
 const ai = new Hono<{ Bindings: Bindings }>();
 
-// POST /api/ai/stream - Stream AI description generation
+// GET /api/ai/stream - Stream AI description generation (also supports POST)
+ai.get("/stream", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  return streamSSE(c, async (stream) => {
+    try {
+      await stream.writeSSE({
+        event: "start",
+        data: JSON.stringify({ userId: user.id }),
+      });
+
+      await stream.writeSSE({
+        event: "complete",
+        data: JSON.stringify({
+          description: "This is a placeholder AI-generated description.",
+        }),
+      });
+    } catch (error) {
+      await stream.writeSSE({
+        event: "error",
+        data: JSON.stringify({ error: "Generation failed" }),
+      });
+    }
+  });
+});
+
+// POST /api/ai/stream - Stream AI description generation (with options)
 ai.post("/stream", authMiddleware, async (c) => {
   const { user } = c.get("auth");
   const body = await c.req.json<{

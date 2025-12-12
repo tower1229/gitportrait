@@ -1,12 +1,95 @@
-// Cloudflare R2 对象存储客户端 - Workers API 版本
-// 参考: https://developers.cloudflare.com/r2/api/workers/workers-api-usage/
+// Cloudflare R2 Object Storage Client for Hono architecture
+// Adapted to work with Hono Context bindings (no OpenNext dependency)
 
-import type { R2Bucket } from "@/types";
-
-export interface R2Config {
-  publicUrl: string; // R2 公共访问域名
+// R2 Bucket interface matching Cloudflare Workers API
+export interface R2Bucket {
+  put(
+    key: string,
+    value: ArrayBuffer | ReadableStream | string,
+    options?: R2PutOptions
+  ): Promise<R2Object | null>;
+  get(key: string, options?: R2GetOptions): Promise<R2ObjectBody | null>;
+  head(key: string): Promise<R2Object | null>;
+  delete(key: string | string[]): Promise<void>;
+  list(options?: R2ListOptions): Promise<R2Objects>;
 }
 
+export interface R2PutOptions {
+  httpMetadata?: {
+    contentType?: string;
+    cacheControl?: string;
+    contentDisposition?: string;
+    contentEncoding?: string;
+    contentLanguage?: string;
+  };
+  customMetadata?: Record<string, string>;
+  md5?: string;
+}
+
+export interface R2GetOptions {
+  onlyIf?: R2Conditional;
+  range?: R2Range;
+}
+
+export interface R2Conditional {
+  etagMatches?: string;
+  etagDoesNotMatch?: string;
+  uploadedBefore?: Date;
+  uploadedAfter?: Date;
+}
+
+export interface R2Range {
+  offset?: number;
+  length?: number;
+  suffix?: number;
+}
+
+export interface R2Object {
+  key: string;
+  version: string;
+  size: number;
+  etag: string;
+  httpEtag: string;
+  checksums: R2Checksums;
+  uploaded: Date;
+  httpMetadata?: Record<string, string>;
+  customMetadata?: Record<string, string>;
+}
+
+export interface R2ObjectBody extends R2Object {
+  body: ReadableStream;
+  bodyUsed: boolean;
+  arrayBuffer(): Promise<ArrayBuffer>;
+  text(): Promise<string>;
+  json<T>(): Promise<T>;
+  blob(): Promise<Blob>;
+}
+
+export interface R2Checksums {
+  md5?: ArrayBuffer;
+}
+
+export interface R2Objects {
+  objects: R2Object[];
+  truncated: boolean;
+  cursor?: string;
+  delimitedPrefixes: string[];
+}
+
+export interface R2ListOptions {
+  limit?: number;
+  prefix?: string;
+  cursor?: string;
+  delimiter?: string;
+  include?: ("httpMetadata" | "customMetadata")[];
+}
+
+// Config interface
+export interface R2Config {
+  publicUrl: string;
+}
+
+// Upload result interface
 export interface ImageUploadResult {
   success: boolean;
   r2Key: string;
@@ -15,15 +98,26 @@ export interface ImageUploadResult {
   error?: string;
 }
 
+/**
+ * R2ImageClient - R2 storage client for image management
+ *
+ * Usage in Hono routes:
+ * ```typescript
+ * const r2Client = createR2Client(c.env.R2, { publicUrl: c.env.R2_PUBLIC_URL });
+ * await r2Client.uploadImage("image-123", buffer, "image/png");
+ * ```
+ */
 export class R2ImageClient {
+  private bucket: R2Bucket | null;
   private config: R2Config;
 
-  constructor(config: R2Config) {
+  constructor(bucket: R2Bucket | null, config: R2Config) {
+    this.bucket = bucket;
     this.config = config;
   }
 
   /**
-   * 上传图片到R2存储 - 使用原生 R2 Workers API
+   * Upload image to R2 storage
    */
   async uploadImage(
     imageId: string,
@@ -33,17 +127,14 @@ export class R2ImageClient {
     try {
       const r2Key = `images/${imageId}`;
 
-      // 获取 R2 绑定
-      const r2Bucket = await this.getR2Bucket();
-      if (!r2Bucket) {
+      if (!this.bucket) {
         throw new Error("R2 bucket binding not available");
       }
 
-      // 使用原生 R2 API 上传
-      const result = await r2Bucket.put(r2Key, imageBuffer, {
+      const result = await this.bucket.put(r2Key, imageBuffer, {
         httpMetadata: {
           contentType: contentType,
-          cacheControl: "public, max-age=31536000, immutable", // 1年缓存
+          cacheControl: "public, max-age=31536000, immutable",
         },
         customMetadata: {
           uploadedAt: new Date().toISOString(),
@@ -79,15 +170,14 @@ export class R2ImageClient {
   }
 
   /**
-   * 检查图片是否存在
+   * Check if image exists in R2
    */
   async imageExists(imageId: string): Promise<boolean> {
     try {
-      const r2Key = `images/${imageId}`;
-      const r2Bucket = await this.getR2Bucket();
-      if (!r2Bucket) return false;
+      if (!this.bucket) return false;
 
-      const object = await r2Bucket.head(r2Key);
+      const r2Key = `images/${imageId}`;
+      const object = await this.bucket.head(r2Key);
       return object !== null;
     } catch (error) {
       console.error(`Error checking image existence: ${imageId}`, error);
@@ -96,7 +186,7 @@ export class R2ImageClient {
   }
 
   /**
-   * 获取图片URL
+   * Get public URL for an image
    */
   getImageUrl(imageId: string): string {
     const r2Key = `images/${imageId}`;
@@ -104,14 +194,13 @@ export class R2ImageClient {
   }
 
   /**
-   * 删除R2中的图片
+   * Delete image from R2
    */
   async deleteImage(r2Key: string): Promise<boolean> {
     try {
-      const r2Bucket = await this.getR2Bucket();
-      if (!r2Bucket) return false;
+      if (!this.bucket) return false;
 
-      await r2Bucket.delete(r2Key);
+      await this.bucket.delete(r2Key);
       console.log(`Successfully deleted from R2: ${r2Key}`);
       return true;
     } catch (error) {
@@ -121,8 +210,7 @@ export class R2ImageClient {
   }
 
   /**
-   * 批量删除R2中的图片 - Phase 4.3 优化
-   * 利用R2原生批量删除API，显著提升性能
+   * Batch delete images from R2
    */
   async batchDeleteImages(imageIds: string[]): Promise<{
     success: boolean[];
@@ -140,25 +228,21 @@ export class R2ImageClient {
     }
 
     try {
-      const r2Bucket = await this.getR2Bucket();
-      if (!r2Bucket) {
+      if (!this.bucket) {
         result.errors.push("R2 bucket not available");
         return result;
       }
 
-      // 转换为R2键名
       const r2Keys = imageIds.map((id) => `images/${id}`);
 
       console.log(`🚀 Batch deleting ${imageIds.length} images from R2`);
       const startTime = Date.now();
 
-      // 使用R2原生批量删除API
-      await r2Bucket.delete(r2Keys);
+      await this.bucket.delete(r2Keys);
 
       const duration = Date.now() - startTime;
       console.log(`✅ Batch delete completed in ${duration}ms`);
 
-      // 标记所有删除为成功 (R2批量删除不返回单个结果)
       result.success.fill(true);
       result.totalDeleted = imageIds.length;
 
@@ -176,7 +260,7 @@ export class R2ImageClient {
   }
 
   /**
-   * 批量上传图片（用于迁移）
+   * Batch upload images
    */
   async batchUpload(
     images: Array<{
@@ -187,7 +271,7 @@ export class R2ImageClient {
   ): Promise<ImageUploadResult[]> {
     const results: ImageUploadResult[] = [];
 
-    // 并行上传，但限制并发数为3避免过载
+    // Parallel upload with concurrency limit of 3
     const chunks = this.chunkArray(images, 3);
 
     for (const chunk of chunks) {
@@ -203,25 +287,23 @@ export class R2ImageClient {
   }
 
   /**
-   * 获取R2使用统计信息
+   * Get R2 storage statistics
    */
   async getStorageStats(): Promise<{
     totalImages: number;
     estimatedSize: string;
   }> {
     try {
-      const r2Bucket = await this.getR2Bucket();
-      if (!r2Bucket) {
+      if (!this.bucket) {
         return {
           totalImages: 0,
-          estimatedSize: "未知",
+          estimatedSize: "Unknown",
         };
       }
 
-      // 列出所有图片
-      const listResult = await r2Bucket.list({
+      const listResult = await this.bucket.list({
         prefix: "images/",
-        limit: 1000, // R2 最大限制
+        limit: 1000,
       });
 
       const totalImages = listResult.objects.length;
@@ -238,47 +320,41 @@ export class R2ImageClient {
       console.error("Error getting storage stats:", error);
       return {
         totalImages: 0,
-        estimatedSize: "未知",
+        estimatedSize: "Unknown",
       };
     }
   }
 
   /**
-   * 获取 R2 Bucket 绑定 - Cloudflare Workers 环境
+   * Get image data from R2
    */
-  private async getR2Bucket(): Promise<R2Bucket | null> {
+  async getImage(imageId: string): Promise<{
+    data: ArrayBuffer;
+    contentType: string;
+  } | null> {
     try {
-      // 在 Cloudflare Workers 环境中获取 R2 绑定
-      if (typeof globalThis !== "undefined" && "R2" in globalThis) {
-        return (globalThis as any).R2;
-      }
+      if (!this.bucket) return null;
 
-      // 尝试通过 OpenNext 上下文获取
-      if (typeof process !== "undefined" && process.env) {
-        try {
-          const { getCloudflareContext } = await import(
-            "@opennextjs/cloudflare"
-          );
-          const context = await getCloudflareContext({ async: true });
-          const env = context.env as any;
+      const r2Key = `images/${imageId}`;
+      const object = await this.bucket.get(r2Key);
 
-          if (env.R2) {
-            console.log("Found R2 binding through OpenNext context");
-            return env.R2;
-          }
-        } catch (contextError) {
-          console.warn("Failed to get Cloudflare context:", contextError);
-        }
-      }
+      if (!object) return null;
 
-      console.warn(
-        "R2 bucket binding not found. Make sure R2 is properly configured in wrangler.jsonc"
-      );
-      return null;
+      return {
+        data: await object.arrayBuffer(),
+        contentType: object.httpMetadata?.contentType || "image/png",
+      };
     } catch (error) {
-      console.error("Failed to get R2 bucket binding:", error);
+      console.error(`Error getting image: ${imageId}`, error);
       return null;
     }
+  }
+
+  /**
+   * Check if bucket is available
+   */
+  isAvailable(): boolean {
+    return this.bucket !== null;
   }
 
   private chunkArray<T>(array: T[], size: number): T[][] {
@@ -290,49 +366,49 @@ export class R2ImageClient {
   }
 }
 
-// 全局R2客户端实例
-let r2Client: R2ImageClient | null = null;
+/**
+ * Factory function to create R2ImageClient from Hono context
+ *
+ * @param r2Binding - R2 bucket from c.env.R2
+ * @param config - Configuration including public URL
+ */
+export function createR2Client(
+  r2Binding?: R2Bucket,
+  config?: Partial<R2Config>
+): R2ImageClient {
+  const fullConfig: R2Config = {
+    publicUrl: config?.publicUrl || "",
+  };
 
-export function getR2Client(): R2ImageClient {
-  if (!r2Client) {
-    const config: R2Config = {
-      publicUrl: process.env.R2_PUBLIC_URL || "",
-    };
-
-    // 验证必要的环境变量
-    const requiredVars = ["R2_PUBLIC_URL"];
-    const missingVars = requiredVars.filter((varName) => !process.env[varName]);
-
-    if (missingVars.length > 0) {
-      console.warn(
-        `Missing R2 environment variables: ${missingVars.join(
-          ", "
-        )}. R2 functionality will be limited.`
-      );
-    }
-
-    r2Client = new R2ImageClient(config);
+  if (!fullConfig.publicUrl) {
+    console.warn(
+      "R2_PUBLIC_URL not configured. Public URLs will not be available."
+    );
   }
 
-  return r2Client;
+  return new R2ImageClient(r2Binding || null, fullConfig);
 }
 
-// 便捷函数
+// Convenience functions for simple operations
 export async function uploadImageToR2(
+  r2Binding: R2Bucket,
+  publicUrl: string,
   imageId: string,
   imageBuffer: ArrayBuffer,
   contentType: string
 ): Promise<ImageUploadResult> {
-  const client = getR2Client();
+  const client = createR2Client(r2Binding, { publicUrl });
   return client.uploadImage(imageId, imageBuffer, contentType);
 }
 
-export async function checkImageInR2(imageId: string): Promise<boolean> {
-  const client = getR2Client();
+export async function checkImageInR2(
+  r2Binding: R2Bucket,
+  imageId: string
+): Promise<boolean> {
+  const client = createR2Client(r2Binding);
   return client.imageExists(imageId);
 }
 
-export function getR2ImageUrl(imageId: string): string {
-  const client = getR2Client();
-  return client.getImageUrl(imageId);
+export function getR2ImageUrl(publicUrl: string, imageId: string): string {
+  return `${publicUrl}/images/${imageId}`;
 }

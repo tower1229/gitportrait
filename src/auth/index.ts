@@ -25,6 +25,19 @@ export function createAuth(env: Bindings) {
         clientId: env.GITHUB_ID,
         clientSecret: env.GITHUB_SECRET,
         scope: ["read:user", "user:email"],
+        // Map GitHub profile to our user model
+        mapProfileToUser: (profile) => {
+          return {
+            name: profile.name || profile.login,
+            email: profile.email,
+            image: profile.avatar_url,
+            // Custom fields for our users table
+            githubId: String(profile.id),
+            username: profile.login,
+            displayName: profile.name || profile.login,
+            avatarUrl: profile.avatar_url,
+          };
+        },
       },
     },
     session: {
@@ -39,19 +52,23 @@ export function createAuth(env: Bindings) {
       additionalFields: {
         githubId: {
           type: "string",
-          required: false,
+          required: true,
+          input: true,
         },
         username: {
           type: "string",
-          required: false,
+          required: true,
+          input: true,
         },
         displayName: {
           type: "string",
           required: false,
+          input: true,
         },
         avatarUrl: {
           type: "string",
-          required: false,
+          required: true,
+          input: true,
         },
       },
     },
