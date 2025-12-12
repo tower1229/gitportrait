@@ -16,9 +16,46 @@ export default defineConfig(({ mode }) => {
         outDir: "dist",
       },
       resolve: {
-        alias: {
-          "@": path.resolve(__dirname, "./src"),
-        },
+        alias: [
+          {
+            find: "@/lib",
+            replacement: path.resolve(__dirname, "./src/client/lib"),
+          },
+          {
+            find: "@/components",
+            replacement: path.resolve(__dirname, "./src/client/components"),
+          },
+          {
+            find: "@/hooks",
+            replacement: path.resolve(__dirname, "./src/client/hooks"),
+          },
+          {
+            find: "@/contexts",
+            replacement: path.resolve(__dirname, "./src/client/contexts"),
+          },
+          {
+            find: "@/constants",
+            replacement: path.resolve(__dirname, "./src/client/constants"),
+          },
+          {
+            find: "@/types",
+            replacement: path.resolve(__dirname, "./src/shared/types"),
+          },
+          {
+            find: "@/client",
+            replacement: path.resolve(__dirname, "./src/client"),
+          },
+          { find: "@/api", replacement: path.resolve(__dirname, "./src/api") },
+          {
+            find: "@/services",
+            replacement: path.resolve(__dirname, "./src/services"),
+          },
+          {
+            find: "@/shared",
+            replacement: path.resolve(__dirname, "./src/shared"),
+          },
+          { find: "@", replacement: path.resolve(__dirname, "./src") },
+        ],
       },
     };
   }
@@ -26,9 +63,52 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     resolve: {
-      alias: {
-        "@": path.resolve(__dirname, "./src"),
-      },
+      alias: [
+        // More specific paths must come first
+        {
+          find: "@/lib",
+          replacement: path.resolve(__dirname, "./src/client/lib"),
+        },
+        {
+          find: "@/components",
+          replacement: path.resolve(__dirname, "./src/client/components"),
+        },
+        {
+          find: "@/hooks",
+          replacement: path.resolve(__dirname, "./src/client/hooks"),
+        },
+        {
+          find: "@/contexts",
+          replacement: path.resolve(__dirname, "./src/client/contexts"),
+        },
+        {
+          find: "@/stores",
+          replacement: path.resolve(__dirname, "./src/client/stores"),
+        },
+        {
+          find: "@/constants",
+          replacement: path.resolve(__dirname, "./src/shared/constants"),
+        },
+        {
+          find: "@/types",
+          replacement: path.resolve(__dirname, "./src/shared/types"),
+        },
+        {
+          find: "@/client",
+          replacement: path.resolve(__dirname, "./src/client"),
+        },
+        { find: "@/api", replacement: path.resolve(__dirname, "./src/api") },
+        {
+          find: "@/services",
+          replacement: path.resolve(__dirname, "./src/services"),
+        },
+        {
+          find: "@/shared",
+          replacement: path.resolve(__dirname, "./src/shared"),
+        },
+        // Generic @ alias must come last
+        { find: "@", replacement: path.resolve(__dirname, "./src") },
+      ],
     },
     build: {
       outDir: "dist/client",
@@ -39,6 +119,8 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      port: 3000,
+      open: true,
       proxy: {
         "/api": {
           target: "http://localhost:8787",
