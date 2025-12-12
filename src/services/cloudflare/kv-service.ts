@@ -1,7 +1,11 @@
 // Cloudflare KV service client for Hono architecture
 // Adapted from original project to work with Hono Context bindings
 
-// KV Namespace interface matching Cloudflare Workers
+/**
+ * KV Namespace interface matching Cloudflare Workers
+ * This is a minimal interface that's compatible with Cloudflare's KVNamespace type
+ * The `any` types are intentional to ensure compatibility with Cloudflare's generic types
+ */
 export interface KVNamespace {
   get(key: string, options?: { type: "json" }): Promise<any>;
   get<T>(key: string, options: { type: "json" }): Promise<T | null>;
@@ -25,6 +29,13 @@ export interface KVNamespace {
     cursor?: string;
   }>;
 }
+
+/**
+ * Type alias for any KV namespace binding from Cloudflare
+ * Use this when accepting KV bindings from Hono context
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyKVNamespace = KVNamespace | any;
 
 // KV metadata type
 export interface KVMetadata {
@@ -223,14 +234,14 @@ import { MemoryKVStore } from "./kv-service-memory";
  * @returns KVClient instance
  */
 export function createKVClient(
-  kvBinding?: KVNamespace,
+  kvBinding?: AnyKVNamespace,
   options: { logger?: Console } = {}
 ): KVClient {
   const { logger = console } = options;
 
   // If KV binding provided, use Cloudflare KV
   if (kvBinding) {
-    return new CloudflareKVBindingClient(kvBinding, logger);
+    return new CloudflareKVBindingClient(kvBinding as KVNamespace, logger);
   }
 
   // Fallback to memory store

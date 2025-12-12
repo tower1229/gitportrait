@@ -306,6 +306,92 @@ export function createAuth(env: Bindings) {
 }
 ```
 
+## Post-Login Data Initialization
+
+After a successful GitHub OAuth login, GitPortrait automatically initializes user data in the background using Cloudflare Workers' `waitUntil`:
+
+```
+┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
+│  OAuth Callback │────▶│  Session Create │────▶│   waitUntil     │
+│    (GitHub)     │     │     (Hook)      │     │  (Background)   │
+└─────────────────┘     └─────────────────┘     └─────────────────┘
+                                                        │
+                        ┌───────────────────────────────┴───────────┐
+                        │                                           │
+                        ▼                                           ▼
+              ┌─────────────────┐                        ┌─────────────────┐
+              │  Basic Data     │                        │  Extended Data  │
+              │  (UserService)  │                        │ (ExtendedSvc)   │
+              └─────────────────┘                        └─────────────────┘
+```
+
+### Implementation
+
+```typescript
+// src/auth/index.ts
+export function createAuth(env: Bindings, options: CreateAuthOptions = {}) {
+  const { executionContext } = options;
+
+  return betterAuth({
+    // ...configuration...
+    databaseHooks: {
+      session: {
+        create: {
+          after: async (session) => {
+            if (executionContext) {
+              // Non-blocking background initialization
+              executionContext.waitUntil(
+                initializeUserGitHubData(env, session.userId)
+              );
+            }
+          },
+        },
+      },
+    },
+  });
+}
+
+async function initializeUserGitHubData(env: Bindings, userId: string) {
+  // Step 1: Basic data (user profile, contributions, scores)
+  const userDataService = createUserDataService(env.DB, env.KV, env.GITHUB_TOKENS);
+  await userDataService.initializeUserDataSilently(userId);
+
+  // Step 2: Extended data (repos, commits, README, tech stack)
+  const extendedService = createGitHubExtendedService(env.DB, env.KV, env.GITHUB_TOKENS);
+  const status = await extendedService.checkExtendedDataStatus(userId);
+  if (!status.exists || status.needsUpdate) {
+    await extendedService.silentCheckAndUpdate(userId);
+  }
+}
+```
+
+### Independent Data Completeness
+
+Basic data and extended data are **independently tracked** for completeness:
+
+| Data Type     | Status Table         | Check Method                    |
+| ------------- | -------------------- | ------------------------------- |
+| Basic Data    | `contribute_datas`   | `checkDataStatus(userId)`       |
+| Extended Data | `github_extended_datas` | `checkExtendedDataStatus(userId)` |
+
+**Scenario Example**: If basic data exists but extended data is missing (e.g., after code update), re-login will:
+1. Skip basic data (already exists, not expired)
+2. Fetch extended data (missing)
+
+### Request Deduplication
+
+Both services implement request deduplication using `updateStatus` field:
+
+```typescript
+// Status values: 'pending' | 'updating' | 'completed' | 'failed'
+
+// If status is 'updating', skip duplicate fetch
+if (status.updateStatus === 'updating') {
+  console.log('Already updating, skipping');
+  return;
+}
+```
+
 ## Related Documentation
 
 - [Backend Architecture](../architecture/backend.md)

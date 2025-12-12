@@ -116,36 +116,82 @@ interface GitHubProfile {
 }
 ```
 
-### Extended Data
+### Extended Data (V5)
+
+Extended data provides detailed information for AI analysis and advanced features:
 
 ```typescript
 interface GitHubExtendedData {
-  // Repository statistics
-  totalStars: number;
-  totalForks: number;
-  topLanguages: Array<{ name: string; bytes: number; percentage: number }>;
+  // Metadata
+  version: string; // Data format version (e.g., "1.1.0")
+  fetchedAt: number; // Timestamp when data was fetched
+  username: string; // GitHub username
 
-  // Contribution data
-  contributionCalendar: {
-    totalContributions: number;
-    weeks: Array<{
-      contributionDays: Array<{
-        date: string;
-        contributionCount: number;
-        contributionLevel: string;
-      }>;
-    }>;
-  };
+  // Repository Details
+  recentRepositories: RepositoryDetailData[]; // Recently updated repos (max 10)
+  popularRepositories: RepositoryDetailData[]; // Most starred repos (max 10)
 
-  // Calculated scores
-  scores: {
-    overall: number;
-    activity: number;
-    influence: number;
-    consistency: number;
-    diversity: number;
-    quality: number;
-  };
+  // Contribution Details
+  commits: CommitDetailData[]; // Recent commits (max 500)
+  readmes: ReadmeDetailData[]; // Repository README contents
+  techStackFiles: TechStackFileData[]; // package.json, Cargo.toml, etc.
+  timeStats: TimeStatsData[]; // Commit time distribution
+
+  // Analysis Results
+  projectTypeAnalysis: ProjectTypeResult; // Detected project types
+  techStackAnalysis: TechStackResult; // Detected tech stack
+  analysisMetadata: AnalysisMetadata; // Analysis quality info
+}
+
+interface RepositoryDetailData {
+  name: string;
+  fullName: string;
+  description: string;
+  language: string;
+  stargazersCount: number;
+  forksCount: number;
+  topics: string[];
+  hasReadme: boolean;
+  readmeContent?: string;
+  createdAt: string;
+  updatedAt: string;
+  pushedAt: string;
+}
+
+interface CommitDetailData {
+  sha: string;
+  message: string;
+  author: { name: string; email: string; date: string };
+  committer: { name: string; email: string; date: string };
+  repository: string;
+}
+
+interface TechStackFileData {
+  repository: string;
+  name: string;
+  fileType: TechStackFileType; // 'package.json', 'Cargo.toml', etc.
+  content: string; // Base64 encoded
+  size: number;
+}
+
+interface TimeStatsData {
+  repository: string;
+  punchCard: [number, number, number][]; // [day, hour, commits]
+  commitActivity: CommitActivityWeek[];
+  contributors: ContributorStats[];
+}
+```
+
+### Extended Data Status
+
+```typescript
+interface ExtendedDataStatusInfo {
+  exists: boolean; // Data record exists
+  expired: boolean; // Data has expired (>30 days)
+  needsUpdate: boolean; // Data should be refreshed
+  lastFetchedAt?: number; // Last successful fetch timestamp
+  expiresAt?: number; // When data expires
+  updateStatus?: ExtendedDataStatus; // 'pending' | 'updating' | 'completed' | 'failed'
 }
 ```
 
@@ -196,31 +242,256 @@ function Dashboard() {
 
 ## Caching Strategy
 
-### KV Cache (Edge)
+GitPortrait uses a three-layer caching architecture for optimal performance:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Three-Layer Cache                        │
+├─────────────────┬───────────────────┬─────────────────────-─┤
+│   L1: KV Cache  │  L2: D1 Database  │  L3: GitHub API       │
+│   (Edge, Fast)  │  (Persistent)     │  (Source of Truth)    │
+│   TTL: 30 days  │  Expiry: 30 days  │  Rate Limited         │
+└─────────────────┴───────────────────┴───────────────────────┘
+```
+
+### KV Cache (L1 - Edge)
 
 ```typescript
 // Cache key format
-`github:user:${userId}` // Basic profile
-`github:extended:${userId}` // Extended data
-`github:repos:${userId}`; // Repository list
+`vk-cache:github_extended:${userId}`; // Extended data
 
-// TTL
-const CACHE_TTL = 3600; // 1 hour
+// Configuration (src/constants/github-extended-cache.ts)
+export const KV_EXTENDED_CACHE_CONFIG = {
+  TTL_SECONDS: 30 * 24 * 60 * 60, // 30 days
+  KEY_PREFIX: "github_extended:",
+};
 ```
 
-### D1 Database (Persistent)
+### D1 Database (L2 - Persistent)
 
 ```sql
--- User data stored for historical comparison
-CREATE TABLE user_github_data (
+-- Extended data stored in github_extended_datas table
+CREATE TABLE github_extended_datas (
   id TEXT PRIMARY KEY,
-  user_id TEXT REFERENCES user(id),
-  login TEXT,
-  data JSON,
-  extended_data JSON,
-  fetched_at INTEGER,
+  user_id TEXT REFERENCES users(id),
+
+  -- JSON-encoded extended data fields
+  recent_repositories_data TEXT,
+  popular_repositories_data TEXT,
+  commits_data TEXT,
+  readme_data TEXT,
+  tech_stack_files_data TEXT,
+  time_stats_data TEXT,
+
+  -- Analysis results
+  project_type_data TEXT,
+  tech_stack_data TEXT,
+  analysis_metadata TEXT,
+
+  -- Metadata
+  data_version TEXT DEFAULT '1.0.0',
+  fetched_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  update_status TEXT DEFAULT 'pending',
+  error_message TEXT,
+
+  -- Statistics
+  repositories_count INTEGER DEFAULT 0,
+  commits_count INTEGER DEFAULT 0,
+
+  -- Timestamps
+  created_at INTEGER,
   updated_at INTEGER
 );
+```
+
+### Cache Flow
+
+```typescript
+// Reading data:
+async function getExtendedData(userId: string) {
+  // 1. Try L1 (KV Cache)
+  const cached = await kvCache.get(userId);
+  if (cached) return cached;
+
+  // 2. Try L2 (Database)
+  const dbData = await db.getExtendedDataFromDb(userId);
+  if (dbData && !isExpired(dbData.expiresAt)) {
+    // Async write to L1
+    kvCache.setAsync(userId, dbData);
+    return dbData;
+  }
+
+  // 3. Fetch from L3 (GitHub API)
+  const freshData = await fetchFromGitHub(userId);
+  await saveToDatabase(userId, freshData);
+  kvCache.setAsync(userId, freshData);
+  return freshData;
+}
+```
+
+## Service Architecture
+
+### Extended Data Service
+
+The `GitHubExtendedService` provides a unified interface for extended data management:
+
+```typescript
+// src/services/github/extended-service.ts
+import { createGitHubExtendedService } from "@services/github";
+
+// In Hono routes:
+github.get("/extended", authMiddleware, async (c) => {
+  const extendedService = createGitHubExtendedService(
+    c.env.DB, // D1 database binding
+    c.env.KV, // KV namespace binding
+    c.env.GITHUB_TOKENS // GitHub tokens
+  );
+
+  const data = await extendedService.getExtendedData(user.id);
+  return c.json({ success: true, data });
+});
+```
+
+### Key Methods
+
+| Method                            | Description                                |
+| --------------------------------- | ------------------------------------------ |
+| `checkExtendedDataStatus(userId)` | Check if extended data exists and is valid |
+| `getExtendedData(userId)`         | Get extended data (waits if updating)      |
+| `silentCheckAndUpdate(userId)`    | Check and update if needed (non-blocking)  |
+| `forceUpdateExtendedData(userId)` | Force refresh regardless of status         |
+| `invalidateUserCaches(userId)`    | Clear all caches for user                  |
+
+## Data Completeness & Status Management
+
+### Independent Data Tracking
+
+GitPortrait tracks basic data and extended data **independently**, allowing partial updates:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│               Data Completeness Matrix                       │
+├───────────────┬────────────────────┬────────────────────────┤
+│   Data Type   │   Storage Table    │   Status Check         │
+├───────────────┼────────────────────┼────────────────────────┤
+│ Basic Data    │ contribute_datas   │ checkDataStatus()      │
+│ Extended Data │ github_extended_datas │ checkExtendedDataStatus() │
+└───────────────┴────────────────────┴────────────────────────┘
+```
+
+### Status Fields
+
+Both tables include an `updateStatus` field for request deduplication:
+
+```sql
+-- Status values
+'pending'   -- Initial state, needs data fetch
+'updating'  -- Currently fetching data (prevents duplicates)
+'completed' -- Data fetch successful
+'failed'    -- Data fetch failed (will retry on next request)
+```
+
+### Status Check Logic
+
+```typescript
+// Basic data status check
+interface DataStatus {
+  exists: boolean;        // Record exists in database
+  expired: boolean;       // Data older than TTL (30 days)
+  needsUpdate: boolean;   // expired || failed
+  updateStatus?: 'pending' | 'updating' | 'completed' | 'failed';
+}
+
+// Extended data status check
+interface ExtendedDataStatus {
+  exists: boolean;
+  expired: boolean;
+  needsUpdate: boolean;   // expired || failed || pending
+  lastFetchedAt?: number;
+  expiresAt?: number;
+  updateStatus?: ExtendedDataStatus;
+}
+```
+
+### Request Deduplication
+
+When multiple requests arrive simultaneously:
+
+```typescript
+// In UserDataService
+async getUserCompleteData(userId: string) {
+  const status = await this.checkDataStatus(userId);
+
+  // If already updating, wait for completion instead of duplicate fetch
+  if (status.updateStatus === 'updating') {
+    return await this.waitForCompletion(userId, 30000);
+  }
+
+  // Mark as updating before fetch
+  if (status.needsUpdate) {
+    await this.markAsUpdating(userId);
+    // ... fetch data ...
+  }
+}
+```
+
+### Scenarios
+
+| Scenario                          | Basic Data | Extended Data | Action on Login        |
+| --------------------------------- | ---------- | ------------- | ---------------------- |
+| New user (first login)            | Missing    | Missing       | Fetch both             |
+| Returning user (data fresh)       | Exists     | Exists        | Skip both              |
+| Returning user (data expired)     | Expired    | Expired       | Refresh both           |
+| Code update (extended added)      | Exists     | Missing       | Skip basic, fetch ext  |
+| Partial failure                   | Exists     | Failed        | Skip basic, retry ext  |
+
+### Extended Fetch Service
+
+The `ExtendedFetchService` handles actual GitHub API calls:
+
+```typescript
+// src/services/github/extended-fetch.ts
+const fetchService = createExtendedFetchService(githubTokens);
+
+// Fetches detailed data:
+// - Repository details (recent + popular)
+// - Commit history via Search API
+// - README content
+// - Tech stack files (package.json, etc.)
+// - Time statistics (punch card, activity)
+const extendedData = await fetchService.fetchExtendedGitHubData(
+  username,
+  repositories
+);
+```
+
+### Data Flow
+
+```
+User Request → API Route → GitHubExtendedService
+                                    │
+                    ┌───────────────┼───────────────┐
+                    ▼               ▼               ▼
+              Check Cache    Check Database    Check Status
+                    │               │               │
+                    └───────────────┴───────────────┘
+                                    │
+                            Data Available?
+                          /                 \
+                        Yes                  No
+                         │                    │
+                    Return Data        Trigger Update
+                                              │
+                                    ExtendedFetchService
+                                              │
+                                       GitHub API
+                                              │
+                                    Save to Database
+                                              │
+                                    Update KV Cache
+                                              │
+                                     Return Data
 ```
 
 ## Token Management

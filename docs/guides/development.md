@@ -44,6 +44,8 @@ Complete guide for local development of GitPortrait v2.
 | `yarn db:generate`    | Generate new migration from schema changes |
 | `yarn db:push`        | Apply migrations to local D1 database      |
 | `yarn db:push-remote` | Apply migrations to production D1          |
+| `yarn db:reset-data`  | Clear all data in local D1 (keeps schema)  |
+| `yarn db:reset-user`  | Clear only user-related data for testing   |
 
 ### Utilities
 
@@ -160,6 +162,34 @@ yarn clean:cache
 # Reapply migrations
 yarn db:push
 ```
+
+### Testing GitHub Data Initialization
+
+To test the post-login data initialization flow:
+
+```bash
+# Method 1: Reset only user data (faster, recommended)
+yarn db:reset-user
+
+# Method 2: Reset all data
+yarn db:reset-data
+
+# Then restart dev server and log in again
+yarn dev
+```
+
+After logging in, check terminal logs for:
+
+```
+🔄 [Auth Hook] Initializing GitHub data for user xxx
+📊 [Auth Hook] Step 1: Fetching basic GitHub data...
+✅ [Auth Hook] Basic GitHub data completed for xxx
+📊 [Auth Hook] Step 2: Fetching extended GitHub data...
+✅ [Auth Hook] Extended GitHub data initiated for xxx
+✅ [Auth Hook] All GitHub data initialization completed for xxx
+```
+
+**Partial Data Testing**: If you only want to test extended data fetch (basic data already exists), simply log out and log back in - the system will skip basic data and only fetch missing extended data.
 
 ## API Development
 

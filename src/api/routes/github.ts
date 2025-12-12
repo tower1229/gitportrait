@@ -2,7 +2,10 @@ import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { createUserDataService } from "../../services/user-data-service";
-import { createGitHubService } from "../../services/github";
+import {
+  createGitHubService,
+  createGitHubExtendedService,
+} from "../../services/github";
 
 const github = new Hono<{ Bindings: Bindings }>();
 
@@ -35,6 +38,37 @@ github.get("/data", authMiddleware, async (c) => {
     return c.json(
       {
         error: error instanceof Error ? error.message : "Failed to fetch data",
+      },
+      500
+    );
+  }
+});
+
+// GET /api/github/data/status - Check user's data status (for debugging)
+github.get("/data/status", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    const userDataService = createUserDataService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+
+    const status = await userDataService.checkDataStatus(user.id);
+
+    return c.json({
+      success: true,
+      data: {
+        userId: user.id,
+        ...status,
+      },
+    });
+  } catch (error) {
+    console.error("Error checking data status:", error);
+    return c.json(
+      {
+        error: error instanceof Error ? error.message : "Failed to check status",
       },
       500
     );
@@ -86,42 +120,90 @@ github.get("/extended", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
-    // Extended data service would be called here
-    // For now, return the complete data which includes language stats
-    const userDataService = createUserDataService(
+    const startTime = Date.now();
+
+    const extendedService = createGitHubExtendedService(
       c.env.DB,
       c.env.KV,
       c.env.GITHUB_TOKENS
     );
 
-    const result = await userDataService.getUserCompleteData(user.id);
+    // Get extended data
+    const extendedData = await extendedService.getExtendedData(user.id);
+    const processingTime = Date.now() - startTime;
 
-    if (!result.success) {
-      return c.json({ error: result.error }, 500);
+    if (!extendedData) {
+      // Check status for better error message
+      const status = await extendedService.checkExtendedDataStatus(user.id);
+
+      return c.json(
+        {
+          success: false,
+          error:
+            status.updateStatus === "updating"
+              ? "Data is being processed. Please try again in a few moments."
+              : "Extended data not available. Please try refreshing your data.",
+          metadata: {
+            processingTime,
+            status,
+            dataSize: {
+              recentRepositories: 0,
+              popularRepositories: 0,
+              commits: 0,
+              readmes: 0,
+              techStackFiles: 0,
+              timeStats: 0,
+              hasProjectTypeAnalysis: false,
+              hasTechStackAnalysis: false,
+              hasAnalysisMetadata: false,
+            },
+          },
+        },
+        status.updateStatus === "updating" ? 202 : 404
+      );
     }
 
     return c.json({
       success: true,
-      data: {
-        languageStats: result.data?.userData?.languageStats,
-        contributionData: {
-          commits: result.data?.userData?.commits,
-          pullRequests: result.data?.userData?.pullRequests,
-          issues: result.data?.userData?.issues,
-          reviews: result.data?.userData?.reviews,
-          contributedRepos: result.data?.userData?.contributedRepos,
+      data: extendedData,
+      metadata: {
+        processingTime,
+        dataSize: {
+          recentRepositories: extendedData.recentRepositories.length,
+          popularRepositories: extendedData.popularRepositories.length,
+          commits: extendedData.commits.length,
+          readmes: extendedData.readmes.length,
+          techStackFiles: extendedData.techStackFiles.length,
+          timeStats: extendedData.timeStats.length,
+          hasProjectTypeAnalysis: !!extendedData.projectTypeAnalysis,
+          hasTechStackAnalysis: !!extendedData.techStackAnalysis,
+          hasAnalysisMetadata: !!extendedData.analysisMetadata,
         },
-        scores: result.data?.multiDimensionScore,
       },
     });
   } catch (error) {
     console.error("Error fetching extended GitHub data:", error);
     return c.json(
       {
+        success: false,
         error:
           error instanceof Error
             ? error.message
             : "Failed to fetch extended data",
+        metadata: {
+          processingTime: 0,
+          dataSize: {
+            recentRepositories: 0,
+            popularRepositories: 0,
+            commits: 0,
+            readmes: 0,
+            techStackFiles: 0,
+            timeStats: 0,
+            hasProjectTypeAnalysis: false,
+            hasTechStackAnalysis: false,
+            hasAnalysisMetadata: false,
+          },
+        },
       },
       500
     );
@@ -133,39 +215,103 @@ github.post("/extended", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
-    const userDataService = createUserDataService(
+    const startTime = Date.now();
+
+    // Parse request body for forceUpdate flag
+    let forceUpdate = false;
+    try {
+      const body = await c.req.json();
+      forceUpdate = body.forceUpdate === true;
+    } catch {
+      // If no body or parsing fails, use default
+      forceUpdate = false;
+    }
+
+    console.log(
+      `🔄 [GitHub Extended API] ${
+        forceUpdate ? "Force" : "Conditional"
+      } update for ${user.id}`
+    );
+
+    const extendedService = createGitHubExtendedService(
       c.env.DB,
       c.env.KV,
       c.env.GITHUB_TOKENS
     );
 
-    // Invalidate caches and force refresh
-    await userDataService.invalidateUserCaches(user.id);
-
-    const result = await userDataService.getUserCompleteData(user.id, {
-      forceRefresh: true,
-    });
-
-    if (!result.success) {
-      return c.json({ error: result.error }, 500);
+    if (forceUpdate) {
+      await extendedService.forceUpdateExtendedData(user.id);
+    } else {
+      await extendedService.silentCheckAndUpdate(user.id);
     }
+
+    const processingTime = Date.now() - startTime;
+
+    // Get status after update
+    const status = await extendedService.checkExtendedDataStatus(user.id);
 
     return c.json({
       success: true,
-      message: "Extended data updated successfully",
-      data: {
-        languageStats: result.data?.userData?.languageStats,
-        scores: result.data?.multiDimensionScore,
+      message: `Data refresh completed successfully${
+        forceUpdate ? " (forced update)" : ""
+      }`,
+      status,
+      metadata: {
+        processingTime,
+        userId: user.id,
+        timestamp: new Date().toISOString(),
+        updateMethod: forceUpdate
+          ? "forced_synchronous"
+          : "conditional_synchronous",
+        forceUpdate,
       },
     });
   } catch (error) {
+    const processingTime = Date.now();
     console.error("Error updating extended GitHub data:", error);
+
     return c.json(
       {
+        success: false,
+        error: `Data refresh failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        metadata: {
+          processingTime,
+          userId: user.id,
+          timestamp: new Date().toISOString(),
+          errorDetails: error instanceof Error ? error.stack : undefined,
+        },
+      },
+      500
+    );
+  }
+});
+
+// GET /api/github/extended/status - Get extended data status (lightweight)
+github.get("/extended/status", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    const extendedService = createGitHubExtendedService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+
+    const status = await extendedService.checkExtendedDataStatus(user.id);
+
+    return c.json({
+      success: true,
+      status,
+    });
+  } catch (error) {
+    console.error("Error checking extended data status:", error);
+    return c.json(
+      {
+        success: false,
         error:
-          error instanceof Error
-            ? error.message
-            : "Failed to update extended data",
+          error instanceof Error ? error.message : "Failed to check status",
       },
       500
     );

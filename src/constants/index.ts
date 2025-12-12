@@ -20,8 +20,5 @@ export const QUEUE_CONSTANTS = {
   CURRENT_VERSION: "1.0",
 } as const;
 
-// GitHub Extended Cache Config
-export const KV_CACHE_CONFIG = {
-  TTL_SECONDS: 30 * 24 * 60 * 60, // 30 days
-  KEY_PREFIX: "github_extended:",
-} as const;
+// GitHub Extended Cache Config (re-export from dedicated module)
+export * from "./github-extended-cache";

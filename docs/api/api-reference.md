@@ -129,9 +129,9 @@ Get user's GitHub profile and contribution data.
 }
 ```
 
-### POST /github/extended
+### GET /github/extended
 
-Trigger extended GitHub data fetch (commits, repos, tech stack analysis).
+Get extended GitHub data for AI analysis. This includes detailed repository information, commit history, README content, tech stack files, and time statistics.
 
 **Authentication:** Required
 
@@ -141,15 +141,144 @@ Trigger extended GitHub data fetch (commits, repos, tech stack analysis).
 {
   "success": true,
   "data": {
-    "status": "processing",
-    "message": "Extended data fetch initiated"
+    "version": "1.1.0",
+    "fetchedAt": 1702339200000,
+    "username": "johndoe",
+    "recentRepositories": [
+      {
+        "name": "awesome-project",
+        "fullName": "johndoe/awesome-project",
+        "description": "An awesome project",
+        "language": "TypeScript",
+        "stargazersCount": 150,
+        "forksCount": 25,
+        "topics": ["react", "typescript"],
+        "hasReadme": true,
+        "readmeContent": "..."
+      }
+    ],
+    "popularRepositories": [...],
+    "commits": [
+      {
+        "sha": "abc123",
+        "message": "feat: add new feature",
+        "author": { "name": "John", "email": "...", "date": "..." },
+        "repository": "johndoe/project"
+      }
+    ],
+    "readmes": [...],
+    "techStackFiles": [
+      {
+        "repository": "johndoe/project",
+        "name": "package.json",
+        "fileType": "package.json",
+        "content": "base64-encoded-content"
+      }
+    ],
+    "timeStats": [
+      {
+        "repository": "johndoe/project",
+        "punchCard": [[0, 0, 5], ...],
+        "commitActivity": [...],
+        "contributors": [...]
+      }
+    ],
+    "projectTypeAnalysis": {
+      "primaryType": "web_application",
+      "secondaryTypes": ["library_framework"],
+      "confidence": 0.85,
+      "sources": {...}
+    },
+    "techStackAnalysis": {
+      "primaryStack": [
+        { "name": "React", "category": "web_framework", "importance": "primary" }
+      ],
+      "supportingTools": [...],
+      "confidence": 0.9
+    },
+    "analysisMetadata": {
+      "version": "1.0.0",
+      "analyzedAt": 1702339200000,
+      "processingTime": 5432,
+      "dataQuality": 0.85
+    }
+  },
+  "metadata": {
+    "processingTime": 150,
+    "dataSize": {
+      "recentRepositories": 10,
+      "popularRepositories": 8,
+      "commits": 500,
+      "readmes": 18,
+      "techStackFiles": 12,
+      "timeStats": 5,
+      "hasProjectTypeAnalysis": true,
+      "hasTechStackAnalysis": true,
+      "hasAnalysisMetadata": true
+    }
+  }
+}
+```
+
+**Error Response (202 - Processing):**
+
+```json
+{
+  "success": false,
+  "error": "Data is being processed. Please try again in a few moments.",
+  "metadata": {
+    "processingTime": 50,
+    "status": {
+      "exists": true,
+      "expired": false,
+      "needsUpdate": false,
+      "updateStatus": "updating"
+    }
+  }
+}
+```
+
+### POST /github/extended
+
+Force update extended GitHub data. Can trigger immediate refresh of extended data.
+
+**Authentication:** Required
+
+**Request Body:**
+
+```json
+{
+  "forceUpdate": true
+}
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "message": "Data refresh completed successfully (forced update)",
+  "status": {
+    "exists": true,
+    "expired": false,
+    "needsUpdate": false,
+    "lastFetchedAt": 1702339200000,
+    "expiresAt": 1704931200000,
+    "updateStatus": "completed"
+  },
+  "metadata": {
+    "processingTime": 15432,
+    "userId": "user_123",
+    "timestamp": "2024-12-12T00:00:00.000Z",
+    "updateMethod": "forced_synchronous",
+    "forceUpdate": true
   }
 }
 ```
 
 ### GET /github/extended/status
 
-Check extended data processing status.
+Check extended data processing status (lightweight endpoint).
 
 **Authentication:** Required
 
@@ -158,12 +287,22 @@ Check extended data processing status.
 ```json
 {
   "success": true,
-  "data": {
-    "status": "completed",
-    "lastUpdated": "2024-12-12T00:00:00.000Z"
+  "status": {
+    "exists": true,
+    "expired": false,
+    "needsUpdate": false,
+    "lastFetchedAt": 1702339200000,
+    "expiresAt": 1704931200000,
+    "updateStatus": "completed"
   }
 }
 ```
+
+**Possible `updateStatus` values:**
+- `pending` - Data needs to be fetched
+- `updating` - Data fetch in progress
+- `completed` - Data successfully fetched and stored
+- `failed` - Data fetch failed (check `errorMessage`)
 
 ---
 

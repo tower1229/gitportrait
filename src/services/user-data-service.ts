@@ -8,8 +8,8 @@ import { drizzle, DrizzleD1Database } from "drizzle-orm/d1";
 import {
   CacheManager,
   createCacheManager,
-  KVNamespace,
 } from "./cloudflare/kv-cache-manager";
+import type { AnyKVNamespace } from "./cloudflare/kv-service";
 import { contributeDatas, shareLinks, users } from "./db/schema";
 import {
   calculateMultiDimensionScores,
@@ -106,6 +106,24 @@ export interface ShareMetadata {
   expiresAt: number;
 }
 
+// ==================== Data Status Types ====================
+
+export type UpdateStatus = "pending" | "updating" | "completed" | "failed";
+
+export interface DataStatusInfo {
+  exists: boolean;
+  expired: boolean;
+  needsUpdate: boolean;
+  lastUpdated?: number;
+  updateStatus?: UpdateStatus;
+}
+
+// ==================== Constants ====================
+
+const DATA_FRESHNESS_THRESHOLD = 30 * 60 * 1000; // 30 minutes - data is considered fresh
+const MAX_WAIT_FOR_UPDATE = 30000; // 30 seconds max wait for ongoing update
+const POLL_INTERVAL = 500; // 500ms polling interval
+
 // ==================== UserDataService Class ====================
 
 /**
@@ -119,12 +137,132 @@ export class UserDataService {
 
   constructor(
     d1Binding: D1Database,
-    kvBinding: KVNamespace | undefined,
+    kvBinding: AnyKVNamespace | undefined,
     githubTokens: string
   ) {
     this.db = drizzle(d1Binding);
     this.cacheManager = createCacheManager(kvBinding);
     this.githubService = createGitHubService(githubTokens);
+  }
+
+  // ==================== Status Management Methods ====================
+
+  /**
+   * Check data status for a user
+   * Used for request deduplication
+   */
+  async checkDataStatus(userId: string): Promise<DataStatusInfo> {
+    try {
+      const record = await this.db
+        .select({
+          lastUpdated: contributeDatas.lastUpdated,
+          updateStatus: contributeDatas.updateStatus,
+        })
+        .from(contributeDatas)
+        .where(eq(contributeDatas.userId, userId))
+        .get();
+
+      if (!record) {
+        return {
+          exists: false,
+          expired: true,
+          needsUpdate: true,
+        };
+      }
+
+      const now = Date.now();
+      const expired = now - record.lastUpdated > DATA_FRESHNESS_THRESHOLD;
+      const needsUpdate = expired || record.updateStatus === "failed";
+
+      return {
+        exists: true,
+        expired,
+        needsUpdate,
+        lastUpdated: record.lastUpdated,
+        updateStatus: record.updateStatus as UpdateStatus,
+      };
+    } catch (error) {
+      console.error(`❌ Error checking data status for ${userId}:`, error);
+      return {
+        exists: false,
+        expired: true,
+        needsUpdate: true,
+      };
+    }
+  }
+
+  /**
+   * Mark data as updating (acquire lock)
+   */
+  private async markAsUpdating(userId: string): Promise<void> {
+    const now = Date.now();
+    await this.db
+      .update(contributeDatas)
+      .set({
+        updateStatus: "updating",
+        lastUpdated: now,
+      })
+      .where(eq(contributeDatas.userId, userId));
+    console.log(`🔄 [UserDataService] Marked as updating for ${userId}`);
+  }
+
+  /**
+   * Mark data as completed (release lock)
+   */
+  private async markAsCompleted(userId: string): Promise<void> {
+    await this.db
+      .update(contributeDatas)
+      .set({
+        updateStatus: "completed",
+        lastUpdated: Date.now(),
+      })
+      .where(eq(contributeDatas.userId, userId));
+    console.log(`✅ [UserDataService] Marked as completed for ${userId}`);
+  }
+
+  /**
+   * Mark data as failed
+   */
+  private async markAsFailed(userId: string, error?: string): Promise<void> {
+    await this.db
+      .update(contributeDatas)
+      .set({
+        updateStatus: "failed",
+        lastUpdated: Date.now(),
+      })
+      .where(eq(contributeDatas.userId, userId));
+    console.log(`❌ [UserDataService] Marked as failed for ${userId}: ${error}`);
+  }
+
+  /**
+   * Wait for ongoing update to complete (request deduplication)
+   */
+  private async waitForUpdateCompletion(
+    userId: string,
+    maxWaitMs = MAX_WAIT_FOR_UPDATE
+  ): Promise<DataStatusInfo | null> {
+    const startTime = Date.now();
+    console.log(`⏳ [UserDataService] Waiting for update completion for ${userId}`);
+
+    while (Date.now() - startTime < maxWaitMs) {
+      const status = await this.checkDataStatus(userId);
+
+      if (status.updateStatus === "completed") {
+        console.log(`✅ [UserDataService] Update completed for ${userId}`);
+        return status;
+      }
+
+      if (status.updateStatus === "failed") {
+        console.error(`❌ [UserDataService] Update failed for ${userId}`);
+        return null;
+      }
+
+      // Wait before next poll
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL));
+    }
+
+    console.warn(`⚠️ [UserDataService] Timeout waiting for update ${userId}`);
+    return null;
   }
 
   // ==================== Core Data Methods ====================
@@ -153,6 +291,10 @@ export class UserDataService {
 
   /**
    * Get complete user data (for /api/github/data)
+   *
+   * Features:
+   * - Request deduplication: If data is being updated, wait for completion instead of re-fetching
+   * - Status-based locking: Uses updateStatus field to prevent concurrent GitHub API calls
    */
   async getUserCompleteData(
     userId: string,
@@ -166,6 +308,7 @@ export class UserDataService {
     error?: string;
   }> {
     const cacheKey = generateUnifiedCacheKey("COMPLETE", userId);
+    const startTime = Date.now();
 
     if (options.forceRefresh) {
       await this.invalidateUserCaches(userId);
@@ -173,33 +316,43 @@ export class UserDataService {
     }
 
     try {
-      // 1. Try to get from cache
-      if (!options.forceRefresh) {
-        try {
-          const cached = await this.cacheManager.get<CompleteUserResponse>(
-            cacheKey
-          );
-          if (cached) {
-            console.log(`🚀 Cache HIT: Complete data for ${userId}`);
-            return {
-              success: true,
-              data: {
-                ...cached,
-                metadata: { ...cached.metadata, cached: true },
-              },
-            };
-          }
-        } catch (error) {
-          console.warn(`Cache get failed for complete data ${userId}:`, error);
+      // Step 1: Check data status for request deduplication
+      const status = await this.checkDataStatus(userId);
+      console.log(`📊 [UserDataService] Data status for ${userId}:`, {
+        exists: status.exists,
+        expired: status.expired,
+        needsUpdate: status.needsUpdate,
+        updateStatus: status.updateStatus,
+      });
+
+      // Step 2: If data is currently being updated, wait for completion (request deduplication)
+      if (status.updateStatus === "updating" && !options.forceRefresh) {
+        console.log(`⏳ [UserDataService] Data is updating, waiting for completion...`);
+        const completedStatus = await this.waitForUpdateCompletion(userId);
+
+        if (completedStatus) {
+          // Update completed, get fresh data from cache
+          return this.getCompleteDataFromCache(userId, cacheKey);
+        } else {
+          // Timeout or failed, try to fetch anyway
+          console.warn(`⚠️ [UserDataService] Wait timeout, proceeding with fetch`);
         }
       }
 
-      // 2. Get raw data and transform
+      // Step 3: Try to get from cache if not forcing refresh
+      if (!options.forceRefresh && status.exists && !status.needsUpdate) {
+        const cacheResult = await this.getCompleteDataFromCache(userId, cacheKey);
+        if (cacheResult.success && cacheResult.data) {
+          return cacheResult;
+        }
+      }
+
+      // Step 4: Get raw data and transform (will handle status marking internally)
       const userData = await this.getUserDataFromDB(userId, {
         forceRefresh: options.forceRefresh,
       });
 
-      // 3. Calculate multi-dimension scores
+      // Step 5: Calculate multi-dimension scores
       const multiDimensionScore = calculateMultiDimensionScores({
         commits: userData.commits,
         contributedRepos: userData.contributedRepos,
@@ -215,7 +368,8 @@ export class UserDataService {
         createdAt: userData.createdAt,
       });
 
-      // 4. Build complete response
+      // Step 6: Build complete response
+      const responseTime = Date.now() - startTime;
       const completeData: CompleteUserResponse = {
         userData,
         multiDimensionScore,
@@ -230,14 +384,14 @@ export class UserDataService {
         metadata: {
           cached: false,
           version: "unified-v2.0",
-          responseTime: 0,
+          responseTime,
           lastCalculated: Date.now(),
           dataVersion: "v4.2",
           timestamp: Date.now(),
         },
       };
 
-      // 5. Cache result
+      // Step 7: Cache result
       try {
         await this.cacheManager.set(cacheKey, completeData, {
           expirationTtl: UNIFIED_CACHE_CONFIG.TTL.COMPLETE_DATA,
@@ -255,6 +409,133 @@ export class UserDataService {
         error: error.message || "Failed to fetch complete user data",
       };
     }
+  }
+
+  /**
+   * Get complete data from cache
+   */
+  private async getCompleteDataFromCache(
+    userId: string,
+    cacheKey: string
+  ): Promise<{ success: boolean; data?: CompleteUserResponse; error?: string }> {
+    try {
+      const cached = await this.cacheManager.get<CompleteUserResponse>(cacheKey);
+      if (cached) {
+        console.log(`🚀 Cache HIT: Complete data for ${userId}`);
+        return {
+          success: true,
+          data: {
+            ...cached,
+            metadata: { ...cached.metadata, cached: true },
+          },
+        };
+      }
+    } catch (error) {
+      console.warn(`Cache get failed for complete data ${userId}:`, error);
+    }
+
+    // Cache miss, need to rebuild from DB
+    return this.rebuildCompleteDataFromDB(userId, cacheKey);
+  }
+
+  /**
+   * Rebuild complete data from database (without GitHub API call)
+   */
+  private async rebuildCompleteDataFromDB(
+    userId: string,
+    cacheKey: string
+  ): Promise<{ success: boolean; data?: CompleteUserResponse; error?: string }> {
+    const githubData = await this.db
+      .select()
+      .from(contributeDatas)
+      .where(eq(contributeDatas.userId, userId))
+      .get();
+
+    if (!githubData) {
+      return { success: false, error: "Data not found" };
+    }
+
+    // Parse and build userData
+    let languageStats = null;
+    if (githubData.languageStats) {
+      try {
+        languageStats = JSON.parse(githubData.languageStats);
+      } catch (error) {
+        console.warn("Failed to parse language stats:", error);
+      }
+    }
+
+    const userData: UserData = {
+      login: githubData.login,
+      name: githubData.name || "",
+      username: githubData.login,
+      avatarUrl: githubData.avatarUrl,
+      bio: githubData.bio || "",
+      blog: githubData.blog || "",
+      location: githubData.location || "",
+      twitterUsername: githubData.twitterUsername || "",
+      publicRepos: githubData.publicRepos,
+      followers: githubData.followers,
+      following: githubData.following,
+      totalStars: githubData.totalStars,
+      totalForks: githubData.totalForks,
+      contributionScore: githubData.contributionScore,
+      commits: githubData.commits,
+      pullRequests: githubData.pullRequests,
+      issues: githubData.issues,
+      reviews: githubData.reviews,
+      contributedRepos: githubData.contributedRepos,
+      languageStats: languageStats,
+      createdAt: githubData.userCreatedAt,
+      updatedAt: Date.now(),
+    };
+
+    const multiDimensionScore = calculateMultiDimensionScores({
+      commits: userData.commits,
+      contributedRepos: userData.contributedRepos,
+      pullRequests: userData.pullRequests,
+      reviews: userData.reviews,
+      issues: userData.issues,
+      totalStars: userData.totalStars,
+      totalForks: userData.totalForks,
+      followers: userData.followers,
+      languageDiversity: languageStats?.totalLanguages || 0,
+      publicRepos: userData.publicRepos,
+      following: userData.following,
+      createdAt: userData.createdAt,
+    });
+
+    const completeData: CompleteUserResponse = {
+      userData,
+      multiDimensionScore,
+      activityScores: {
+        stars: userData.totalStars || 0,
+        forks: userData.totalForks || 0,
+        commits: userData.commits || 0,
+        pullRequests: userData.pullRequests || 0,
+        issues: userData.issues || 0,
+        reviews: userData.reviews || 0,
+      },
+      metadata: {
+        cached: true,
+        version: "unified-v2.0",
+        responseTime: 0,
+        lastCalculated: Date.now(),
+        dataVersion: "v4.2",
+        timestamp: Date.now(),
+      },
+    };
+
+    // Cache for next time
+    try {
+      await this.cacheManager.set(cacheKey, completeData, {
+        expirationTtl: UNIFIED_CACHE_CONFIG.TTL.COMPLETE_DATA,
+      });
+    } catch (error) {
+      console.warn(`Cache set failed:`, error);
+    }
+
+    return { success: true, data: completeData };
   }
 
   /**
@@ -338,6 +619,10 @@ export class UserDataService {
 
   /**
    * Get user data from database and transform to UserData format
+   *
+   * Features:
+   * - Status-based locking: Marks as "updating" before GitHub API call
+   * - Automatic completion: Marks as "completed" or "failed" after fetch
    */
   private async getUserDataFromDB(
     userId: string,
@@ -364,8 +649,11 @@ export class UserDataService {
       .where(eq(contributeDatas.userId, userId))
       .get();
 
-    if (!githubData) {
-      // If data doesn't exist, fetch from GitHub and save
+    // Check if we need to fetch from GitHub
+    const needsFetch = !githubData || options.forceRefresh;
+
+    if (needsFetch) {
+      // Get user info for GitHub username
       const user = await this.db
         .select()
         .from(users)
@@ -378,55 +666,101 @@ export class UserDataService {
 
       const username = user.username;
       console.log(
-        `[UserDataService] DB miss for ${username}, fetching from GitHub.`
+        `🚀 [UserDataService] Fetching from GitHub for ${username}...`
       );
 
-      const { user: userDataFromGithub, contributions: contributionsData } =
-        await this.githubService.getCompleteUserData(username);
-
-      const dataToUpsert = {
-        userId: userId,
-        login: userDataFromGithub.login,
-        name: userDataFromGithub.name,
-        avatarUrl: userDataFromGithub.avatar_url,
-        bio: userDataFromGithub.bio,
-        blog: userDataFromGithub.blog,
-        location: userDataFromGithub.location,
-        twitterUsername: userDataFromGithub.twitter_username,
-        publicRepos: userDataFromGithub.public_repos,
-        followers: userDataFromGithub.followers,
-        following: userDataFromGithub.following,
-        userCreatedAt: userDataFromGithub.created_at,
-        totalStars: contributionsData.total_stars,
-        contributionScore: contributionsData.contribution_score,
-        commits: contributionsData.commits,
-        pullRequests: contributionsData.pull_requests,
-        issues: contributionsData.issues,
-        reviews: contributionsData.reviews,
-        totalForks: contributionsData.total_forks,
-        contributedRepos: contributionsData.contributed_repos,
-        languageStats: JSON.stringify(contributionsData.language_stats),
-        lastFullUpdate: Date.now(),
-        updateStatus: "completed" as const,
-      };
-
-      await this.db
-        .insert(contributeDatas)
-        .values(dataToUpsert)
-        .onConflictDoUpdate({
-          target: contributeDatas.userId,
-          set: dataToUpsert,
-        });
-
-      githubData = await this.db
-        .select()
-        .from(contributeDatas)
-        .where(eq(contributeDatas.userId, userId))
-        .get();
-
+      // Mark as updating BEFORE GitHub API call (acquire lock)
+      // For new users, we insert a pending record first
       if (!githubData) {
-        throw new Error("Failed to fetch and save data from GitHub.");
+        await this.db.insert(contributeDatas).values({
+          userId: userId,
+          login: username,
+          name: user.displayName || username,
+          avatarUrl: user.avatarUrl,
+          bio: "",
+          blog: "",
+          location: "",
+          twitterUsername: "",
+          publicRepos: 0,
+          followers: 0,
+          following: 0,
+          userCreatedAt: Date.now(),
+          totalStars: 0,
+          contributionScore: 0,
+          commits: 0,
+          pullRequests: 0,
+          issues: 0,
+          reviews: 0,
+          totalForks: 0,
+          contributedRepos: 0,
+          updateStatus: "updating",
+          lastUpdated: Date.now(),
+        }).onConflictDoNothing();
       }
+
+      await this.markAsUpdating(userId);
+
+      try {
+        // Fetch from GitHub API
+        const { user: userDataFromGithub, contributions: contributionsData } =
+          await this.githubService.getCompleteUserData(username);
+
+        const dataToUpsert = {
+          userId: userId,
+          login: userDataFromGithub.login,
+          name: userDataFromGithub.name,
+          avatarUrl: userDataFromGithub.avatar_url,
+          bio: userDataFromGithub.bio,
+          blog: userDataFromGithub.blog,
+          location: userDataFromGithub.location,
+          twitterUsername: userDataFromGithub.twitter_username,
+          publicRepos: userDataFromGithub.public_repos,
+          followers: userDataFromGithub.followers,
+          following: userDataFromGithub.following,
+          userCreatedAt: userDataFromGithub.created_at,
+          totalStars: contributionsData.total_stars,
+          contributionScore: contributionsData.contribution_score,
+          commits: contributionsData.commits,
+          pullRequests: contributionsData.pull_requests,
+          issues: contributionsData.issues,
+          reviews: contributionsData.reviews,
+          totalForks: contributionsData.total_forks,
+          contributedRepos: contributionsData.contributed_repos,
+          languageStats: JSON.stringify(contributionsData.language_stats),
+          lastFullUpdate: Date.now(),
+          lastUpdated: Date.now(),
+          updateStatus: "completed" as const,
+        };
+
+        await this.db
+          .insert(contributeDatas)
+          .values(dataToUpsert)
+          .onConflictDoUpdate({
+            target: contributeDatas.userId,
+            set: dataToUpsert,
+          });
+
+        console.log(`✅ [UserDataService] GitHub data saved for ${username}`);
+
+        githubData = await this.db
+          .select()
+          .from(contributeDatas)
+          .where(eq(contributeDatas.userId, userId))
+          .get();
+
+        if (!githubData) {
+          throw new Error("Failed to fetch and save data from GitHub.");
+        }
+      } catch (error: any) {
+        // Mark as failed on error
+        await this.markAsFailed(userId, error.message);
+        throw error;
+      }
+    }
+
+    // At this point, githubData must exist
+    if (!githubData) {
+      throw new Error("GitHub data not found after fetch attempt");
     }
 
     // Parse language stats
@@ -477,6 +811,37 @@ export class UserDataService {
 
     return userData;
   }
+
+  /**
+   * Initialize user data silently (for login hook)
+   * This method is designed to be called with waitUntil
+   */
+  async initializeUserDataSilently(userId: string): Promise<void> {
+    console.log(`🔄 [UserDataService] Silent initialization for ${userId}`);
+
+    try {
+      const status = await this.checkDataStatus(userId);
+
+      // Skip if data exists and is not expired
+      if (status.exists && !status.needsUpdate) {
+        console.log(`✅ [UserDataService] Data already exists for ${userId}, skipping`);
+        return;
+      }
+
+      // Skip if already updating
+      if (status.updateStatus === "updating") {
+        console.log(`⏳ [UserDataService] Already updating for ${userId}, skipping`);
+        return;
+      }
+
+      // Fetch and save data
+      await this.getUserCompleteData(userId, { forceRefresh: false });
+      console.log(`✅ [UserDataService] Silent initialization completed for ${userId}`);
+    } catch (error) {
+      console.error(`❌ [UserDataService] Silent initialization failed for ${userId}:`, error);
+      // Don't throw - this is a background task
+    }
+  }
 }
 
 // ==================== Factory Function ====================
@@ -486,7 +851,7 @@ export class UserDataService {
  */
 export function createUserDataService(
   d1Binding: D1Database,
-  kvBinding: KVNamespace | undefined,
+  kvBinding: AnyKVNamespace | undefined,
   githubTokens: string
 ): UserDataService {
   return new UserDataService(d1Binding, kvBinding, githubTokens);

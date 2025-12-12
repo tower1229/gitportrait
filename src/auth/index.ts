@@ -3,10 +3,76 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../services/db/schema";
 import type { Bindings } from "../worker/index";
+import { createUserDataService } from "../services/user-data-service";
+import { createGitHubExtendedService } from "../services/github";
 
-// Create auth instance factory (per-request to access env bindings)
-export function createAuth(env: Bindings) {
+/**
+ * Options for creating auth instance
+ */
+export interface CreateAuthOptions {
+  /** ExecutionContext for waitUntil support */
+  executionContext?: ExecutionContext;
+}
+
+/**
+ * Initialize user GitHub data silently after login
+ * This runs in the background via waitUntil
+ *
+ * Initializes both:
+ * 1. Basic GitHub data (user info, contributions, scores)
+ * 2. Extended GitHub data (repos, commits, README, tech stack for AI analysis)
+ */
+async function initializeUserGitHubData(
+  env: Bindings,
+  userId: string
+): Promise<void> {
+  console.log(`🔄 [Auth Hook] Initializing GitHub data for user ${userId}`);
+
+  try {
+    // Step 1: Initialize basic GitHub data
+    console.log(`📊 [Auth Hook] Step 1: Fetching basic GitHub data...`);
+    const userDataService = createUserDataService(
+      env.DB,
+      env.KV,
+      env.GITHUB_TOKENS
+    );
+    await userDataService.initializeUserDataSilently(userId);
+    console.log(`✅ [Auth Hook] Basic GitHub data completed for ${userId}`);
+
+    // Step 2: Initialize extended GitHub data (for AI analysis)
+    console.log(`📊 [Auth Hook] Step 2: Fetching extended GitHub data...`);
+    const extendedService = createGitHubExtendedService(
+      env.DB,
+      env.KV,
+      env.GITHUB_TOKENS
+    );
+
+    // Check if extended data needs update
+    const extendedStatus = await extendedService.checkExtendedDataStatus(userId);
+    if (!extendedStatus.exists || extendedStatus.needsUpdate) {
+      // Silent check and update - won't block if already updating
+      await extendedService.silentCheckAndUpdate(userId);
+      console.log(`✅ [Auth Hook] Extended GitHub data initiated for ${userId}`);
+    } else {
+      console.log(`✅ [Auth Hook] Extended GitHub data already exists for ${userId}`);
+    }
+
+    console.log(`✅ [Auth Hook] All GitHub data initialization completed for ${userId}`);
+  } catch (error) {
+    console.error(`❌ [Auth Hook] GitHub data initialization failed for ${userId}:`, error);
+    // Don't throw - this is a background task
+  }
+}
+
+/**
+ * Create auth instance factory (per-request to access env bindings)
+ *
+ * @param env - Cloudflare bindings
+ * @param options - Optional configuration including ExecutionContext for background tasks
+ */
+export function createAuth(env: Bindings, options: CreateAuthOptions = {}) {
   const db = drizzle(env.DB, { schema });
+  const { executionContext } = options;
 
   return betterAuth({
     database: drizzleAdapter(db, {
@@ -77,6 +143,24 @@ export function createAuth(env: Bindings) {
       "http://localhost:3000",
       "http://localhost:8787",
     ],
+    // Database hooks for login event handling
+    databaseHooks: {
+      session: {
+        create: {
+          after: async (session) => {
+            // Trigger silent GitHub data initialization after session creation (login)
+            if (session.userId && executionContext) {
+              console.log(`🔗 [Auth Hook] Session created for user ${session.userId}, triggering data init`);
+
+              // Use waitUntil to run in background without blocking response
+              executionContext.waitUntil(
+                initializeUserGitHubData(env, session.userId)
+              );
+            }
+          },
+        },
+      },
+    },
   });
 }
 

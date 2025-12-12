@@ -37,14 +37,14 @@ export {
   type GitHubRepoResponse,
 } from "./fetch";
 
-// NOTE: The following modules use legacy `getDb()` pattern incompatible with Hono + D1
-// They need to be refactored to accept db instance as parameter before being re-enabled
-//
-// Temporarily disabled exports (TODO: refactor for Hono architecture):
-// - core-service.ts
-// - status-manager.ts
-// - storage-manager.ts
-// - cache-manager.ts
-// - update-manager.ts
-// - analysis-manager.ts
-// - serialization-utils.ts
+// Extended Data Fetching (V5 - Hono DI pattern)
+export {
+  ExtendedFetchService,
+  createExtendedFetchService,
+} from "./extended-fetch";
+
+// Extended Data Service (V5 - Hono DI pattern)
+export {
+  GitHubExtendedService,
+  createGitHubExtendedService,
+} from "./extended-service";

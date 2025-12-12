@@ -6,7 +6,7 @@ import {
   KVClient,
   KVMetadata,
   KVSetOptions,
-  KVNamespace,
+  AnyKVNamespace,
 } from "./kv-service";
 
 // Cache constants
@@ -38,7 +38,7 @@ export class CacheManager {
   private kvClient: KVClient;
   private prefix: string;
 
-  constructor(kvBinding?: KVNamespace, prefix = CACHE_MANAGER_PREFIX) {
+  constructor(kvBinding?: AnyKVNamespace, prefix = CACHE_MANAGER_PREFIX) {
     this.kvClient = createKVClient(kvBinding);
     this.prefix = prefix;
   }
@@ -228,7 +228,7 @@ export class CacheManager {
  * @param prefix - Optional prefix for all keys
  */
 export function createCacheManager(
-  kvBinding?: KVNamespace,
+  kvBinding?: AnyKVNamespace,
   prefix = CACHE_MANAGER_PREFIX
 ): CacheManager {
   return new CacheManager(kvBinding, prefix);
