@@ -76,12 +76,15 @@ function generateMockImage(imageId: string): string {
 
 // GET /api/background - Get random or specific background image (public)
 background.get("/", optionalAuthMiddleware, async (c) => {
-  const backgroundId = c.req.query("backgroundId");
+  const backgroundIdParam = c.req.query("backgroundId");
+  // If backgroundId starts with 'refresh-', treat as request for new random background
+  const isRefreshRequest = backgroundIdParam?.startsWith("refresh-");
+  const backgroundId = isRefreshRequest ? undefined : backgroundIdParam;
   const imageId = backgroundId || crypto.randomUUID().slice(0, 8);
 
   try {
-    // Check if we have R2 access and a stored image
-    if (backgroundId && c.env.R2) {
+    // Check if we have R2 access and a stored image (skip for refresh requests)
+    if (backgroundId && !isRefreshRequest && c.env.R2) {
       const r2Key = `images/${backgroundId}`;
       const object = await c.env.R2.get(r2Key);
 

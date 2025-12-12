@@ -8,7 +8,7 @@ interface BackgroundState {
   version: number;
   /** Set the current background ID */
   setBackgroundId: (id: string | null) => void;
-  /** Increment version to trigger refresh */
+  /** Trigger background refresh by generating a new temporary ID */
   refreshBackground: () => void;
 }
 
@@ -24,7 +24,13 @@ export const useBackgroundStore = create<BackgroundState>()(
       backgroundId: null,
       version: 0,
       setBackgroundId: (id) => set({ backgroundId: id }),
-      refreshBackground: () => set((state) => ({ version: state.version + 1 })),
+      // Generate a temporary ID to trigger BingImg re-fetch
+      // The new backgroundId will be set by BingImg after fetching
+      refreshBackground: () =>
+        set((state) => ({
+          backgroundId: `refresh-${Date.now()}`,
+          version: state.version + 1,
+        })),
     }),
     {
       name: "git-card-background",

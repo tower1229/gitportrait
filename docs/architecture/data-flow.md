@@ -174,15 +174,76 @@ Extended GitHub data (detailed stats, language analysis) is fetched asynchronous
 └──────────────────────────────────────────────────────────────────┘
 ```
 
+### Change Background Flow (Preview Only)
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                   Change Background (预览)                        │
+│                                                                   │
+│  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
+│  │ Click      │────▶│ refreshBack  │────▶│ backgroundId =     │  │
+│  │ "Change"   │     │ ground()     │     │ "refresh-{ts}"     │  │
+│  └────────────┘     └──────────────┘     └────────────────────┘  │
+│                                                   │               │
+│                                                   ▼               │
+│  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
+│  │ BingImg    │────▶│ shouldFetch  │────▶│ GET /api/background│  │
+│  │ detects    │     │ = true       │     │ (no param=random)  │  │
+│  │ "refresh-" │     └──────────────┘     └────────────────────┘  │
+│  └────────────┘                                   │               │
+│                                                   ▼               │
+│  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
+│  │ Store      │◀────│ setBackground│◀────│ New Image-Id       │  │
+│  │ Updated    │     │ Id(newId)    │     │                    │  │
+│  └────────────┘     └──────────────┘     └────────────────────┘  │
+│        │                                                          │
+│        │ ⚠️ shareLinkAttemptedRef 阻止分享链接重新生成            │
+│        ▼                                                          │
+│  ┌────────────┐                                                   │
+│  │ 仅预览显示 │  ← 分享链接中的 backgroundId 未改变               │
+│  └────────────┘                                                   │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+### Apply Background Flow (Persist to Share Link)
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                   Apply Background (持久化)                       │
+│                                                                   │
+│  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
+│  │ Click      │────▶│ generateShare│────▶│ POST /api/share/   │  │
+│  │ "Apply"    │     │ Link(type,   │     │ create             │  │
+│  └────────────┘     │ bgId, true)  │     │ forceUpdate=true   │  │
+│                     └──────────────┘     └────────────────────┘  │
+│                                                   │               │
+│                                                   ▼               │
+│  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
+│  │ D1 DB      │◀────│ UPDATE       │◀────│ backgroundId =     │  │
+│  │ share_links│     │ backgroundId │     │ currentStoreValue  │  │
+│  └────────────┘     └──────────────┘     └────────────────────┘  │
+│        │                                                          │
+│        │ 分享链接现在指向新背景                                   │
+│        ▼                                                          │
+│  ┌────────────┐                                                   │
+│  │ 访客看到   │  ← 新背景已保存                                   │
+│  │ 新背景     │                                                   │
+│  └────────────┘                                                   │
+└──────────────────────────────────────────────────────────────────┘
+```
+
 ### Key Implementation Details
 
 1. **backgroundId 来源**: 从 `/api/background` 响应头 `Image-Id` 获取
-2. **自动生成条件**:
+2. **自动生成条件** (仅首次):
    - 用户已认证 (`isAuthenticated`)
-   - backgroundId 已获取 (非 null)
+   - backgroundId 已获取且非 `refresh-` 前缀
    - 当前模板类型未尝试过生成
    - 现有链接不存在或模板类型不匹配
-3. **防重复机制**: 使用 `useRef` 跟踪已尝试的 templateType
+3. **防重复机制**: `shareLinkAttemptedRef` 确保每个模板只生成一次
+4. **预览 vs 持久化**:
+   - Change Background: 更新 Store (预览)，不更新分享链接
+   - Apply Background: 调用 API 更新分享链接的 backgroundId
 
 ## Subscription Flow
 

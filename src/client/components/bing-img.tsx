@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useBackgroundStore } from "@/stores";
 import Loading from "./loading";
 
@@ -10,8 +10,10 @@ export function BingImg({
   backgroundId?: string;
 }) {
   const [bgUrl, setBgUrl] = useState<string | null>(null);
-  const [imageId, setImageId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Track what image is currently displayed to prevent redundant fetches
+  const displayedImageIdRef = useRef<string | null>(null);
 
   // Use Zustand store for background state
   const setBackgroundId = useBackgroundStore((state) => state.setBackgroundId);
@@ -19,10 +21,43 @@ export function BingImg({
   const controllerRef = useRef<AbortController | null>(null);
   const isMounted = useRef<boolean>(false);
 
-  // Background fetch function
-  const fetchBackground = async () => {
+  // Determine if we need to fetch based on backgroundId prop
+  const shouldFetch = useCallback((propBackgroundId: string | undefined): boolean => {
+    // Refresh request (temporary ID) - always fetch new random background
+    if (propBackgroundId?.startsWith("refresh-")) {
+      if (import.meta.env.DEV) {
+        console.log("🔄 [BingImg] Refresh requested");
+      }
+      return true;
+    }
+
+    // No prop and nothing displayed yet - fetch initial random background
+    if (!propBackgroundId && !displayedImageIdRef.current) {
+      if (import.meta.env.DEV) {
+        console.log("🆕 [BingImg] Initial load - fetching random background");
+      }
+      return true;
+    }
+
+    // Specific ID requested and different from what's displayed - fetch that ID
+    if (propBackgroundId && propBackgroundId !== displayedImageIdRef.current) {
+      if (import.meta.env.DEV) {
+        console.log("🔀 [BingImg] Different backgroundId requested:", propBackgroundId, "current:", displayedImageIdRef.current);
+      }
+      return true;
+    }
+
+    // Same ID as displayed or no change needed - skip fetch
     if (import.meta.env.DEV) {
-      console.log("🖼️ [BingImg] Starting background fetch");
+      console.log("⏭️ [BingImg] Skip fetch - already displaying:", displayedImageIdRef.current);
+    }
+    return false;
+  }, []);
+
+  // Background fetch function
+  const fetchBackground = useCallback(async (requestedId: string | undefined) => {
+    if (import.meta.env.DEV) {
+      console.log("🖼️ [BingImg] Starting background fetch for:", requestedId || "random");
     }
 
     // Cancel previous request
@@ -35,14 +70,15 @@ export function BingImg({
 
     try {
       setIsLoading(true);
-      setBgUrl(null);
 
-      const response = await fetch(
-        `/api/background${backgroundId ? `?backgroundId=${backgroundId}` : ""}`,
-        {
-          signal: controller.signal,
-        }
-      );
+      // Build URL: for refresh requests, don't pass backgroundId (get random)
+      // For specific IDs, pass the backgroundId to get that exact image
+      const isRefreshRequest = requestedId?.startsWith("refresh-");
+      const queryParam = !isRefreshRequest && requestedId ? `?backgroundId=${requestedId}` : "";
+
+      const response = await fetch(`/api/background${queryParam}`, {
+        signal: controller.signal,
+      });
 
       if (!response.ok) {
         throw new Error(`Failed to fetch background: ${response.status}`);
@@ -66,10 +102,12 @@ export function BingImg({
           if (prevUrl) URL.revokeObjectURL(prevUrl);
           return url;
         });
-        setImageId(fetchedImageId);
+
+        // Update displayed ID ref
+        displayedImageIdRef.current = fetchedImageId;
         setIsLoading(false);
 
-        // Update background ID in store - this triggers share link generation
+        // Update background ID in store for other components to use
         setBackgroundId(fetchedImageId);
         if (import.meta.env.DEV) {
           console.log("🔗 [BingImg] Updated backgroundId in store:", fetchedImageId);
@@ -94,17 +132,20 @@ export function BingImg({
         controllerRef.current = null;
       }
     }
-  };
+  }, [setBackgroundId]);
 
   // Fetch background on mount and when backgroundId changes
   useEffect(() => {
     isMounted.current = true;
 
     if (import.meta.env.DEV) {
-      console.log("🔧 [BingImg] Component mounted/updated, backgroundId:", backgroundId);
+      console.log("🔧 [BingImg] Effect triggered, backgroundId prop:", backgroundId, "displayed:", displayedImageIdRef.current);
     }
 
-    fetchBackground();
+    // Only fetch if needed
+    if (shouldFetch(backgroundId)) {
+      fetchBackground(backgroundId);
+    }
 
     return () => {
       isMounted.current = false;
@@ -115,8 +156,7 @@ export function BingImg({
         controllerRef.current.abort();
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backgroundId]); // Re-fetch when backgroundId changes
+  }, [backgroundId, shouldFetch, fetchBackground]);
 
   // Cleanup URL on unmount
   useEffect(() => {
@@ -133,7 +173,7 @@ export function BingImg({
       className={className}
       alt="Background image"
       key={bgUrl}
-      data-bg-id={imageId}
+      data-bg-id={displayedImageIdRef.current}
       id="bg-id"
     />
   ) : (

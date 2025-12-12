@@ -374,6 +374,54 @@ const GitHubCalendar = lazy(() =>
 
 **修复**: 完整迁移原项目的 `useEffect` 逻辑，包括防重复请求的 ref 机制
 
+### 案例 10: 背景图生命周期管理
+
+**文件**: `src/client/pages/GitCard.tsx`, `src/client/components/bing-img.tsx`
+
+**问题**: 背景功能涉及多个操作（Change/Apply），需正确区分"预览"和"已保存"状态
+
+**关键设计**:
+
+1. **预览状态**: Change Background 时更新 Store 但不更新分享链接
+2. **已保存状态**: Apply Background 时才将 backgroundId 持久化到分享链接
+
+**实现要点**:
+
+```typescript
+// GitCard.tsx - 分享链接只生成一次
+const shouldGenerateLink =
+  isAuthenticated &&
+  hasValidBackgroundId && // 排除 refresh- 前缀
+  !shareLinkLoading &&
+  shareLinkAttemptedRef.current !== templateType && // 防止重复
+  needsShareLink;
+
+// BingImg.tsx - 追踪已显示图片防止重复获取
+const displayedImageIdRef = useRef<string | null>(null);
+
+const shouldFetch = (propBackgroundId) => {
+  // refresh- 前缀：获取新随机背景
+  if (propBackgroundId?.startsWith("refresh-")) return true;
+  // 首次加载：获取随机背景
+  if (!propBackgroundId && !displayedImageIdRef.current) return true;
+  // 特定 ID 且与当前不同：获取该背景
+  if (propBackgroundId && propBackgroundId !== displayedImageIdRef.current)
+    return true;
+  // 其他情况：跳过
+  return false;
+};
+```
+
+**生命周期流程**:
+
+```
+初始加载 → BingImg 获取随机 → 更新 Store → 生成分享链接（一次）
+    ↓
+Change Background → refresh-xxx → 获取新随机 → 更新 Store（不触发分享链接重生成）
+    ↓
+Apply Background → forceUpdate=true → API 更新分享链接的 backgroundId
+```
+
 ## 相关文档
 
 - [开发规范](./coding-standards.md)

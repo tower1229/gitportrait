@@ -30,6 +30,7 @@ import { persist } from "zustand/middleware";
 
 interface BackgroundState {
   backgroundId: string | null;
+  version: number;
   setBackgroundId: (id: string | null) => void;
   refreshBackground: () => void;
 }
@@ -38,13 +39,68 @@ export const useBackgroundStore = create<BackgroundState>()(
   persist(
     (set) => ({
       backgroundId: null,
+      version: 0,
       setBackgroundId: (id) => set({ backgroundId: id }),
-      refreshBackground: () => set({ backgroundId: null }),
+      // Generate a temporary ID to trigger BingImg re-fetch
+      refreshBackground: () =>
+        set((state) => ({
+          backgroundId: `refresh-${Date.now()}`,
+          version: state.version + 1,
+        })),
     }),
-    { name: "git-card-background" }
+    {
+      name: "git-card-background",
+      partialize: (state) => ({ backgroundId: state.backgroundId }),
+    }
   )
 );
 ```
+
+#### Background Image Lifecycle
+
+The background system has three main flows:
+
+**1. Initial Load Flow:**
+
+```
+Page Load
+  └→ BingImg mounts (backgroundId prop may be null or from localStorage)
+       └→ shouldFetch() returns true (no displayed image yet)
+            └→ Fetch /api/background (random)
+                 └→ Receive Image-Id header
+                      └→ Update store: setBackgroundId(imageId)
+                           └→ GitCard useEffect sees valid backgroundId
+                                └→ Generate share link with this backgroundId
+```
+
+**2. Change Background Flow (Preview):**
+
+```
+User clicks "Change Background"
+  └→ refreshBackground() sets backgroundId to "refresh-{timestamp}"
+       └→ BingImg detects refresh- prefix
+            └→ Fetch /api/background (no backgroundId param = random)
+                 └→ Receive new Image-Id header
+                      └→ Update store with new imageId
+                           ⚠️ Share link NOT regenerated (shareLinkAttemptedRef prevents)
+```
+
+**3. Apply Background Flow:**
+
+```
+User clicks "Apply Background"
+  └→ handleGenerateAndCopyLink(true) called
+       └→ generateShareLink(templateType, currentBackgroundId, forceUpdate=true)
+            └→ API updates share link's backgroundId in database
+                 └→ Share link now points to new background ✓
+```
+
+#### Key Design Decisions
+
+1. **Share link generated ONCE per template** - The `shareLinkAttemptedRef` prevents regeneration during background changes
+2. **Wait for valid backgroundId** - Share link generation waits until BingImg has loaded initial background
+3. **refresh- prefix pattern** - Temporary IDs starting with `refresh-` signal BingImg to fetch random, not cached
+4. **BingImg tracks displayedImageId** - Prevents redundant fetches when same background is already displayed
 
 ### Share Links Store
 

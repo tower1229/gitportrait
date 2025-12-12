@@ -187,7 +187,12 @@ function GitCardContent() {
     }
   }, [authLoading, isAuthenticated, user, userData, navigate, fetchUserData]);
 
-  // Auto-generate share link when authenticated
+  // Auto-generate share link ONCE when authenticated and no link exists for this template
+  // Key behaviors:
+  // 1. Wait for backgroundId to be available (set by BingImg after initial fetch)
+  // 2. Only generate ONCE per template (tracked by shareLinkAttemptedRef)
+  // 3. Don't regenerate when backgroundId changes (Change Background)
+  // 4. Background updates are handled separately via "Apply Background" button
   useEffect(() => {
     if (import.meta.env.DEV) {
       console.log("🔗 [DEV] Share link check:", {
@@ -201,25 +206,34 @@ function GitCardContent() {
       });
     }
 
-    // Strategy to prevent infinite loops:
-    // 1. Check if loading
-    // 2. Check if already attempted for current templateType
-    // 3. Only generate when shareLink doesn't exist or templateType doesn't match
+    // Strategy: Only generate share link ONCE per template
+    // 1. Must be authenticated
+    // 2. Must have a valid backgroundId (wait for BingImg to load initial background)
+    // 3. Not currently loading
+    // 4. Haven't attempted for this template yet
+    // 5. No existing share link for this template
+    const hasValidBackgroundId = backgroundId && !backgroundId.startsWith("refresh-");
+    const needsShareLink = !shareLink || shareLink.templateType !== templateType;
+    const notAttemptedYet = shareLinkAttemptedRef.current !== templateType;
+
     const shouldGenerateLink =
       isAuthenticated &&
-      backgroundId &&
+      hasValidBackgroundId &&
       !shareLinkLoading &&
-      shareLinkAttemptedRef.current !== templateType &&
-      (!shareLink || shareLink.templateType !== templateType);
+      notAttemptedYet &&
+      needsShareLink;
 
     if (shouldGenerateLink) {
-      shareLinkAttemptedRef.current = templateType; // Mark as attempted
+      shareLinkAttemptedRef.current = templateType; // Mark as attempted BEFORE async call
+
       if (import.meta.env.DEV) {
         console.log("🔗 [DEV] Generating share link for template:", templateType, "backgroundId:", backgroundId);
       }
+
       generateShareLink(templateType, backgroundId).catch((error) => {
         console.error("Failed to generate share link:", error);
-        // Don't auto-retry to avoid infinite loops
+        // Reset attempt on error so user can retry
+        shareLinkAttemptedRef.current = null;
       });
     }
   }, [isAuthenticated, backgroundId, shareLinkLoading, shareLink, templateType]);
