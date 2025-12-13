@@ -19,9 +19,6 @@ import { useTranslation } from "react-i18next";
  */
 export interface UserSettings {
   leaderboardVisible: boolean;
-  defaultTemplateType: string | null;
-  defaultBackgroundId: string | null;
-  includeAiTaglineByDefault: boolean;
   locale: "en" | "zh";
   plan: "free" | "pro" | "premium";
   lastUpdated: number | null;
@@ -32,7 +29,7 @@ export interface UserSettings {
  * Partial update payload for settings
  */
 export type SettingsUpdatePayload = Partial<
-  Omit<UserSettings, "plan" | "lastUpdated" | "updateStatus">
+  Pick<UserSettings, "leaderboardVisible" | "locale">
 >;
 
 /**

@@ -2,7 +2,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { Logo } from "@/components/logo";
 import { GithubButton } from "@/components/auth/github-button";
-import { LanguageSwitch } from "@/components/language-switch";
 import { Menu, X } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
@@ -34,11 +33,6 @@ const PUBLIC_NAV_LINKS: NavLink[] = [
     href: "/git-card",
     labelKey: "nav.gitCard",
     fallback: "Git Card",
-  },
-  {
-    href: "/my-space",
-    labelKey: "nav.mySpace",
-    fallback: "My Space",
   },
 ];
 
@@ -101,9 +95,6 @@ export function Navbar() {
 
         {/* Right Section */}
         <div className="flex items-center gap-2">
-          {/* Language Switch */}
-          <LanguageSwitch className="hidden sm:flex" />
-
           {/* GitHub Button */}
           <GithubButton />
 
@@ -167,10 +158,6 @@ export function Navbar() {
                 })}
               </nav>
 
-              {/* Mobile Language Switch */}
-              <div className="px-3 pt-4 border-t border-base-300 mt-4">
-                <LanguageSwitch className="w-full justify-center" />
-              </div>
             </div>
           </div>
         </>

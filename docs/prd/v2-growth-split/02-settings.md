@@ -15,7 +15,7 @@
 > - ✅ Created `src/api/routes/settings.ts` with GET and PUT endpoints
 > - ✅ Auto-creates user_settings row on first access (INSERT OR IGNORE pattern)
 > - ✅ Returns plan info from subscription service
-> - ✅ Validates locale ("en" | "zh") and templateType (valid template types only)
+> - ✅ Validates locale ("en" | "zh")
 > - ✅ Mounted at `/api/settings` in routes index
 >
 > **Leaderboard Visibility Filter:**
@@ -28,12 +28,13 @@
 > **Frontend:**
 >
 > - ✅ Created `src/client/hooks/use-settings.ts` with SWR and update mutations
-> - ✅ Rewrote `src/client/pages/DashboardSettings.tsx` with four sections:
+> - ✅ Rewrote `src/client/pages/DashboardSettings.tsx` with sections:
 >   - Privacy: Leaderboard visibility toggle
 >   - Data: Refresh policy display, last updated, manual refresh (Pro)
->   - Cards: Default template selector, AI tagline toggle
+>   - Language: English/Chinese switcher
 >   - Account: Profile info, plan display, upgrade CTA, sign out
 > - ✅ Added settings SWR config to `src/client/lib/swr-config.ts`
+> - ✅ Removed Card Defaults section (defaultTemplateType, defaultBackgroundId, includeAiTaglineByDefault) - not needed for v1
 >
 > **i18n:**
 >
@@ -47,7 +48,6 @@
 v2 需要一套最小但完整的 Settings 来保证：
 
 - 用户可控制隐私（是否入榜）
-- 默认展示偏好可配置（模板/背景/是否默认带 AI tagline）
 - 语言可切换
 - 数据刷新策略对用户透明（Free/Pro 不同权益）
 
@@ -62,7 +62,7 @@ v2 需要一套最小但完整的 Settings 来保证：
 - Settings 页面（登录态）包含：
   - Privacy：Leaderboard opt-out（默认 on）
   - Data：refresh policy（Free 自动 10 天/次；Pro 手动每天 1 次）+ last updated/status
-  - Cards：默认模板/背景、默认包含 AI tagline
+  - Language：English/中文 切换
   - Account：Plan/upgrade/sign out
 - Settings 更改 **立即生效** 且 UI 状态与后端一致（避免"看起来改了但没生效"）。
 
@@ -76,8 +76,6 @@ v2 需要一套最小但完整的 Settings 来保证：
 ## 3. User Stories
 
 - 我可以选择是否出现在 Leaderboard 中（默认出现在榜单）。
-- 我可以设置默认的卡片模板与背景。
-- 我可以设置默认分享时是否包含 AI tagline（若 AI 已生成/可用）。
 - 我可以切换语言（English/中文）。
 
 ---
@@ -96,11 +94,9 @@ v2 需要一套最小但完整的 Settings 来保证：
   - last updated + status（ready/updating/failed）
 - Pro：展示 "Refresh now" 入口（按钮本身由 My Space 或 Data 模块承载也可；Settings 可只展示权益与状态）
 
-### 4.3 Cards
+### 4.3 Language
 
-- default template type（select）
-- default background（picker）
-- include AI tagline by default（toggle）
+- Locale switcher（English/中文）
 
 ### 4.4 Account
 
@@ -120,9 +116,6 @@ v2 需要一套最小但完整的 Settings 来保证：
 
 - `user_id` (pk)
 - `leaderboard_visible` boolean default true
-- `default_template_type` text nullable
-- `default_background_id` text nullable
-- `include_ai_tagline_by_default` boolean default true
 - `locale` text default `"en"`
 - timestamps（可选）
 
@@ -134,16 +127,13 @@ v2 需要一套最小但完整的 Settings 来保证：
 
 - Auth：Required
 - Response：
-  - `data: { leaderboardVisible: boolean; defaultTemplateType?: string; defaultBackgroundId?: string; includeAiTaglineByDefault: boolean; locale: "en" | "zh"; plan: "free" | "pro" }`
+  - `data: { leaderboardVisible: boolean; locale: "en" | "zh"; plan: "free" | "pro"; lastUpdated: number | null; updateStatus: string | null }`
 
 ### 6.2 `PUT /api/settings`
 
 - Auth：Required
 - Body（partial update / patch 风格）：
   - `leaderboardVisible?`
-  - `defaultTemplateType?`
-  - `defaultBackgroundId?`
-  - `includeAiTaglineByDefault?`
   - `locale?`
 - Response：
   - `data: { ...same as GET }`

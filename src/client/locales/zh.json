@@ -73,7 +73,7 @@
     "data": {
       "title": "数据管理",
       "refreshPolicy": "刷新策略",
-      "freePolicy": "GitHub 数据每 10 天自动更新",
+      "freePolicy": "GitHub 数据定期自动更新",
       "proPolicy": "每天可手动刷新一次",
       "refresh": "立即刷新",
       "refreshing": "刷新中...",
@@ -81,15 +81,8 @@
       "refreshError": "刷新 GitHub 数据失败",
       "lastUpdated": "最后更新",
       "never": "从未更新",
-      "updating": "数据更新中..."
-    },
-    "cards": {
-      "title": "卡片默认设置",
-      "defaultTemplate": "默认模板",
-      "noDefault": "无默认值（每次询问）",
-      "templateDescription": "创建分享链接时使用的默认模板",
-      "includeAiTagline": "包含 AI 标语",
-      "aiTaglineDescription": "在分享卡片时自动包含 AI 生成的标语（如果可用）"
+      "updating": "数据更新中...",
+      "proOnly": "Pro 会员可手动刷新数据"
     },
     "language": {
       "title": "语言"

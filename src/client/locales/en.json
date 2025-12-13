@@ -73,23 +73,16 @@
     "data": {
       "title": "Data Management",
       "refreshPolicy": "Refresh Policy",
-      "freePolicy": "GitHub data auto-updates every 10 days",
-      "proPolicy": "Manual refresh once per day",
+      "freePolicy": "GitHub data auto-updates periodically",
+      "proPolicy": "Manual refresh available once per day",
       "refresh": "Refresh Now",
       "refreshing": "Refreshing...",
       "refreshSuccess": "GitHub data refreshed successfully",
       "refreshError": "Failed to refresh GitHub data",
       "lastUpdated": "Last Updated",
       "never": "Never",
-      "updating": "Data update in progress..."
-    },
-    "cards": {
-      "title": "Card Defaults",
-      "defaultTemplate": "Default Template",
-      "noDefault": "No default (ask each time)",
-      "templateDescription": "Template to use when creating new share links",
-      "includeAiTagline": "Include AI Tagline",
-      "aiTaglineDescription": "Automatically include AI-generated tagline on shared cards when available"
+      "updating": "Data update in progress...",
+      "proOnly": "Pro members can refresh data manually"
     },
     "language": {
       "title": "Language"

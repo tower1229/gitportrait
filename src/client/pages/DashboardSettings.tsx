@@ -1,7 +1,7 @@
 /**
  * Dashboard Settings Page
  *
- * PRD-02: Complete settings page with Privacy, Data, Cards, and Account sections.
+ * PRD-02: Settings page with Privacy, Data, Language, and Account sections.
  */
 
 import { useAuth } from "../hooks/use-auth";
@@ -12,11 +12,9 @@ import { apiPost } from "@/lib/api-client";
 import toast from "react-hot-toast";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { TEMPLATES, type TemplateConfig } from "@/constants/templates";
 import {
   Shield,
   Database,
-  Palette,
   User,
   ChevronRight,
   RefreshCw,
@@ -25,12 +23,11 @@ import {
   Globe,
   Eye,
   EyeOff,
-  Sparkles,
 } from "lucide-react";
 
 export function DashboardSettings() {
   const { user, signOut } = useAuth();
-  const { isPro, planId } = useSubscription();
+  const { isPro } = useSubscription();
   const { settings, isLoading, updateSettings, isSaving } = useSettings();
   const { t, i18n } = useTranslation();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -53,16 +50,8 @@ export function DashboardSettings() {
   };
 
   // Handle toggle changes
-  const handleToggle = async (
-    field: "leaderboardVisible" | "includeAiTaglineByDefault",
-    value: boolean
-  ) => {
+  const handleToggle = async (field: "leaderboardVisible", value: boolean) => {
     await updateSettings({ [field]: value });
-  };
-
-  // Handle template change
-  const handleTemplateChange = async (templateType: string | null) => {
-    await updateSettings({ defaultTemplateType: templateType });
   };
 
   // Handle locale change
@@ -159,7 +148,7 @@ export function DashboardSettings() {
             </div>
 
             <div className="space-y-4">
-              {/* Refresh Policy */}
+              {/* Refresh Policy & Button */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                   <p className="font-medium">{t("settings.data.refreshPolicy")}</p>
@@ -169,11 +158,11 @@ export function DashboardSettings() {
                       : t("settings.data.freePolicy")}
                   </p>
                 </div>
-                {isPro && (
+                <div className="tooltip tooltip-left" data-tip={!isPro ? t("settings.data.proOnly") : ""}>
                   <button
                     onClick={handleRefresh}
                     className="btn btn-outline btn-sm gap-2"
-                    disabled={isRefreshing}
+                    disabled={!isPro || isRefreshing}
                   >
                     <RefreshCw
                       className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`}
@@ -182,7 +171,7 @@ export function DashboardSettings() {
                       ? t("settings.data.refreshing")
                       : t("settings.data.refresh")}
                   </button>
-                )}
+                </div>
               </div>
 
               {/* Last Updated */}
@@ -205,74 +194,6 @@ export function DashboardSettings() {
                   </span>
                 </div>
               )}
-            </div>
-          </div>
-        </div>
-
-        {/* Cards Section */}
-        <div className="card bg-base-200 border border-base-300">
-          <div className="card-body">
-            <div className="flex items-center gap-2 mb-4">
-              <Palette className="w-5 h-5 text-primary" />
-              <h2 className="card-title">{t("settings.cards.title")}</h2>
-            </div>
-
-            <div className="space-y-6">
-              {/* Default Template */}
-              <div>
-                <label className="label">
-                  <span className="label-text font-medium">
-                    {t("settings.cards.defaultTemplate")}
-                  </span>
-                </label>
-                <select
-                  className="select select-bordered w-full max-w-xs"
-                  value={settings?.defaultTemplateType ?? ""}
-                  onChange={(e) =>
-                    handleTemplateChange(e.target.value || null)
-                  }
-                  disabled={isSaving}
-                >
-                  <option value="">{t("settings.cards.noDefault")}</option>
-                  {TEMPLATES.map((template: TemplateConfig) => (
-                    <option key={template.value} value={template.value}>
-                      {template.name}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-base-content/70 text-sm mt-1">
-                  {t("settings.cards.templateDescription")}
-                </p>
-              </div>
-
-              {/* Include AI Tagline */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div className="flex-1">
-                  <p className="font-medium flex items-center gap-2">
-                    <Sparkles className="w-4 h-4" />
-                    {t("settings.cards.includeAiTagline")}
-                  </p>
-                  <p className="text-base-content/70 text-sm mt-1">
-                    {t("settings.cards.aiTaglineDescription")}
-                  </p>
-                </div>
-                <label className="label cursor-pointer gap-2">
-                  <span className="label-text">
-                    {settings?.includeAiTaglineByDefault
-                      ? t("common.on")
-                      : t("common.off")}
-                  </span>
-                  <input
-                    type="checkbox"
-                    className="toggle toggle-primary"
-                    checked={settings?.includeAiTaglineByDefault ?? true}
-                    onChange={(e) =>
-                      handleToggle("includeAiTaglineByDefault", e.target.checked)
-                    }
-                    disabled={isSaving}
-                  />
-                </label>
-              </div>
             </div>
           </div>
         </div>

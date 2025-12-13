@@ -12,7 +12,6 @@ import type { Bindings } from "../../worker/index";
 import { userSettings, contributeDatas } from "../../services/db/schema";
 import { createSubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
-import { isValidTemplateType } from "../../shared/constants/templates";
 
 const settings = new Hono<{ Bindings: Bindings }>();
 
@@ -27,9 +26,6 @@ function isValidLocale(locale: string): locale is ValidLocale {
 // Response type for settings API
 interface SettingsResponse {
   leaderboardVisible: boolean;
-  defaultTemplateType: string | null;
-  defaultBackgroundId: string | null;
-  includeAiTaglineByDefault: boolean;
   locale: ValidLocale;
   plan: "free" | "pro" | "premium";
   // Data refresh info
@@ -81,17 +77,11 @@ settings.get("/", authMiddleware, async (c) => {
       await db.insert(userSettings).values({
         userId: user.id,
         leaderboardVisible: true,
-        defaultTemplateType: null,
-        defaultBackgroundId: null,
-        includeAiTaglineByDefault: true,
         locale: "en",
       });
 
       const response: SettingsResponse = {
         leaderboardVisible: true,
-        defaultTemplateType: null,
-        defaultBackgroundId: null,
-        includeAiTaglineByDefault: true,
         locale: "en",
         plan,
         lastUpdated: contributeData[0]?.lastUpdated ?? null,
@@ -104,9 +94,6 @@ settings.get("/", authMiddleware, async (c) => {
     const userSettingsData = existingSettings[0];
     const response: SettingsResponse = {
       leaderboardVisible: userSettingsData.leaderboardVisible,
-      defaultTemplateType: userSettingsData.defaultTemplateType,
-      defaultBackgroundId: userSettingsData.defaultBackgroundId,
-      includeAiTaglineByDefault: userSettingsData.includeAiTaglineByDefault,
       locale: (userSettingsData.locale as ValidLocale) || "en",
       plan,
       lastUpdated: contributeData[0]?.lastUpdated ?? null,
@@ -129,9 +116,6 @@ settings.put("/", authMiddleware, async (c) => {
   try {
     const body = await c.req.json<{
       leaderboardVisible?: boolean;
-      defaultTemplateType?: string | null;
-      defaultBackgroundId?: string | null;
-      includeAiTaglineByDefault?: boolean;
       locale?: string;
     }>();
 
@@ -144,21 +128,9 @@ settings.put("/", authMiddleware, async (c) => {
       );
     }
 
-    // Validate templateType if provided
-    if (
-      body.defaultTemplateType !== undefined &&
-      body.defaultTemplateType !== null &&
-      !isValidTemplateType(body.defaultTemplateType)
-    ) {
-      return errorResponse(c, HttpStatus.BAD_REQUEST, "Invalid template type");
-    }
-
     // Build update object with only provided fields
     const updateData: Partial<{
       leaderboardVisible: boolean;
-      defaultTemplateType: string | null;
-      defaultBackgroundId: string | null;
-      includeAiTaglineByDefault: boolean;
       locale: string;
       updatedAt: number;
     }> = {
@@ -167,15 +139,6 @@ settings.put("/", authMiddleware, async (c) => {
 
     if (body.leaderboardVisible !== undefined) {
       updateData.leaderboardVisible = body.leaderboardVisible;
-    }
-    if (body.defaultTemplateType !== undefined) {
-      updateData.defaultTemplateType = body.defaultTemplateType;
-    }
-    if (body.defaultBackgroundId !== undefined) {
-      updateData.defaultBackgroundId = body.defaultBackgroundId;
-    }
-    if (body.includeAiTaglineByDefault !== undefined) {
-      updateData.includeAiTaglineByDefault = body.includeAiTaglineByDefault;
     }
     if (body.locale !== undefined) {
       updateData.locale = body.locale;
@@ -193,9 +156,6 @@ settings.put("/", authMiddleware, async (c) => {
       await db.insert(userSettings).values({
         userId: user.id,
         leaderboardVisible: body.leaderboardVisible ?? true,
-        defaultTemplateType: body.defaultTemplateType ?? null,
-        defaultBackgroundId: body.defaultBackgroundId ?? null,
-        includeAiTaglineByDefault: body.includeAiTaglineByDefault ?? true,
         locale: body.locale ?? "en",
       });
     } else {
@@ -240,9 +200,6 @@ settings.put("/", authMiddleware, async (c) => {
     const userSettingsData = updatedSettings[0];
     const response: SettingsResponse = {
       leaderboardVisible: userSettingsData.leaderboardVisible,
-      defaultTemplateType: userSettingsData.defaultTemplateType,
-      defaultBackgroundId: userSettingsData.defaultBackgroundId,
-      includeAiTaglineByDefault: userSettingsData.includeAiTaglineByDefault,
       locale: (userSettingsData.locale as ValidLocale) || "en",
       plan,
       lastUpdated: contributeData[0]?.lastUpdated ?? null,
