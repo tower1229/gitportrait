@@ -205,7 +205,7 @@ CREATE INDEX idx_pv_total_user ON share_link_pv_total(user_id);
 
 ### 5.4 `ai_portraits`（PRD-05/06 AI Brief & Draw）
 
-AI 生成的 Portrait 数据，包含 brief 和图片。
+AI 生成的 Portrait 数据，包含 brief 和图片。支持双语内容（EN/ZH）。
 
 ```sql
 CREATE TABLE ai_portraits (
@@ -213,6 +213,8 @@ CREATE TABLE ai_portraits (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   tagline TEXT NOT NULL,
   why TEXT,  -- JSON
+  tagline_zh TEXT,  -- i18n: Chinese tagline
+  why_zh TEXT,  -- i18n: Chinese why
   image_prompt TEXT NOT NULL,
   image_url TEXT,  -- nullable until image generated
   prompt_version TEXT NOT NULL DEFAULT 'movie_poster_v1',
@@ -228,6 +230,10 @@ CREATE INDEX idx_portraits_user ON ai_portraits(user_id);
 CREATE INDEX idx_portraits_user_pinned ON ai_portraits(user_id, pinned);
 CREATE INDEX idx_portraits_user_status ON ai_portraits(user_id, status);
 ```
+
+> **i18n 字段说明**：
+> - `tagline_zh`：中文版 tagline，与 `tagline`（英文）对应
+> - `why_zh`：中文版 why 说明，与 `why`（英文）对应
 
 ### 5.5 `user_quotas`（PRD-05/06 AI Brief & Draw）
 

@@ -49,6 +49,8 @@ CREATE TABLE IF NOT EXISTS `ai_portraits` (
   `user_id` text NOT NULL,
   `tagline` text NOT NULL,
   `why` text,
+  `tagline_zh` text,
+  `why_zh` text,
   `image_prompt` text NOT NULL,
   `image_url` text,
   `prompt_version` text DEFAULT 'movie_poster_v1' NOT NULL,
@@ -71,6 +73,7 @@ CREATE TABLE IF NOT EXISTS `user_quotas` (
   `user_id` text PRIMARY KEY NOT NULL,
   `image_gen_used` integer DEFAULT 0 NOT NULL,
   `image_gen_period_start` integer,
+  `brief_gen_last_at` integer,
   `updated_at` integer DEFAULT (unixepoch('now', 'subsec') * 1000) NOT NULL,
   FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 );
