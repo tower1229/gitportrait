@@ -1,4 +1,12 @@
 /**
+ * @deprecated LEGACY CODE - Will be completely rewritten in PRD-05 (AI Brief)
+ *
+ * WARNING: This file uses process.env which is NOT available in Cloudflare Workers runtime.
+ * DO NOT USE for new development. See PRD-00 Infrastructure Standards.
+ * TODO(PRD-05): Replace with new AI provider system using c.env dependency injection
+ */
+
+/**
  * 动态LLM客户端管理器 - 按需创建版本
  *
  * 设计原则：

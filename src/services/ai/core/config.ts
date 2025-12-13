@@ -1,6 +1,18 @@
 import { LLMProviderType } from "./clients/ILLMClient";
 
 /**
+ * @deprecated LEGACY CODE - Will be completely rewritten in PRD-05 (AI Brief)
+ *
+ * WARNING: This file uses process.env which is NOT available in Cloudflare Workers runtime.
+ * The entire AI service layer will be rebuilt with proper dependency injection using
+ * Hono context (c.env) for configuration.
+ *
+ * DO NOT USE this file for new development. See PRD-00 Infrastructure Standards.
+ *
+ * TODO(PRD-05): Replace with new AI provider system that receives config via dependency injection
+ */
+
+/**
  * Centralized configuration service for AI core.
  * Abstraction layer for environment variables and default settings.
  */

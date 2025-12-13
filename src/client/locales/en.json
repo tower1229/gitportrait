@@ -1,0 +1,60 @@
+{
+  "common": {
+    "loading": "Loading...",
+    "error": "An error occurred",
+    "retry": "Try Again",
+    "cancel": "Cancel",
+    "save": "Save",
+    "confirm": "Confirm",
+    "back": "Back",
+    "next": "Next",
+    "close": "Close"
+  },
+  "nav": {
+    "home": "Home",
+    "leaderboard": "Leaderboard",
+    "mySpace": "My Space",
+    "settings": "Settings",
+    "insights": "Insights",
+    "signIn": "Sign In",
+    "signOut": "Sign Out"
+  },
+  "cta": {
+    "getStarted": "Get Started",
+    "viewProfile": "View My Profile",
+    "createCard": "Create Card",
+    "shareCard": "Share Card",
+    "generatePortrait": "Generate Portrait",
+    "upgradePro": "Upgrade to Pro",
+    "learnMore": "Learn More"
+  },
+  "auth": {
+    "signInWithGitHub": "Sign in with GitHub",
+    "signInRequired": "Please sign in to continue",
+    "signInToAccess": "Sign in to access this feature"
+  },
+  "errors": {
+    "unauthorized": "Please sign in to continue",
+    "forbidden": "You don't have permission to access this",
+    "notFound": "The requested resource was not found",
+    "expired": "This link has expired",
+    "rateLimit": "Too many requests. Please try again later",
+    "serverError": "Something went wrong. Please try again",
+    "networkError": "Network error. Please check your connection"
+  },
+  "share": {
+    "copyLink": "Copy Link",
+    "linkCopied": "Link copied to clipboard!",
+    "shareOn": "Share on {{platform}}",
+    "expiresIn": "Expires in {{days}} days"
+  },
+  "settings": {
+    "title": "Settings",
+    "privacy": "Privacy",
+    "appearance": "Appearance",
+    "language": "Language",
+    "showOnLeaderboard": "Show on Leaderboard",
+    "hideFromLeaderboard": "Hide from Leaderboard"
+  }
+}
+

@@ -3,10 +3,19 @@
 | Field      | Value                |
 | ---------- | -------------------- |
 | Version    | 2.0                  |
-| Status     | Draft                |
+| Status     | ✅ Completed         |
 | Date       | 2025-12-13           |
 | Owner      | Product + Tech Owner |
 | North Star | Share Page PV        |
+
+> **Implementation Record (2025-12-13)**
+>
+> - ✅ Database Schema: Added 5 new tables (user_settings, share_link_pv_daily, share_link_pv_total, ai_portraits, user_quotas)
+> - ✅ Migration: Created and applied `0029_v2_growth_schema.sql`
+> - ✅ ESLint: Added `no-restricted-properties` rule to ban `process.env` in src/
+> - ✅ Legacy AI: Added deprecation comments to 7 AI service files (to be rewritten in PRD-05)
+> - ✅ API Utils: Created `src/api/utils/response.ts` with standardized error/success helpers
+> - ✅ i18n: Integrated i18next with EN/ZH translations for core UI strings
 
 ---
 

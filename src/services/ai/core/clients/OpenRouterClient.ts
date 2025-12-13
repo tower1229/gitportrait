@@ -1,4 +1,12 @@
 /**
+ * @deprecated LEGACY CODE - Will be completely rewritten in PRD-05 (AI Brief)
+ *
+ * WARNING: This file uses process.env which is NOT available in Cloudflare Workers runtime.
+ * DO NOT USE for new development. See PRD-00 Infrastructure Standards.
+ * TODO(PRD-05): Replace with new AI provider system using c.env dependency injection
+ */
+
+/**
  * OpenRouter API Client - 统一接口实现
  *
  * 基于OpenRouter官方API文档: https://openrouter.ai/docs/api-reference/overview

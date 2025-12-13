@@ -46,6 +46,16 @@ export const usersRelations = relations(users, ({ one, many }) => ({
     references: [aiDescriptions.userId],
   }),
   descriptionHistory: many(descriptionHistory),
+  // V2 Growth relations
+  settings: one(userSettings, {
+    fields: [users.id],
+    references: [userSettings.userId],
+  }),
+  aiPortraits: many(aiPortraits),
+  quotas: one(userQuotas, {
+    fields: [users.id],
+    references: [userQuotas.userId],
+  }),
 }));
 
 // 添加GitHub贡献数据表
@@ -134,10 +144,16 @@ export const shareLinks = sqliteTable("share_links", {
   backgroundId: text("background_image_id"),
 });
 
-export const shareLinksRelations = relations(shareLinks, ({ one }) => ({
+export const shareLinksRelations = relations(shareLinks, ({ one, many }) => ({
   users: one(users, {
     fields: [shareLinks.userId],
     references: [users.id],
+  }),
+  // V2 Growth: PV tracking relations
+  pvDaily: many(shareLinkPvDaily),
+  pvTotal: one(shareLinkPvTotal, {
+    fields: [shareLinks.id],
+    references: [shareLinkPvTotal.linkId],
   }),
 }));
 
@@ -575,3 +591,170 @@ export const verification = sqliteTable("verification", {
 export type Session = typeof session.$inferSelect;
 export type Account = typeof account.$inferSelect;
 export type Verification = typeof verification.$inferSelect;
+
+// =================================================================
+// V2 Growth - PRD-00 新增表
+// =================================================================
+
+// PRD-02: 用户设置表
+export const userSettings = sqliteTable("user_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  leaderboardVisible: integer("leaderboard_visible", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  defaultTemplateType: text("default_template_type"),
+  defaultBackgroundId: text("default_background_id"),
+  includeAiTaglineByDefault: integer("include_ai_tagline_by_default", {
+    mode: "boolean",
+  })
+    .notNull()
+    .default(true),
+  locale: text("locale").notNull().default("en"),
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+});
+
+export const userSettingsRelations = relations(userSettings, ({ one }) => ({
+  user: one(users, {
+    fields: [userSettings.userId],
+    references: [users.id],
+  }),
+}));
+
+// PRD-01: 按日聚合的 PV 统计表
+export const shareLinkPvDaily = sqliteTable("share_link_pv_daily", {
+  id: text("id")
+    .primaryKey()
+    .notNull()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  linkId: text("link_id")
+    .notNull()
+    .references(() => shareLinks.id, { onDelete: "cascade" }),
+  dateUtc: text("date_utc").notNull(), // format: YYYY-MM-DD
+  pvCount: integer("pv_count").notNull().default(0),
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+});
+
+export const shareLinkPvDailyRelations = relations(
+  shareLinkPvDaily,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [shareLinkPvDaily.userId],
+      references: [users.id],
+    }),
+    shareLink: one(shareLinks, {
+      fields: [shareLinkPvDaily.linkId],
+      references: [shareLinks.id],
+    }),
+  })
+);
+
+// PRD-01: 累计 PV 统计表
+export const shareLinkPvTotal = sqliteTable("share_link_pv_total", {
+  linkId: text("link_id")
+    .primaryKey()
+    .notNull()
+    .references(() => shareLinks.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  pvTotal: integer("pv_total").notNull().default(0),
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+});
+
+export const shareLinkPvTotalRelations = relations(
+  shareLinkPvTotal,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [shareLinkPvTotal.userId],
+      references: [users.id],
+    }),
+    shareLink: one(shareLinks, {
+      fields: [shareLinkPvTotal.linkId],
+      references: [shareLinks.id],
+    }),
+  })
+);
+
+// PRD-05/06: AI Portrait 数据表（用于 AI Brief 和图片生成）
+export const aiPortraits = sqliteTable("ai_portraits", {
+  id: text("id")
+    .primaryKey()
+    .notNull()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tagline: text("tagline").notNull(),
+  why: text("why"), // JSON - 解释为什么生成这个 tagline
+  imagePrompt: text("image_prompt").notNull(),
+  imageUrl: text("image_url"), // nullable until image generated
+  promptVersion: text("prompt_version").notNull().default("movie_poster_v1"),
+  locale: text("locale").notNull().default("en"),
+  pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
+  status: text("status").notNull().default("ready_prompt"), // ready_prompt|generating_image|uploading|done|failed
+  errorMessage: text("error_message"),
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+});
+
+export const aiPortraitsRelations = relations(aiPortraits, ({ one }) => ({
+  user: one(users, {
+    fields: [aiPortraits.userId],
+    references: [users.id],
+  }),
+}));
+
+// PRD-06: 用户配额管理表
+export const userQuotas = sqliteTable("user_quotas", {
+  userId: text("user_id")
+    .primaryKey()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  imageGenUsed: integer("image_gen_used").notNull().default(0),
+  imageGenPeriodStart: integer("image_gen_period_start"), // Unix timestamp (ms)
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+});
+
+export const userQuotasRelations = relations(userQuotas, ({ one }) => ({
+  user: one(users, {
+    fields: [userQuotas.userId],
+    references: [users.id],
+  }),
+}));
+
+// V2 Growth 类型定义
+export type UserSettings = typeof userSettings.$inferSelect;
+export type NewUserSettings = typeof userSettings.$inferInsert;
+
+export type ShareLinkPvDaily = typeof shareLinkPvDaily.$inferSelect;
+export type NewShareLinkPvDaily = typeof shareLinkPvDaily.$inferInsert;
+
+export type ShareLinkPvTotal = typeof shareLinkPvTotal.$inferSelect;
+export type NewShareLinkPvTotal = typeof shareLinkPvTotal.$inferInsert;
+
+export type AIPortrait = typeof aiPortraits.$inferSelect;
+export type NewAIPortrait = typeof aiPortraits.$inferInsert;
+
+export type UserQuota = typeof userQuotas.$inferSelect;
+export type NewUserQuota = typeof userQuotas.$inferInsert;

@@ -3,10 +3,22 @@
 | Field   | Value                                    |
 | ------- | ---------------------------------------- |
 | Version | 1.0                                      |
-| Status  | Draft                                    |
+| Status  | Draft → PRD-00 Infrastructure Ready      |
 | Date    | 2025-12-13                               |
 | Author  | Architect                                |
 | Scope   | Multi-Provider AI + Pipeline + Streaming |
+
+> **PRD-00 Status Update (2025-12-13)**
+>
+> The infrastructure layer required by this design is now in place:
+>
+> - ✅ `ai_portraits` table defined in `src/services/db/schema.ts`
+> - ✅ `user_quotas` table for image generation limits
+> - ✅ `GEMINI_API_KEY` binding configured in worker
+> - ✅ ESLint rule preventing `process.env` usage
+> - ✅ Legacy AI code marked for rewrite in PRD-05
+>
+> Next: PRD-05 (AI Brief) will implement the core architecture defined here.
 
 ---
 
@@ -1054,13 +1066,13 @@ export type Bindings = {
 
 ### Bindings 分类说明
 
-| 用途 | Binding | 类型 | 必需 | 说明 |
-| --- | --- | --- | --- | --- |
-| 文本生成 | `AI_GATEWAY_API_KEY` | Secret | ✅ | AI Brief Pipeline 使用 |
-| 文本生成 | `AI_BRIEF_MODEL` | Var | ❌ | 默认 gpt-4o |
-| 图片生成 | `GEMINI_API_KEY` | Secret | ✅ | Gemini/Nano Banana 共用 |
-| 图片生成 | `GEMINI_IMAGE_MODEL` | Var | ❌ | 默认 gemini-2.5-flash-image |
-| 图片生成 | `IMAGE_GENERATION_TIMEOUT` | Var | ❌ | 默认 30000ms |
+| 用途     | Binding                    | 类型   | 必需 | 说明                        |
+| -------- | -------------------------- | ------ | ---- | --------------------------- |
+| 文本生成 | `AI_GATEWAY_API_KEY`       | Secret | ✅   | AI Brief Pipeline 使用      |
+| 文本生成 | `AI_BRIEF_MODEL`           | Var    | ❌   | 默认 gpt-4o                 |
+| 图片生成 | `GEMINI_API_KEY`           | Secret | ✅   | Gemini/Nano Banana 共用     |
+| 图片生成 | `GEMINI_IMAGE_MODEL`       | Var    | ❌   | 默认 gemini-2.5-flash-image |
+| 图片生成 | `IMAGE_GENERATION_TIMEOUT` | Var    | ❌   | 默认 30000ms                |
 
 > **注意**：`GEMINI_API_KEY` 可同时用于 Gemini 文本模型和图片模型，无需额外配置。
 
@@ -1168,19 +1180,19 @@ await ai.models.generateContent({
 
 // 图片生成 - 同样的 API！
 await ai.models.generateContent({
-  model: "gemini-2.5-flash-image",  // Nano Banana
+  model: "gemini-2.5-flash-image", // Nano Banana
   contents: prompt,
 });
 ```
 
 **统一接口的优势**：
 
-| 对比项 | 新增 IImageProvider | 扩展 ILLMProvider |
-|-------|--------------------|--------------------|
-| 代码重复 | 高（两套 Provider 管理） | 低（复用现有基础设施） |
-| 配置管理 | 需要独立管理 | 统一（共用 GEMINI_API_KEY） |
-| 维护成本 | 高 | 低 |
-| 灵活性 | 更高 | 足够 |
+| 对比项   | 新增 IImageProvider      | 扩展 ILLMProvider           |
+| -------- | ------------------------ | --------------------------- |
+| 代码重复 | 高（两套 Provider 管理） | 低（复用现有基础设施）      |
+| 配置管理 | 需要独立管理             | 统一（共用 GEMINI_API_KEY） |
+| 维护成本 | 高                       | 低                          |
+| 灵活性   | 更高                     | 足够                        |
 
 ### A.3 扩展后的接口定义
 
@@ -1202,12 +1214,12 @@ export interface ILLMProvider {
 
 export interface ImageOptions {
   prompt: string;
-  aspectRatio?: '1:1' | '16:9' | '9:16' | '4:3' | '3:4';
+  aspectRatio?: "1:1" | "16:9" | "9:16" | "4:3" | "3:4";
 }
 
 export interface ImageResponse {
-  base64: string;      // 图片 base64 数据
-  mimeType: string;    // "image/png"
+  base64: string; // 图片 base64 数据
+  mimeType: string; // "image/png"
 }
 ```
 
@@ -1217,17 +1229,18 @@ export interface ImageResponse {
 // src/services/ai/core/providers/GeminiProvider.ts
 
 export class GeminiProvider implements ILLMProvider {
-  readonly providerType = 'gemini' as const;
+  readonly providerType = "gemini" as const;
 
   private config: LLMConfig;
   private baseUrl: string;
 
   constructor(config: LLMConfig) {
     if (!config.apiKey) {
-      throw new Error('GEMINI_API_KEY is required');
+      throw new Error("GEMINI_API_KEY is required");
     }
     this.config = config;
-    this.baseUrl = config.baseUrl || 'https://generativelanguage.googleapis.com/v1beta';
+    this.baseUrl =
+      config.baseUrl || "https://generativelanguage.googleapis.com/v1beta";
   }
 
   // 文本生成（已有）
@@ -1237,17 +1250,17 @@ export class GeminiProvider implements ILLMProvider {
 
   // 图片生成（新增）
   async generateImage(options: ImageOptions): Promise<ImageResponse> {
-    const model = 'gemini-2.5-flash-image'; // Nano Banana
+    const model = "gemini-2.5-flash-image"; // Nano Banana
 
     const response = await fetch(
       `${this.baseUrl}/models/${model}:generateContent?key=${this.config.apiKey}`,
       {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: options.prompt }] }],
           generationConfig: {
-            responseModalities: ['image', 'text'],
+            responseModalities: ["image", "text"],
             // aspectRatio 通过 prompt 控制或使用默认 1:1
           },
         }),
@@ -1266,12 +1279,12 @@ export class GeminiProvider implements ILLMProvider {
       if (part.inlineData) {
         return {
           base64: part.inlineData.data,
-          mimeType: part.inlineData.mimeType || 'image/png',
+          mimeType: part.inlineData.mimeType || "image/png",
         };
       }
     }
 
-    throw new Error('No image in response');
+    throw new Error("No image in response");
   }
 
   async healthCheck(): Promise<boolean> {
@@ -1290,16 +1303,16 @@ const provider = llmClientManager.getProvider(geminiConfig);
 
 // 检查是否支持图片生成
 if (!provider.generateImage) {
-  throw new Error('Current provider does not support image generation');
+  throw new Error("Current provider does not support image generation");
 }
 
 const result = await provider.generateImage({
   prompt: imagePrompt,
-  aspectRatio: '1:1',
+  aspectRatio: "1:1",
 });
 
 // result.base64 → 写入 R2
-const buffer = Buffer.from(result.base64, 'base64');
+const buffer = Buffer.from(result.base64, "base64");
 await r2.put(key, buffer, { httpMetadata: { contentType: result.mimeType } });
 ```
 

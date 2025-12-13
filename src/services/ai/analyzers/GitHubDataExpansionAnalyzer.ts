@@ -1,4 +1,12 @@
 /**
+ * @deprecated LEGACY CODE - Will be completely rewritten in PRD-05 (AI Brief)
+ *
+ * WARNING: This file uses process.env which is NOT available in Cloudflare Workers runtime.
+ * DO NOT USE for new development. See PRD-00 Infrastructure Standards.
+ * TODO(PRD-05): Replace with new AI provider system using c.env dependency injection
+ */
+
+/**
  * GitHub数据扩展分析器
  * 主分析器类，协调数据预处理器、算法分析器、LLM分析器和结果融合器
  *

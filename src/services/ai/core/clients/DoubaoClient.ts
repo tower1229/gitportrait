@@ -1,4 +1,12 @@
 /**
+ * @deprecated LEGACY CODE - Will be completely rewritten in PRD-05 (AI Brief)
+ *
+ * WARNING: This file uses process.env which is NOT available in Cloudflare Workers runtime.
+ * DO NOT USE for new development. See PRD-00 Infrastructure Standards.
+ * TODO(PRD-05): Replace with new AI provider system using c.env dependency injection
+ */
+
+/**
  * Doubao 1.6 API Client - Optimized Version
  *
  * Based on official Volcano Engine documentation: https://www.volcengine.com/docs/82379/1494384
