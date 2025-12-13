@@ -36,7 +36,7 @@
         "./src/client/contexts/*"
       ],
       "@/constants/*": [
-        "./src/client/constants/*"
+        "./src/shared/constants/*"
       ],
       "@/shared/*": [
         "./src/shared/*"

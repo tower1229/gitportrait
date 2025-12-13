@@ -3,10 +3,42 @@
 | Field      | Value                |
 | ---------- | -------------------- |
 | Version    | 2.0                  |
-| Status     | Draft                |
+| Status     | ✅ Completed         |
 | Date       | 2025-12-13           |
 | Owner      | Product + Tech Owner |
 | North Star | Share Page PV        |
+
+> **Implementation Record (2025-12-13)**
+>
+> **Backend API:**
+>
+> - ✅ Created `src/api/routes/settings.ts` with GET and PUT endpoints
+> - ✅ Auto-creates user_settings row on first access (INSERT OR IGNORE pattern)
+> - ✅ Returns plan info from subscription service
+> - ✅ Validates locale ("en" | "zh") and templateType (valid template types only)
+> - ✅ Mounted at `/api/settings` in routes index
+>
+> **Leaderboard Visibility Filter:**
+>
+> - ✅ Modified `src/services/leaderboard.ts` to filter by `leaderboard_visible`
+> - ✅ Added LEFT JOIN to user_settings in all queries
+> - ✅ Users with `leaderboard_visible=false` excluded from list and rank calculations
+> - ✅ Default visible for users without settings row
+>
+> **Frontend:**
+>
+> - ✅ Created `src/client/hooks/use-settings.ts` with SWR and update mutations
+> - ✅ Rewrote `src/client/pages/DashboardSettings.tsx` with four sections:
+>   - Privacy: Leaderboard visibility toggle
+>   - Data: Refresh policy display, last updated, manual refresh (Pro)
+>   - Cards: Default template selector, AI tagline toggle
+>   - Account: Profile info, plan display, upgrade CTA, sign out
+> - ✅ Added settings SWR config to `src/client/lib/swr-config.ts`
+>
+> **i18n:**
+>
+> - ✅ Updated `src/client/locales/en.json` with complete settings translations
+> - ✅ Updated `src/client/locales/zh.json` with complete settings translations
 
 ---
 
@@ -171,4 +203,3 @@ v2 需要一套最小但完整的 Settings 来保证：
 
 - "看起来保存了但没生效"：需要强制使用回读数据更新 UI（不要仅本地乐观更新）。
 - 字段默认值迁移：老用户无 user_settings 行时需自动创建（创建策略在实现阶段明确）。
-

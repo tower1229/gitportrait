@@ -11,6 +11,7 @@ import { leaderboard } from "./leaderboard";
 import { subscription } from "./subscription";
 import { stripe } from "./stripe";
 import { pv } from "./pv";
+import { settings } from "./settings";
 
 const api = new Hono<{ Bindings: Bindings }>();
 
@@ -30,6 +31,7 @@ api.route("/leaderboard", leaderboard);
 api.route("/subscription", subscription);
 api.route("/stripe", stripe);
 api.route("/pv", pv); // PRD-01: PV Tracking
+api.route("/settings", settings); // PRD-02: Settings
 
 // Dashboard analytics (placeholder)
 api.get("/dashboard/analytics", async (c) => {

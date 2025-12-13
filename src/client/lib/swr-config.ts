@@ -43,7 +43,10 @@ export async function fetcher<T>(url: string): Promise<T> {
   if (!response.ok) {
     let errorMessage = `HTTP error! status: ${response.status}`;
     try {
-      const errorData = await response.json();
+      const errorData = (await response.json()) as {
+        error?: string;
+        message?: string;
+      };
       if (errorData.error) {
         errorMessage = errorData.error;
       } else if (errorData.message) {
@@ -55,7 +58,12 @@ export async function fetcher<T>(url: string): Promise<T> {
     throw new Error(errorMessage);
   }
 
-  const data = await response.json();
+  const data = (await response.json()) as {
+    success?: boolean;
+    error?: string;
+    message?: string;
+    data?: T;
+  };
 
   // Handle API responses with success flag
   if (data.success === false) {
@@ -63,7 +71,7 @@ export async function fetcher<T>(url: string): Promise<T> {
   }
 
   // Return data field if present, otherwise return full response
-  return data.data !== undefined ? data.data : data;
+  return (data.data !== undefined ? data.data : data) as T;
 }
 
 /**
@@ -84,7 +92,7 @@ export async function postFetcher<T, B = unknown>(
   if (!response.ok) {
     let errorMessage = `HTTP error! status: ${response.status}`;
     try {
-      const errorData = await response.json();
+      const errorData = (await response.json()) as { error?: string };
       if (errorData.error) {
         errorMessage = errorData.error;
       }
@@ -94,12 +102,17 @@ export async function postFetcher<T, B = unknown>(
     throw new Error(errorMessage);
   }
 
-  const data = await response.json();
+  const data = (await response.json()) as {
+    success?: boolean;
+    error?: string;
+    message?: string;
+    data?: T;
+  };
   if (data.success === false) {
     throw new Error(data.error || data.message || "API request failed");
   }
 
-  return data.data !== undefined ? data.data : data;
+  return (data.data !== undefined ? data.data : data) as T;
 }
 
 /**
@@ -161,5 +174,15 @@ export const swrConfigs = {
   default: {
     ...globalSWROptions,
     refreshInterval: 0,
+  } satisfies SWRConfiguration,
+
+  /**
+   * Settings data - no auto refresh, revalidate on focus
+   * PRD-02: User settings should persist and reflect server state
+   */
+  settings: {
+    ...globalSWROptions,
+    refreshInterval: 0,
+    revalidateOnFocus: true,
   } satisfies SWRConfiguration,
 } as const;

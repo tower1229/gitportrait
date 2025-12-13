@@ -8,7 +8,9 @@
     "confirm": "Confirm",
     "back": "Back",
     "next": "Next",
-    "close": "Close"
+    "close": "Close",
+    "on": "On",
+    "off": "Off"
   },
   "nav": {
     "home": "Home",
@@ -58,11 +60,46 @@
   },
   "settings": {
     "title": "Settings",
-    "privacy": "Privacy",
-    "appearance": "Appearance",
-    "language": "Language",
-    "showOnLeaderboard": "Show on Leaderboard",
-    "hideFromLeaderboard": "Hide from Leaderboard"
+    "saving": "Saving...",
+    "saved": "Settings saved",
+    "saveError": "Failed to save settings",
+    "privacy": {
+      "title": "Privacy",
+      "leaderboardVisibility": "Leaderboard Visibility",
+      "leaderboardDescription": "When disabled, you won't appear on the leaderboard and won't be included in ranking calculations.",
+      "visible": "Visible",
+      "hidden": "Hidden"
+    },
+    "data": {
+      "title": "Data Management",
+      "refreshPolicy": "Refresh Policy",
+      "freePolicy": "GitHub data auto-updates every 10 days",
+      "proPolicy": "Manual refresh once per day",
+      "refresh": "Refresh Now",
+      "refreshing": "Refreshing...",
+      "refreshSuccess": "GitHub data refreshed successfully",
+      "refreshError": "Failed to refresh GitHub data",
+      "lastUpdated": "Last Updated",
+      "never": "Never",
+      "updating": "Data update in progress..."
+    },
+    "cards": {
+      "title": "Card Defaults",
+      "defaultTemplate": "Default Template",
+      "noDefault": "No default (ask each time)",
+      "templateDescription": "Template to use when creating new share links",
+      "includeAiTagline": "Include AI Tagline",
+      "aiTaglineDescription": "Automatically include AI-generated tagline on shared cards when available"
+    },
+    "language": {
+      "title": "Language"
+    },
+    "account": {
+      "title": "Account",
+      "currentPlan": "Current Plan",
+      "freePlan": "Free Plan",
+      "proPlan": "Pro Plan"
+    }
   },
   "home": {
     "badge": "Experimental",

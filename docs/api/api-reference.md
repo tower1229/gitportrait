@@ -299,6 +299,7 @@ Check extended data processing status (lightweight endpoint).
 ```
 
 **Possible `updateStatus` values:**
+
 - `pending` - Data needs to be fetched
 - `updating` - Data fetch in progress
 - `completed` - Data successfully fetched and stored
@@ -459,6 +460,85 @@ Get ranked list of users by contribution score.
     "hasNext": true,
     "hasPrev": false
   }
+}
+```
+
+---
+
+## Settings
+
+### GET /settings
+
+Get current user's settings including privacy preferences, display defaults, and locale.
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "leaderboardVisible": true,
+    "defaultTemplateType": "contribute",
+    "defaultBackgroundId": null,
+    "includeAiTaglineByDefault": true,
+    "locale": "en",
+    "plan": "free",
+    "lastUpdated": 1702339200000,
+    "updateStatus": "completed"
+  }
+}
+```
+
+### PUT /settings
+
+Update user settings (partial update supported).
+
+**Authentication:** Required
+
+**Request Body:**
+
+```json
+{
+  "leaderboardVisible": false,
+  "defaultTemplateType": "multidimension",
+  "defaultBackgroundId": "bg_123",
+  "includeAiTaglineByDefault": true,
+  "locale": "zh"
+}
+```
+
+All fields are optional. Only provided fields will be updated.
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "leaderboardVisible": false,
+    "defaultTemplateType": "multidimension",
+    "defaultBackgroundId": "bg_123",
+    "includeAiTaglineByDefault": true,
+    "locale": "zh",
+    "plan": "free",
+    "lastUpdated": 1702339200000,
+    "updateStatus": "completed"
+  }
+}
+```
+
+**Validation:**
+
+- `locale` must be "en" or "zh"
+- `defaultTemplateType` must be a valid template type: "linktree", "contribute", "flomo", "multidimension", "activity", "dimension", "statistics"
+
+**Error Response (400):**
+
+```json
+{
+  "error": "Invalid locale. Must be one of: en, zh"
 }
 ```
 
