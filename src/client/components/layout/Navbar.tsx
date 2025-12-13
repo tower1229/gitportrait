@@ -21,6 +21,10 @@ const PUBLIC_NAV_LINKS: NavLink[] = [
     label: "Git Insights",
   },
   {
+    href: "/leaderboard",
+    label: "Leaderboard",
+  },
+  {
     href: "/git-card",
     label: "Git Card",
   },

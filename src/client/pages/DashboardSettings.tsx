@@ -1,7 +1,33 @@
 import { useAuth } from "../hooks/use-auth";
+import { useSubscription } from "../hooks/use-subscription";
+import toast from "react-hot-toast";
+import { useState } from "react";
 
 export function DashboardSettings() {
   const { user, signOut } = useAuth();
+  const { isPro } = useSubscription();
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (!isPro) return;
+
+    try {
+      setIsRefreshing(true);
+      const res = await fetch("/api/github/data", { method: "POST" });
+      const data = await res.json();
+
+      if (!res.ok || data?.success === false) {
+        throw new Error(data?.error || "Failed to refresh data");
+      }
+
+      toast.success("GitHub data refreshed");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Failed to refresh data";
+      toast.error(message);
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -54,10 +80,22 @@ export function DashboardSettings() {
               <div>
                 <p className="font-medium">Refresh GitHub Data</p>
                 <p className="text-base-content/70 text-sm">
-                  Sync your latest GitHub activity
+                  {isPro
+                    ? "Manually refresh once per day"
+                    : "Auto-updated every 10 days (manual refresh is Pro-only)"}
                 </p>
               </div>
-              <button className="btn btn-outline btn-sm">Refresh</button>
+              {isPro ? (
+                <button
+                  onClick={handleRefresh}
+                  className="btn btn-outline btn-sm"
+                  disabled={isRefreshing}
+                >
+                  {isRefreshing ? "Refreshing..." : "Refresh"}
+                </button>
+              ) : (
+                <span className="badge badge-neutral">Auto</span>
+              )}
             </div>
 
             <div className="flex justify-between items-center">

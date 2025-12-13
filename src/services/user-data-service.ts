@@ -123,6 +123,9 @@ export interface DataStatusInfo {
 const DATA_FRESHNESS_THRESHOLD = 30 * 60 * 1000; // 30 minutes - data is considered fresh
 const MAX_WAIT_FOR_UPDATE = 30000; // 30 seconds max wait for ongoing update
 const POLL_INTERVAL = 500; // 500ms polling interval
+// Default hidden refresh policy: keep GitHub source data reasonably fresh without user action
+// (cost control for downstream AI brief generation)
+const DEFAULT_AUTO_FULL_REFRESH_INTERVAL = 10 * 24 * 60 * 60 * 1000; // 10 days
 
 // ==================== UserDataService Class ====================
 
@@ -650,7 +653,14 @@ export class UserDataService {
       .get();
 
     // Check if we need to fetch from GitHub
-    const needsFetch = !githubData || options.forceRefresh;
+    // - forceRefresh: explicit/manual refresh (API-level permission enforced elsewhere)
+    // - auto refresh: hidden periodic refresh to control staleness (default 10 days)
+    const now = Date.now();
+    const isAutoStale =
+      !!githubData &&
+      (!githubData.lastFullUpdate ||
+        now - githubData.lastFullUpdate > DEFAULT_AUTO_FULL_REFRESH_INTERVAL);
+    const needsFetch = !githubData || options.forceRefresh || isAutoStale;
 
     if (needsFetch) {
       // Get user info for GitHub username
@@ -666,7 +676,14 @@ export class UserDataService {
 
       const username = user.username;
       console.log(
-        `🚀 [UserDataService] Fetching from GitHub for ${username}...`
+        `🚀 [UserDataService] Fetching from GitHub for ${username}...`,
+        {
+          reason: !githubData
+            ? "missing"
+            : options.forceRefresh
+              ? "force_refresh"
+              : "auto_refresh_10d",
+        }
       );
 
       // Mark as updating BEFORE GitHub API call (acquire lock)

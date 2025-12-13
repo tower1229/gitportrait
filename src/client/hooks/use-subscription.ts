@@ -1,16 +1,40 @@
 import useSWR from "swr";
 import { useAuth } from "./use-auth";
 import { fetcher, swrConfigs } from "@/lib/swr-config";
-import type { UserSubscription } from "@/types/api/responses";
+
+type SubscriptionStatusResponse =
+  | {
+      success: true;
+      subscription: null;
+      plan: "free";
+      status: "none";
+    }
+  | {
+      success: true;
+      subscription: {
+        id: string;
+        planId: string;
+        status: string;
+        currentPeriodStart: number;
+        currentPeriodEnd: number;
+        isActive: boolean;
+      };
+      plan: string;
+      status: string;
+    }
+  | {
+      success: false;
+      error: string;
+    };
 
 /**
  * Hook return type for subscription data
  */
 interface UseSubscriptionResult {
-  subscription: UserSubscription | null;
   isSubscribed: boolean;
   isPro: boolean;
   isPremium: boolean;
+  planId: "free" | "pro" | "premium" | (string & {});
   isLoading: boolean;
   error: Error | null;
   canUseFeature: (feature: string) => boolean;
@@ -30,21 +54,20 @@ export function useSubscription(): UseSubscriptionResult {
     error,
     isLoading,
     mutate,
-  } = useSWR<UserSubscription | null>(
+  } = useSWR<SubscriptionStatusResponse>(
     user?.id ? "/api/subscription" : null,
     fetcher,
     swrConfigs.subscription
   );
 
-  // Unified Pro user check logic
-  const isSubscribed = !!subscription && subscription.status === "active";
-  const isPro =
-    isSubscribed && subscription.plan?.name?.toLowerCase().includes("pro");
-  const isPremium =
-    isSubscribed && subscription.plan?.name?.toLowerCase().includes("premium");
+  const isSubscribed = subscription?.success === true && subscription.status === "active";
+  const planId =
+    subscription?.success === true ? String(subscription.plan || "free") : "free";
+  const isPro = isSubscribed && planId.toLowerCase() === "pro";
+  const isPremium = isSubscribed && planId.toLowerCase() === "premium";
 
   const canUseFeature = (feature: string): boolean => {
-    if (!subscription || subscription.status !== "active") return false;
+    if (subscription?.success !== true || subscription.status !== "active") return false;
 
     switch (feature) {
       case "advanced_analytics":
@@ -61,10 +84,10 @@ export function useSubscription(): UseSubscriptionResult {
   };
 
   return {
-    subscription: subscription ?? null,
     isSubscribed,
     isPro,
     isPremium,
+    planId,
     isLoading: isLoading || authLoading,
     error: error ?? null,
     canUseFeature,

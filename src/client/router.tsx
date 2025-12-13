@@ -78,7 +78,7 @@ export function AppRouter() {
           path="/dashboard"
           element={
             <ProtectedRoute>
-              <Dashboard />
+              <Navigate to="/my-space" replace />
             </ProtectedRoute>
           }
         />

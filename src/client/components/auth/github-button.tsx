@@ -7,7 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Github, Crown, LayoutDashboard, Settings } from "lucide-react";
+import { Github, Crown, LayoutDashboard, Settings, Trophy } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useSubscription } from "@/hooks/use-subscription";
 import { Link } from "react-router-dom";
@@ -70,11 +70,20 @@ export function GithubButton({ className = "" }: GithubButtonProps) {
             <DropdownMenuSeparator className="bg-base-content/20" />
             <DropdownMenuItem asChild>
               <Link
-                to="/dashboard"
+                to="/my-space"
                 className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content"
               >
                 <LayoutDashboard className="h-4 w-4 text-info" />
-                <span>Dashboard</span>
+                <span>My Space</span>
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link
+                to="/leaderboard"
+                className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content"
+              >
+                <Trophy className="h-4 w-4 text-info" />
+                <span>Leaderboard</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>

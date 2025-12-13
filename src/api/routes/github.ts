@@ -2,6 +2,10 @@ import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { createUserDataService } from "../../services/user-data-service";
+import { createSubscriptionService } from "../../services/stripe/subscription";
+import { drizzle } from "drizzle-orm/d1";
+import { eq } from "drizzle-orm";
+import { contributeDatas } from "../../services/db/schema";
 import {
   createGitHubService,
   createGitHubExtendedService,
@@ -9,9 +13,70 @@ import {
 
 const github = new Hono<{ Bindings: Bindings }>();
 
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+async function assertManualRefreshAllowed(
+  c: any,
+  userId: string
+): Promise<{ ok: true } | Response> {
+  const subscriptionService = createSubscriptionService(
+    c.env.DB,
+    c.env.STRIPE_SECRET_KEY
+  );
+  const subscription = await subscriptionService.getUserSubscription(userId);
+
+  const isActive =
+    !!subscription &&
+    subscription.status === "active" &&
+    subscription.currentPeriodEnd > Date.now();
+  const planId = subscription?.planId?.toLowerCase() || "free";
+  const isPro = isActive && (planId === "pro" || planId === "premium");
+
+  if (!isPro) {
+    return c.json(
+      {
+        success: false,
+        error:
+          "Manual refresh is available for Pro users only. Free users are auto-updated every 10 days.",
+        code: "PRO_REQUIRED",
+      },
+      403
+    );
+  }
+
+  const db = drizzle(c.env.DB);
+  const record = await db
+    .select({ lastFullUpdate: contributeDatas.lastFullUpdate })
+    .from(contributeDatas)
+    .where(eq(contributeDatas.userId, userId))
+    .get();
+
+  const lastFullUpdate = record?.lastFullUpdate || 0;
+  if (lastFullUpdate > 0) {
+    const now = Date.now();
+    const nextAvailableAt = lastFullUpdate + ONE_DAY_MS;
+    if (now < nextAvailableAt) {
+      const retryAfterSeconds = Math.ceil((nextAvailableAt - now) / 1000);
+      return c.json(
+        {
+          success: false,
+          error: "You can refresh your GitHub data once per day on Pro.",
+          code: "REFRESH_RATE_LIMIT",
+          retryAfterSeconds,
+          nextAvailableAt,
+        },
+        429
+      );
+    }
+  }
+
+  return { ok: true };
+}
+
 // GET /api/github/data - Get user's complete GitHub data
 github.get("/data", authMiddleware, async (c) => {
   const { user } = c.get("auth");
+  const invalidateCache = c.req.query("invalidateCache") === "true";
   const forceRefresh = c.req.query("refresh") === "true";
 
   try {
@@ -20,6 +85,15 @@ github.get("/data", authMiddleware, async (c) => {
       c.env.KV,
       c.env.GITHUB_TOKENS
     );
+
+    if (invalidateCache) {
+      await userDataService.invalidateUserCaches(user.id);
+    }
+
+    if (forceRefresh) {
+      const allowed = await assertManualRefreshAllowed(c, user.id);
+      if (allowed instanceof Response) return allowed;
+    }
 
     const result = await userDataService.getUserCompleteData(user.id, {
       forceRefresh,
@@ -80,6 +154,9 @@ github.post("/data", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
+    const allowed = await assertManualRefreshAllowed(c, user.id);
+    if (allowed instanceof Response) return allowed;
+
     const userDataService = createUserDataService(
       c.env.DB,
       c.env.KV,
@@ -240,6 +317,8 @@ github.post("/extended", authMiddleware, async (c) => {
     );
 
     if (forceUpdate) {
+      const allowed = await assertManualRefreshAllowed(c, user.id);
+      if (allowed instanceof Response) return allowed;
       await extendedService.forceUpdateExtendedData(user.id);
     } else {
       await extendedService.silentCheckAndUpdate(user.id);
