@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { authMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { createSubscriptionService } from "../../services/stripe/subscription";
+import { errorResponse, handleError, HttpStatus } from "../utils/response";
 
 const subscription = new Hono<{ Bindings: Bindings }>();
 
@@ -72,13 +73,7 @@ subscription.get("/plans", async (c) => {
       plans,
     });
   } catch (error) {
-    console.error("Error fetching subscription plans:", error);
-    return c.json(
-      {
-        error: error instanceof Error ? error.message : "Failed to fetch plans",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to fetch plans");
   }
 });
 
@@ -121,16 +116,7 @@ async function getSubscriptionStatus(c: any) {
       status: userSubscription.status,
     });
   } catch (error) {
-    console.error("Error fetching user subscription:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to fetch subscription",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to fetch subscription");
   }
 }
 
@@ -149,7 +135,7 @@ subscription.post("/checkout", authMiddleware, async (c) => {
   }>();
 
   if (!body.planId) {
-    return c.json({ error: "Plan ID is required" }, 400);
+    return errorResponse(c, HttpStatus.BAD_REQUEST, "Plan ID is required");
   }
 
   try {
@@ -170,10 +156,7 @@ subscription.post("/checkout", authMiddleware, async (c) => {
     );
 
     if (result.error || !result.url) {
-      return c.json(
-        { error: result.error || "Failed to create checkout session" },
-        500
-      );
+      return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, result.error || "Failed to create checkout session");
     }
 
     return c.json({
@@ -181,14 +164,7 @@ subscription.post("/checkout", authMiddleware, async (c) => {
       checkoutUrl: result.url,
     });
   } catch (error) {
-    console.error("Error creating checkout session:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to create checkout",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to create checkout");
   }
 });
 
@@ -205,10 +181,7 @@ subscription.post("/cancel", authMiddleware, async (c) => {
     const result = await subscriptionService.cancelSubscription(user.id);
 
     if (!result.success) {
-      return c.json(
-        { error: result.error || "Failed to cancel subscription" },
-        500
-      );
+      return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, result.error || "Failed to cancel subscription");
     }
 
     return c.json({
@@ -216,16 +189,7 @@ subscription.post("/cancel", authMiddleware, async (c) => {
       message: "Subscription canceled successfully",
     });
   } catch (error) {
-    console.error("Error canceling subscription:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to cancel subscription",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to cancel subscription");
   }
 });
 

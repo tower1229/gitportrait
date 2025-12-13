@@ -349,6 +349,24 @@ Translations are in:
 - `src/client/locales/en.json` - English (default)
 - `src/client/locales/zh.json` - Chinese
 
+## API Error Handling
+
+Use the standardized error response utilities for consistent API responses:
+
+```typescript
+import { errorResponse, handleError, HttpStatus } from "../utils/response";
+
+// Simple error response
+return errorResponse(c, HttpStatus.NOT_FOUND, "User not found");
+
+// Handle unknown errors in catch blocks
+catch (error) {
+  return handleError(c, error, "Failed to process request");
+}
+```
+
+Available status codes: `OK`, `CREATED`, `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `GONE`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`
+
 ## Linting
 
 Run ESLint to check for issues:

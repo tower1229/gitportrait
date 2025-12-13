@@ -10,12 +10,32 @@
 
 > **Implementation Record (2025-12-13)**
 >
+> **Database & Config:**
+>
 > - ✅ Database Schema: Added 5 new tables (user_settings, share_link_pv_daily, share_link_pv_total, ai_portraits, user_quotas)
 > - ✅ Migration: Created and applied `0029_v2_growth_schema.sql`
 > - ✅ ESLint: Added `no-restricted-properties` rule to ban `process.env` in src/
 > - ✅ Legacy AI: Added deprecation comments to 7 AI service files (to be rewritten in PRD-05)
-> - ✅ API Utils: Created `src/api/utils/response.ts` with standardized error/success helpers
-> - ✅ i18n: Integrated i18next with EN/ZH translations for core UI strings
+>
+> **API Standardization:**
+>
+> - ✅ API Utils: Created `src/api/utils/response.ts` with `errorResponse`, `handleError`, `HttpStatus`
+> - ✅ Migrated 6 API routes to use standardized error responses: github.ts, background.ts, share.ts, subscription.ts, stripe.ts, leaderboard.ts
+>
+> **i18n Full Coverage:**
+>
+> - ✅ Framework: Integrated i18next + react-i18next with localStorage/navigator.language detection
+> - ✅ Translation Files: Complete EN/ZH translations for home, howItWorks, whyChoose, faq, authError, nav, cta, share, settings, account
+> - ✅ Components Updated (8 total):
+>   - `hero.tsx` - Badge, title, subtitle, description, CTA buttons
+>   - `get-started-button.tsx` - Button labels
+>   - `how-it-works.tsx` - Section title, subtitle, 4 steps with features
+>   - `why-choose.tsx` - Section title, subtitle, 6 advantage cards with features
+>   - `faq.tsx` - Section title, subtitle, 6 Q&A items
+>   - `AuthError.tsx` - Error messages and buttons
+>   - `share-button.tsx` - Drawer titles, menu items, toasts
+>   - `Home.tsx` - Card styles section
+> - ✅ Language Switch: Added toggle in Navbar (desktop and mobile)
 
 ---
 

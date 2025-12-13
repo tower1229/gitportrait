@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
+import { errorResponse, HttpStatus } from "../utils/response";
 
 const background = new Hono<{ Bindings: Bindings }>();
 
@@ -138,7 +139,7 @@ background.get("/proxy", async (c) => {
   const r2Url = c.req.query("r2Url");
 
   if (!imageId || !r2Url) {
-    return c.json({ error: "Missing imageId or r2Url" }, 400);
+    return errorResponse(c, HttpStatus.BAD_REQUEST, "Missing imageId or r2Url");
   }
 
   try {
@@ -201,7 +202,7 @@ background.post("/upload", authMiddleware, async (c) => {
     const file = formData.get("file") as File;
 
     if (!file) {
-      return c.json({ error: "No file provided" }, 400);
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "No file provided");
     }
 
     // TODO: Implement R2 upload when full migration is complete
@@ -210,7 +211,7 @@ background.post("/upload", authMiddleware, async (c) => {
       message: "Background upload - Coming soon",
     });
   } catch (error) {
-    return c.json({ error: "Upload failed" }, 500);
+    return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, "Upload failed");
   }
 });
 

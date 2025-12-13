@@ -22,8 +22,9 @@
   },
   "cta": {
     "getStarted": "开始使用",
-    "viewProfile": "查看我的主页",
     "createCard": "创建卡片",
+    "viewThemes": "查看主题",
+    "viewProfile": "查看我的主页",
     "shareCard": "分享卡片",
     "generatePortrait": "生成画像",
     "upgradePro": "升级 Pro",
@@ -44,10 +45,16 @@
     "networkError": "网络错误，请检查您的连接"
   },
   "share": {
+    "title": "分享选项",
     "copyLink": "复制链接",
     "linkCopied": "链接已复制到剪贴板！",
     "shareOn": "分享到 {{platform}}",
-    "expiresIn": "{{days}} 天后过期"
+    "expiresIn": "{{days}} 天后过期",
+    "saveAsImage": "保存为图片",
+    "refreshBackground": "刷新背景",
+    "changeTheme": "更换主题",
+    "openShareLink": "打开分享链接",
+    "selectTheme": "选择主题"
   },
   "settings": {
     "title": "设置",
@@ -56,6 +63,119 @@
     "language": "语言",
     "showOnLeaderboard": "在排行榜显示",
     "hideFromLeaderboard": "从排行榜隐藏"
+  },
+  "home": {
+    "badge": "实验性",
+    "title": "GitPortrait",
+    "subtitle": "智能画像解决方案",
+    "description": "将您的 GitHub 贡献转化为精美的开发者名片，配合 AI 洞察和惊艳的可视化效果。",
+    "assignedTo": "分配给：",
+    "loadingPreviews": "加载预览中...",
+    "cardStyles": "卡片样式",
+    "cardStylesDesc": "提供多种精美的社交卡片模板"
+  },
+  "howItWorks": {
+    "title": "使用方法",
+    "subtitle": "简单几步创建您的专业开发者名片",
+    "step1": {
+      "title": "连接 GitHub",
+      "description": "通过 OAuth 安全连接您的 GitHub 账户",
+      "features": ["OAuth 安全", "只读权限", "即时同步"]
+    },
+    "step2": {
+      "title": "AI 分析",
+      "description": "先进的 AI 分析您的贡献和编码模式",
+      "features": ["智能洞察", "模式识别", "个性化指标"]
+    },
+    "step3": {
+      "title": "创建卡片",
+      "description": "用您的数据生成精美、可定制的卡片",
+      "features": ["多种主题", "自定义品牌", "高质量导出"]
+    },
+    "step4": {
+      "title": "分享与追踪",
+      "description": "分享您的卡片并追踪互动数据",
+      "features": ["社交分享", "数据看板", "效果追踪"]
+    }
+  },
+  "whyChoose": {
+    "title": "为什么选择 GitPortrait",
+    "subtitle": "展示您开发者身份所需的一切",
+    "security": {
+      "title": "安全与隐私",
+      "description": "您的数据受到企业级安全保护。我们仅在您授权的情况下访问公开的 GitHub 数据。",
+      "features": ["OAuth 认证", "只读权限", "数据加密", "GDPR 合规"]
+    },
+    "aiPowered": {
+      "title": "AI 驱动洞察",
+      "description": "先进的 AI 分析您的编码模式、协作风格和项目影响力，提供有意义的洞察。",
+      "features": ["智能分析", "模式识别", "个性化指标", "趋势检测"]
+    },
+    "design": {
+      "title": "精美设计",
+      "description": "由专家设计的专业模板。自定义颜色、字体和布局以匹配您的品牌。",
+      "features": ["多种主题", "自定义品牌", "高质量导出", "响应式设计"]
+    },
+    "analytics": {
+      "title": "数据看板",
+      "description": "通过详细的分析追踪您的卡片表现、互动指标和受众洞察。",
+      "features": ["效果追踪", "互动指标", "受众洞察", "实时更新"]
+    },
+    "global": {
+      "title": "全球社区",
+      "description": "加入全球数千名展示技能、寻找机会的开发者行列。",
+      "features": ["全球覆盖", "开发者网络", "职业机会", "社区支持"]
+    },
+    "openSource": {
+      "title": "开源友好",
+      "description": "由开发者为开发者打造。我们相信透明和社区驱动的开发。",
+      "features": ["开源", "社区驱动", "持续更新", "开发者优先"]
+    }
+  },
+  "faq": {
+    "title": "常见问题",
+    "subtitle": "关于 GitPortrait 您需要了解的一切",
+    "items": [
+      {
+        "question": "GitHub 集成是如何工作的？",
+        "answer": "我们使用 GitHub 的 OAuth API 安全访问您的公开仓库数据。我们只读取您的贡献、提交和仓库信息 - 绝不会修改您账户中的任何内容。"
+      },
+      {
+        "question": "我的数据安全吗？",
+        "answer": "是的，我们非常重视安全。我们使用 OAuth 认证，对传输中和存储的所有数据进行加密，并且只在您明确授权的情况下访问公开的 GitHub 信息。"
+      },
+      {
+        "question": "分析了哪些信息？",
+        "answer": "我们分析您的公开 GitHub 贡献，包括提交、拉取请求、问题、仓库活动和协作模式，以创建全面的开发者档案。"
+      },
+      {
+        "question": "我可以自定义卡片设计吗？",
+        "answer": "是的，您可以从多种专业模板中选择，并自定义颜色、字体、布局和品牌以匹配您的个人或公司风格。"
+      },
+      {
+        "question": "数据多久更新一次？",
+        "answer": "每次生成新卡片时，您的卡片数据会实时更新。我们每次都会从 GitHub 获取最新信息以确保准确性。"
+      },
+      {
+        "question": "有哪些导出格式？",
+        "answer": "您可以将卡片导出为高质量 PNG 图片、PDF 文档，或通过链接直接分享。所有格式都保持专业质量，适用于各种场景。"
+      }
+    ]
+  },
+  "authError": {
+    "title": "认证错误",
+    "internalServerError": "服务器内部错误，请稍后重试。",
+    "unableToCreateUser": "无法创建您的账户，请重试。",
+    "accessDenied": "访问被拒绝，请授权应用程序。",
+    "configurationError": "配置问题，请联系支持。",
+    "unknownError": "发生未知错误，请重试。",
+    "errorCode": "错误代码：",
+    "returnHome": "返回首页",
+    "tryAgain": "重试"
+  },
+  "account": {
+    "title": "账户",
+    "freePlan": "免费版",
+    "proPlan": "专业版"
   }
 }
-

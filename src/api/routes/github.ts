@@ -10,6 +10,12 @@ import {
   createGitHubService,
   createGitHubExtendedService,
 } from "../../services/github";
+import {
+  errorResponse,
+  errorWithSuccess,
+  handleError,
+  HttpStatus,
+} from "../utils/response";
 
 const github = new Hono<{ Bindings: Bindings }>();
 
@@ -33,14 +39,10 @@ async function assertManualRefreshAllowed(
   const isPro = isActive && (planId === "pro" || planId === "premium");
 
   if (!isPro) {
-    return c.json(
-      {
-        success: false,
-        error:
-          "Manual refresh is available for Pro users only. Free users are auto-updated every 10 days.",
-        code: "PRO_REQUIRED",
-      },
-      403
+    return errorWithSuccess(
+      c,
+      HttpStatus.FORBIDDEN,
+      "Manual refresh is available for Pro users only. Free users are auto-updated every 10 days."
     );
   }
 
@@ -56,16 +58,10 @@ async function assertManualRefreshAllowed(
     const now = Date.now();
     const nextAvailableAt = lastFullUpdate + ONE_DAY_MS;
     if (now < nextAvailableAt) {
-      const retryAfterSeconds = Math.ceil((nextAvailableAt - now) / 1000);
-      return c.json(
-        {
-          success: false,
-          error: "You can refresh your GitHub data once per day on Pro.",
-          code: "REFRESH_RATE_LIMIT",
-          retryAfterSeconds,
-          nextAvailableAt,
-        },
-        429
+      return errorWithSuccess(
+        c,
+        HttpStatus.TOO_MANY_REQUESTS,
+        "You can refresh your GitHub data once per day on Pro."
       );
     }
   }
@@ -100,7 +96,7 @@ github.get("/data", authMiddleware, async (c) => {
     });
 
     if (!result.success) {
-      return c.json({ error: result.error }, 500);
+      return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, result.error || "Failed to fetch data");
     }
 
     return c.json({
@@ -108,13 +104,7 @@ github.get("/data", authMiddleware, async (c) => {
       data: result.data,
     });
   } catch (error) {
-    console.error("Error fetching GitHub data:", error);
-    return c.json(
-      {
-        error: error instanceof Error ? error.message : "Failed to fetch data",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to fetch data");
   }
 });
 
@@ -139,13 +129,7 @@ github.get("/data/status", authMiddleware, async (c) => {
       },
     });
   } catch (error) {
-    console.error("Error checking data status:", error);
-    return c.json(
-      {
-        error: error instanceof Error ? error.message : "Failed to check status",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to check status");
   }
 });
 
@@ -172,7 +156,7 @@ github.post("/data", authMiddleware, async (c) => {
     });
 
     if (!result.success) {
-      return c.json({ error: result.error }, 500);
+      return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, result.error || "Failed to refresh data");
     }
 
     return c.json({
@@ -181,14 +165,7 @@ github.post("/data", authMiddleware, async (c) => {
       data: result.data,
     });
   } catch (error) {
-    console.error("Error refreshing GitHub data:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to refresh data",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to refresh data");
   }
 });
 
@@ -260,29 +237,10 @@ github.get("/extended", authMiddleware, async (c) => {
     });
   } catch (error) {
     console.error("Error fetching extended GitHub data:", error);
-    return c.json(
-      {
-        success: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to fetch extended data",
-        metadata: {
-          processingTime: 0,
-          dataSize: {
-            recentRepositories: 0,
-            popularRepositories: 0,
-            commits: 0,
-            readmes: 0,
-            techStackFiles: 0,
-            timeStats: 0,
-            hasProjectTypeAnalysis: false,
-            hasTechStackAnalysis: false,
-            hasAnalysisMetadata: false,
-          },
-        },
-      },
-      500
+    return errorWithSuccess(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to fetch extended data"
     );
   }
 });
@@ -346,23 +304,11 @@ github.post("/extended", authMiddleware, async (c) => {
       },
     });
   } catch (error) {
-    const processingTime = Date.now();
     console.error("Error updating extended GitHub data:", error);
-
-    return c.json(
-      {
-        success: false,
-        error: `Data refresh failed: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-        metadata: {
-          processingTime,
-          userId: user.id,
-          timestamp: new Date().toISOString(),
-          errorDetails: error instanceof Error ? error.stack : undefined,
-        },
-      },
-      500
+    return errorWithSuccess(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      `Data refresh failed: ${error instanceof Error ? error.message : String(error)}`
     );
   }
 });
@@ -385,15 +331,7 @@ github.get("/extended/status", authMiddleware, async (c) => {
       status,
     });
   } catch (error) {
-    console.error("Error checking extended data status:", error);
-    return c.json(
-      {
-        success: false,
-        error:
-          error instanceof Error ? error.message : "Failed to check status",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to check status");
   }
 });
 
@@ -438,13 +376,7 @@ github.get("/user/:username", optionalAuthMiddleware, async (c) => {
     });
   } catch (error) {
     console.error(`Error fetching user data for ${username}:`, error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to fetch user data",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to fetch user data");
   }
 });
 

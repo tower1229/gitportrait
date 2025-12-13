@@ -27,7 +27,7 @@ import type { Context } from "hono";
 export const HttpStatus = {
   OK: 200,
   CREATED: 201,
-  NO_CONTENT: 204,
+  ACCEPTED: 202,
   BAD_REQUEST: 400,
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
@@ -35,7 +35,8 @@ export const HttpStatus = {
   CONFLICT: 409,
   GONE: 410,
   TOO_MANY_REQUESTS: 429,
-  INTERNAL_ERROR: 500,
+  INTERNAL_SERVER_ERROR: 500,
+  SERVICE_UNAVAILABLE: 503,
 } as const;
 
 export type HttpStatusCode = (typeof HttpStatus)[keyof typeof HttpStatus];
@@ -53,10 +54,10 @@ export type HttpStatusCode = (typeof HttpStatus)[keyof typeof HttpStatus];
  */
 export function errorResponse(
   c: Context,
-  status: HttpStatusCode,
+  status: number,
   message: string
 ) {
-  return c.json({ error: message }, status);
+  return c.json({ error: message }, status as 400);
 }
 
 /**
@@ -72,10 +73,10 @@ export function errorResponse(
  */
 export function errorWithSuccess(
   c: Context,
-  status: HttpStatusCode,
+  status: number,
   message: string
 ) {
-  return c.json({ success: false, error: message }, status);
+  return c.json({ success: false, error: message }, status as 400);
 }
 
 /**
@@ -92,9 +93,9 @@ export function errorWithSuccess(
 export function successResponse<T>(
   c: Context,
   data: T,
-  status: HttpStatusCode = HttpStatus.OK
+  status: number = HttpStatus.OK
 ) {
-  return c.json(data, status);
+  return c.json(data, status as 200);
 }
 
 /**
@@ -111,9 +112,9 @@ export function successResponse<T>(
 export function successWithWrapper<T extends object>(
   c: Context,
   data: T,
-  status: HttpStatusCode = HttpStatus.OK
+  status: number = HttpStatus.OK
 ) {
-  return c.json({ success: true, ...data }, status);
+  return c.json({ success: true, ...data }, status as 200);
 }
 
 /**
@@ -155,7 +156,8 @@ export function handleError(
   error: unknown,
   fallback = "An unexpected error occurred"
 ) {
+  console.error("API Error:", error);
   const message = getErrorMessage(error, fallback);
-  return errorResponse(c, HttpStatus.INTERNAL_ERROR, message);
+  return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, message);
 }
 

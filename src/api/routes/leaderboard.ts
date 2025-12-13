@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { createLeaderboardService } from "../../services/leaderboard";
+import { errorResponse, handleError, HttpStatus } from "../utils/response";
 
 const leaderboard = new Hono<{ Bindings: Bindings }>();
 
@@ -36,16 +37,7 @@ leaderboard.get("/", optionalAuthMiddleware, async (c) => {
       lastUpdated: result.lastUpdated,
     });
   } catch (error) {
-    console.error("Error fetching leaderboard:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to fetch leaderboard",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to fetch leaderboard");
   }
 });
 
@@ -59,7 +51,11 @@ leaderboard.get("/rank/:username", optionalAuthMiddleware, async (c) => {
     const result = await leaderboardService.getUserRankByUsername(username);
 
     if (result.error) {
-      return c.json({ error: result.error }, result.rank === null ? 404 : 500);
+      return errorResponse(
+        c,
+        result.rank === null ? HttpStatus.NOT_FOUND : HttpStatus.INTERNAL_SERVER_ERROR,
+        result.error
+      );
     }
 
     // Calculate percentile
@@ -78,14 +74,7 @@ leaderboard.get("/rank/:username", optionalAuthMiddleware, async (c) => {
       user: result.user,
     });
   } catch (error) {
-    console.error(`Error fetching rank for ${username}:`, error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to fetch user rank",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to fetch user rank");
   }
 });
 
@@ -104,14 +93,7 @@ leaderboard.get("/top", optionalAuthMiddleware, async (c) => {
       lastUpdated: result.lastUpdated,
     });
   } catch (error) {
-    console.error("Error fetching top users:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to fetch top users",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to fetch top users");
   }
 });
 

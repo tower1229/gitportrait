@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq, and } from "drizzle-orm";
 import { shareLinks, users } from "../../services/db/schema";
 import { createUserDataService } from "../../services/user-data-service";
+import { errorResponse, handleError, HttpStatus } from "../utils/response";
 
 const share = new Hono<{ Bindings: Bindings }>();
 
@@ -14,12 +15,12 @@ const DEFAULT_EXPIRATION_MS = 30 * 24 * 60 * 60 * 1000;
 // POST /api/share - Create a new share link
 async function createShareLink(c: any) {
   const { user } = c.get("auth");
-  const body = await c.req.json<{
+  const body = (await c.req.json()) as {
     templateType: string;
     backgroundId?: string;
     expiresIn?: number;
     forceUpdate?: boolean;
-  }>();
+  };
 
   try {
     const db = drizzle(c.env.DB);
@@ -79,16 +80,7 @@ async function createShareLink(c: any) {
       templateType: body.templateType || "contribute",
     });
   } catch (error) {
-    console.error("Error creating share link:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to create share link",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to create share link");
   }
 }
 
@@ -128,14 +120,7 @@ share.get("/links", authMiddleware, async (c) => {
       activeCount: activeLinks.length,
     });
   } catch (error) {
-    console.error("Error listing share links:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to list share links",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to list share links");
   }
 });
 
@@ -146,7 +131,7 @@ share.get("/user/:userId", authMiddleware, async (c) => {
 
   // Only allow access to own links
   if (user.id !== userId) {
-    return c.json({ error: "Unauthorized" }, 403);
+    return errorResponse(c, HttpStatus.FORBIDDEN, "Unauthorized");
   }
 
   try {
@@ -171,8 +156,7 @@ share.get("/user/:userId", authMiddleware, async (c) => {
       })),
     });
   } catch (error) {
-    console.error("Error getting user share links:", error);
-    return c.json({ error: "Failed to get share links" }, 500);
+    return handleError(c, error, "Failed to get share links");
   }
 });
 
@@ -196,14 +180,14 @@ share.get("/:token", optionalAuthMiddleware, async (c) => {
       .limit(1);
 
     if (!link.length) {
-      return c.json({ error: "Share link not found" }, 404);
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Share link not found");
     }
 
     const shareLink = link[0];
 
     // Check expiration
     if (shareLink.expiresAt < Date.now()) {
-      return c.json({ error: "Share link has expired" }, 410);
+      return errorResponse(c, HttpStatus.GONE, "Share link has expired");
     }
 
     // Get user data using the service
@@ -216,7 +200,11 @@ share.get("/:token", optionalAuthMiddleware, async (c) => {
     const result = await userDataService.getUserDataByShareToken(token);
 
     if (!result.success) {
-      return c.json({ error: result.error }, 404);
+      return errorResponse(
+        c,
+        HttpStatus.NOT_FOUND,
+        result.error || "User data not found"
+      );
     }
 
     // Return data in format compatible with original project
@@ -228,14 +216,7 @@ share.get("/:token", optionalAuthMiddleware, async (c) => {
       linkToken: shareLink.linkToken,
     });
   } catch (error) {
-    console.error("Error getting share link:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to get share link",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to get share link");
   }
 });
 
@@ -260,16 +241,7 @@ share.delete("/:token", authMiddleware, async (c) => {
       token,
     });
   } catch (error) {
-    console.error("Error deleting share link:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to delete share link",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to delete share link");
   }
 });
 
@@ -288,14 +260,20 @@ share.get("/validate/:token", optionalAuthMiddleware, async (c) => {
       .limit(1);
 
     if (!link.length) {
-      return c.json({ valid: false, error: "Share link not found" }, 404);
+      return c.json(
+        { valid: false, error: "Share link not found" },
+        HttpStatus.NOT_FOUND
+      );
     }
 
     const shareLink = link[0];
 
     // Check expiration
     if (shareLink.expiresAt < Date.now()) {
-      return c.json({ valid: false, error: "Share link has expired" }, 410);
+      return c.json(
+        { valid: false, error: "Share link has expired" },
+        HttpStatus.GONE
+      );
     }
 
     // Get user data
@@ -308,7 +286,10 @@ share.get("/validate/:token", optionalAuthMiddleware, async (c) => {
     const result = await userDataService.getUserDataByShareToken(token);
 
     if (!result.success) {
-      return c.json({ valid: false, error: result.error }, 404);
+      return c.json(
+        { valid: false, error: result.error },
+        HttpStatus.NOT_FOUND
+      );
     }
 
     return c.json({
@@ -328,7 +309,7 @@ share.get("/validate/:token", optionalAuthMiddleware, async (c) => {
             ? error.message
             : "Failed to validate share link",
       },
-      500
+      HttpStatus.INTERNAL_SERVER_ERROR
     );
   }
 });
@@ -358,11 +339,7 @@ share.get("/stats", authMiddleware, async (c) => {
       },
     });
   } catch (error) {
-    console.error("Error getting share link stats:", error);
-    return c.json(
-      { error: error instanceof Error ? error.message : "Failed to get stats" },
-      500
-    );
+    return handleError(c, error, "Failed to get stats");
   }
 });
 

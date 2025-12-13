@@ -1,13 +1,15 @@
 
 import { BlurFade } from "./blur-fade";
-import { Link } from "react-router-dom";
 import { GetStartedButton } from "./auth/get-started-button";
 import { ArrowRight } from "lucide-react";
 import { Badge } from "./ui/badge";
 import { BorderBeam } from "./magicui/dynamic-imports";
 import { useState, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 
 export function Hero() {
+  const { t } = useTranslation();
+
   const showCaseImages = [
     "/preview/activity.png",
     "/preview/contribute.png",
@@ -83,29 +85,30 @@ export function Hero() {
                 size="lg"
                 className="mb-6 lg:mb-8 bg-gradient-to-r from-purple-500/40 via-green-500/40 to-blue-500/40 border border-purple-500/30 text-sm text-base-content"
               >
-                Experimental
+                {t("home.badge", "Experimental")}
               </Badge>
             </BlurFade>
 
             {/* Main title */}
             <BlurFade delay={200}>
               <h1 className="title-hero mb-4 lg:mb-6 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
-                GitPortrait
+                {t("home.title", "GitPortrait")}
               </h1>
             </BlurFade>
 
             {/* Subtitle */}
             <BlurFade delay={300}>
               <p className="text-base-content text-2xl lg:text-3xl mb-2 lg:mb-4">
-                Intelligent Portrait Solution
+                {t("home.subtitle", "Intelligent Portrait Solution")}
               </p>
             </BlurFade>
 
             <BlurFade delay={400}>
               <p className="text-neutral-content-content lg:text-lg mb-6 lg:mb-8 ">
-                Transform your GitHub contributions into beautiful developer
-                profile cards with AI-powered insights and stunning
-                visualizations.
+                {t(
+                  "home.description",
+                  "Transform your GitHub contributions into beautiful developer profile cards with AI-powered insights and stunning visualizations."
+                )}
               </p>
             </BlurFade>
 
@@ -113,7 +116,7 @@ export function Hero() {
             <BlurFade delay={350}>
               <div className="mb-6 lg:mb-8">
                 <p className="text-neutral-content mb-3 lg:mb-4">
-                  Assigned to:
+                  {t("home.assignedTo", "Assigned to:")}
                 </p>
                 <div className="flex items-center gap-2">
                   <div className="w-7 h-7 lg:w-8 lg:h-8 bg-purple-500 rounded-full flex items-center justify-center text-white text-xs lg:text-sm font-medium">
@@ -143,7 +146,7 @@ export function Hero() {
               <div className="flex flex-col sm:flex-row items-start gap-3 lg:gap-4 mb-6 lg:mb-8">
                 <GetStartedButton />
                 <a href="#themes" className="btn btn-outline btn-lg">
-                  View Themes
+                  {t("cta.viewThemes", "View Themes")}
                   <ArrowRight
                     size={16}
                     className="group-hover:translate-x-1 transition-transform"
@@ -162,7 +165,7 @@ export function Hero() {
                   <div className="text-center">
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                      Loading previews...
+                      {t("home.loadingPreviews", "Loading previews...")}
                     </p>
                   </div>
                 </div>
@@ -202,10 +205,11 @@ export function Hero() {
                     <button
                       key={index}
                       onClick={() => setCurrentImageIndex(index)}
-                      className={`w-2 h-2 rounded-full transition-all duration-300 ${index === currentImageIndex
+                      className={`w-2 h-2 rounded-full transition-all duration-300 ${
+                        index === currentImageIndex
                           ? "bg-primary scale-125"
                           : "bg-white/50 hover:bg-white/75"
-                        }`}
+                      }`}
                       aria-label={`Go to image ${index + 1}`}
                     />
                   ))}

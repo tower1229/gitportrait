@@ -26,6 +26,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useBackgroundStore, useShareLinksStore, generateShareLink } from "@/stores";
 import { useState } from "react";
 import { TEMPLATES } from "@/constants/templates";
+import { useTranslation } from "react-i18next";
 
 // Helper function to download image
 function downloadImage(canvas: HTMLCanvasElement) {
@@ -42,6 +43,7 @@ export function ShareButton({
   setIsDownloadingAction: (isDownloading: boolean) => void;
   templateType: string;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
 
@@ -86,7 +88,7 @@ export function ShareButton({
   const handleGenerateAndCopyLink = async (needUpdate = false) => {
     // Check if user is authenticated first
     if (!isAuthenticated) {
-      toast.error("You need to sign in to generate a share link");
+      toast.error(t("auth.signInRequired", "Please sign in to continue"));
       return;
     }
 
@@ -94,7 +96,7 @@ export function ShareButton({
     if (shareLink?.shareLink) {
       const fullUrl = `${shareLink.shareLink}`;
       navigator.clipboard.writeText(fullUrl);
-      toast.success("Share link copied to clipboard");
+      toast.success(t("share.linkCopied", "Link copied to clipboard!"));
       // Update background if needed
       if (needUpdate) {
         try {
@@ -108,14 +110,14 @@ export function ShareButton({
 
   const openShareLink = () => {
     if (!isAuthenticated) {
-      toast.error("You need to sign in to open a share link");
+      toast.error(t("auth.signInRequired", "Please sign in to continue"));
       return;
     }
 
     if (shareLink?.shareLink) {
       window.open(shareLink.shareLink, "_blank");
     } else {
-      toast.error("No share link available. Please generate one first.");
+      toast.error(t("errors.notFound", "The requested resource was not found"));
     }
   };
 
@@ -136,7 +138,7 @@ export function ShareButton({
           <div className="mx-auto w-full max-w-sm">
             <DrawerHeader className="relative overflow-hidden">
               <DrawerTitle className="text-center relative z-10 text-xl font-semibold bg-gradient-to-r from-white via-gray-100 to-white bg-clip-text text-transparent">
-                Git Card
+                {t("share.title", "Share Options")}
               </DrawerTitle>
               <div className="absolute top-0 left-[50%] h-1 w-20 bg-base-300 -ml-10"></div>
             </DrawerHeader>
@@ -155,7 +157,7 @@ export function ShareButton({
                       <div className="p-1.5 rounded-lg bg-white/20 backdrop-blur-sm">
                         <ImageIcon size={18} className="text-white" />
                       </div>
-                      <div className="w-36 text-left">Save as Image</div>
+                      <div className="w-36 text-left">{t("share.saveAsImage", "Save as Image")}</div>
                     </button>
                   </DrawerClose>
 
@@ -168,7 +170,7 @@ export function ShareButton({
                       <div className="p-1 rounded-md bg-gray-700/50">
                         <CopyIcon size={16} />
                       </div>
-                      <div className="w-36 text-left">Copy link</div>
+                      <div className="w-36 text-left">{t("share.copyLink", "Copy Link")}</div>
                     </button>
                   </DrawerClose>
 
@@ -181,7 +183,7 @@ export function ShareButton({
                       <div className="p-1 rounded-md bg-gray-700/30">
                         <ExternalLink size={16} />
                       </div>
-                      <div className="w-36 text-left">Open Link</div>
+                      <div className="w-36 text-left">{t("share.openShareLink", "Open Share Link")}</div>
                     </button>
                   </DrawerClose>
                 </div>
@@ -198,7 +200,7 @@ export function ShareButton({
                   <div className="p-1 rounded-md bg-gray-700/30">
                     <Palette size={16} />
                   </div>
-                  <div className="w-36 text-left">Customize Theme</div>
+                  <div className="w-36 text-left">{t("share.changeTheme", "Change Theme")}</div>
                 </button>
               </div>
 
@@ -217,7 +219,7 @@ export function ShareButton({
                       <div className="p-1 rounded-md bg-gray-700/30">
                         <RefreshIcon size={16} />
                       </div>
-                      <div className="w-36 text-left">Change Background</div>
+                      <div className="w-36 text-left">{t("share.refreshBackground", "Refresh Background")}</div>
                     </button>
                   </DrawerClose>
 
@@ -241,7 +243,7 @@ export function ShareButton({
                         <div className="p-1 rounded-md bg-gray-700/30">
                           <House size={16} />
                         </div>
-                        <div className="w-36 text-left">Back to Home</div>
+                        <div className="w-36 text-left">{t("nav.home", "Home")}</div>
                       </button>
                     </Link>
                   </DrawerClose>
@@ -265,7 +267,7 @@ export function ShareButton({
                   <ArrowLeft size={20} />
                 </button>
                 <DrawerTitle className="text-xl font-bold bg-gradient-to-r from-white via-gray-100 to-white bg-clip-text text-transparent">
-                  Theme Customization
+                  {t("share.selectTheme", "Select Theme")}
                 </DrawerTitle>
               </div>
             </DrawerHeader>
