@@ -10,12 +10,11 @@ import useSWR from "swr";
 import { useAuth } from "../../hooks/use-auth";
 import { fetcher, swrConfigs } from "@/lib/swr-config";
 
+/** Note: fetcher auto-unwraps the outer `data` field */
 interface MyRankResponse {
-  data: {
-    rank: number;
-    grade: string;
-    updatedAt: string;
-  };
+  rank: number;
+  grade: string;
+  updatedAt: string;
 }
 
 interface CheckMyRankButtonProps {
@@ -51,13 +50,9 @@ export function CheckMyRankButton({ className = "" }: CheckMyRankButtonProps) {
   if (isAuthenticated && showRank) {
     if (isLoading) {
       return (
-        <div
-          className={`flex items-center gap-2 px-4 py-2 bg-base-200 rounded-lg ${className}`}
-        >
-          <span className="loading loading-spinner loading-sm text-primary"></span>
-          <span className="text-sm">
-            {t("leaderboard.myRank.loading", "Checking your rank...")}
-          </span>
+        <div className={`btn btn-outline ${className}`}>
+          <span className="loading loading-spinner loading-sm"></span>
+          <span>{t("leaderboard.myRank.loading", "Checking...")}</span>
         </div>
       );
     }
@@ -68,41 +63,31 @@ export function CheckMyRankButton({ className = "" }: CheckMyRankButtonProps) {
       const noData = error.message?.includes("No contribution data");
 
       return (
-        <div
-          className={`flex items-center gap-2 px-4 py-3 bg-base-200 rounded-lg ${className}`}
-        >
-          <AlertCircle className="h-5 w-5 text-warning" />
-          <div className="text-sm">
+        <div className={`btn btn-outline btn-warning ${className}`}>
+          <AlertCircle className="h-4 w-4" />
+          <span className="text-sm">
             {isOptedOut
-              ? t("leaderboard.myRank.optedOut", "You've opted out of leaderboard")
+              ? t("leaderboard.myRank.optedOut", "Opted out")
               : noData
-                ? t("leaderboard.myRank.notRanked", "You're not ranked yet")
-                : t("leaderboard.error", "Unable to load rankings")}
-          </div>
+                ? t("leaderboard.myRank.notRanked", "Not ranked yet")
+                : t("leaderboard.error", "Error")}
+          </span>
         </div>
       );
     }
 
-    if (data?.data) {
+    if (data) {
       return (
-        <div
-          className={`flex items-center gap-4 px-4 py-3 bg-gradient-to-r from-primary/10 to-secondary/10 border border-primary/20 rounded-lg ${className}`}
-        >
-          <div className="flex items-center gap-2">
-            <Trophy className="h-6 w-6 text-primary" />
-            <div>
-              <div className="text-lg font-bold text-primary">
-                {t("leaderboard.myRank.rank", "Rank #{{rank}}", {
-                  rank: data.data.rank,
-                })}
-              </div>
-              <div className="text-xs text-base-content/60">
-                {t("leaderboard.myRank.grade", "Grade: {{grade}}", {
-                  grade: data.data.grade,
-                })}
-              </div>
-            </div>
-          </div>
+        <div className={`btn btn-outline btn-primary ${className}`}>
+          <Trophy className="h-4 w-4" />
+          <span>
+            {t("leaderboard.myRank.rank", "Rank #{{rank}}", {
+              rank: data.rank,
+            })}
+          </span>
+          <span className="badge badge-primary badge-sm">
+            {data.grade}
+          </span>
         </div>
       );
     }
