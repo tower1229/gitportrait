@@ -3,7 +3,7 @@
 | Field      | Value                |
 | ---------- | -------------------- |
 | Version    | 2.0                  |
-| Status     | Draft                |
+| Status     | Implemented          |
 | Date       | 2025-12-13           |
 | Owner      | Product + Tech Owner |
 | North Star | Share Page PV        |

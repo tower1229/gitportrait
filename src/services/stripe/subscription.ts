@@ -4,32 +4,15 @@
 
 import { DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
-import { userSubscriptions, subscriptionPlans, users } from "../db/schema";
+import {
+  userSubscriptions,
+  subscriptionPlans,
+  users,
+  type SubscriptionPlan,
+  type UserSubscription,
+} from "../db/schema";
 import Stripe from "stripe";
 import { createStripeClient, getStripePriceId } from "./client";
-
-// Types
-export interface SubscriptionPlan {
-  id: string;
-  name: string;
-  description: string | null;
-  price: number;
-  interval: string;
-  features: string[];
-  stripePriceId: string | null;
-  isActive: boolean;
-}
-
-export interface UserSubscription {
-  id: string;
-  userId: string;
-  planId: string;
-  status: string;
-  currentPeriodStart: number;
-  currentPeriodEnd: number;
-  stripeSubscriptionId: string | null;
-  stripeCustomerId: string | null;
-}
 
 /**
  * SubscriptionService class

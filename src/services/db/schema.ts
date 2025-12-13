@@ -202,6 +202,9 @@ export const userSubscriptions = sqliteTable("user_subscriptions", {
     .references(() => subscriptionPlans.id, { onDelete: "restrict" }),
   status: text("status").notNull(),
   priceId: text("price_id").notNull(),
+  // Stripe integration fields
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  stripeCustomerId: text("stripe_customer_id"),
   currentPeriodStart: integer("current_period_start").notNull(),
   currentPeriodEnd: integer("current_period_end").notNull(),
   cancelAt: integer("cancel_at"),

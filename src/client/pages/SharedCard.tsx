@@ -2,6 +2,7 @@ import { useParams, Link } from "react-router-dom";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import { apiGet } from "@/lib/api-client";
 import Loading from "../components/loading";
+import { GenerateMineButton } from "../components/auth/GenerateMineButton";
 
 // Types
 interface SharedCardResponse {
@@ -255,15 +256,30 @@ export function SharedCard() {
   const TemplateComponent = templates[templateType];
   const username = data.user?.username || data.username || "Unknown";
 
-  // Render the template
+  // Render the template with CTA
   return (
-    <Suspense fallback={<Loading />}>
-      <TemplateComponent
-        username={username}
-        sharedData={data}
-        hideMenu={true}
-        backgroundId={data.backgroundId}
-      />
-    </Suspense>
+    <>
+      <Suspense fallback={<Loading />}>
+        {/* Add bottom padding to prevent CTA from overlapping content */}
+        <div className="pb-20">
+          <TemplateComponent
+            username={username}
+            sharedData={data}
+            hideMenu={true}
+            backgroundId={data.backgroundId}
+          />
+        </div>
+      </Suspense>
+
+      {/* PRD-04: Floating CTA bar for visitor conversion */}
+      <div className="fixed bottom-0 left-0 right-0 bg-base-100/90 backdrop-blur-sm border-t border-base-200 p-3 z-50">
+        <div className="flex items-center justify-center gap-3 max-w-lg mx-auto">
+          <span className="text-sm text-base-content/70 hidden sm:inline">
+            Create your own GitPortrait card
+          </span>
+          <GenerateMineButton variant="primary" size="sm" />
+        </div>
+      </div>
+    </>
   );
 }

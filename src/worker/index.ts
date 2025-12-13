@@ -2,6 +2,11 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { api } from "../api/routes";
+import {
+  getShareMeta,
+  MetaInjector,
+  TitleRewriter,
+} from "../services/share-meta";
 
 // Type definitions for Cloudflare bindings
 export type Bindings = {
@@ -44,6 +49,35 @@ app.use(
 
 // Mount all API routes
 app.route("/api", api);
+
+// PRD-04: Shared page OG meta injection
+// This route must be BEFORE the SPA fallback to inject OG tags server-side
+app.get("/shared/:token", async (c) => {
+  const token = c.req.param("token");
+  const url = new URL(c.req.url);
+
+  // Get share meta data from database
+  const meta = await getShareMeta(c.env.DB, token, c.env.APP_URL);
+
+  // Fetch the base index.html
+  const indexResponse = await c.env.ASSETS.fetch(
+    new Request(new URL("/index.html", url.origin))
+  );
+
+  // Use HTMLRewriter to inject OG meta tags
+  const rewriter = new HTMLRewriter()
+    .on("head", new MetaInjector(meta))
+    .on("title", new TitleRewriter(meta.title));
+
+  const modifiedResponse = rewriter.transform(indexResponse);
+
+  // Return with correct content type
+  return new Response(modifiedResponse.body, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+    },
+  });
+});
 
 // Serve static assets for SPA
 app.get("*", async (c) => {
