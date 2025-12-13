@@ -8,7 +8,8 @@ import {
   LiquidGlassBlock,
   StatisticsSection,
 } from "@/components/MultiDimension";
-import { CompleteUserResponse, ApiResponse, ApiErrorResponse } from "@/types";
+import { apiGet } from "@/lib/api-client";
+import { CompleteUserResponse } from "@/types";
 import Loading from "@/components/loading";
 import { BingImg } from "@/components/bing-img";
 import { BlurFade } from "../blur-fade";
@@ -47,20 +48,13 @@ export function ProfileStatisticsPage({
           setIsLoading(true);
           setError(null);
 
-          const res = await fetch(`/api/github/data`);
-          const result: ApiResponse<CompleteUserResponse> = await res.json();
-
-          if (result.success && result.data) {
-            // 直接使用新的统一API响应格式
-            setData(result.data);
-          } else {
-            setError(
-              (result as ApiErrorResponse).error || "Failed to fetch user data"
-            );
-          }
-        } catch (error) {
-          console.error("Error fetching user data:", error);
-          setError("Network error occurred");
+          const result = await apiGet<CompleteUserResponse>("/api/github/data");
+          setData(result);
+        } catch (err) {
+          console.error("Error fetching user data:", err);
+          setError(
+            err instanceof Error ? err.message : "Failed to fetch user data"
+          );
         } finally {
           setIsLoading(false);
         }

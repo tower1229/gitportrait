@@ -10,6 +10,7 @@ import React from "react";
 import { useSubscription } from "@/hooks/use-subscription";
 import useSWR from "swr";
 import { useAuth } from "@/hooks/use-auth";
+import { apiGet, apiDelete } from "@/lib/api-client";
 import toast from "react-hot-toast";
 import {
   Share2,
@@ -120,9 +121,6 @@ export function ShareCenter({
   const { user } = useAuth();
   const { isPro } = useSubscription();
 
-  // 数据获取器函数
-  const fetcher = (url: string) => fetch(url).then((res) => res.json());
-
   // 获取用户的分享链接列表
   const {
     data: shareLinksResponse,
@@ -130,10 +128,7 @@ export function ShareCenter({
     isLoading: shareLinksLoading,
   } = useSWR<ShareLinksResponse>(
     user?.id ? `/api/share/user/${user.id}` : null,
-    async (url: string) => {
-      const response = await fetch(url);
-      return response.json() as Promise<ShareLinksResponse>;
-    },
+    (url: string) => apiGet<ShareLinksResponse>(url),
     {
       refreshInterval: 30 * 1000, // 30秒自动刷新
       revalidateOnFocus: true, // 允许页面切换时重新验证
@@ -169,24 +164,14 @@ export function ShareCenter({
 
   const handleDeleteLink = async (linkId: string) => {
     try {
-      const response = await fetch("/api/share-links", {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ linkId }),
-      });
-
-      if (response.ok) {
-        toast.success("Share link deleted successfully!");
-        refreshShareLinks(); // 刷新列表
-      } else {
-        const errorData = (await response.json()) as ErrorResponse;
-        throw new Error(errorData.error || "Failed to delete link");
-      }
+      await apiDelete("/api/share-links", { linkId });
+      toast.success("Share link deleted successfully!");
+      refreshShareLinks(); // 刷新列表
     } catch (err) {
       console.error("Failed to delete link:", err);
-      toast.error("Failed to delete link");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to delete link"
+      );
     }
   };
 

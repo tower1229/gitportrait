@@ -8,6 +8,7 @@ import { useAuth } from "../hooks/use-auth";
 import { useSubscription } from "../hooks/use-subscription";
 import { useSettings } from "../hooks/use-settings";
 import { useTranslation } from "react-i18next";
+import { apiPost } from "@/lib/api-client";
 import toast from "react-hot-toast";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -40,13 +41,7 @@ export function DashboardSettings() {
 
     try {
       setIsRefreshing(true);
-      const res = await fetch("/api/github/data", { method: "POST" });
-      const data = (await res.json()) as { success?: boolean; error?: string };
-
-      if (!res.ok || data.success === false) {
-        throw new Error(data.error || "Failed to refresh data");
-      }
-
+      await apiPost("/api/github/data");
       toast.success(t("settings.data.refreshSuccess"));
     } catch (e) {
       const message =

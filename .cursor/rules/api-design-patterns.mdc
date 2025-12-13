@@ -343,6 +343,43 @@ app.get("/stream", async (c) => {
 6. **Use middleware** - Factor out common logic
 7. **Return early** - Fail fast on validation errors
 
+## Client-Side API Client
+
+The project provides a type-safe API client in `src/client/lib/api-client.ts` for consuming these APIs from the frontend.
+
+### Usage
+
+```typescript
+import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/api-client";
+
+// Type-safe GET request
+const settings = await apiGet<UserSettings>("/api/settings");
+
+// Type-safe POST request
+const result = await apiPost<ShareLink>("/api/share/create", {
+  templateType: "default",
+});
+
+// Type-safe PUT request
+const updated = await apiPut<UserSettings>("/api/settings", { locale: "zh" });
+
+// Type-safe DELETE request
+await apiDelete("/api/share-links", { linkId: "123" });
+```
+
+### Benefits
+
+1. **Automatic type inference** - Specify `<T>` once, get full type safety
+2. **Unified error handling** - Throws `ApiError` with structured information
+3. **Response unwrapping** - Automatically extracts `data` from `{ success: true, data: T }`
+4. **No manual assertions** - Eliminates `as` type assertions for `response.json()`
+
+### When NOT to Use
+
+- Streaming responses (use `fetch` directly)
+- File uploads (use `FormData` with `fetch`)
+- Responses that return binary data (blobs, images)
+
 ## Anti-Patterns
 
 ```typescript
@@ -361,4 +398,9 @@ app.get("/data", async (c) => {
 // Don't return inconsistent formats
 app.get("/a", (c) => c.json({ data: "x" }));
 app.get("/b", (c) => c.json({ result: "y" })); // ❌ Inconsistent
+
+// Don't use manual type assertions for fetch (client-side)
+const data = (await response.json()) as SomeType; // ❌
+// Use apiGet/apiPost instead:
+const data = await apiGet<SomeType>("/api/endpoint"); // ✅
 ```

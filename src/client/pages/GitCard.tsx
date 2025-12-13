@@ -2,54 +2,13 @@
 import { useEffect, Suspense, useState, useCallback, useRef, lazy } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
+import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
 import Loading from "../components/loading";
 import { Navbar } from "../components/layout";
 import { ProfileStatisticsPage } from "../components/cards/ProfileStatisticsPage";
 import { useBackgroundStore, useShareLinksStore, generateShareLink } from "@/stores";
-
-// Types
-interface UserData {
-  commits: number;
-  contributedRepos: number;
-  pullRequests: number;
-  reviews: number;
-  issues: number;
-  totalStars: number;
-  totalForks: number;
-  followers: number;
-  following: number;
-  publicRepos: number;
-  languageStats?: {
-    topLanguages?: Array<{ name: string; percentage: number }>;
-    totalLanguages?: number;
-  };
-}
-
-interface MultiDimensionScore {
-  codeArchitect: { score: number; percentage: number };
-  communityBuilder: { score: number; percentage: number };
-  openSourcePioneer: { score: number; percentage: number };
-  innovationExplorer: { score: number; percentage: number };
-  overallScore: number;
-  overallGrade: string;
-}
-
-interface CompleteUserResponse {
-  userData: UserData;
-  multiDimensionScore: MultiDimensionScore;
-  user?: {
-    username: string;
-    displayName?: string;
-    avatarUrl?: string;
-  };
-}
-
-interface GitHubDataResponse {
-  success: boolean;
-  data?: CompleteUserResponse;
-  error?: string;
-}
+import type { CompleteUserResponse } from "@/types";
 
 // Template types
 const TEMPLATE_TYPES = [
@@ -146,13 +105,12 @@ function GitCardContent() {
   const fetchUserData = useCallback(async () => {
     try {
       setIsLoading(true);
-      const res = await fetch("/api/github/data");
-      const result: GitHubDataResponse = await res.json();
-      if (result.success && result.data && result.data.userData) {
-        console.log("result.data", result.data);
-        setUserData(result.data);
+      const result = await apiGet<CompleteUserResponse>("/api/github/data");
+      if (result?.userData) {
+        console.log("result", result);
+        setUserData(result);
       } else {
-        console.error("Error in API response:", result);
+        console.error("Error in API response: no userData");
       }
     } catch (error: unknown) {
       console.error("Error fetching user data:", error);

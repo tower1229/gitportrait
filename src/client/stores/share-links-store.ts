@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { apiPost } from "@/lib/api-client";
 
 /**
  * Share link response from API
@@ -69,20 +70,11 @@ export async function generateShareLink(
   try {
     setLoading(true);
 
-    const response = await fetch("/api/share/create", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ templateType, backgroundId, forceUpdate }),
+    const data = await apiPost<ShareLinkResponse>("/api/share/create", {
+      templateType,
+      backgroundId,
+      forceUpdate,
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Failed to generate share link: ${errorText}`);
-    }
-
-    const data = (await response.json()) as ShareLinkResponse;
     console.log("✅ [ShareLinksStore] Share link generated:", data);
     setShareLink(data);
     return data;

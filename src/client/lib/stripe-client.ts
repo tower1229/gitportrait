@@ -5,6 +5,8 @@
  * Uses Stripe Checkout Session redirect flow (no client-side SDK needed).
  */
 
+import { apiPost } from "./api-client";
+
 export interface CheckoutSessionParams {
   priceId: string;
   successUrl: string;
@@ -15,7 +17,10 @@ export interface CheckoutSessionParams {
 export interface CheckoutSessionResponse {
   url: string;
   sessionId: string;
-  error?: string;
+}
+
+export interface PortalSessionResponse {
+  url: string;
 }
 
 /**
@@ -28,24 +33,15 @@ export async function createCheckoutSession({
   interval,
 }: CheckoutSessionParams): Promise<void> {
   try {
-    const response = await fetch("/api/stripe/create-checkout", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
+    const session = await apiPost<CheckoutSessionResponse>(
+      "/api/stripe/create-checkout",
+      {
         priceId,
         successUrl: window.location.origin + successUrl,
         cancelUrl: window.location.origin + cancelUrl,
         interval,
-      }),
-    });
-
-    const session: CheckoutSessionResponse = await response.json();
-
-    if (session.error) {
-      throw new Error(session.error);
-    }
+      }
+    );
 
     // Stripe Checkout: redirect using the session URL
     if (session.url) {
@@ -66,21 +62,12 @@ export async function redirectToBillingPortal(
   returnUrl: string = "/dashboard"
 ): Promise<void> {
   try {
-    const response = await fetch("/api/stripe/create-portal-session", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
+    const { url } = await apiPost<PortalSessionResponse>(
+      "/api/stripe/create-portal-session",
+      {
         returnUrl: window.location.origin + returnUrl,
-      }),
-    });
-
-    const { url, error } = await response.json();
-
-    if (error) {
-      throw new Error(error);
-    }
+      }
+    );
 
     if (!url) {
       throw new Error("Failed to create billing portal session");

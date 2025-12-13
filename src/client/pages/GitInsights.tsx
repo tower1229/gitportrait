@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
 import { Navbar } from "../components/layout/Navbar";
 import { SankeyChart } from "../components/charts";
@@ -9,46 +10,12 @@ import {
   generateSankeyNodeConfigs,
 } from "../lib/utils/sankey-data-generator";
 import Loading from "../components/loading";
-
-interface UserData {
-  commits: number;
-  contributedRepos: number;
-  pullRequests: number;
-  reviews: number;
-  issues: number;
-  totalStars: number;
-  totalForks: number;
-  followers: number;
-  following: number;
-  publicRepos: number;
-  languageStats?: {
-    topLanguages?: Array<{ name: string; percentage: number }>;
-    totalLanguages?: number;
-  };
-}
-
-interface MultiDimensionScore {
-  codeArchitect: { score: number; percentage: number };
-  communityBuilder: { score: number; percentage: number };
-  openSourcePioneer: { score: number; percentage: number };
-  innovationExplorer: { score: number; percentage: number };
-  overallScore: number;
-  overallGrade: string;
-}
-
-interface GitHubDataResponse {
-  success: boolean;
-  data?: {
-    userData: UserData;
-    multiDimensionScore: MultiDimensionScore;
-  };
-  error?: string;
-}
+import type { CompleteUserResponse } from "@/types";
 
 export default function GitInsightsPage() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const [data, setData] = useState<GitHubDataResponse["data"] | null>(null);
+  const [data, setData] = useState<CompleteUserResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,14 +26,8 @@ export default function GitInsightsPage() {
 
       try {
         setIsLoading(true);
-        const response = await fetch("/api/github/data");
-        const result: GitHubDataResponse = await response.json();
-
-        if (result.success && result.data) {
-          setData(result.data);
-        } else {
-          setError(result.error || "Failed to load data");
-        }
+        const result = await apiGet<CompleteUserResponse>("/api/github/data");
+        setData(result ?? null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "An error occurred");
       } finally {
@@ -174,7 +135,18 @@ export default function GitInsightsPage() {
           <SankeyChart
             data={sankeyData}
             nodeConfigs={nodeConfigs}
-            userData={data.userData}
+            userData={{
+              commits: data.userData.commits,
+              contributedRepos: data.userData.contributedRepos,
+              pullRequests: data.userData.pullRequests,
+              reviews: data.userData.reviews,
+              issues: data.userData.issues,
+              totalStars: data.userData.totalStars,
+              totalForks: data.userData.totalForks,
+              followers: data.userData.followers,
+              following: data.userData.following,
+              publicRepos: data.userData.publicRepos,
+            }}
             fullUserData={data.userData}
             scores={data.multiDimensionScore}
             showTooltip={true}

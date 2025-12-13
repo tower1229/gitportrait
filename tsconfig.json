@@ -20,6 +20,18 @@
       "@/*": [
         "./src/*"
       ],
+      "@/types": [
+        "./src/shared/types"
+      ],
+      "@/types/*": [
+        "./src/shared/types/*"
+      ],
+      "@/stores": [
+        "./src/client/stores"
+      ],
+      "@/stores/*": [
+        "./src/client/stores/*"
+      ],
       "@/lib/*": [
         "./src/client/lib/*"
       ],

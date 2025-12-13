@@ -5,7 +5,8 @@ import { ShareButton } from "@/components/share-button";
 import { ProfileContribute } from "@/components/profile-contribute";
 import { ProfileTotal } from "@/components/profile-total";
 import { BingImg } from "@/components/bing-img";
-import { CompleteUserResponse, ApiResponse, ApiErrorResponse } from "@/types";
+import { apiGet } from "@/lib/api-client";
+import { CompleteUserResponse } from "@/types";
 import Loading from "@/components/loading";
 
 interface ProfileContributePageProps {
@@ -40,13 +41,11 @@ export function ProfileContributePage({
     const fetchUserData = async () => {
       try {
         setLoading(true);
-        const res = await fetch(`/api/github/data`);
-        const result: ApiResponse<CompleteUserResponse> = await res.json();
-
-        if (result.success && result.data && result.data.userData) {
-          setData(result.data);
+        const result = await apiGet<CompleteUserResponse>("/api/github/data");
+        if (result?.userData) {
+          setData(result);
         } else {
-          console.error("Error in API response:", result);
+          console.error("Error in API response: no userData");
         }
       } catch (error: unknown) {
         console.error("Error fetching user data:", error);

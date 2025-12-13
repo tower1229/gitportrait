@@ -1,5 +1,6 @@
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
+import { apiGet } from "@/lib/api-client";
 import Loading from "../components/loading";
 
 // Types
@@ -150,21 +151,9 @@ export function SharedCard() {
 
     async function fetchShareData() {
       try {
-        const response = await fetch(`/api/share-links/${token}`);
-
-        if (!response.ok) {
-          const errorData: unknown = await response.json();
-          const errorMessage =
-            errorData &&
-              typeof errorData === "object" &&
-              "error" in errorData &&
-              typeof (errorData as { error: unknown }).error === "string"
-              ? (errorData as { error: string }).error
-              : "Failed to load shared card";
-          throw new Error(errorMessage);
-        }
-
-        const cardData: SharedCardResponse = await response.json();
+        const cardData = await apiGet<SharedCardResponse>(
+          `/api/share-links/${token}`
+        );
         console.log("Share link data received:", cardData);
         setData(cardData);
       } catch (err) {

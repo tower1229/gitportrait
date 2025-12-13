@@ -5,6 +5,22 @@ export const authClient = createAuthClient({
   baseURL: window.location.origin,
 });
 
+// Extended user type with custom fields from auth config
+export interface ExtendedUser {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+  image?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  // Custom fields from auth/index.ts additionalFields
+  githubId: string;
+  username: string;
+  displayName?: string;
+  avatarUrl: string;
+}
+
 // Export the session hook - Better Auth uses 'get-session' endpoint
 export const useSession = authClient.useSession;
 
@@ -12,8 +28,11 @@ export const useSession = authClient.useSession;
 export function useAuth() {
   const { data: session, isPending, error } = useSession();
 
+  // Cast user to ExtendedUser since we have custom fields
+  const user = session?.user as ExtendedUser | undefined;
+
   return {
-    user: session?.user ?? null,
+    user: user ?? null,
     session: session,
     isAuthenticated: !!session?.user,
     isLoading: isPending,

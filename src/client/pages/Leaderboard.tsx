@@ -1,4 +1,5 @@
 import { Suspense, useState, useEffect } from "react";
+import { apiGet } from "@/lib/api-client";
 import { LeaderboardSkeleton } from "../components/leaderboard/LeaderboardSkeleton";
 
 // Leaderboard data types
@@ -45,16 +46,14 @@ function LeaderboardList() {
   useEffect(() => {
     async function fetchLeaderboard() {
       try {
-        const response = await fetch("/api/leaderboard");
-        const data = await response.json();
-
-        if (data.success) {
-          setLeaderboard(data.leaderboard);
-        } else {
-          setError(data.error || "Failed to fetch leaderboard");
-        }
+        const data = await apiGet<{ leaderboard: LeaderboardEntry[] }>(
+          "/api/leaderboard"
+        );
+        setLeaderboard(data.leaderboard);
       } catch (err) {
-        setError("Failed to connect to server");
+        setError(
+          err instanceof Error ? err.message : "Failed to connect to server"
+        );
       } finally {
         setLoading(false);
       }

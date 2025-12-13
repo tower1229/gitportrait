@@ -258,6 +258,59 @@ function Avatar({ src, alt }: { src: string; alt: string }) {
 import Image from "next/image"; // Don't use
 ```
 
+## Type System Best Practices
+
+### Use Shared Types - Never Duplicate
+
+```typescript
+// ❌ Bad: Local interface duplicating shared type
+interface UserData {
+  commits: number;
+  // ... duplicated definition
+}
+
+// ✅ Good: Import from shared types
+import type { UserData, CompleteUserResponse } from "@/types";
+```
+
+### Type-Safe API Client
+
+Always use the typed API client instead of raw `fetch`:
+
+```typescript
+// ❌ Bad: Manual fetch with type assertions
+const res = await fetch("/api/github/data");
+const data = (await res.json()) as SomeType;
+
+// ✅ Good: Type-safe API client
+import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/api-client";
+
+const data = await apiGet<CompleteUserResponse>("/api/github/data");
+await apiPost<ShareLink>("/api/share/create", { templateType: "default" });
+```
+
+### Key Type Imports
+
+| Type | Import Path | Usage |
+|------|-------------|-------|
+| `UserData` | `@/types` | GitHub user statistics |
+| `CompleteUserResponse` | `@/types` | Full API response with userData + scores |
+| `MultiDimensionScore` | `@/types` | Dimension scoring data |
+| `APIResponse<T>` | `@/types` | Generic API response wrapper |
+
+### SWR with Proper Typing
+
+```typescript
+// ❌ Bad: Untyped SWR
+const { data } = useSWR(url, fetcher);
+
+// ✅ Good: Typed SWR with API client
+const { data } = useSWR<CompleteUserResponse>(
+  url,
+  (url) => apiGet<CompleteUserResponse>(url)
+);
+```
+
 ## Anti-Patterns to Avoid
 
 1. **No `"use client"` directive**: This is a SPA, all code is client-side
@@ -266,3 +319,5 @@ import Image from "next/image"; // Don't use
 4. **No class components**: Use function components with hooks
 5. **No prop drilling**: Use Zustand or context for deep state
 6. **No manual fetch in useEffect**: Use SWR for data fetching
+7. **No duplicate type definitions**: Always import from `@/types`
+8. **No raw `response.json()`**: Use `apiGet/apiPost` from `@/lib/api-client`

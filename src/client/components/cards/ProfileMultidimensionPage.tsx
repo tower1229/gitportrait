@@ -3,7 +3,8 @@ import { Footer } from "@/components/footer";
 import { useEffect, useState } from "react";
 import { ShareButton } from "@/components/share-button";
 import { MultiDimensionCard } from "@/components/cards/MultiDimensionCard";
-import { CompleteUserResponse, ApiResponse, ApiErrorResponse } from "@/types";
+import { apiGet } from "@/lib/api-client";
+import { CompleteUserResponse } from "@/types";
 import { BingImg } from "@/components/bing-img";
 import { BlurFade } from "../blur-fade";
 
@@ -49,50 +50,43 @@ export function ProfileMultiDimensionPage({
           setError(null);
           setLoadingStage("连接服务器...");
 
-          const res = await fetch(`/api/github/data`);
-
           setLoadingStage("获取数据中...");
-          const result: ApiResponse<CompleteUserResponse> = await res.json();
+          const result = await apiGet<CompleteUserResponse>("/api/github/data");
 
-          if (result.success && result.data) {
-            setLoadingStage("处理数据...");
+          setLoadingStage("处理数据...");
 
-            // 收集性能信息
-            const clientResponseTime = Date.now() - startTime;
-            const serverResponseTime = result.data.metadata?.responseTime || 0;
-            const cached = result.data.metadata?.cached || false;
-            const version = result.data.metadata?.version || "unknown";
+          // 收集性能信息
+          const clientResponseTime = Date.now() - startTime;
+          const serverResponseTime = result.metadata?.responseTime || 0;
+          const cached = result.metadata?.cached || false;
+          const version = result.metadata?.version || "unknown";
 
-            setPerformanceInfo({
-              responseTime: Math.max(clientResponseTime, serverResponseTime),
-              cached,
-              version,
-            });
+          setPerformanceInfo({
+            responseTime: Math.max(clientResponseTime, serverResponseTime),
+            cached,
+            version,
+          });
 
-            setLoadingStage("渲染界面...");
+          setLoadingStage("渲染界面...");
 
-            // 短暂延迟让用户看到"渲染界面"状态
-            await new Promise((resolve) => setTimeout(resolve, 200));
+          // 短暂延迟让用户看到"渲染界面"状态
+          await new Promise((resolve) => setTimeout(resolve, 200));
 
-            // 直接使用最优结构的返回数据
-            setData(result.data);
+          // 直接使用最优结构的返回数据
+          setData(result);
 
-            // 性能提示（仅在开发模式下显示）
-            if (import.meta.env.DEV) {
-              console.log(
-                `🚀 页面加载完成: ${clientResponseTime}ms (${cached ? "缓存命中" : "新数据"
-                })`
-              );
-            }
-          } else {
-            setError(
-              (result as ApiErrorResponse).error ||
-              "Failed to fetch GitHub data"
+          // 性能提示（仅在开发模式下显示）
+          if (import.meta.env.DEV) {
+            console.log(
+              `🚀 页面加载完成: ${clientResponseTime}ms (${cached ? "缓存命中" : "新数据"
+              })`
             );
           }
-        } catch (error) {
-          console.error("Error fetching GitHub data:", error);
-          setError("网络连接错误，请检查网络连接");
+        } catch (err) {
+          console.error("Error fetching GitHub data:", err);
+          setError(
+            err instanceof Error ? err.message : "网络连接错误，请检查网络连接"
+          );
         } finally {
           setIsLoading(false);
           setLoadingStage("初始化...");
@@ -160,20 +154,16 @@ export function ProfileMultiDimensionPage({
 
       try {
         // 强制刷新缓存
-        const res = await fetch(`/api/github/data?invalidateCache=true`);
-        const result: ApiResponse<CompleteUserResponse> = await res.json();
-
-        if (result.success && result.data) {
-          setData(result.data);
-          setIsLoading(false);
-        } else {
-          throw new Error(
-            (result as ApiErrorResponse).error || "Failed to refresh data"
-          );
-        }
-      } catch (error) {
-        console.error("Force refresh failed:", error);
-        setError("强制刷新失败，请稍后再试");
+        const result = await apiGet<CompleteUserResponse>(
+          "/api/github/data?invalidateCache=true"
+        );
+        setData(result);
+        setIsLoading(false);
+      } catch (err) {
+        console.error("Force refresh failed:", err);
+        setError(
+          err instanceof Error ? err.message : "强制刷新失败，请稍后再试"
+        );
         setIsLoading(false);
       }
       setLoadingStage("初始化...");
