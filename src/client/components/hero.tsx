@@ -144,9 +144,9 @@ export function Hero() {
             {/* CTA buttons */}
             <BlurFade delay={400}>
               <div className="flex flex-col sm:flex-row items-start gap-3 lg:gap-4 mb-6 lg:mb-8">
-                <GetStartedButton />
-                <a href="#themes" className="btn btn-outline btn-lg">
-                  {t("cta.viewThemes", "View Themes")}
+                <GetStartedButton label={t("cta.generateMyCard", "Generate My Card")} />
+                <a href="/leaderboard" className="btn btn-outline btn-lg">
+                  {t("cta.viewRankings", "View Rankings")}
                   <ArrowRight
                     size={16}
                     className="group-hover:translate-x-1 transition-transform"
@@ -205,11 +205,10 @@ export function Hero() {
                     <button
                       key={index}
                       onClick={() => setCurrentImageIndex(index)}
-                      className={`w-2 h-2 rounded-full transition-all duration-300 ${
-                        index === currentImageIndex
+                      className={`w-2 h-2 rounded-full transition-all duration-300 ${index === currentImageIndex
                           ? "bg-primary scale-125"
                           : "bg-white/50 hover:bg-white/75"
-                      }`}
+                        }`}
                       aria-label={`Go to image ${index + 1}`}
                     />
                   ))}

@@ -30,7 +30,9 @@
     "shareCard": "Share Card",
     "generatePortrait": "Generate Portrait",
     "upgradePro": "Upgrade to Pro",
-    "learnMore": "Learn More"
+    "learnMore": "Learn More",
+    "generateMyCard": "Generate My Card",
+    "viewRankings": "View Rankings"
   },
   "auth": {
     "signInWithGitHub": "Sign in with GitHub",
@@ -102,7 +104,9 @@
     "assignedTo": "Assigned to:",
     "loadingPreviews": "Loading previews...",
     "cardStyles": "Card Styles",
-    "cardStylesDesc": "Provide multiple beautiful social card templates"
+    "cardStylesDesc": "Provide multiple beautiful social card templates",
+    "popularCards": "Popular Cards",
+    "popularCardsDesc": "See what developers are sharing"
   },
   "howItWorks": {
     "title": "How It Works",
@@ -207,5 +211,43 @@
     "title": "Account",
     "freePlan": "Free Plan",
     "proPlan": "Pro Plan"
+  },
+  "leaderboard": {
+    "preview": {
+      "badge": "Public",
+      "title": "Developer Rankings",
+      "subtitle": "See how top developers rank on GitPortrait"
+    },
+    "hero": {
+      "title1": "Developer",
+      "title2": "Rankings",
+      "subtitle": "Discover top developers and see how your contributions stack up against the community."
+    },
+    "cta": {
+      "viewLeaderboard": "View Leaderboard",
+      "generateMine": "Generate Mine",
+      "checkMyRank": "Check My Rank",
+      "signInToCheck": "Sign in to check your rank"
+    },
+    "myRank": {
+      "loading": "Checking your rank...",
+      "rank": "Rank #{{rank}}",
+      "grade": "Grade: {{grade}}",
+      "notRanked": "You're not ranked yet",
+      "optedOut": "You've opted out of leaderboard"
+    },
+    "stats": {
+      "live": "Live Rankings",
+      "updated": "Updated Hourly"
+    },
+    "footer": {
+      "info": "Rankings are calculated using our multi-dimensional scoring algorithm, considering contribution quality, consistency, and community impact."
+    },
+    "loading": "Loading top ranks…",
+    "grade": "Grade",
+    "empty": "No rankings available yet. Be the first!",
+    "error": "Unable to load rankings",
+    "loadMore": "Load More",
+    "optOutInfo": "Rankings are public by default (opt-out available in Settings)."
   }
 }

@@ -1,27 +1,34 @@
+/**
+ * PRD-03: LeaderboardPreview component for Home page
+ * Displays Top N users with CTAs for View Leaderboard and Check My Rank
+ * CTA Redesign: Replaced GenerateMine with CheckMyRank for semantic correctness
+ */
 import useSWR from "swr";
 import { Link } from "react-router-dom";
-import { Trophy, ArrowRight } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { fetcher, swrConfigs } from "@/lib/swr-config";
+import { CheckMyRankButton } from "./CheckMyRankButton";
 
-interface LeaderboardEntry {
-  rank: number;
+/** PRD-03 API response format */
+interface LeaderboardPreviewItem {
   username: string;
-  displayName: string | null;
-  userId: string;
   avatarUrl: string;
-  contributionScore: number;
-  contributionGrade: string;
+  rank: number;
+  grade: string;
+  shareUrl?: string;
 }
 
-interface LeaderboardTopResponse {
-  success: boolean;
-  topUsers: LeaderboardEntry[];
-  lastUpdated: string;
+/** Note: fetcher auto-unwraps the outer `data` field, so this is the unwrapped response */
+interface LeaderboardPreviewResponse {
+  items: LeaderboardPreviewItem[];
 }
 
 export function LeaderboardPreview() {
-  const { data, error, isLoading } = useSWR<LeaderboardTopResponse>(
-    "/api/leaderboard/top?limit=5",
+  const { t } = useTranslation();
+
+  const { data, error, isLoading } = useSWR<LeaderboardPreviewResponse>(
+    "/api/leaderboard/preview?limit=10",
     fetcher,
     {
       ...swrConfigs.default,
@@ -29,29 +36,25 @@ export function LeaderboardPreview() {
     }
   );
 
-  const topUsers = data?.topUsers ?? [];
+  const items = data?.items ?? [];
 
   return (
-    <section className="py-16 relative">
+    <section className="py-20 relative">
       <div className="container-modern">
-        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-8">
-          <div>
-            <div className="inline-flex items-center gap-2 mb-3">
-              <Trophy className="h-5 w-5 text-primary" />
-              <span className="badge badge-outline">Public</span>
-            </div>
-            <h2 className="title-section mb-2 text-primary">Top ranks today</h2>
-            <p className="text-neutral-content max-w-2xl">
-              See who’s trending and how your contribution score stacks up.
-            </p>
-          </div>
-
-          <Link to="/leaderboard" className="btn btn-outline">
-            View leaderboard
-            <ArrowRight className="ml-2 h-4 w-4" />
-          </Link>
+        {/* Header - unified style with other sections */}
+        <div className="text-center mb-16">
+          <h2 className="title-section mb-4 text-primary">
+            {t("leaderboard.preview.title", "Developer Rankings")}
+          </h2>
+          <p className="text-neutral-content max-w-2xl mx-auto">
+            {t(
+              "leaderboard.preview.subtitle",
+              "See how top developers rank on GitPortrait"
+            )}
+          </p>
         </div>
 
+        {/* Leaderboard Preview Card */}
         <div className="card bg-base-200/40 backdrop-blur-sm border border-base-300">
           <div className="card-body p-0">
             {isLoading ? (
@@ -59,31 +62,35 @@ export function LeaderboardPreview() {
                 <div className="flex items-center gap-3">
                   <span className="loading loading-spinner loading-md text-primary"></span>
                   <span className="text-base-content/70">
-                    Loading top ranks…
+                    {t("leaderboard.loading", "Loading top ranks…")}
                   </span>
                 </div>
               </div>
             ) : error ? (
               <div className="p-6">
-                <div className="alert alert-error alert-soft">
-                  <span>Failed to load leaderboard preview.</span>
+                <div className="alert alert-warning alert-soft">
+                  <span>{t("leaderboard.error", "Unable to load rankings")}</span>
                 </div>
               </div>
-            ) : topUsers.length === 0 ? (
+            ) : items.length === 0 ? (
               <div className="p-6">
                 <div className="alert alert-info alert-soft">
+                  <Sparkles className="h-5 w-5" />
                   <span>
-                    No leaderboard data yet. Generate a card to join the
-                    rankings.
+                    {t(
+                      "leaderboard.empty",
+                      "No rankings available yet. Be the first!"
+                    )}
                   </span>
                 </div>
               </div>
             ) : (
               <div className="divide-y divide-base-300">
-                {topUsers.map((u) => (
-                  <div
-                    key={u.userId}
-                    className="flex items-center gap-4 p-4 hover:bg-base-100/40 transition-colors"
+                {items.map((u) => (
+                  <Link
+                    key={u.username}
+                    to={u.shareUrl || `/leaderboard`}
+                    className="flex items-center gap-4 p-4 hover:bg-base-100/40 transition-colors cursor-pointer"
                   >
                     <div className="w-8 text-center font-bold text-primary">
                       #{u.rank}
@@ -94,37 +101,36 @@ export function LeaderboardPreview() {
                       </div>
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="font-semibold truncate">
-                        {u.displayName || u.username}
-                      </div>
-                      <div className="text-sm text-base-content/60 truncate">
-                        @{u.username}
-                      </div>
+                      <div className="font-semibold truncate">@{u.username}</div>
                     </div>
                     <div className="text-right">
-                      <div className="font-bold text-primary tabular-nums">
-                        {u.contributionScore.toLocaleString()}
-                      </div>
-                      <div className="text-xs text-base-content/60">
-                        Grade {u.contributionGrade}
+                      <div className="badge badge-primary badge-outline">
+                        {t("leaderboard.grade", "Grade")} {u.grade}
                       </div>
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
 
-            <div className="px-6 py-4 border-t border-base-300 text-xs text-base-content/60 flex items-center justify-between">
-              <span>Rankings are public by default (opt-out available).</span>
-              {data?.lastUpdated ? (
-                <span className="tabular-nums">
-                  Updated {new Date(data.lastUpdated).toLocaleString()}
-                </span>
-              ) : (
-                <span />
-              )}
+            <div className="px-6 py-4 border-t border-base-300 text-xs text-base-content/60">
+              <span>
+                {t(
+                  "leaderboard.optOutInfo",
+                  "Rankings are public by default (opt-out available in Settings)."
+                )}
+              </span>
             </div>
           </div>
+        </div>
+
+        {/* CTA Buttons - below the card */}
+        <div className="flex flex-wrap justify-center gap-3 mt-8">
+          <Link to="/leaderboard" className="btn btn-outline">
+            {t("leaderboard.cta.viewLeaderboard", "View Leaderboard")}
+            <ArrowRight className="ml-2 h-4 w-4" />
+          </Link>
+          <CheckMyRankButton />
         </div>
       </div>
     </section>

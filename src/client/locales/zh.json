@@ -30,7 +30,9 @@
     "shareCard": "分享卡片",
     "generatePortrait": "生成画像",
     "upgradePro": "升级 Pro",
-    "learnMore": "了解更多"
+    "learnMore": "了解更多",
+    "generateMyCard": "生成我的卡片",
+    "viewRankings": "查看排名"
   },
   "auth": {
     "signInWithGitHub": "使用 GitHub 登录",
@@ -102,7 +104,9 @@
     "assignedTo": "分配给：",
     "loadingPreviews": "加载预览中...",
     "cardStyles": "卡片样式",
-    "cardStylesDesc": "提供多种精美的社交卡片模板"
+    "cardStylesDesc": "提供多种精美的社交卡片模板",
+    "popularCards": "热门卡片",
+    "popularCardsDesc": "看看开发者们都在分享什么"
   },
   "howItWorks": {
     "title": "使用方法",
@@ -207,5 +211,43 @@
     "title": "账户",
     "freePlan": "免费版",
     "proPlan": "专业版"
+  },
+  "leaderboard": {
+    "preview": {
+      "badge": "公开",
+      "title": "开发者排行榜",
+      "subtitle": "查看 GitPortrait 上顶尖开发者的排名"
+    },
+    "hero": {
+      "title1": "开发者",
+      "title2": "排行榜",
+      "subtitle": "发现顶尖开发者，看看您的贡献在社区中的排名。"
+    },
+    "cta": {
+      "viewLeaderboard": "查看排行榜",
+      "generateMine": "生成我的卡片",
+      "checkMyRank": "查看我的排名",
+      "signInToCheck": "登录查看排名"
+    },
+    "myRank": {
+      "loading": "正在查询您的排名...",
+      "rank": "排名 #{{rank}}",
+      "grade": "等级: {{grade}}",
+      "notRanked": "您还没有排名",
+      "optedOut": "您已退出排行榜"
+    },
+    "stats": {
+      "live": "实时排名",
+      "updated": "每小时更新"
+    },
+    "footer": {
+      "info": "排名基于我们的多维度评分算法计算，综合考虑贡献质量、活跃度和社区影响力。"
+    },
+    "loading": "正在加载排名…",
+    "grade": "等级",
+    "empty": "还没有排名数据，成为第一个！",
+    "error": "无法加载排名",
+    "loadMore": "加载更多",
+    "optOutInfo": "排名默认公开（可在设置中退出）。"
   }
 }

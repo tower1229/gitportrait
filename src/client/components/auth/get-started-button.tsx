@@ -3,7 +3,11 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../hooks/use-auth";
 import { useTranslation } from "react-i18next";
 
-export function GetStartedButton() {
+interface GetStartedButtonProps {
+  label?: string;
+}
+
+export function GetStartedButton({ label }: GetStartedButtonProps) {
   const { isAuthenticated, isLoading, signIn } = useAuth();
   const { t } = useTranslation();
 
@@ -13,12 +17,14 @@ export function GetStartedButton() {
     }
   };
 
+  const buttonLabel = label || t("cta.getStarted", "Get Started");
+
   return (
     <>
       {isAuthenticated ? (
         <Link to="/git-card">
           <button className="btn btn-lg btn-primary hover:shadow-2xl shadow-primary">
-            {t("cta.createCard", "Create Your Card")}
+            {label || t("cta.createCard", "Create Your Card")}
           </button>
         </Link>
       ) : (
@@ -27,9 +33,7 @@ export function GetStartedButton() {
           disabled={isLoading}
           className="btn btn-lg w-40 py-4 btn-primary"
         >
-          {isLoading
-            ? t("common.loading", "Loading...")
-            : t("cta.getStarted", "Get Started")}
+          {isLoading ? t("common.loading", "Loading...") : buttonLabel}
         </button>
       )}
     </>

@@ -5,6 +5,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { Loader2, X, ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { TEMPLATES, TemplateConfig } from "@/constants/templates";
+import { GenerateMineButton } from "./auth/GenerateMineButton";
 
 interface TemplateModalProps {
   template: TemplateConfig;
@@ -335,6 +336,11 @@ export function TemplateShowcase() {
             auto-scroll
           </span>
         </div>
+      </div>
+
+      {/* Generate Mine CTA */}
+      <div className="flex justify-center mt-8">
+        <GenerateMineButton variant="primary" size="lg" />
       </div>
 
       {/* Template Modal */}
