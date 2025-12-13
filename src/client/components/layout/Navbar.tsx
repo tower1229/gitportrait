@@ -2,35 +2,43 @@
 import { Link, useLocation } from "react-router-dom";
 import { Logo } from "@/components/logo";
 import { GithubButton } from "@/components/auth/github-button";
+import { LanguageSwitch } from "@/components/language-switch";
 import { Menu, X } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "react-i18next";
 
 interface NavLink {
   href: string;
-  label: string;
+  labelKey: string;
+  fallback: string;
 }
 
 const PUBLIC_NAV_LINKS: NavLink[] = [
   {
     href: "/",
-    label: "Home",
+    labelKey: "nav.home",
+    fallback: "Home",
   },
   {
     href: "/git-insights",
-    label: "Git Insights",
+    labelKey: "nav.insights",
+    fallback: "Git Insights",
   },
   {
     href: "/leaderboard",
-    label: "Leaderboard",
+    labelKey: "nav.leaderboard",
+    fallback: "Leaderboard",
   },
   {
     href: "/git-card",
-    label: "Git Card",
+    labelKey: "nav.gitCard",
+    fallback: "Git Card",
   },
   {
     href: "/my-space",
-    label: "My Space",
+    labelKey: "nav.mySpace",
+    fallback: "My Space",
   },
 ];
 
@@ -38,6 +46,7 @@ export function Navbar() {
   const location = useLocation();
   const pathname = location.pathname;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { t } = useTranslation();
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -84,14 +93,17 @@ export function Navbar() {
                   isActive && "text-primary"
                 )}
               >
-                {link.label}
+                {t(link.labelKey, link.fallback)}
               </Link>
             );
           })}
         </div>
 
         {/* Right Section */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2">
+          {/* Language Switch */}
+          <LanguageSwitch className="hidden sm:flex" />
+
           {/* GitHub Button */}
           <GithubButton />
 
@@ -146,12 +158,19 @@ export function Navbar() {
                       )}
                     >
                       <div className="flex-1 min-w-0">
-                        <span className="font-medium">{link.label}</span>
+                        <span className="font-medium">
+                          {t(link.labelKey, link.fallback)}
+                        </span>
                       </div>
                     </Link>
                   );
                 })}
               </nav>
+
+              {/* Mobile Language Switch */}
+              <div className="px-3 pt-4 border-t border-base-300 mt-4">
+                <LanguageSwitch className="w-full justify-center" />
+              </div>
             </div>
           </div>
         </>

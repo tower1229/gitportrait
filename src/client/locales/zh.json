@@ -15,9 +15,10 @@
     "leaderboard": "排行榜",
     "mySpace": "我的空间",
     "settings": "设置",
-    "insights": "洞察",
+    "insights": "数据洞察",
+    "gitCard": "Git 卡片",
     "signIn": "登录",
-    "signOut": "退出"
+    "signOut": "退出登录"
   },
   "cta": {
     "getStarted": "开始使用",

@@ -11,6 +11,7 @@ import { Github, Crown, LayoutDashboard, Settings, Trophy } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useSubscription } from "@/hooks/use-subscription";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 
 interface GithubButtonProps {
   className?: string;
@@ -19,6 +20,7 @@ interface GithubButtonProps {
 export function GithubButton({ className = "" }: GithubButtonProps) {
   const { user, isLoading, isAuthenticated, signIn, signOut } = useAuth();
   const { isPro } = useSubscription();
+  const { t } = useTranslation();
 
   const handleSignIn = () => {
     try {
@@ -74,7 +76,7 @@ export function GithubButton({ className = "" }: GithubButtonProps) {
                 className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content"
               >
                 <LayoutDashboard className="h-4 w-4 text-info" />
-                <span>My Space</span>
+                <span>{t("nav.mySpace", "My Space")}</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
@@ -83,7 +85,7 @@ export function GithubButton({ className = "" }: GithubButtonProps) {
                 className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content"
               >
                 <Trophy className="h-4 w-4 text-info" />
-                <span>Leaderboard</span>
+                <span>{t("nav.leaderboard", "Leaderboard")}</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
@@ -92,7 +94,7 @@ export function GithubButton({ className = "" }: GithubButtonProps) {
                 className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content"
               >
                 <Settings className="h-4 w-4 text-info" />
-                <span>Settings</span>
+                <span>{t("nav.settings", "Settings")}</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator className="bg-base-content/20" />
@@ -100,7 +102,7 @@ export function GithubButton({ className = "" }: GithubButtonProps) {
               onClick={handleSignOut}
               className="cursor-pointer text-error hover:bg-error hover:text-error-content focus:bg-error focus:text-error-content"
             >
-              Sign out
+              {t("nav.signOut", "Sign out")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

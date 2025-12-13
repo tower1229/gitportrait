@@ -15,9 +15,10 @@
     "leaderboard": "Leaderboard",
     "mySpace": "My Space",
     "settings": "Settings",
-    "insights": "Insights",
+    "insights": "Git Insights",
+    "gitCard": "Git Card",
     "signIn": "Sign In",
-    "signOut": "Sign Out"
+    "signOut": "Sign out"
   },
   "cta": {
     "getStarted": "Get Started",
