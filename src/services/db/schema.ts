@@ -734,6 +734,7 @@ export const userQuotas = sqliteTable("user_quotas", {
     .references(() => users.id, { onDelete: "cascade" }),
   imageGenUsed: integer("image_gen_used").notNull().default(0),
   imageGenPeriodStart: integer("image_gen_period_start"), // Unix timestamp (ms)
+  briefGenLastAt: integer("brief_gen_last_at"), // Unix timestamp (ms) - Pro用户上次手动触发AI Brief的时间
   updatedAt: integer("updated_at")
     .notNull()
     .default(sql`(unixepoch('now', 'subsec') * 1000)`),

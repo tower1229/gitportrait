@@ -36,7 +36,9 @@
     "APP_URL": "https://gitportrait.refined-x.workers.dev",
     "ENABLE_DETAILED_LANGUAGE_ANALYSIS": "true",
     "MAX_LANGUAGE_ANALYSIS_REPOS": "50",
-    "R2_PUBLIC_URL": "https://pub-7fc4aeafd81144928c2b7700b70025da.r2.dev"
+    "R2_PUBLIC_URL": "https://pub-7fc4aeafd81144928c2b7700b70025da.r2.dev",
+    "AI_BRIEF_MODEL": "openai/gpt-4o-mini",
+    "AI_BRIEF_PROVIDER": "openrouter"
   },
   "triggers": {
     "crons": ["0 0 * * *"]

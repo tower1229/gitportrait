@@ -106,9 +106,11 @@
 | `KV`                       | KV     | 缓存命名空间                       | ✅ 已有   |
 | `R2`                       | R2     | 对象存储                           | ✅ 已有   |
 | `R2_PUBLIC_URL`            | Var    | R2 公网访问 URL                    | ✅ 已有   |
-| `AI_GATEWAY_API_KEY`       | Secret | AI Gateway 密钥                    | ✅ 已有   |
+| `OPENROUTER_API_KEY`       | Secret | OpenRouter API 密钥（推荐）        | ⭐ 推荐   |
+| `AI_GATEWAY_API_KEY`       | Secret | Vercel AI Gateway 密钥             | ⭐ 备选   |
 | `GEMINI_API_KEY`           | Secret | Google AI / Gemini API 密钥        | ✅ 已配置 |
 | `AI_BRIEF_MODEL`           | Var    | AI Brief 使用的模型（可选）        | 可选      |
+| `AI_BRIEF_PROVIDER`        | Var    | AI Brief 使用的 Provider（可选）   | 可选      |
 | `GEMINI_IMAGE_MODEL`       | Var    | 图片生成模型（可选）               | 可选      |
 | `IMAGE_GENERATION_TIMEOUT` | Var    | 图片生成超时（可选，默认 30000ms） | 可选      |
 
@@ -132,11 +134,14 @@ export type Bindings = {
   PEXELS_API_KEY: string;
   PIXABAY_API_KEY: string;
   UNSPLASH_ACCESS_KEY: string;
-  // AI Services
-  AI_GATEWAY_API_KEY: string;
+  // AI Services - Text Generation (at least one required)
+  OPENROUTER_API_KEY?: string;     // Recommended - 300+ models
+  AI_GATEWAY_API_KEY?: string;     // Vercel AI Gateway
+  // AI Services - Image Generation
   GEMINI_API_KEY: string;
   // AI Optional Configuration
-  AI_BRIEF_MODEL?: string;
+  AI_BRIEF_MODEL?: string;         // Default: openai/gpt-4o-mini
+  AI_BRIEF_PROVIDER?: string;      // Default: openrouter
   GEMINI_IMAGE_MODEL?: string;
   IMAGE_GENERATION_TIMEOUT?: string;
 };
@@ -224,7 +229,7 @@ CREATE INDEX idx_portraits_user_pinned ON ai_portraits(user_id, pinned);
 CREATE INDEX idx_portraits_user_status ON ai_portraits(user_id, status);
 ```
 
-### 5.5 `user_quotas`（PRD-06 AI Draw）
+### 5.5 `user_quotas`（PRD-05/06 AI Brief & Draw）
 
 用户配额管理表。
 
@@ -233,9 +238,13 @@ CREATE TABLE user_quotas (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   image_gen_used INTEGER DEFAULT 0,
   image_gen_period_start INTEGER,  -- Unix timestamp (ms)
+  brief_gen_last_at INTEGER,       -- Unix timestamp (ms) - Pro用户上次手动触发AI Brief的时间
   updated_at INTEGER DEFAULT (unixepoch('now', 'subsec') * 1000)
 );
 ```
+
+> **新增字段说明**：
+> - `brief_gen_last_at`：记录 Pro 用户上次手动触发 AI Brief 生成的时间戳，用于实现每日一次的限制
 
 ### 5.6 迁移策略
 

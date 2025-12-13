@@ -26,11 +26,14 @@ export type Bindings = {
   PEXELS_API_KEY: string;
   PIXABAY_API_KEY: string;
   UNSPLASH_ACCESS_KEY: string;
-  // AI Services
-  AI_GATEWAY_API_KEY: string;
+  // AI Services - Text Generation (at least one required)
+  OPENROUTER_API_KEY?: string; // Recommended - 300+ models, smart routing
+  AI_GATEWAY_API_KEY?: string; // Vercel AI Gateway - OpenAI compatible
+  // AI Services - Image Generation (PRD-06)
   GEMINI_API_KEY: string;
   // AI Optional Configuration
-  AI_BRIEF_MODEL?: string;
+  AI_BRIEF_MODEL?: string; // Default: openai/gpt-4o-mini
+  AI_BRIEF_PROVIDER?: string; // Default: openrouter | aigateway
   GEMINI_IMAGE_MODEL?: string;
   IMAGE_GENERATION_TIMEOUT?: string;
 };

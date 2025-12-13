@@ -33,6 +33,10 @@ AI 能力需要产品化：在抽卡生图之前，先提供"AI 分析简报"，
 - 提供最小 API：
   - `POST /api/ai/brief/trigger`
   - `GET /api/ai/brief/status`
+  - `GET /api/ai/brief/stream`（SSE 流式输出，Pro 用户手动触发时使用）
+- **Pro 用户手动触发**：Git Insights 页面支持 Pro 用户手动重新生成 AI Brief
+  - 限制**每天一次**
+  - 手动触发时展示**流式输出**过程
 - 输出结构满足后续 AI Draw PRD：
   - `tagline`, `why?`, `imagePrompt`, `promptVersion`, `locale`
 - v1 质量约束：`promptVersion` 必须包含并固定为 **电影海报风格**（例如：`movie_poster_v1`），以保证出图一致性与传播感。
@@ -50,6 +54,8 @@ AI 能力需要产品化：在抽卡生图之前，先提供"AI 分析简报"，
 - 我刷新数据后，Insights 能显示"AI 正在分析…"，完成后展示简报内容。
 - 如果生成失败，我能看到明确错误并点击"Retry"（显式触发）。
 - 简报 ready 后，我能看到"一键生图抽卡"的按钮入口（按钮本 PRD 只占位，不触发生图）。
+- **（Pro 用户）** 我可以在 Git Insights 页面点击"Regenerate AI Brief"手动重新生成分析，并实时看到生成过程（流式输出）。
+- **（Pro 用户）** 如果今天已经手动触发过，按钮显示为不可用状态，提示"明天可再次生成"。
 
 ---
 
@@ -63,6 +69,11 @@ AI 能力需要产品化：在抽卡生图之前，先提供"AI 分析简报"，
   - `failed`：展示错误提示 + Retry 按钮
 - CTA：
   - "Generate image" 按钮在 ready 时可见（点击行为由 PRD-06 定义；本 PRD 仅负责 prompt ready）
+- **Pro 用户手动触发**：
+  - `ready` 状态时显示 "Regenerate AI Brief" 按钮（仅 Pro 用户可见）
+  - 点击后展示流式生成过程（SSE）
+  - 每天限制一次，超过限制按钮变为 disabled 并提示 "Available tomorrow"
+  - 触发生成时，UI 切换到 `generating` 状态，实时显示各阶段进度
 
 ---
 
@@ -113,11 +124,46 @@ AI 能力需要产品化：在抽卡生图之前，先提供"AI 分析简报"，
 
 - Auth：Required
 - Response：
-  - `data: { status: "generating" | "ready_prompt" | "failed"; brief?: { tagline: string; why?: unknown; imagePrompt: string; promptVersion: "movie_poster_v1"; locale: "en" | "zh" }; error?: string }`
+  - `data: { status: "generating" | "ready_prompt" | "failed"; brief?: { tagline: string; why?: unknown; imagePrompt: string; promptVersion: "movie_poster_v1"; locale: "en" | "zh" }; error?: string; canRegenerate?: boolean; nextRegenerateAt?: number }`
+
+### 6.3 `GET /api/ai/brief/stream`
+
+- Auth：Required（**Pro only**）
+- Response：SSE 流式响应
+- Rate Limit：每用户每天最多 1 次手动触发
+- Event Types：
+  ```typescript
+  type SSEEventType =
+    | "stage_start" // 阶段开始
+    | "stage_progress" // 阶段进度
+    | "stage_complete" // 阶段完成
+    | "content_chunk" // 内容片段（流式文本）
+    | "complete" // 全部完成
+    | "error"; // 错误
+  ```
+- Event Payload：
+  ```typescript
+  interface SSEEvent {
+    type: SSEEventType;
+    stage: string; // "analyzer" | "deepAnalyzer" | "writer"
+    data: {
+      content?: string;
+      progress?: number; // 0-100
+      metadata?: Record<string, unknown>;
+      error?: string;
+    };
+    timestamp: number;
+    sessionId: string;
+  }
+  ```
+- Errors：
+  - `401`：未登录
+  - `403`：非 Pro 用户
+  - `429`：今日已触发（返回 `{ error: "Daily limit reached", nextRegenerateAt: timestamp }`）
 
 ---
 
-## 6.3 Prompt style constraint（v1）
+## 6.4 Prompt style constraint（v1）
 
 - `promptVersion`: **`movie_poster_v1`**
 - 目标：让生图结果稳定呈现"电影海报"视觉语言（强主体、戏剧化光影、标题留白/排版区域、高清、可分享），避免随机风格导致质量波动。
@@ -131,16 +177,21 @@ AI Brief 不仅是一个产品功能，更是本项目 AI 能力的**技术底�
 
 ### 7.1 Pillar 1: Multi-Provider AI Client
 
-- **目标**：统一 LLM 调用接口，支持运行时切换 provider（AI Gateway / OpenRouter / Gemini）
+- **目标**：统一 LLM 调用接口，支持运行时切换 provider（**OpenRouter + Vercel AI Gateway**）
 - **约束**：**禁止 `process.env`**，所有配置通过 `c.env`（Hono bindings）注入
 - **核心组件**：
-  - `ILLMProvider` 接口：`chat()` / `chatStream()` / `generateImage?()` / `healthCheck()`
-  - `LLMClientManager`：Provider 工厂 + 缓存
+  - `ILLMClient` 接口：`chat()` / `chatStream()` / `healthCheck()`
+  - `LLMClientFactory`：Provider 工厂 + 懒加载
   - `AIConfigFactory`：从 bindings 构建 LLMConfig
-- **Bindings**（已配置）：
-  - `AI_GATEWAY_API_KEY`（必需）
-  - `GEMINI_API_KEY`（必需，用于图片生成）
-  - `AI_BRIEF_MODEL`（可选，默认 `openai/gpt-4o`）
+- **支持的 Provider**：
+  - `openrouter`：多模型聚合，支持 300+ 模型，智能路由
+  - `aigateway`：Vercel AI Gateway，OpenAI 兼容接口
+- **Bindings**（配置）：
+  - `OPENROUTER_API_KEY`（推荐，多模型聚合）
+  - `AI_GATEWAY_API_KEY`（Vercel AI Gateway）
+  - `GEMINI_API_KEY`（用于图片生成，PRD-06）
+  - `AI_BRIEF_MODEL`（可选，默认 `openai/gpt-4o-mini`）
+  - `AI_BRIEF_PROVIDER`（可选，默认 `openrouter`）
 
 ### 7.2 Pillar 2: Pipeline Orchestrator
 
@@ -170,12 +221,14 @@ AI Brief 不仅是一个产品功能，更是本项目 AI 能力的**技术底�
 ```
 src/services/ai/
 ├── core/
-│   ├── types.ts                    # Core interfaces
-│   ├── config.ts                   # AIConfigFactory (bindings → config)
-│   ├── LLMClientManager.ts         # Provider factory
-│   └── providers/
-│       ├── AIGatewayProvider.ts
-│       └── GeminiProvider.ts       # Text + Image generation
+│   ├── types/
+│   │   └── provider-config.ts      # Provider config interfaces
+│   ├── clients/
+│   │   ├── ILLMClient.ts           # Unified client interface
+│   │   ├── OpenRouterClient.ts     # OpenRouter implementation
+│   │   ├── AIGatewayClient.ts      # Vercel AI Gateway implementation
+│   │   └── LLMClientFactory.ts     # Factory with DI
+│   └── config.ts                   # AIConfigFactory (bindings → config)
 ├── pipeline/
 │   ├── types.ts                    # Pipeline I/O types
 │   ├── BaseModule.ts               # Module base class
@@ -273,9 +326,13 @@ src/services/ai/
 
 ### Risks
 
-- **成本与延迟**：需配额与触发频率策略（总 PRD：Free 10 天自动；Pro 1 天手动）
+- **成本与延迟**：需配额与触发频率策略
+  - Free 用户：数据刷新时自动触发（约 10 天一次）
+  - Pro 用户：支持手动触发，**每天最多 1 次**
+  - 通过 `user_quotas.brief_gen_last_at` 字段跟踪
 - **产出质量波动**：需要 promptVersion 可迭代，并可回滚策略（仅版本切换，不做运行时降级）
 - **Edge Runtime 兼容性**：部分原项目代码依赖 Node.js API，需要仔细适配
+- **多 Provider 配置**：至少需要配置 `OPENROUTER_API_KEY` 或 `AI_GATEWAY_API_KEY` 之一
 
 ### Migration Strategy
 
@@ -286,4 +343,3 @@ src/services/ai/
 | 模块基类    | `BaseModule`               | 重写（简化 + bindings 注入） |
 | LLM 调用    | `LLMClientManager`         | 完全重写（fetch-based）      |
 | 流式输出    | `StreamingService`         | 完全重写（Hono SSE）         |
-

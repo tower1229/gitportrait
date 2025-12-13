@@ -28,7 +28,7 @@ This document describes the technical architecture for GitPortrait v2's AI syste
 
 ### Core Deliverables (3 pillars)
 
-1. **Multi-Provider AI Client** - A unified interface supporting multiple LLM providers (AI Gateway, OpenRouter, Gemini, etc.) with runtime configuration injection (no `process.env`)
+1. **Multi-Provider AI Client** - A unified interface supporting dual LLM providers (**OpenRouter + Vercel AI Gateway**) with runtime configuration injection (no `process.env`)
 2. **Pipeline Orchestrator** - A modular workflow engine: `Analyzer → DeepAnalyzer → Writer` with clear data contracts between stages
 3. **Streaming Event System** - Real-time progress and content streaming via SSE, compatible with Cloudflare Workers
 
@@ -84,11 +84,13 @@ This document describes the technical architecture for GitPortrait v2's AI syste
 │  └──────────────────────────────────────────────────────────────────┘   │
 │                                  │                                       │
 │      ┌───────────────────────────┼───────────────────────────┐          │
-│      ▼                           ▼                           ▼          │
-│  ┌─────────┐              ┌─────────────┐              ┌─────────┐     │
-│  │AIGateway│              │ OpenRouter  │              │ Gemini  │     │
-│  │ Client  │              │   Client    │              │ Client  │     │
-│  └─────────┘              └─────────────┘              └─────────┘     │
+│      ▼                                                       ▼          │
+│  ┌─────────────┐                                      ┌─────────────┐  │
+│  │ OpenRouter  │                                      │ AIGateway   │  │
+│  │   Client    │                                      │   Client    │  │
+│  └─────────────┘                                      └─────────────┘  │
+│                                                                         │
+│  Note: GeminiProvider is only for image generation (PRD-06)            │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -121,9 +123,10 @@ export interface LLMConfig {
 }
 
 /**
- * Supported providers
+ * Supported providers for text generation
+ * Note: Gemini is only used for image generation (PRD-06)
  */
-export type LLMProviderType = "aigateway" | "openrouter" | "gemini";
+export type LLMProviderType = "openrouter" | "aigateway";
 
 /**
  * Standard chat message format
@@ -188,7 +191,6 @@ export interface ILLMProvider {
 import type { LLMConfig, ILLMProvider, LLMProviderType } from "./types";
 import { AIGatewayProvider } from "./providers/AIGatewayProvider";
 import { OpenRouterProvider } from "./providers/OpenRouterProvider";
-import { GeminiProvider } from "./providers/GeminiProvider";
 
 /**
  * Factory for creating LLM providers with injected configuration
@@ -215,12 +217,10 @@ export class LLMClientManager {
 
   private createProvider(config: LLMConfig): ILLMProvider {
     switch (config.provider) {
-      case "aigateway":
-        return new AIGatewayProvider(config);
       case "openrouter":
         return new OpenRouterProvider(config);
-      case "gemini":
-        return new GeminiProvider(config);
+      case "aigateway":
+        return new AIGatewayProvider(config);
       default:
         throw new Error(`Unsupported provider: ${config.provider}`);
     }
@@ -399,14 +399,33 @@ export class AIConfigFactory {
   constructor(private env: Bindings) {}
 
   /**
-   * Get config for the default provider (AI Gateway)
+   * Get config for the default provider
+   * Priority: OPENROUTER_API_KEY > AI_GATEWAY_API_KEY
    */
   getDefaultConfig(): LLMConfig {
+    if (this.env.OPENROUTER_API_KEY) {
+      return this.getOpenRouterConfig();
+    }
     return this.getAIGatewayConfig();
   }
 
   /**
-   * Get config for AI Gateway
+   * Get config for OpenRouter (recommended - 300+ models)
+   */
+  getOpenRouterConfig(model?: string): LLMConfig {
+    const apiKey = this.env.OPENROUTER_API_KEY;
+    if (!apiKey) {
+      throw new Error("OPENROUTER_API_KEY binding is not configured");
+    }
+    return {
+      provider: "openrouter",
+      model: model || this.env.AI_BRIEF_MODEL || "openai/gpt-4o-mini",
+      apiKey,
+    };
+  }
+
+  /**
+   * Get config for Vercel AI Gateway
    */
   getAIGatewayConfig(model?: string): LLMConfig {
     const apiKey = this.env.AI_GATEWAY_API_KEY;
@@ -415,22 +434,7 @@ export class AIConfigFactory {
     }
     return {
       provider: "aigateway",
-      model: model || "openai/gpt-4o",
-      apiKey,
-    };
-  }
-
-  /**
-   * Get config for Gemini (for image generation)
-   */
-  getGeminiConfig(model?: string): LLMConfig {
-    const apiKey = this.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      throw new Error("GEMINI_API_KEY binding is not configured");
-    }
-    return {
-      provider: "gemini",
-      model: model || "gemini-2.0-flash",
+      model: model || this.env.AI_BRIEF_MODEL || "openai/gpt-4o",
       apiKey,
     };
   }
@@ -441,11 +445,11 @@ export class AIConfigFactory {
   getAvailableProviders(): LLMConfig[] {
     const configs: LLMConfig[] = [];
 
+    if (this.env.OPENROUTER_API_KEY) {
+      configs.push(this.getOpenRouterConfig());
+    }
     if (this.env.AI_GATEWAY_API_KEY) {
       configs.push(this.getAIGatewayConfig());
-    }
-    if (this.env.GEMINI_API_KEY) {
-      configs.push(this.getGeminiConfig());
     }
 
     return configs;
@@ -982,13 +986,14 @@ export { aiBrief };
 ```
 src/services/ai/
 ├── core/
-│   ├── types.ts                    # Core type definitions
-│   ├── config.ts                   # AIConfigFactory (bindings → config)
-│   ├── LLMClientManager.ts         # Provider factory & cache
-│   └── providers/
-│       ├── AIGatewayProvider.ts    # AI Gateway implementation
-│       ├── OpenRouterProvider.ts   # OpenRouter implementation
-│       └── GeminiProvider.ts       # Gemini implementation
+│   ├── types/
+│   │   └── provider-config.ts      # Provider config interfaces
+│   ├── clients/
+│   │   ├── ILLMClient.ts           # Unified client interface
+│   │   ├── OpenRouterClient.ts     # OpenRouter implementation
+│   │   ├── AIGatewayClient.ts      # Vercel AI Gateway implementation
+│   │   └── LLMClientFactory.ts     # Factory with DI
+│   └── config.ts                   # AIConfigFactory (bindings → config)
 ├── pipeline/
 │   ├── types.ts                    # Pipeline type definitions
 │   ├── BaseModule.ts               # Base class for modules
@@ -1038,11 +1043,13 @@ Add to `wrangler.toml`:
 
 ```toml
 [vars]
-AI_BRIEF_MODEL = "openai/gpt-4o"
+AI_BRIEF_MODEL = "openai/gpt-4o-mini"
+AI_BRIEF_PROVIDER = "openrouter"
 GEMINI_IMAGE_MODEL = "gemini-2.5-flash-image"
 IMAGE_GENERATION_TIMEOUT = "30000"
 
 # Secrets (set via wrangler secret put)
+# OPENROUTER_API_KEY = "..."
 # AI_GATEWAY_API_KEY = "..."
 # GEMINI_API_KEY = "..."
 ```
@@ -1053,28 +1060,34 @@ Update `src/worker/index.ts` Bindings type:
 export type Bindings = {
   // ... existing bindings
 
-  // AI Text Generation (AI Gateway for Brief pipeline)
-  AI_GATEWAY_API_KEY: string;
-  AI_BRIEF_MODEL?: string; // Optional, defaults to gpt-4o
+  // AI Text Generation (Multi-Provider)
+  OPENROUTER_API_KEY?: string;    // OpenRouter - recommended for multi-model access
+  AI_GATEWAY_API_KEY?: string;    // Vercel AI Gateway - OpenAI compatible
+  AI_BRIEF_MODEL?: string;        // Optional, defaults to openai/gpt-4o-mini
+  AI_BRIEF_PROVIDER?: string;     // Optional, defaults to "openrouter"
 
-  // AI Image Generation (Gemini / Nano Banana)
+  // AI Image Generation (Gemini / Nano Banana) - PRD-06
   GEMINI_API_KEY: string;
-  GEMINI_IMAGE_MODEL?: string; // Optional, defaults to gemini-2.5-flash-image
-  IMAGE_GENERATION_TIMEOUT?: string; // Optional, defaults to 30000ms
+  GEMINI_IMAGE_MODEL?: string;
+  IMAGE_GENERATION_TIMEOUT?: string;
 };
 ```
 
 ### Bindings 分类说明
 
-| 用途     | Binding                    | 类型   | 必需 | 说明                        |
-| -------- | -------------------------- | ------ | ---- | --------------------------- |
-| 文本生成 | `AI_GATEWAY_API_KEY`       | Secret | ✅   | AI Brief Pipeline 使用      |
-| 文本生成 | `AI_BRIEF_MODEL`           | Var    | ❌   | 默认 gpt-4o                 |
-| 图片生成 | `GEMINI_API_KEY`           | Secret | ✅   | Gemini/Nano Banana 共用     |
-| 图片生成 | `GEMINI_IMAGE_MODEL`       | Var    | ❌   | 默认 gemini-2.5-flash-image |
-| 图片生成 | `IMAGE_GENERATION_TIMEOUT` | Var    | ❌   | 默认 30000ms                |
+| 用途     | Binding                    | 类型   | 必需 | 说明                                  |
+| -------- | -------------------------- | ------ | ---- | ------------------------------------- |
+| 文本生成 | `OPENROUTER_API_KEY`       | Secret | ⭐   | 推荐 - 300+ 模型，智能路由            |
+| 文本生成 | `AI_GATEWAY_API_KEY`       | Secret | ⭐   | Vercel AI Gateway                     |
+| 文本生成 | `AI_BRIEF_MODEL`           | Var    | ❌   | 默认 openai/gpt-4o-mini               |
+| 文本生成 | `AI_BRIEF_PROVIDER`        | Var    | ❌   | 默认 openrouter                       |
+| 图片生成 | `GEMINI_API_KEY`           | Secret | ✅   | Gemini/Nano Banana (PRD-06)           |
+| 图片生成 | `GEMINI_IMAGE_MODEL`       | Var    | ❌   | 默认 gemini-2.5-flash-image           |
+| 图片生成 | `IMAGE_GENERATION_TIMEOUT` | Var    | ❌   | 默认 30000ms                          |
 
-> **注意**：`GEMINI_API_KEY` 可同时用于 Gemini 文本模型和图片模型，无需额外配置。
+> **注意**：
+> - ⭐ 至少需要配置 `OPENROUTER_API_KEY` 或 `AI_GATEWAY_API_KEY` 之一
+> - `GEMINI_API_KEY` 仅用于图片生成（PRD-06），不用于 AI Brief 文本生成
 
 ---
 
