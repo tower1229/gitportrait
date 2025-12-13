@@ -10,6 +10,7 @@ import { share } from "./share";
 import { leaderboard } from "./leaderboard";
 import { subscription } from "./subscription";
 import { stripe } from "./stripe";
+import { pv } from "./pv";
 
 const api = new Hono<{ Bindings: Bindings }>();
 
@@ -28,6 +29,7 @@ api.route("/share-links", share); // Alias for backwards compatibility with orig
 api.route("/leaderboard", leaderboard);
 api.route("/subscription", subscription);
 api.route("/stripe", stripe);
+api.route("/pv", pv); // PRD-01: PV Tracking
 
 // Dashboard analytics (placeholder)
 api.get("/dashboard/analytics", async (c) => {

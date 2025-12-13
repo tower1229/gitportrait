@@ -2,8 +2,8 @@ import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and } from "drizzle-orm";
-import { shareLinks, users } from "../../services/db/schema";
+import { eq, and, desc } from "drizzle-orm";
+import { shareLinks, users, shareLinkPvTotal } from "../../services/db/schema";
 import { createUserDataService } from "../../services/user-data-service";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 
@@ -314,28 +314,62 @@ share.get("/validate/:token", optionalAuthMiddleware, async (c) => {
   }
 });
 
-// GET /api/share/stats - Get user's share link statistics
+// GET /api/share/stats - Get user's share link statistics with PV data
+// PRD-01: Returns totalPv, topLinks, and per-link PV data
 share.get("/stats", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
     const db = drizzle(c.env.DB);
 
+    // Get all share links for user
     const links = await db
       .select()
       .from(shareLinks)
       .where(eq(shareLinks.userId, user.id));
 
-    const now = Date.now();
-    const activeLinks = links.filter((link) => link.expiresAt > now);
-    const expiredLinks = links.filter((link) => link.expiresAt <= now);
+    // Get PV totals for user's links, ordered by pv_total descending
+    const pvData = await db
+      .select({
+        linkId: shareLinkPvTotal.linkId,
+        pvTotal: shareLinkPvTotal.pvTotal,
+      })
+      .from(shareLinkPvTotal)
+      .where(eq(shareLinkPvTotal.userId, user.id))
+      .orderBy(desc(shareLinkPvTotal.pvTotal));
+
+    // Create a map of linkId -> pvTotal for quick lookup
+    const pvMap = new Map(pvData.map((pv) => [pv.linkId, pv.pvTotal]));
+
+    // Calculate total PV across all links
+    const totalPv = pvData.reduce((sum, pv) => sum + pv.pvTotal, 0);
+
+    // Build links array with PV data (include all links, even those with 0 PV)
+    const linksWithPv = links.map((link) => ({
+      linkId: link.id,
+      linkToken: link.linkToken,
+      templateType: link.templateType,
+      pvTotal: pvMap.get(link.id) || 0,
+      expiresAt: link.expiresAt,
+      isActive: link.expiresAt > Date.now(),
+    }));
+
+    // Sort by pvTotal descending for consistent ordering
+    linksWithPv.sort((a, b) => b.pvTotal - a.pvTotal);
+
+    // Top 3 links by PV
+    const topLinks = linksWithPv.slice(0, 3).map((link) => ({
+      linkId: link.linkId,
+      linkToken: link.linkToken,
+      pvTotal: link.pvTotal,
+    }));
 
     return c.json({
       success: true,
-      stats: {
-        totalLinks: links.length,
-        activeLinks: activeLinks.length,
-        expiredLinks: expiredLinks.length,
+      data: {
+        totalPv,
+        topLinks,
+        links: linksWithPv,
       },
     });
   } catch (error) {

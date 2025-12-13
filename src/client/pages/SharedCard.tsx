@@ -1,5 +1,5 @@
 import { useParams, Link } from "react-router-dom";
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import Loading from "../components/loading";
 
 // Types
@@ -123,6 +123,24 @@ export function SharedCard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // PRD-01: Prevent duplicate tracking (React StrictMode protection)
+  const hasTracked = useRef(false);
+
+  // PRD-01: PV Tracking - Fire-and-forget after successful data load
+  useEffect(() => {
+    if (data && token && !hasTracked.current) {
+      hasTracked.current = true;
+      // Silent tracking - don't await, don't block rendering
+      fetch("/api/pv/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      }).catch(() => {
+        // Silent failure - tracking errors must not affect UX
+      });
+    }
+  }, [data, token]);
+
   useEffect(() => {
     if (!token) {
       setError("Invalid share link");
@@ -135,8 +153,15 @@ export function SharedCard() {
         const response = await fetch(`/api/share-links/${token}`);
 
         if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.error || "Failed to load shared card");
+          const errorData: unknown = await response.json();
+          const errorMessage =
+            errorData &&
+              typeof errorData === "object" &&
+              "error" in errorData &&
+              typeof (errorData as { error: unknown }).error === "string"
+              ? (errorData as { error: string }).error
+              : "Failed to load shared card";
+          throw new Error(errorMessage);
         }
 
         const cardData: SharedCardResponse = await response.json();
