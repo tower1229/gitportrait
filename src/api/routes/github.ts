@@ -10,6 +10,8 @@ import {
   createGitHubService,
   createGitHubExtendedService,
 } from "../../services/github";
+import { BriefService } from "../../services/ai-brief/brief-service";
+import type { GitHubUserInput, MultiDimensionScoreInput, PipelineInput } from "../../services/ai-brief/pipeline/types";
 import {
   errorResponse,
   errorWithSuccess,
@@ -157,6 +159,66 @@ github.post("/data", authMiddleware, async (c) => {
 
     if (!result.success) {
       return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, result.error || "Failed to refresh data");
+    }
+
+    // Trigger AI brief generation silently after data refresh
+    // This runs in the background and doesn't block the response
+    if (result.data?.userData && result.data?.multiDimensionScore) {
+      try {
+        const userData: GitHubUserInput = {
+          login: result.data.userData.login,
+          name: result.data.userData.name || undefined,
+          bio: result.data.userData.bio || undefined,
+          location: result.data.userData.location || undefined,
+          blog: result.data.userData.blog || undefined,
+          publicRepos: result.data.userData.publicRepos,
+          followers: result.data.userData.followers,
+          following: result.data.userData.following,
+          totalStars: result.data.userData.totalStars,
+          totalForks: result.data.userData.totalForks,
+          commits: result.data.userData.commits,
+          pullRequests: result.data.userData.pullRequests,
+          issues: result.data.userData.issues,
+          reviews: result.data.userData.reviews,
+          contributedRepos: result.data.userData.contributedRepos,
+          languageStats: result.data.userData.languageStats
+            ? JSON.parse(result.data.userData.languageStats)
+            : undefined,
+          userCreatedAt: result.data.userData.userCreatedAt,
+        };
+
+        const scores: MultiDimensionScoreInput = {
+          codeArchitect: {
+            score: result.data.multiDimensionScore.codeArchitect.score,
+            percentage: result.data.multiDimensionScore.codeArchitect.percentage,
+          },
+          communityBuilder: {
+            score: result.data.multiDimensionScore.communityBuilder.score,
+            percentage: result.data.multiDimensionScore.communityBuilder.percentage,
+          },
+          openSourcePioneer: {
+            score: result.data.multiDimensionScore.openSourcePioneer.score,
+            percentage: result.data.multiDimensionScore.openSourcePioneer.percentage,
+          },
+          innovationExplorer: {
+            score: result.data.multiDimensionScore.innovationExplorer.score,
+            percentage: result.data.multiDimensionScore.innovationExplorer.percentage,
+          },
+        };
+
+        const briefService = new BriefService(c.env.DB, c.env);
+        const pipelineInput: PipelineInput = { userData, scores, locale: "en" };
+
+        // Trigger in background (non-blocking)
+        briefService.trigger(user.id, pipelineInput, "data_refresh").catch((err) => {
+          console.error("AI Brief trigger failed (non-blocking):", err);
+        });
+
+        console.log(`[GitHub Data Refresh] AI Brief triggered for user ${user.id}`);
+      } catch (briefError) {
+        // Log but don't fail the data refresh
+        console.error("AI Brief trigger setup failed:", briefError);
+      }
     }
 
     return c.json({

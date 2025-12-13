@@ -212,6 +212,28 @@
     "freePlan": "Free Plan",
     "proPlan": "Pro Plan"
   },
+  "aibrief": {
+    "title": "AI Brief",
+    "generating": {
+      "title": "Generating AI Brief...",
+      "description": "Analyzing your GitHub profile"
+    },
+    "tagline": {
+      "label": "AI Tagline"
+    },
+    "imagePrompt": {
+      "label": "Image Prompt"
+    },
+    "failed": {
+      "title": "Generation Failed",
+      "description": "Something went wrong. Please try again."
+    },
+    "empty": "AI Brief will be generated when your data refreshes",
+    "regenerate": "Regenerate AI Brief",
+    "regenerating": "Regenerating...",
+    "retry": "Retry",
+    "retrying": "Retrying..."
+  },
   "leaderboard": {
     "preview": {
       "badge": "Public",

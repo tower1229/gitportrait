@@ -1,16 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
+import { useAIBrief } from "../hooks/use-ai-brief";
 import { Navbar } from "../components/layout/Navbar";
 import { SankeyChart } from "../components/charts";
+import { AIBriefSection } from "../components/ai-brief";
 import {
   generateSankeyDataFromUserData,
   generateSankeyNodeConfigs,
 } from "../lib/utils/sankey-data-generator";
 import Loading from "../components/loading";
 import type { CompleteUserResponse } from "@/types";
+import type { GitHubUserInput, MultiDimensionScoreInput } from "../../services/ai-brief/pipeline/types";
 
 export default function GitInsightsPage() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
@@ -18,6 +21,9 @@ export default function GitInsightsPage() {
   const [data, setData] = useState<CompleteUserResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // AI Brief hook
+  const aiBrief = useAIBrief({ enabled: isAuthenticated });
 
   // Fetch GitHub data
   useEffect(() => {
@@ -37,6 +43,70 @@ export default function GitInsightsPage() {
 
     fetchData();
   }, [isAuthenticated]);
+
+  // Convert data to pipeline input format
+  const getPipelineInput = useCallback((): { userData: GitHubUserInput; scores: MultiDimensionScoreInput } | null => {
+    if (!data) return null;
+
+    const userData: GitHubUserInput = {
+      login: data.userData.login,
+      name: data.userData.name || undefined,
+      bio: data.userData.bio || undefined,
+      location: data.userData.location || undefined,
+      blog: data.userData.blog || undefined,
+      publicRepos: data.userData.publicRepos,
+      followers: data.userData.followers,
+      following: data.userData.following,
+      totalStars: data.userData.totalStars,
+      totalForks: data.userData.totalForks,
+      commits: data.userData.commits,
+      pullRequests: data.userData.pullRequests,
+      issues: data.userData.issues,
+      reviews: data.userData.reviews,
+      contributedRepos: data.userData.contributedRepos,
+      languageStats: data.userData.languageStats
+        ? JSON.parse(data.userData.languageStats)
+        : undefined,
+      userCreatedAt: data.userData.userCreatedAt,
+    };
+
+    const scores: MultiDimensionScoreInput = {
+      codeArchitect: {
+        score: data.multiDimensionScore.codeArchitect.score,
+        percentage: data.multiDimensionScore.codeArchitect.percentage,
+      },
+      communityBuilder: {
+        score: data.multiDimensionScore.communityBuilder.score,
+        percentage: data.multiDimensionScore.communityBuilder.percentage,
+      },
+      openSourcePioneer: {
+        score: data.multiDimensionScore.openSourcePioneer.score,
+        percentage: data.multiDimensionScore.openSourcePioneer.percentage,
+      },
+      innovationExplorer: {
+        score: data.multiDimensionScore.innovationExplorer.score,
+        percentage: data.multiDimensionScore.innovationExplorer.percentage,
+      },
+    };
+
+    return { userData, scores };
+  }, [data]);
+
+  // Handle regenerate
+  const handleRegenerate = useCallback(async () => {
+    const input = getPipelineInput();
+    if (!input) {
+      toast.error("No data available for regeneration");
+      return;
+    }
+
+    try {
+      await aiBrief.trigger(input.userData, input.scores, "manual");
+      toast.success("AI Brief regeneration started");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to regenerate");
+    }
+  }, [getPipelineInput, aiBrief]);
 
   // Handle unauthenticated state
   useEffect(() => {
@@ -162,6 +232,19 @@ export default function GitInsightsPage() {
               bottomMargin: 80,
             }}
           />
+
+          {/* AI Brief Section */}
+          <div className="mt-8 w-full max-w-xl">
+            <AIBriefSection
+              status={aiBrief.status}
+              brief={aiBrief.brief}
+              error={aiBrief.error}
+              canRegenerate={aiBrief.canRegenerate}
+              isGenerating={aiBrief.isGenerating}
+              isTriggering={aiBrief.isTriggering}
+              onRegenerate={handleRegenerate}
+            />
+          </div>
 
           {/* Data statistics panel */}
           <div className="mt-8 w-full max-w-6xl">

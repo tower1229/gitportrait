@@ -2,10 +2,47 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { authMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
+import {
+  AIConfigFactory,
+  LLMClientFactory,
+  PipelineOrchestrator,
+  type PipelineInput,
+  type GitHubUserInput,
+  type MultiDimensionScoreInput,
+} from "../../services/ai-brief";
+import { BriefService } from "../../services/ai-brief/brief-service";
+import { StreamingService } from "../../services/ai-brief/streaming";
+import { SubscriptionService } from "../../services/stripe/subscription";
+import { errorResponse, HttpStatus } from "../utils/response";
+
+// =================================================================
+// Helper Functions
+// =================================================================
+
+/**
+ * Check if user has active Pro subscription
+ */
+async function checkProStatus(db: D1Database, userId: string): Promise<boolean> {
+  const subscriptionService = new SubscriptionService(db);
+  const subscription = await subscriptionService.getUserSubscription(userId);
+
+  if (!subscription) {
+    return false;
+  }
+
+  // Check if subscription is active and not expired
+  const isActive = subscription.status === "active";
+  const isNotExpired = subscription.currentPeriodEnd > Date.now();
+
+  return isActive && isNotExpired;
+}
 
 const ai = new Hono<{ Bindings: Bindings }>();
 
-// SSE Event types matching client expectations
+// =================================================================
+// SSE Event Types
+// =================================================================
+
 interface SSEEvent {
   type:
     | "stage_start"
@@ -315,29 +352,325 @@ ai.post("/stream", authMiddleware, async (c) => {
   });
 });
 
-// GET /api/ai/description - Get current AI description
+/**
+ * GET /api/ai/description - Get current AI description
+ *
+ * @deprecated Use GET /api/ai/brief/status instead
+ * This endpoint is maintained for backward compatibility.
+ * Returns the tagline from the latest AI Brief as the description.
+ */
 ai.get("/description", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
-  // TODO: Fetch from database
-  return c.json({
-    description: null,
-    generatedAt: null,
-    style: null,
-    message: "AI description fetch - Implementation pending",
+  try {
+    const briefService = new BriefService(c.env.DB, c.env);
+    const status = await briefService.getStatus(user.id, false);
+
+    if (status.brief) {
+      return c.json({
+        description: status.brief.tagline,
+        generatedAt: Date.now(),
+        style: status.brief.promptVersion,
+        status: status.status,
+      });
+    }
+
+    return c.json({
+      description: null,
+      generatedAt: null,
+      style: null,
+      status: status.status,
+    });
+  } catch (error) {
+    console.error("Failed to get AI description:", error);
+    return c.json({
+      description: null,
+      generatedAt: null,
+      style: null,
+      error: error instanceof Error ? error.message : "Failed to fetch description",
+    });
+  }
+});
+
+/**
+ * POST /api/ai/description/custom - Save custom description
+ *
+ * @deprecated Custom descriptions are not supported in the new AI Brief system.
+ * This endpoint returns a deprecation notice.
+ */
+ai.post("/description/custom", authMiddleware, async (c) => {
+  return c.json(
+    {
+      success: false,
+      error: "This endpoint is deprecated. Custom descriptions are not supported in AI Brief. Use the regenerate feature for Pro users instead.",
+    },
+    HttpStatus.GONE
+  );
+});
+
+// =================================================================
+// AI Brief Endpoints (PRD-05)
+// =================================================================
+
+/**
+ * POST /api/ai/brief/trigger - Trigger AI brief generation
+ *
+ * Triggers brief generation for the authenticated user.
+ * Called silently after data refresh or manually by Pro users.
+ */
+ai.post("/brief/trigger", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const body = await c.req.json<{
+      userData: GitHubUserInput;
+      scores: MultiDimensionScoreInput;
+      reason?: "data_refresh" | "manual";
+      locale?: "en" | "zh";
+    }>();
+
+    // Validate required fields
+    if (!body.userData || !body.scores) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "Missing userData or scores");
+    }
+
+    const briefService = new BriefService(c.env.DB, c.env);
+
+    const input: PipelineInput = {
+      userData: body.userData,
+      scores: body.scores,
+      locale: body.locale || "en",
+    };
+
+    const result = await briefService.trigger(
+      user.id,
+      input,
+      body.reason || "data_refresh"
+    );
+
+    return c.json({
+      success: true,
+      status: result.status,
+      briefId: result.briefId,
+    });
+  } catch (error) {
+    console.error("Brief trigger failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to trigger brief generation"
+    );
+  }
+});
+
+/**
+ * GET /api/ai/brief/status - Get current brief status
+ *
+ * Returns the current brief status and content if ready.
+ * Also includes regeneration eligibility for Pro users.
+ */
+ai.get("/brief/status", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+
+    // Check Pro subscription status
+    const isPro = await checkProStatus(c.env.DB, user.id);
+
+    const briefService = new BriefService(c.env.DB, c.env);
+    const status = await briefService.getStatus(user.id, isPro);
+
+    return c.json({
+      success: true,
+      ...status,
+    });
+  } catch (error) {
+    console.error("Brief status check failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to get brief status"
+    );
+  }
+});
+
+/**
+ * GET /api/ai/brief/stream - Stream AI brief generation (Pro only)
+ *
+ * SSE endpoint for real-time brief generation.
+ * Pro users can use this for manual regeneration with live progress.
+ */
+ai.get("/brief/stream", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  // Check Pro status
+  const isPro = await checkProStatus(c.env.DB, user.id);
+  if (!isPro) {
+    return errorResponse(c, HttpStatus.FORBIDDEN, "Pro subscription required for streaming regeneration");
+  }
+
+  // Check daily limit via BriefService
+  const briefService = new BriefService(c.env.DB, c.env);
+  const status = await briefService.getStatus(user.id, true);
+  if (!status.canRegenerate) {
+    const nextTime = status.nextRegenerateAt
+      ? new Date(status.nextRegenerateAt).toISOString()
+      : "tomorrow";
+    return errorResponse(
+      c,
+      HttpStatus.TOO_MANY_REQUESTS,
+      `Daily regeneration limit reached. Next available: ${nextTime}`
+    );
+  }
+
+  return streamSSE(c, async (stream) => {
+    const streamingService = new StreamingService();
+    const sessionId = streamingService.getSessionId();
+
+    try {
+      // Get user data from query params or use cached data
+      const userDataParam = c.req.query("userData");
+      const scoresParam = c.req.query("scores");
+
+      if (!userDataParam || !scoresParam) {
+        await stream.writeSSE({
+          data: StreamingService.serialize(
+            streamingService.createErrorEvent("Missing userData or scores parameters")
+          ),
+        });
+        return;
+      }
+
+      let userData: GitHubUserInput;
+      let scores: MultiDimensionScoreInput;
+
+      try {
+        userData = JSON.parse(decodeURIComponent(userDataParam));
+        scores = JSON.parse(decodeURIComponent(scoresParam));
+      } catch {
+        await stream.writeSSE({
+          data: StreamingService.serialize(
+            streamingService.createErrorEvent("Invalid userData or scores format")
+          ),
+        });
+        return;
+      }
+
+      // Create LLM client
+      const config = AIConfigFactory.createConfig(c.env);
+      const client = LLMClientFactory.createPrimary(config);
+
+      // Create pipeline
+      const orchestrator = new PipelineOrchestrator(client);
+
+      // Set up progress callback
+      orchestrator.setProgressCallback(async (progress) => {
+        await stream.writeSSE({
+          data: StreamingService.serialize(
+            streamingService.createStageProgress(progress)
+          ),
+        });
+      });
+
+      // Send start event
+      await stream.writeSSE({
+        data: StreamingService.serialize(
+          streamingService.createStageStart("analyzer", "Starting analysis...")
+        ),
+      });
+
+      // Execute pipeline
+      const input: PipelineInput = {
+        userData,
+        scores,
+        locale: (c.req.query("locale") as "en" | "zh") || "en",
+      };
+
+      const result = await orchestrator.execute(input);
+
+      if (result.status === "success" && result.writer) {
+        // Save to database
+        const briefService = new BriefService(c.env.DB, c.env);
+        await briefService.trigger(user.id, input, "manual");
+
+        // Send complete event
+        await stream.writeSSE({
+          data: StreamingService.serialize(
+            streamingService.createCompleteEvent({
+              tagline: result.writer.tagline,
+              why: result.writer.why,
+              imagePrompt: result.writer.imagePrompt,
+              promptVersion: result.writer.promptVersion,
+              locale: input.locale || "en",
+            })
+          ),
+        });
+      } else {
+        // Send error event
+        await stream.writeSSE({
+          data: StreamingService.serialize(
+            streamingService.createErrorEvent(result.error || "Generation failed")
+          ),
+        });
+      }
+
+      await stream.writeSSE({ data: "[DONE]" });
+    } catch (error) {
+      console.error("Brief stream error:", error);
+      await stream.writeSSE({
+        data: StreamingService.serialize(
+          streamingService.createErrorEvent(
+            error instanceof Error ? error.message : "Stream failed"
+          )
+        ),
+      });
+    }
   });
 });
 
-// POST /api/ai/description/custom - Save custom description
-ai.post("/description/custom", authMiddleware, async (c) => {
-  const { user } = c.get("auth");
-  const body = await c.req.json<{ description: string }>();
+/**
+ * GET /api/ai/health - Check AI provider health status
+ *
+ * Public endpoint to verify AI provider availability.
+ */
+ai.get("/health", async (c) => {
+  try {
+    // Get provider status from configuration
+    const providerStatus = AIConfigFactory.getProviderStatus(c.env);
 
-  // TODO: Save to database
-  return c.json({
-    success: true,
-    description: body.description,
-  });
+    // If no provider configured, return error
+    if (!providerStatus.primary) {
+      return c.json(
+        {
+          status: "error",
+          message: "No AI provider configured",
+          providers: providerStatus,
+        },
+        HttpStatus.SERVICE_UNAVAILABLE
+      );
+    }
+
+    // Build config and check health
+    const config = AIConfigFactory.createConfig(c.env);
+    const healthResult = await LLMClientFactory.checkHealth(config);
+
+    return c.json({
+      status: healthResult.primary.healthy ? "healthy" : "degraded",
+      providers: {
+        primary: healthResult.primary,
+        fallback: healthResult.fallback,
+      },
+      configuration: {
+        model: config.llm.model,
+        timeout: config.defaultTimeout,
+      },
+    });
+  } catch (error) {
+    console.error("AI health check failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Health check failed"
+    );
+  }
 });
 
 export { ai };
