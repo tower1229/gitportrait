@@ -11,14 +11,16 @@ import { apiGet, apiPost } from "../lib/api-client";
 import type { GitHubUserInput, MultiDimensionScoreInput } from "../../services/ai-brief/pipeline/types";
 
 /**
- * Brief status from API
+ * Brief status from API (bilingual)
  */
 export interface AIBriefStatus {
   success: boolean;
   status: "generating" | "ready_prompt" | "generating_image" | "uploading" | "done" | "failed";
   brief?: {
     tagline: string;
+    taglineZh?: string;
     why?: string;
+    whyZh?: string;
     imagePrompt: string;
     promptVersion: string;
     locale: string;

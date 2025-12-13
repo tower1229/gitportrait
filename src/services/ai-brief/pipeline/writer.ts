@@ -2,13 +2,13 @@
  * Writer Module
  *
  * Final stage of the pipeline.
- * Generates tagline and image prompt from deep analyzer output.
+ * Generates BILINGUAL tagline and image prompt from deep analyzer output.
  * Locked to movie_poster_v1 style.
  */
 
 import type { ILLMClient } from "../clients/types";
 import { BaseModule } from "./base-module";
-import type { PipelineInput, DeepAnalyzerOutput, WriterOutput } from "./types";
+import type { PipelineInput, DeepAnalyzerOutput, WriterOutput, BilingualText } from "./types";
 import {
   buildWriterSystemPrompt,
   buildWriterUserPrompt,
@@ -27,9 +27,9 @@ interface WriterInput {
  * Writer Module
  *
  * Generates:
- * - Shareable tagline
- * - Explanation (why)
- * - Movie poster image prompt
+ * - Bilingual tagline (English + Chinese)
+ * - Bilingual explanation (why)
+ * - Movie poster image prompt (English only)
  */
 export class WriterModule extends BaseModule<WriterInput, WriterOutput> {
   constructor(client: ILLMClient) {
@@ -45,7 +45,7 @@ export class WriterModule extends BaseModule<WriterInput, WriterOutput> {
       input.deepAnalyzerOutput
     );
 
-    this.reportProgress(30, "Generating tagline and image prompt...");
+    this.reportProgress(30, "Generating bilingual tagline and image prompt...");
 
     const result = await this.callLLMWithJSON<Omit<WriterOutput, "promptVersion">>({
       messages: [
@@ -53,12 +53,12 @@ export class WriterModule extends BaseModule<WriterInput, WriterOutput> {
         { role: "user", content: userPrompt },
       ],
       temperature: 0.8, // Higher creativity for taglines
-      max_tokens: 1024,
+      max_tokens: 1500, // Increased for bilingual content
     });
 
-    this.reportProgress(80, "Validating writer output...");
+    this.reportProgress(80, "Validating bilingual writer output...");
 
-    // Validate and enhance result
+    // Validate bilingual output
     this.validateOutput(result);
 
     // Add prompt version
@@ -68,19 +68,35 @@ export class WriterModule extends BaseModule<WriterInput, WriterOutput> {
     };
   }
 
+  private validateBilingualText(text: unknown, fieldName: string): asserts text is BilingualText {
+    if (!text || typeof text !== "object") {
+      throw new Error(`Invalid writer output: ${fieldName} must be a bilingual object`);
+    }
+
+    const biText = text as Record<string, unknown>;
+    if (typeof biText.en !== "string" || !biText.en) {
+      throw new Error(`Invalid writer output: ${fieldName}.en is missing or invalid`);
+    }
+    if (typeof biText.zh !== "string" || !biText.zh) {
+      throw new Error(`Invalid writer output: ${fieldName}.zh is missing or invalid`);
+    }
+  }
+
   private validateOutput(output: Omit<WriterOutput, "promptVersion">): void {
-    if (!output.tagline || typeof output.tagline !== "string") {
-      throw new Error("Invalid writer output: missing tagline");
+    // Validate bilingual tagline
+    this.validateBilingualText(output.tagline, "tagline");
+
+    if (output.tagline.en.length > 150) {
+      throw new Error("Invalid writer output: English tagline too long (max 150 chars)");
+    }
+    if (output.tagline.zh.length > 80) {
+      throw new Error("Invalid writer output: Chinese tagline too long (max 80 chars)");
     }
 
-    if (output.tagline.length > 150) {
-      throw new Error("Invalid writer output: tagline too long (max 150 chars)");
-    }
+    // Validate bilingual why
+    this.validateBilingualText(output.why, "why");
 
-    if (!output.why || typeof output.why !== "string") {
-      throw new Error("Invalid writer output: missing why explanation");
-    }
-
+    // Validate imagePrompt (always English)
     if (!output.imagePrompt || typeof output.imagePrompt !== "string") {
       throw new Error("Invalid writer output: missing imagePrompt");
     }

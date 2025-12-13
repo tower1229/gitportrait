@@ -80,9 +80,13 @@ export class OpenRouterClient implements ILLMClient {
     const timeout = options.timeout || this.config.timeout || DEFAULT_CONFIG.TIMEOUT;
     const timeoutId = setTimeout(() => controller.abort(), timeout);
 
+    console.log(`[OpenRouter] Starting chat request to model: ${options.model || this.config.model}`);
+    console.log(`[OpenRouter] Timeout: ${timeout}ms, Max tokens: ${options.max_tokens}`);
+
     try {
       const request = this.buildRequest(options);
 
+      console.log(`[OpenRouter] Sending request to ${this.baseURL}/chat/completions`);
       const response = await fetch(`${this.baseURL}/chat/completions`, {
         method: "POST",
         headers: this.buildHeaders(),
@@ -91,9 +95,11 @@ export class OpenRouterClient implements ILLMClient {
       });
 
       clearTimeout(timeoutId);
+      console.log(`[OpenRouter] Response status: ${response.status}`);
 
       if (!response.ok) {
         const errorText = await response.text();
+        console.error(`[OpenRouter] API error: ${response.status} - ${errorText}`);
         throw new LLMClientError(
           `OpenRouter API error: ${response.status} - ${errorText}`,
           "openrouter",
@@ -104,6 +110,7 @@ export class OpenRouterClient implements ILLMClient {
       }
 
       const result = await response.json();
+      console.log(`[OpenRouter] Request successful, model: ${result.model}`);
       return this.transformResponse(result);
     } catch (error) {
       clearTimeout(timeoutId);

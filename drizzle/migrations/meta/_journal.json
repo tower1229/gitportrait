@@ -211,6 +211,20 @@
       "when": 1765623480753,
       "tag": "0029_loose_pestilence",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1765630993390,
+      "tag": "0030_rare_zombie",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1765632525929,
+      "tag": "0031_plain_slipstream",
+      "breakpoints": true
     }
   ]
 }

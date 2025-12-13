@@ -14,6 +14,9 @@ import { BriefService } from "../../services/ai-brief/brief-service";
 import { StreamingService } from "../../services/ai-brief/streaming";
 import { SubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, HttpStatus } from "../utils/response";
+import { drizzle } from "drizzle-orm/d1";
+import { eq } from "drizzle-orm";
+import { aiPortraits } from "../../services/db/schema";
 
 // =================================================================
 // Helper Functions
@@ -463,6 +466,107 @@ ai.post("/brief/trigger", authMiddleware, async (c) => {
 });
 
 /**
+ * POST /api/ai/brief/reset - Reset stuck brief (DEBUG only)
+ *
+ * Resets a stuck "generating" brief to "failed" so a new one can be created.
+ * For local debugging only.
+ */
+ai.post("/brief/reset", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+
+    console.log(`[AI Brief Debug] Resetting stuck brief for user ${user.id}`);
+
+    const db = drizzle(c.env.DB);
+
+    // Update any "generating" briefs to "failed"
+    await db
+      .update(aiPortraits)
+      .set({
+        status: "failed",
+        errorMessage: "Manually reset for debugging",
+        updatedAt: Date.now(),
+      })
+      .where(eq(aiPortraits.userId, user.id));
+
+    console.log(`[AI Brief Debug] Brief reset completed for user ${user.id}`);
+
+    return c.json({
+      success: true,
+      message: "Brief reset completed. You can now trigger a new generation.",
+    });
+  } catch (error) {
+    console.error("Brief reset failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to reset brief"
+    );
+  }
+});
+
+/**
+ * POST /api/ai/brief/trigger-sync - Trigger AI brief generation (SYNC mode for debugging)
+ *
+ * Same as /trigger but runs pipeline synchronously.
+ * Use this for local debugging when background tasks don't work.
+ */
+ai.post("/brief/trigger-sync", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const body = await c.req.json<{
+      userData: GitHubUserInput;
+      scores: MultiDimensionScoreInput;
+      reason?: "data_refresh" | "manual";
+      locale?: "en" | "zh";
+    }>();
+
+    // Validate required fields
+    if (!body.userData || !body.scores) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "Missing userData or scores");
+    }
+
+    console.log(`[AI Brief Debug] Starting SYNC trigger for user ${user.id}`);
+
+    const briefService = new BriefService(c.env.DB, c.env);
+
+    const input: PipelineInput = {
+      userData: body.userData,
+      scores: body.scores,
+      locale: body.locale || "en",
+    };
+
+    // Use syncMode = true for debugging
+    const result = await briefService.trigger(
+      user.id,
+      input,
+      body.reason || "data_refresh",
+      true // syncMode
+    );
+
+    // After sync completion, get the latest status
+    const status = await briefService.getStatus(user.id, false);
+
+    console.log(`[AI Brief Debug] SYNC trigger completed with status: ${status.status}`);
+
+    return c.json({
+      success: true,
+      status: status.status,
+      briefId: result.briefId,
+      brief: status.brief,
+      error: status.error,
+    });
+  } catch (error) {
+    console.error("Brief trigger-sync failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to trigger brief generation"
+    );
+  }
+});
+
+/**
  * GET /api/ai/brief/status - Get current brief status
  *
  * Returns the current brief status and content if ready.
@@ -587,9 +691,20 @@ ai.get("/brief/stream", authMiddleware, async (c) => {
       const result = await orchestrator.execute(input);
 
       if (result.status === "success" && result.writer) {
-        // Save to database
+        // Save result directly to database (avoid redundant pipeline execution)
         const briefService = new BriefService(c.env.DB, c.env);
-        await briefService.trigger(user.id, input, "manual");
+        await briefService.saveBriefResult(
+          user.id,
+          {
+            tagline: result.writer.tagline.en,
+            taglineZh: result.writer.tagline.zh,
+            why: result.writer.why.en,
+            whyZh: result.writer.why.zh,
+            imagePrompt: result.writer.imagePrompt,
+            promptVersion: result.writer.promptVersion,
+          },
+          input.locale || "en"
+        );
 
         // Send complete event
         await stream.writeSSE({
@@ -670,6 +785,43 @@ ai.get("/health", async (c) => {
       HttpStatus.INTERNAL_SERVER_ERROR,
       error instanceof Error ? error.message : "Health check failed"
     );
+  }
+});
+
+/**
+ * GET /api/ai/test-llm - Debug endpoint to test LLM call directly
+ */
+ai.get("/test-llm", async (c) => {
+  try {
+    console.log("[AI Test] Starting LLM test...");
+
+    const config = AIConfigFactory.createConfig(c.env);
+    console.log("[AI Test] Config created, provider:", config.llm.provider);
+
+    const client = LLMClientFactory.createPrimary(config);
+    console.log("[AI Test] Client created");
+
+    const response = await client.chat({
+      messages: [{ role: "user", content: "Say hello in one word" }],
+      max_tokens: 10,
+      timeout: 30000,
+    });
+
+    console.log("[AI Test] LLM call successful");
+
+    return c.json({
+      success: true,
+      response: response.choices[0]?.message?.content,
+      model: response.model,
+      tokens: response.usage?.total_tokens,
+    });
+  } catch (error) {
+    console.error("[AI Test] LLM test failed:", error);
+    return c.json({
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+      stack: error instanceof Error ? error.stack : undefined,
+    }, 500);
   }
 });
 

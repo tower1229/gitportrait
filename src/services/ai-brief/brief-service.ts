@@ -28,13 +28,15 @@ export type BriefStatus =
   | "failed";
 
 /**
- * Brief data from database
+ * Brief data from database (bilingual)
  */
 export interface BriefData {
   id: string;
   userId: string;
   tagline: string;
+  taglineZh: string | null;
   why: string | null;
+  whyZh: string | null;
   imagePrompt: string;
   promptVersion: string;
   locale: string;
@@ -45,13 +47,15 @@ export interface BriefData {
 }
 
 /**
- * Brief status response
+ * Brief status response (bilingual)
  */
 export interface BriefStatusResponse {
   status: BriefStatus;
   brief?: {
     tagline: string;
+    taglineZh?: string;
     why?: string;
+    whyZh?: string;
     imagePrompt: string;
     promptVersion: string;
     locale: string;
@@ -118,7 +122,9 @@ export class BriefService {
     if (brief.status === "ready_prompt" || brief.status === "done") {
       response.brief = {
         tagline: brief.tagline,
+        taglineZh: brief.taglineZh || undefined,
         why: brief.why || undefined,
+        whyZh: brief.whyZh || undefined,
         imagePrompt: brief.imagePrompt,
         promptVersion: brief.promptVersion,
         locale: brief.locale,
@@ -134,31 +140,91 @@ export class BriefService {
 
   /**
    * Trigger brief generation
+   *
+   * Key deduplication rules:
+   * 1. If already "generating" and not timed out -> reuse existing
+   * 2. If "generating" but timed out (>5min) -> mark failed, allow new
+   * 3. If "ready_prompt" or "done" -> skip for data_refresh, allow for manual
+   * 4. If "failed" -> allow new generation
+   *
+   * @param syncMode - If true, runs pipeline synchronously (for debugging/testing)
    */
   async trigger(
     userId: string,
     input: PipelineInput,
-    reason: "data_refresh" | "manual" = "data_refresh"
+    reason: "data_refresh" | "manual" = "data_refresh",
+    syncMode: boolean = false
   ): Promise<{ status: BriefStatus; briefId: string }> {
-    // Check if already generating
-    const existing = await this.getStatus(userId, false);
-    if (existing.status === "generating") {
-      const briefs = await this.db
-        .select()
-        .from(aiPortraits)
-        .where(eq(aiPortraits.userId, userId))
-        .orderBy(desc(aiPortraits.createdAt))
-        .limit(1);
+    console.log(`[BriefService] trigger called for userId: ${userId}, reason: ${reason}, syncMode: ${syncMode}`);
 
-      return {
-        status: "generating",
-        briefId: briefs[0]?.id || "",
-      };
+    // Get latest brief for this user
+    const briefs = await this.db
+      .select()
+      .from(aiPortraits)
+      .where(eq(aiPortraits.userId, userId))
+      .orderBy(desc(aiPortraits.createdAt))
+      .limit(1);
+
+    const latestBrief = briefs[0];
+    const now = Date.now();
+
+    // Timeout for stuck "generating" briefs (5 minutes)
+    const GENERATING_TIMEOUT_MS = 5 * 60 * 1000;
+
+    if (latestBrief) {
+      console.log(`[BriefService] Found existing brief: id=${latestBrief.id}, status=${latestBrief.status}, age=${now - latestBrief.createdAt}ms`);
+
+      // Case 1: Already generating
+      if (latestBrief.status === "generating") {
+        const age = now - latestBrief.createdAt;
+
+        if (age < GENERATING_TIMEOUT_MS) {
+          // Still generating, reuse existing (deduplication)
+          console.log(`[BriefService] Brief is still generating (age=${age}ms), reusing existing`);
+          return {
+            status: "generating",
+            briefId: latestBrief.id,
+          };
+        } else {
+          // Timed out, mark as failed
+          console.log(`[BriefService] Brief timed out (age=${age}ms), marking as failed`);
+          await this.db
+            .update(aiPortraits)
+            .set({
+              status: "failed",
+              errorMessage: "Generation timed out",
+              updatedAt: now,
+            })
+            .where(eq(aiPortraits.id, latestBrief.id));
+          // Fall through to create new brief
+        }
+      }
+
+      // Case 2: Already completed (ready_prompt or done)
+      if (latestBrief.status === "ready_prompt" || latestBrief.status === "done") {
+        if (reason === "data_refresh") {
+          // For auto-refresh, don't regenerate if already have a valid brief
+          console.log(`[BriefService] Valid brief exists, skipping auto-refresh`);
+          return {
+            status: latestBrief.status as BriefStatus,
+            briefId: latestBrief.id,
+          };
+        }
+        // For manual trigger, allow regeneration (handled by Pro check in route)
+        console.log(`[BriefService] Manual regeneration requested, proceeding...`);
+      }
+
+      // Case 3: Failed - allow new generation
+      if (latestBrief.status === "failed") {
+        console.log(`[BriefService] Previous brief failed, allowing new generation`);
+      }
+    } else {
+      console.log(`[BriefService] No existing brief found, creating new one`);
     }
 
     // Create new brief record with generating status
     const briefId = crypto.randomUUID();
-    const now = Date.now();
+    console.log(`[BriefService] Creating new brief with id: ${briefId}`);
 
     await this.db.insert(aiPortraits).values({
       id: briefId,
@@ -177,10 +243,18 @@ export class BriefService {
       await this.updateBriefGenLastAt(userId);
     }
 
-    // Run pipeline in background (non-blocking)
-    this.runPipeline(briefId, input).catch((error) => {
-      console.error("Pipeline execution failed:", error);
-    });
+    if (syncMode) {
+      // Run pipeline synchronously (for debugging)
+      console.log(`[BriefService] Running pipeline in SYNC mode...`);
+      await this.runPipeline(briefId, input);
+      console.log(`[BriefService] Pipeline completed in SYNC mode`);
+    } else {
+      // Run pipeline in background (non-blocking)
+      console.log(`[BriefService] Running pipeline in ASYNC mode...`);
+      this.runPipeline(briefId, input).catch((error) => {
+        console.error("Pipeline execution failed:", error);
+      });
+    }
 
     return {
       status: "generating",
@@ -195,21 +269,29 @@ export class BriefService {
     briefId: string,
     input: PipelineInput
   ): Promise<void> {
+    console.log(`[BriefService] Starting pipeline for briefId: ${briefId}`);
+
     try {
       // Create LLM client
+      console.log(`[BriefService] Creating LLM client with provider: ${this.config.llm.provider}`);
       const client = LLMClientFactory.createPrimary(this.config);
+      console.log(`[BriefService] LLM client created successfully`);
 
       // Run pipeline
+      console.log(`[BriefService] Starting pipeline execution...`);
       const orchestrator = new PipelineOrchestrator(client);
       const result = await orchestrator.execute(input);
+      console.log(`[BriefService] Pipeline completed with status: ${result.status}`);
 
       if (result.status === "success" && result.writer) {
-        // Update brief with results
+        // Update brief with bilingual results
         await this.db
           .update(aiPortraits)
           .set({
-            tagline: result.writer.tagline,
-            why: result.writer.why,
+            tagline: result.writer.tagline.en,
+            taglineZh: result.writer.tagline.zh,
+            why: result.writer.why.en,
+            whyZh: result.writer.why.zh,
             imagePrompt: result.writer.imagePrompt,
             promptVersion: result.writer.promptVersion,
             status: "ready_prompt",
@@ -228,6 +310,7 @@ export class BriefService {
           .where(eq(aiPortraits.id, briefId));
       }
     } catch (error) {
+      console.error(`[BriefService] Pipeline failed for briefId: ${briefId}`, error);
       // Mark as failed
       await this.db
         .update(aiPortraits)
@@ -300,12 +383,14 @@ export class BriefService {
         if (result) {
           // Pipeline completed
           if (result.status === "success" && result.writer) {
-            // Update database
+            // Update database with bilingual content
             await this.db
               .update(aiPortraits)
               .set({
-                tagline: result.writer.tagline,
-                why: result.writer.why,
+                tagline: result.writer.tagline.en,
+                taglineZh: result.writer.tagline.zh,
+                why: result.writer.why.en,
+                whyZh: result.writer.why.zh,
                 imagePrompt: result.writer.imagePrompt,
                 promptVersion: result.writer.promptVersion,
                 status: "ready_prompt",
@@ -314,11 +399,12 @@ export class BriefService {
               .where(eq(aiPortraits.id, briefId));
 
             return {
-              tagline: result.writer.tagline,
-              why: result.writer.why,
+              tagline: result.writer.tagline.en,
+              taglineZh: result.writer.tagline.zh,
+              why: result.writer.why.en,
+              whyZh: result.writer.why.zh,
               imagePrompt: result.writer.imagePrompt,
               promptVersion: result.writer.promptVersion,
-              locale: input.locale || "en",
             };
           } else {
             // Failed
@@ -403,21 +489,68 @@ export class BriefService {
   private async updateBriefGenLastAt(userId: string): Promise<void> {
     const now = Date.now();
 
-    // Upsert quota
-    await this.db
-      .insert(userQuotas)
-      .values({
-        userId,
-        briefGenLastAt: now,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: userQuotas.userId,
-        set: {
+    // Check if quota exists
+    const existing = await this.db
+      .select()
+      .from(userQuotas)
+      .where(eq(userQuotas.userId, userId))
+      .limit(1);
+
+    if (existing.length > 0) {
+      // Update existing
+      await this.db
+        .update(userQuotas)
+        .set({
           briefGenLastAt: now,
           updatedAt: now,
-        },
+        })
+        .where(eq(userQuotas.userId, userId));
+    } else {
+      // Insert new
+      await this.db.insert(userQuotas).values({
+        userId,
+        imageGenUsed: 0,
+        briefGenLastAt: now,
+        updatedAt: now,
       });
+    }
+  }
+
+  /**
+   * Save brief result directly (for streaming endpoint)
+   *
+   * Use this when the pipeline is executed inline (not via trigger)
+   * to avoid redundant pipeline execution.
+   */
+  async saveBriefResult(
+    userId: string,
+    result: BriefResult,
+    locale: string = "en"
+  ): Promise<{ briefId: string }> {
+    const briefId = crypto.randomUUID();
+    const now = Date.now();
+
+    console.log(`[BriefService] Saving brief result directly for userId: ${userId}`);
+
+    await this.db.insert(aiPortraits).values({
+      id: briefId,
+      userId,
+      tagline: result.tagline,
+      taglineZh: result.taglineZh,
+      why: result.why || null,
+      whyZh: result.whyZh || null,
+      imagePrompt: result.imagePrompt,
+      promptVersion: result.promptVersion,
+      locale,
+      status: "ready_prompt",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    // Update quota for manual regeneration
+    await this.updateBriefGenLastAt(userId);
+
+    return { briefId };
   }
 }
 

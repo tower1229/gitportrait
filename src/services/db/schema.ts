@@ -702,12 +702,17 @@ export const aiPortraits = sqliteTable("ai_portraits", {
   userId: text("user_id")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
+  // Bilingual content - English
   tagline: text("tagline").notNull(),
-  why: text("why"), // JSON - 解释为什么生成这个 tagline
+  why: text("why"),
+  // Bilingual content - Chinese
+  taglineZh: text("tagline_zh"),
+  whyZh: text("why_zh"),
+  // Image prompt (always English for AI image generation)
   imagePrompt: text("image_prompt").notNull(),
   imageUrl: text("image_url"), // nullable until image generated
   promptVersion: text("prompt_version").notNull().default("movie_poster_v1"),
-  locale: text("locale").notNull().default("en"),
+  locale: text("locale").notNull().default("en"), // user's preferred locale at generation time
   pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
   status: text("status").notNull().default("ready_prompt"), // ready_prompt|generating_image|uploading|done|failed
   errorMessage: text("error_message"),

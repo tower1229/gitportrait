@@ -58,9 +58,14 @@ function ReadyState({
   isTriggering: boolean;
   onRegenerate?: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   if (!brief) return null;
+
+  // Select language based on current locale
+  const isZh = i18n.language?.startsWith("zh");
+  const displayTagline = isZh && brief.taglineZh ? brief.taglineZh : brief.tagline;
+  const displayWhy = isZh && brief.whyZh ? brief.whyZh : brief.why;
 
   return (
     <div className="space-y-4">
@@ -70,11 +75,11 @@ function ReadyState({
           {t("aibrief.tagline.label", "AI Tagline")}
         </h4>
         <p className="text-lg font-medium text-base-content leading-relaxed">
-          "{brief.tagline}"
+          "{displayTagline}"
         </p>
-        {brief.why && (
+        {displayWhy && (
           <p className="text-sm text-base-content/60 mt-2 italic">
-            {brief.why}
+            {displayWhy}
           </p>
         )}
       </div>
@@ -91,9 +96,6 @@ function ReadyState({
           <div className="flex items-center gap-2 mt-2 text-xs text-base-content/50">
             <span className="badge badge-ghost badge-sm">
               {brief.promptVersion}
-            </span>
-            <span className="badge badge-ghost badge-sm">
-              {brief.locale.toUpperCase()}
             </span>
           </div>
         </div>

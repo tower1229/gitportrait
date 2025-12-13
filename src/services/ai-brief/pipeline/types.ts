@@ -50,10 +50,18 @@ export interface GitHubUserInput {
  * Multi-dimension score input
  */
 export interface MultiDimensionScoreInput {
-  codeArchitect: { score: number; percentage: number };
-  communityBuilder: { score: number; percentage: number };
-  openSourcePioneer: { score: number; percentage: number };
-  innovationExplorer: { score: number; percentage: number };
+  /** Code Architect score (commitScore from API) */
+  commitScore: number;
+  /** Community Builder score (collaborationScore from API) */
+  collaborationScore: number;
+  /** Open Source Pioneer score (influenceScore from API) */
+  influenceScore: number;
+  /** Innovation Explorer score (explorationScore from API) */
+  explorationScore: number;
+  /** Overall grade */
+  overallGrade?: string;
+  /** Total score */
+  totalScore?: number;
 }
 
 /**
@@ -105,10 +113,22 @@ export interface DeepAnalyzerOutput {
 // Writer Output
 // =================================================================
 
+/**
+ * Bilingual text content
+ */
+export interface BilingualText {
+  en: string;
+  zh: string;
+}
+
 export interface WriterOutput {
-  tagline: string;
-  why: string;
+  /** Bilingual tagline */
+  tagline: BilingualText;
+  /** Bilingual explanation */
+  why: BilingualText;
+  /** Image prompt (always English for AI image generation) */
   imagePrompt: string;
+  /** Prompt version identifier */
   promptVersion: string;
 }
 
@@ -142,11 +162,21 @@ export type ProgressCallback = (progress: StageProgress) => void;
 // Brief Result (Final Output for Database)
 // =================================================================
 
+/**
+ * Brief result with bilingual content
+ */
 export interface BriefResult {
+  /** English tagline */
   tagline: string;
+  /** Chinese tagline */
+  taglineZh: string;
+  /** English explanation */
   why: string;
+  /** Chinese explanation */
+  whyZh: string;
+  /** Image prompt (always English) */
   imagePrompt: string;
+  /** Prompt version */
   promptVersion: string;
-  locale: "en" | "zh";
 }
 

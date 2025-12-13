@@ -1,0 +1,1 @@
+ALTER TABLE `user_quotas` ADD `brief_gen_last_at` integer;

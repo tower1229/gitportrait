@@ -47,27 +47,34 @@ export class PipelineOrchestrator {
    */
   async execute(input: PipelineInput): Promise<PipelineOutput> {
     const startTime = Date.now();
+    console.log(`[PipelineOrchestrator] Starting pipeline execution...`);
 
     try {
       // Stage 1: Analyzer
+      console.log(`[PipelineOrchestrator] Stage 1: Starting Analyzer...`);
       this.reportProgress("analyzer", 0, "Starting analysis...");
       const analyzerResult = await this.runAnalyzer(input);
+      console.log(`[PipelineOrchestrator] Stage 1: Analyzer completed`, analyzerResult ? "success" : "failed");
 
       if (!analyzerResult) {
         return this.createFailedOutput("Analyzer stage failed", startTime);
       }
 
       // Stage 2: Deep Analyzer
+      console.log(`[PipelineOrchestrator] Stage 2: Starting DeepAnalyzer...`);
       this.reportProgress("deepAnalyzer", 0, "Starting deep analysis...");
       const deepAnalyzerResult = await this.runDeepAnalyzer(input, analyzerResult);
+      console.log(`[PipelineOrchestrator] Stage 2: DeepAnalyzer completed`, deepAnalyzerResult ? "success" : "failed");
 
       if (!deepAnalyzerResult) {
         return this.createFailedOutput("DeepAnalyzer stage failed", startTime);
       }
 
       // Stage 3: Writer
+      console.log(`[PipelineOrchestrator] Stage 3: Starting Writer...`);
       this.reportProgress("writer", 0, "Starting creative writing...");
       const writerResult = await this.runWriter(input, deepAnalyzerResult);
+      console.log(`[PipelineOrchestrator] Stage 3: Writer completed`, writerResult ? "success" : "failed");
 
       if (!writerResult) {
         return this.createFailedOutput("Writer stage failed", startTime);

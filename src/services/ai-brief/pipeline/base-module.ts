@@ -99,9 +99,13 @@ export abstract class BaseModule<TInput, TOutput> {
    * Call LLM with options
    */
   protected async callLLM(options: ChatOptions): Promise<ChatResponse> {
+    console.log(`[${this.name}] Calling LLM...`);
     try {
-      return await this.client.chat(options);
+      const response = await this.client.chat(options);
+      console.log(`[${this.name}] LLM call successful, tokens used: ${response.usage?.total_tokens || 'N/A'}`);
+      return response;
     } catch (error) {
+      console.error(`[${this.name}] LLM call failed:`, error);
       if (error instanceof LLMClientError) {
         throw error;
       }

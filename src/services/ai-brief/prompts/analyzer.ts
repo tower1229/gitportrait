@@ -80,10 +80,10 @@ export function buildAnalyzerUserPrompt(
 - Top Languages: ${languageInfo}
 
 ## Dimension Scores
-- Code Architect: ${scores.codeArchitect.score} (${scores.codeArchitect.percentage}%)
-- Community Builder: ${scores.communityBuilder.score} (${scores.communityBuilder.percentage}%)
-- Open Source Pioneer: ${scores.openSourcePioneer.score} (${scores.openSourcePioneer.percentage}%)
-- Innovation Explorer: ${scores.innovationExplorer.score} (${scores.innovationExplorer.percentage}%)
+- Code Architect: ${Math.round(scores.commitScore)}
+- Community Builder: ${Math.round(scores.collaborationScore)}
+- Open Source Pioneer: ${Math.round(scores.influenceScore)}
+- Innovation Explorer: ${Math.round(scores.explorationScore)}
 
 Provide your analysis in JSON format.`;
 }
