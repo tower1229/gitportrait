@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 
 /**
  * User settings data structure
+ * Note: fetcher extracts `data` from API response, so SWR cache contains this directly
  */
 export interface UserSettings {
   leaderboardVisible: boolean;
@@ -25,15 +26,6 @@ export interface UserSettings {
   plan: "free" | "pro" | "premium";
   lastUpdated: number | null;
   updateStatus: string | null;
-}
-
-/**
- * API response structure
- */
-interface SettingsResponse {
-  success: boolean;
-  data: UserSettings;
-  error?: string;
 }
 
 /**
@@ -62,19 +54,20 @@ interface UseSettingsResult {
  * - Fetches settings on mount (authenticated users only)
  * - Provides updateSettings mutation with optimistic UI
  * - Shows toast notifications for save success/error
- * - Revalidates data after successful save
+ * - Uses optimistic update to avoid duplicate requests
  */
 export function useSettings(): UseSettingsResult {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { t, i18n } = useTranslation();
   const [isSaving, setIsSaving] = useState(false);
 
+  // Note: fetcher extracts data.data from API response, so cache contains UserSettings directly
   const {
-    data: response,
+    data: settings,
     error,
     isLoading: swrLoading,
     mutate,
-  } = useSWR<SettingsResponse>(
+  } = useSWR<UserSettings>(
     isAuthenticated && user?.id ? "/api/settings" : null,
     fetcher,
     {
@@ -97,10 +90,14 @@ export function useSettings(): UseSettingsResult {
       setIsSaving(true);
 
       try {
-        await apiPut<UserSettings>("/api/settings", updates);
+        // Call API to persist changes
+        const updatedSettings = await apiPut<UserSettings>(
+          "/api/settings",
+          updates
+        );
 
-        // Revalidate to get fresh data
-        await mutate();
+        // Optimistic update: directly set new data in cache without refetching
+        await mutate(updatedSettings, { revalidate: false });
 
         // If locale was updated, change i18n language
         if (updates.locale && updates.locale !== i18n.language) {
@@ -123,7 +120,7 @@ export function useSettings(): UseSettingsResult {
   );
 
   return {
-    settings: response?.success ? response.data : null,
+    settings: settings ?? null,
     isLoading: authLoading || swrLoading,
     error: error ?? null,
     updateSettings,
