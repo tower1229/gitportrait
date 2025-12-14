@@ -93,12 +93,18 @@ async function createShareLink(c: any) {
 share.post("/", authMiddleware, createShareLink);
 share.post("/create", authMiddleware, createShareLink); // Alias for /api/share/create
 
+// Constants for expiration
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
 // GET /api/share/links - List user's share links
+// PRD-07: Pro users get auto-renewed when accessing this endpoint
 share.get("/links", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
     const db = drizzle(c.env.DB);
+    const now = Date.now();
 
     const links = await db
       .select()
@@ -107,8 +113,54 @@ share.get("/links", authMiddleware, async (c) => {
       .orderBy(shareLinks.createdAt);
 
     // Filter out expired links
-    const now = Date.now();
     const activeLinks = links.filter((link) => link.expiresAt > now);
+
+    // PRD-07: Auto-renew for Pro users if link expires within 7 days
+    // Check if user is Pro (import subscription service)
+    const { createSubscriptionService } = await import(
+      "../../services/stripe/subscription"
+    );
+    const subscriptionService = createSubscriptionService(
+      c.env.DB,
+      c.env.STRIPE_SECRET_KEY
+    );
+    const subscription = await subscriptionService.getUserSubscription(user.id);
+
+    const isPro =
+      subscription?.status === "active" &&
+      subscription?.currentPeriodEnd > now &&
+      (subscription?.planId === "pro" || subscription?.planId === "premium");
+
+    if (isPro) {
+      // Find links expiring within 7 days and renew them
+      const linksToRenew = activeLinks.filter(
+        (link) => link.expiresAt - now < SEVEN_DAYS_MS
+      );
+
+      if (linksToRenew.length > 0) {
+        const renewIds = linksToRenew.map((l) => l.id);
+        const newExpiresAt = now + THIRTY_DAYS_MS;
+
+        // Batch update expiration
+        for (const id of renewIds) {
+          await db
+            .update(shareLinks)
+            .set({ expiresAt: newExpiresAt })
+            .where(eq(shareLinks.id, id));
+        }
+
+        // Update local data for response
+        for (const link of activeLinks) {
+          if (renewIds.includes(link.id)) {
+            link.expiresAt = newExpiresAt;
+          }
+        }
+
+        console.log(
+          `[Share Links] Auto-renewed ${linksToRenew.length} links for Pro user ${user.id}`
+        );
+      }
+    }
 
     return c.json({
       success: true,

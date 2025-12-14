@@ -2,8 +2,8 @@
 
 | Field      | Value                |
 | ---------- | -------------------- |
-| Version    | 2.0                  |
-| Status     | Draft                |
+| Version    | 2.1                  |
+| Status     | Ready for Dev        |
 | Date       | 2025-12-13           |
 | Owner      | Product + Tech Owner |
 | North Star | Share Page PV        |
@@ -75,33 +75,34 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 - **Share Links**
   - 列表字段：link label + template type + pv + expiration status + copy + revoke
   - 过期状态展示：详见下方"Share Links 过期策略"
-- **Recent Cards**
-  - 最近产出列表：preview + download/copy/share
+- **Recent Cards** _(已简化)_
+  - ⚠️ 原设计中的 "Recent Cards" 概念不再独立存在
+  - 改为：复用 AI Portrait History 列表展示最近生成的内容
 - **AI Portrait History**
   - 列表：缩略图 + tagline + status + createdAt
   - 操作：View / Copy / Download / Pin / Unpin
   - 空状态：引导去 Insights 生成 AI brief 并抽卡
 
-#### Share Links 过期策略（v1.1）
+#### Share Links 过期策略（已实现 ✅）
 
 **有效期规则**
 
 - 所有用户分享链接初始有效期：**30 天**
-- 过期清理（由每日 Cron 任务执行，UTC 00:00）：
-  - 删除所有已过期链接（无论 Free/Pro）
+- 每日 Cron 任务（UTC 00:00）：删除所有已过期链接
 
 **Pro 用户自动续期机制**
 
 - **触发条件**：Pro 用户 + 链接剩余有效期 < 7 天
-- **触发时机**：请求 `GET /api/my-space/overview` 或 `GET /api/share/links` 时
+- **触发时机**：请求 `GET /api/share/links` 时（访问 My Space 列表）
 - **续期行为**：自动将 `expiresAt` 延长 30 天
 - **静默执行**：后端自动处理，无需用户操作，无额外 toast
+- **优势**：减轻 Cron 任务压力，仅活跃用户的链接被续期
 
 **前端状态展示**
 
 - 链接列表统一展示剩余天数（`X days left`）
 - 剩余 < 7 天：橙色警告样式（Pro 用户下次访问时会自动续期）
-- 已过期：红色 `Expired` 标签（仅理论上存在，实际会被 Cron 清理）
+- 已过期：链接已被 Cron 删除，不会在列表中显示
 
 **无需实现**
 
@@ -118,39 +119,55 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 ## 5. Data Model / Sources
 
-依赖读取：
+依赖读取（所有接口已实现 ✅）：
 
 - `user_settings`：locale、plan、refresh policy、默认项等（PRD-02 Settings）
 - PV stats：来自 PRD-01 的 `GET /api/share/stats`
 - Leaderboard snapshot：来自 PRD-03 的 `GET /api/leaderboard/me`
-- Share links：现有 share links 数据源
-- Recent cards：现有卡片生成与历史数据源
+- Share links：来自 `GET /api/share/links`
 - AI Portraits：来自 PRD-06 的 `GET /api/ai/portrait/history`
+- Pinned Portrait：来自 PRD-06 的 `GET /api/ai/portrait/pinned`
 
 ---
 
-## 6. API
+## 6. API（使用拆分接口策略 ✅）
 
-建议提供一个聚合接口减少前端并发与复杂度（v1 推荐）。
+采用拆分接口策略，前端并行请求多个已有接口。所有接口已实现。
 
-### 6.1 `GET /api/my-space/overview`
+### 6.1 接口清单
 
-- Auth：Required
-- Response（示例结构）：
-  - `data: {`
-    - `plan: "free" | "pro"`
-    - `locale: "en" | "zh"`
-    - `refresh: { policy: string; canManualRefresh: boolean; status: "updating" | "ready" | "failed"; lastUpdatedAt: string; nextEligibleAt?: string }`
-    - `pv: { totalPv: number; topLinks: Array<{ linkId: string; label: string; pvTotal: number }> }`
-    - `leaderboard: { rank?: number; grade?: string; updatedAt?: string }`
-    - `share: { latestShareUrl?: string; latestCardUrl?: string }`
-    - `manage: { shareLinks: Array<{ linkId: string; label: string; pvTotal: number; url: string }>; recentCards: Array<{ cardId: string; previewUrl: string; downloadUrl: string; createdAt: string }>; aiPortraits: Array<{ portraitId: string; tagline: string; imageUrl?: string; pinned: boolean; status: string; createdAt: string }> }`
-    - `pinnedAiPortrait?: { portraitId: string; tagline: string; imageUrl: string; createdAt: string }`
-  - `}`
-- Errors：
-  - by HTTP status code：`401`（payload 为 `{ error: string }`）
+| 接口                           | 用途                                                       | 状态      |
+| ------------------------------ | ---------------------------------------------------------- | --------- |
+| `GET /api/settings`            | plan、canRefresh、lastUpdated、updateStatus、nextRefreshAt | ✅ 已实现 |
+| `GET /api/share/stats`         | totalPv、topLinks（含 linkToken, pvTotal）                 | ✅ 已实现 |
+| `GET /api/share/links`         | shareLinks 列表（含 expiresAt）                            | ✅ 已实现 |
+| `DELETE /api/share/:token`     | revoke 分享链接                                            | ✅ 已实现 |
+| `GET /api/leaderboard/me`      | rank、grade、updatedAt                                     | ✅ 已实现 |
+| `POST /api/github/data`        | Pro 用户手动刷新数据（触发 AI Brief）                      | ✅ 已实现 |
+| `GET /api/ai/portrait/history` | AI Portrait 历史列表                                       | ✅ 已实现 |
+| `GET /api/ai/portrait/pinned`  | 获取 pinned 的 portrait                                    | ✅ 已实现 |
+| `POST /api/ai/portrait/pin`    | Pin/Unpin 操作                                             | ✅ 已实现 |
 
-> 若你们倾向于拆分接口，也可复用：`/api/share/stats`、`/api/leaderboard/me`、`/api/share/links`、`/api/cards/recent`、`/api/ai/portrait/history`。
+### 6.2 前端数据获取示例
+
+```typescript
+// 前端并行请求示例（使用已有hooks或直接调用）
+const [settings, stats, links, leaderboard, portraits, pinned] =
+  await Promise.all([
+    apiGet("/api/settings"),
+    apiGet("/api/share/stats"),
+    apiGet("/api/share/links"),
+    apiGet("/api/leaderboard/me").catch(() => null), // 可能404
+    apiGet("/api/ai/portrait/history"),
+    apiGet("/api/ai/portrait/pinned"),
+  ]);
+```
+
+### 6.3 已有 Hooks 可复用
+
+- `useSettings()` - 获取设置和刷新状态
+- `useShareStats()` - 获取 PV 统计
+- `usePortrait({ fetchHistory: true })` - 获取 Portrait 历史和 Pinned
 
 ---
 
@@ -174,17 +191,17 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 ### 8.1 UI 状态矩阵
 
-| 元素名称                        | 可见条件               | 可用条件                | 文案/样式变化                                                     |
-| ------------------------------- | ---------------------- | ----------------------- | ----------------------------------------------------------------- |
-| **Refresh now 按钮**            | 仅 Pro 用户            | `canManualRefresh=true` | 可用时 "Refresh now"；冷却中 "Next refresh in X hours" + disabled |
-| **Copy latest share link 按钮** | 始终可见               | `latestShareUrl` 存在   | 无 URL 时 disabled + "No link available"                          |
-| **Download latest card 按钮**   | 始终可见               | `latestCardUrl` 存在    | 无 Card 时 disabled + "No card available"                         |
-| **Share Links - Copy 按钮**     | 列表项存在             | 链接未过期              | 过期时 disabled                                                   |
-| **Share Links - Revoke 按钮**   | 列表项存在             | 总是可用                | -                                                                 |
-| **AI Portrait - View 按钮**     | portrait 存在          | status=`done`           | generating 时 disabled                                            |
-| **AI Portrait - Copy 按钮**     | portrait 存在          | `imageUrl` 存在         | 无图时 disabled                                                   |
-| **AI Portrait - Download 按钮** | portrait 存在          | `imageUrl` 存在         | 无图时 disabled                                                   |
-| **AI Portrait - Pin 按钮**      | portrait status=`done` | 总是可用                | 已 pinned 时显示 "Unpin"                                          |
+| 元素名称                        | 可见条件               | 可用条件            | 文案/样式变化                                                     |
+| ------------------------------- | ---------------------- | ------------------- | ----------------------------------------------------------------- |
+| **Refresh now 按钮**            | 仅 Pro 用户            | `canRefresh=true`   | 可用时 "Refresh now"；冷却中 "Next refresh in X hours" + disabled |
+| **Copy latest share link 按钮** | 始终可见               | shareLinks 列表非空 | 无链接时 disabled + "No link available"                           |
+| **Download portrait 按钮**      | pinnedPortrait 存在    | `imageUrl` 存在     | 无图时 disabled                                                   |
+| **Share Links - Copy 按钮**     | 列表项存在             | 链接未过期          | 过期时 disabled                                                   |
+| **Share Links - Revoke 按钮**   | 列表项存在             | 总是可用            | -                                                                 |
+| **AI Portrait - View 按钮**     | portrait 存在          | status=`done`       | generating 时 disabled                                            |
+| **AI Portrait - Copy 按钮**     | portrait 存在          | `imageUrl` 存在     | 无图时 disabled                                                   |
+| **AI Portrait - Download 按钮** | portrait 存在          | `imageUrl` 存在     | 无图时 disabled                                                   |
+| **AI Portrait - Pin 按钮**      | portrait status=`done` | 总是可用            | 已 pinned 时显示 "Unpin"                                          |
 
 ### 8.2 状态流转图
 
@@ -201,7 +218,7 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
    │
    ├──── 成功 ────▶ [ready]
    │                  └── lastUpdatedAt 更新
-   │                  └── canManualRefresh=false（进入冷却）
+   │                  └── canRefresh=false（进入冷却）
    │
    └──── 失败 ────▶ [failed]
                        │
@@ -222,9 +239,9 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 [expiring_soon] ← 橙色警告样式
    │
    ├──── Pro 用户访问 My Space ────▶ [active] （静默续期 30 天）
-   │     （请求 share-links API 时触发）
+   │     （请求 /api/share/links 时自动触发）
    │
-   │ 未续期，继续过期
+   │ 继续过期（未访问 My Space）
    ▼
 [expired]
    │
@@ -261,24 +278,30 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 > 明确列出前端 UI 渲染所需的每个字段，确保 API 响应与 UI 需求对齐。
 
-| 字段名                   | 类型    | 用途                                  | 来源                 |
-| ------------------------ | ------- | ------------------------------------- | -------------------- |
-| `plan`                   | string  | 控制 Refresh 按钮可见性、配额展示     | overview.plan        |
-| `canManualRefresh`       | boolean | 控制 Refresh 按钮是否可点击           | overview.refresh     |
-| `status`                 | string  | 展示刷新状态（updating/ready/failed） | overview.refresh     |
-| `lastUpdatedAt`          | string  | 显示上次更新时间                      | overview.refresh     |
-| `nextEligibleAt`         | string? | 冷却中显示下次可刷新时间              | overview.refresh     |
-| `totalPv`                | number  | PV 总量展示                           | overview.pv          |
-| `topLinks`               | array   | Top 1-3 链接 PV 展示                  | overview.pv          |
-| `rank`                   | number? | 排行榜排名展示                        | overview.leaderboard |
-| `grade`                  | string? | 等级展示                              | overview.leaderboard |
-| `latestShareUrl`         | string? | Copy 按钮目标                         | overview.share       |
-| `latestCardUrl`          | string? | Download 按钮目标                     | overview.share       |
-| `shareLinks`             | array   | Share Links 列表渲染                  | overview.manage      |
-| `shareLinks[].expiresAt` | string  | 计算剩余天数、过期状态                | overview.manage      |
-| `recentCards`            | array   | Recent Cards 列表渲染                 | overview.manage      |
-| `aiPortraits`            | array   | AI Portrait History 列表渲染          | overview.manage      |
-| `pinnedAiPortrait`       | object? | Pinned 区块渲染                       | overview             |
+| 字段名                   | 类型    | 用途                                  | 来源接口                       |
+| ------------------------ | ------- | ------------------------------------- | ------------------------------ |
+| `plan`                   | string  | 控制 Refresh 按钮可见性、配额展示     | `GET /api/settings`            |
+| `canRefresh`             | boolean | 控制 Refresh 按钮是否可点击           | `GET /api/settings`            |
+| `updateStatus`           | string  | 展示刷新状态（updating/ready/failed） | `GET /api/settings`            |
+| `lastUpdated`            | number  | 显示上次更新时间（毫秒时间戳）        | `GET /api/settings`            |
+| `nextRefreshAt`          | number? | 冷却中显示下次可刷新时间              | `GET /api/settings`            |
+| `totalPv`                | number  | PV 总量展示                           | `GET /api/share/stats`         |
+| `topLinks`               | array   | Top 1-3 链接 PV 展示                  | `GET /api/share/stats`         |
+| `rank`                   | number? | 排行榜排名展示                        | `GET /api/leaderboard/me`      |
+| `grade`                  | string? | 等级展示                              | `GET /api/leaderboard/me`      |
+| `shareLinks`             | array   | Share Links 列表渲染                  | `GET /api/share/links`         |
+| `shareLinks[].expiresAt` | number  | 计算剩余天数、过期状态（毫秒时间戳）  | `GET /api/share/links`         |
+| `aiPortraits`            | array   | AI Portrait History 列表渲染          | `GET /api/ai/portrait/history` |
+| `pinnedPortrait`         | object? | Pinned 区块渲染                       | `GET /api/ai/portrait/pinned`  |
+
+### 9.1 latestShareUrl 获取方式
+
+从 `GET /api/share/links` 返回的 links 中取 `createdAt` 最新的一条：
+
+```typescript
+const latestLink = links.sort((a, b) => b.createdAt - a.createdAt)[0];
+const latestShareUrl = latestLink?.shareLink;
+```
 
 ---
 
@@ -312,66 +335,66 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 > 开发完成后必须逐项检查，避免实现遗漏。
 
-### 12.1 后端检查项
+### 12.1 后端检查项（全部已实现 ✅）
 
-- [ ] `GET /api/my-space/overview` 端点已实现（或拆分接口均已实现）
-- [ ] API 响应包含前端所需的全部字段（参见第 9 节字段清单）
-- [ ] 权限检查正确：未登录返回 401
-- [ ] Free/Pro 用户返回正确的 `canManualRefresh` 状态
-- [ ] Share Links 包含 `expiresAt` 字段，支持过期状态展示
-- [ ] **Pro 用户自动续期**：请求 share-links 时，剩余 < 7 天的链接自动续期 30 天
-- [ ] **Cron 过期清理**：每日 UTC 00:00 删除所有已过期链接
-- [ ] 服务端并行聚合多数据源，避免串行阻塞
-- [ ] 各数据源超时降级：单个失败不影响其他模块
+- [x] 拆分接口均已实现（`settings`、`share/stats`、`share/links`、`leaderboard/me`、`portrait/*`）
+- [x] API 响应包含前端所需的全部字段（参见第 9 节字段清单）
+- [x] 权限检查正确：未登录返回 401
+- [x] Free/Pro 用户返回正确的 `canRefresh` 状态
+- [x] Share Links 包含 `expiresAt` 字段，支持过期状态展示
+- [x] **Pro 用户自动续期**：访问 `/api/share/links` 时，剩余 < 7 天的链接自动续期 30 天
+- [x] **Cron 过期清理**：每日删除所有已过期链接
+- [x] `POST /api/github/data` 刷新后触发 AI Brief 生成
 
-### 12.2 前端检查项
+### 12.2 前端检查项（待实现）
 
+- [ ] **MySpace 页面重构**：替换当前占位页面
 - [ ] Refresh now 按钮的三态（可见/可用/文案）已正确实现
 - [ ] Free 用户不显示 Refresh now 按钮
-- [ ] Pro 用户冷却中显示下次可刷新时间
-- [ ] Copy/Download 按钮在无数据时 disabled + 提示
-- [ ] Share Links 过期状态展示正确（剩余天数、< 7 天橙色、已过期红色）
+- [ ] Pro 用户冷却中显示下次可刷新时间（`nextRefreshAt`）
+- [ ] Copy 按钮在无数据时 disabled + 提示
+- [ ] Share Links 过期状态展示正确（剩余天数、< 7 天橙色）
 - [ ] Revoke 操作有二次确认弹窗
 - [ ] Pin/Unpin 状态切换正确，Pinned 区块实时刷新
 - [ ] 各模块独立 loading/empty/error 状态（参见 8.4 表格）
-- [ ] 模块失败不阻塞主 CTA（Copy/Download 仍可用）
+- [ ] 模块失败不阻塞主 CTA（Copy 仍可用）
 - [ ] 加载状态、成功反馈、错误提示已实现（参见 8.3 表格）
 - [ ] AI Portrait History 空状态引导去 Insights 生成
 
-### 12.3 集成检查项
+### 12.3 集成检查项（API 已就绪，待前端集成）
 
-- [ ] 与 PRD-01 PV Tracking 的衔接：PV 数据正确展示
-- [ ] 与 PRD-02 Settings 的衔接：plan/locale 正确读取
-- [ ] 与 PRD-03 Leaderboard 的衔接：rank/grade 正确展示
-- [ ] 与 PRD-05/06 AI Brief & Draw 的衔接：Portrait History 和 Pin 功能正常
+- [ ] 与 PRD-01 PV Tracking 的衔接：使用 `useShareStats()` hook
+- [ ] 与 PRD-02 Settings 的衔接：使用 `useSettings()` hook
+- [ ] 与 PRD-03 Leaderboard 的衔接：调用 `/api/leaderboard/me`
+- [ ] 与 PRD-05/06 AI Brief & Draw 的衔接：使用 `usePortrait()` hook
 - [ ] 数据流完整（API → Hook → 组件 → UI）
 
 ---
 
-## 13. Milestones (1–2 weeks)
+## 13. Milestones（后端已完成，仅剩前端）
 
+- ✅ 后端 API：所有接口已实现
 - Day 1：信息架构与 UI 草图定稿
-- Day 2-4：overview API（或拆分 API）+ 前端接入
-- Day 5：空/错态 + 模块级容错 + 埋点
-- Day 6-8（可选）：Share links revoke 流程 + Recent cards 完善 + 回归
+- Day 2-3：前端组件开发 + Hooks 接入
+- Day 4：空/错态 + 模块级容错 + 埋点
+- Day 5：回归测试 + 优化
 
 ---
 
 ## 14. Dependencies / Risks
 
-### 14.1 Dependencies
+### 14.1 Dependencies（全部已就绪 ✅）
 
-- **PRD-01 PV Tracking**：统计接口与口径
-- **PRD-02 Settings**：plan/refresh policy/locale
-- **PRD-03 Public Entry**：`/leaderboard/me`
-- **PRD-05/06 AI Brief & Draw**：AI Portrait History 与 Pin 功能
-- **PRD-00 Infra**：错误模型、auth gating
+- **PRD-01 PV Tracking**：✅ 统计接口已实现 (`/api/share/stats`)
+- **PRD-02 Settings**：✅ plan/refresh policy/locale 已实现 (`/api/settings`)
+- **PRD-03 Public Entry**：✅ `/api/leaderboard/me` 已实现
+- **PRD-05/06 AI Brief & Draw**：✅ Portrait History 与 Pin 功能已实现
+- **PRD-00 Infra**：✅ 错误模型、auth gating 已实现
 
 ### 14.2 Risks
 
-| 风险                              | 可能性 | 影响 | 应对措施                                                 |
-| --------------------------------- | ------ | ---- | -------------------------------------------------------- |
-| 多数据源聚合导致性能波动          | 中     | 中   | overview API + 服务端并行聚合 + 单源超时降级             |
-| Share links 与 cards 数据源不统一 | 中     | 低   | 明确"最新 share link/最新卡片"的选择规则（by createdAt） |
-| 模块级 API 部分失败导致页面不可用 | 低     | 高   | 模块级降级（显示错误态 + Retry），不阻塞其他模块         |
-| Pinned 数据与 History 不同步      | 低     | 中   | Pin 操作后同时 mutate Overview + History 缓存            |
+| 风险                              | 可能性 | 影响 | 应对措施                                         |
+| --------------------------------- | ------ | ---- | ------------------------------------------------ |
+| 多数据源并行请求导致性能波动      | 低     | 中   | 前端并行请求 + 各模块独立 loading 态             |
+| 模块级 API 部分失败导致页面不可用 | 低     | 高   | 模块级降级（显示错误态 + Retry），不阻塞其他模块 |
+| Pinned 数据与 History 不同步      | 低     | 中   | Pin 操作后同时 mutate History 和 Pinned 缓存     |

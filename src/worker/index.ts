@@ -93,8 +93,6 @@ export default {
   ) => {
     console.log("[Cron] Share link cleanup started");
     const result = await processExpiredShareLinks(env.DB);
-    console.log(
-      `[Cron] Share links processed: ${result.renewed} renewed, ${result.deleted} deleted`
-    );
+    console.log(`[Cron] Share links cleanup: ${result.deleted} expired links deleted`);
   },
 };
