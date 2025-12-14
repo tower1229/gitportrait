@@ -3,8 +3,8 @@
 | Field      | Value                |
 | ---------- | -------------------- |
 | Version    | 2.1                  |
-| Status     | Ready for Dev        |
-| Date       | 2025-12-13           |
+| Status     | ✅ Completed         |
+| Date       | 2025-12-14           |
 | Owner      | Product + Tech Owner |
 | North Star | Share Page PV        |
 
@@ -346,38 +346,38 @@ const latestShareUrl = latestLink?.shareLink;
 - [x] **Cron 过期清理**：每日删除所有已过期链接
 - [x] `POST /api/github/data` 刷新后触发 AI Brief 生成
 
-### 12.2 前端检查项（待实现）
+### 12.2 前端检查项（已完成 ✅）
 
-- [ ] **MySpace 页面重构**：替换当前占位页面
-- [ ] Refresh now 按钮的三态（可见/可用/文案）已正确实现
-- [ ] Free 用户不显示 Refresh now 按钮
-- [ ] Pro 用户冷却中显示下次可刷新时间（`nextRefreshAt`）
-- [ ] Copy 按钮在无数据时 disabled + 提示
-- [ ] Share Links 过期状态展示正确（剩余天数、< 7 天橙色）
-- [ ] Revoke 操作有二次确认弹窗
-- [ ] Pin/Unpin 状态切换正确，Pinned 区块实时刷新
-- [ ] 各模块独立 loading/empty/error 状态（参见 8.4 表格）
-- [ ] 模块失败不阻塞主 CTA（Copy 仍可用）
-- [ ] 加载状态、成功反馈、错误提示已实现（参见 8.3 表格）
-- [ ] AI Portrait History 空状态引导去 Insights 生成
+- [x] **MySpace 页面重构**：替换当前占位页面
+- [x] Refresh now 按钮的三态（可见/可用/文案）已正确实现
+- [x] Free 用户不显示 Refresh now 按钮
+- [x] Pro 用户冷却中显示下次可刷新时间（`nextRefreshAt`）
+- [x] Copy 按钮在无数据时 disabled + 提示
+- [x] Share Links 过期状态展示正确（剩余天数、< 7 天橙色）
+- [x] Revoke 操作有二次确认弹窗
+- [x] Pin/Unpin 状态切换正确，Pinned 区块实时刷新
+- [x] 各模块独立 loading/empty/error 状态（参见 8.4 表格）
+- [x] 模块失败不阻塞主 CTA（Copy 仍可用）
+- [x] 加载状态、成功反馈、错误提示已实现（参见 8.3 表格）
+- [x] AI Portrait History 空状态引导去 Insights 生成
 
-### 12.3 集成检查项（API 已就绪，待前端集成）
+### 12.3 集成检查项（已完成 ✅）
 
-- [ ] 与 PRD-01 PV Tracking 的衔接：使用 `useShareStats()` hook
-- [ ] 与 PRD-02 Settings 的衔接：使用 `useSettings()` hook
-- [ ] 与 PRD-03 Leaderboard 的衔接：调用 `/api/leaderboard/me`
-- [ ] 与 PRD-05/06 AI Brief & Draw 的衔接：使用 `usePortrait()` hook
-- [ ] 数据流完整（API → Hook → 组件 → UI）
+- [x] 与 PRD-01 PV Tracking 的衔接：使用 `useShareStats()` hook
+- [x] 与 PRD-02 Settings 的衔接：使用 `useSettings()` hook
+- [x] 与 PRD-03 Leaderboard 的衔接：调用 `/api/leaderboard/me`（新增 `useLeaderboardMe()` hook）
+- [x] 与 PRD-05/06 AI Brief & Draw 的衔接：使用 `usePortrait()` hook（增强了 `fetchPinned` 选项）
+- [x] 数据流完整（API → Hook → 组件 → UI）
 
 ---
 
-## 13. Milestones（后端已完成，仅剩前端）
+## 13. Milestones（全部完成 ✅）
 
 - ✅ 后端 API：所有接口已实现
-- Day 1：信息架构与 UI 草图定稿
-- Day 2-3：前端组件开发 + Hooks 接入
-- Day 4：空/错态 + 模块级容错 + 埋点
-- Day 5：回归测试 + 优化
+- ✅ 前端 Hooks：`useShareLinks()`、`useLeaderboardMe()` 新增，`usePortrait()` 增强
+- ✅ 前端组件：`TodaySection`、`ImpactSection`、`ManageSection`、`PinnedSection` 已实现
+- ✅ 页面重构：`MySpace.tsx` 完整重构，包含所有模块
+- ✅ 状态处理：loading/empty/error 状态、模块级容错已实现
 
 ---
 

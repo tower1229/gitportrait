@@ -218,11 +218,75 @@ share.get("/user/:userId", authMiddleware, async (c) => {
   }
 });
 
+// GET /api/share/stats - Get user's share link statistics with PV data
+// PRD-01: Returns totalPv, topLinks, and per-link PV data
+// NOTE: This route MUST be defined BEFORE /:token to avoid being caught by the wildcard
+share.get("/stats", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    const db = drizzle(c.env.DB);
+
+    // Get all share links for user
+    const links = await db
+      .select()
+      .from(shareLinks)
+      .where(eq(shareLinks.userId, user.id));
+
+    // Get PV totals for user's links, ordered by pv_total descending
+    const pvData = await db
+      .select({
+        linkId: shareLinkPvTotal.linkId,
+        pvTotal: shareLinkPvTotal.pvTotal,
+      })
+      .from(shareLinkPvTotal)
+      .where(eq(shareLinkPvTotal.userId, user.id))
+      .orderBy(desc(shareLinkPvTotal.pvTotal));
+
+    // Create a map of linkId -> pvTotal for quick lookup
+    const pvMap = new Map(pvData.map((pv) => [pv.linkId, pv.pvTotal]));
+
+    // Calculate total PV across all links
+    const totalPv = pvData.reduce((sum, pv) => sum + pv.pvTotal, 0);
+
+    // Build links array with PV data (include all links, even those with 0 PV)
+    const linksWithPv = links.map((link) => ({
+      linkId: link.id,
+      linkToken: link.linkToken,
+      templateType: link.templateType,
+      pvTotal: pvMap.get(link.id) || 0,
+      expiresAt: link.expiresAt,
+      isActive: link.expiresAt > Date.now(),
+    }));
+
+    // Sort by pvTotal descending for consistent ordering
+    linksWithPv.sort((a, b) => b.pvTotal - a.pvTotal);
+
+    // Top 3 links by PV
+    const topLinks = linksWithPv.slice(0, 3).map((link) => ({
+      linkId: link.linkId,
+      linkToken: link.linkToken,
+      pvTotal: link.pvTotal,
+    }));
+
+    return c.json({
+      success: true,
+      data: {
+        totalPv,
+        topLinks,
+        links: linksWithPv,
+      },
+    });
+  } catch (error) {
+    return handleError(c, error, "Failed to get stats");
+  }
+});
+
 // GET /api/share/:token - Get share link data for rendering (public, used by SharedCard page)
 share.get("/:token", optionalAuthMiddleware, async (c) => {
   const { token } = c.req.param();
 
-  // Skip if token matches reserved paths
+  // Skip if token matches reserved paths (fallback safety check)
   if (["links", "stats", "validate", "create", "user"].includes(token)) {
     return c.notFound();
   }
@@ -369,69 +433,6 @@ share.get("/validate/:token", optionalAuthMiddleware, async (c) => {
       },
       HttpStatus.INTERNAL_SERVER_ERROR
     );
-  }
-});
-
-// GET /api/share/stats - Get user's share link statistics with PV data
-// PRD-01: Returns totalPv, topLinks, and per-link PV data
-share.get("/stats", authMiddleware, async (c) => {
-  const { user } = c.get("auth");
-
-  try {
-    const db = drizzle(c.env.DB);
-
-    // Get all share links for user
-    const links = await db
-      .select()
-      .from(shareLinks)
-      .where(eq(shareLinks.userId, user.id));
-
-    // Get PV totals for user's links, ordered by pv_total descending
-    const pvData = await db
-      .select({
-        linkId: shareLinkPvTotal.linkId,
-        pvTotal: shareLinkPvTotal.pvTotal,
-      })
-      .from(shareLinkPvTotal)
-      .where(eq(shareLinkPvTotal.userId, user.id))
-      .orderBy(desc(shareLinkPvTotal.pvTotal));
-
-    // Create a map of linkId -> pvTotal for quick lookup
-    const pvMap = new Map(pvData.map((pv) => [pv.linkId, pv.pvTotal]));
-
-    // Calculate total PV across all links
-    const totalPv = pvData.reduce((sum, pv) => sum + pv.pvTotal, 0);
-
-    // Build links array with PV data (include all links, even those with 0 PV)
-    const linksWithPv = links.map((link) => ({
-      linkId: link.id,
-      linkToken: link.linkToken,
-      templateType: link.templateType,
-      pvTotal: pvMap.get(link.id) || 0,
-      expiresAt: link.expiresAt,
-      isActive: link.expiresAt > Date.now(),
-    }));
-
-    // Sort by pvTotal descending for consistent ordering
-    linksWithPv.sort((a, b) => b.pvTotal - a.pvTotal);
-
-    // Top 3 links by PV
-    const topLinks = linksWithPv.slice(0, 3).map((link) => ({
-      linkId: link.linkId,
-      linkToken: link.linkToken,
-      pvTotal: link.pvTotal,
-    }));
-
-    return c.json({
-      success: true,
-      data: {
-        totalPv,
-        topLinks,
-        links: linksWithPv,
-      },
-    });
-  } catch (error) {
-    return handleError(c, error, "Failed to get stats");
   }
 });
 

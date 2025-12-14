@@ -103,6 +103,8 @@ interface UsePortraitOptions {
   fetchQuota?: boolean;
   /** Auto-fetch history on mount (default: false) */
   fetchHistory?: boolean;
+  /** Auto-fetch pinned portrait on mount (default: false) */
+  fetchPinned?: boolean;
   /** Polling interval while generating (ms, default: 2000) */
   pollingInterval?: number;
 }
@@ -141,6 +143,7 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   const {
     fetchQuota = true,
     fetchHistory = false,
+    fetchPinned = false,
     pollingInterval = 2000,
   } = options;
 
@@ -179,6 +182,20 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   } = useSWR<HistoryData>(
     fetchHistory ? "/api/ai/portrait/history" : null,
     (url) => apiGet<HistoryData>(url),
+    {
+      revalidateOnFocus: false,
+    }
+  );
+
+  // Fetch pinned portrait - apiGet unwraps response, so data is PortraitHistoryItem | null directly
+  const {
+    data: pinnedData,
+    error: pinnedError,
+    isLoading: pinnedLoading,
+    mutate: mutatePinned,
+  } = useSWR<PortraitHistoryItem | null>(
+    fetchPinned ? "/api/ai/portrait/pinned" : null,
+    (url) => apiGet<PortraitHistoryItem | null>(url),
     {
       revalidateOnFocus: false,
     }
@@ -278,14 +295,16 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           portraitId,
           pinned,
         });
+        // Refresh both history and pinned data
         mutateHistory();
+        mutatePinned();
         return true;
       } catch (err) {
         console.error("[usePortrait] Pin error:", err);
         return false;
       }
     },
-    [mutateHistory]
+    [mutateHistory, mutatePinned]
   );
 
   /**
@@ -301,6 +320,13 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   const refreshHistory = useCallback(() => {
     return mutateHistory();
   }, [mutateHistory]);
+
+  /**
+   * Refresh pinned portrait
+   */
+  const refreshPinned = useCallback(() => {
+    return mutatePinned();
+  }, [mutatePinned]);
 
   /**
    * Reset generation state (for retry)
@@ -325,6 +351,11 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     historyLoading,
     historyError: historyError?.message ?? null,
 
+    // Pinned portrait - apiGet already unwraps, so pinnedData is PortraitHistoryItem | null directly
+    pinnedPortrait: pinnedData ?? null,
+    pinnedLoading,
+    pinnedError: pinnedError?.message ?? null,
+
     // Generation state
     isGenerating,
     currentPortraitId,
@@ -342,6 +373,7 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     pinPortrait,
     refreshQuota,
     refreshHistory,
+    refreshPinned,
     resetGeneration,
   };
 }
