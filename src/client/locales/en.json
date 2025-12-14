@@ -114,22 +114,38 @@
     "step1": {
       "title": "Connect GitHub",
       "description": "Securely connect your GitHub account with OAuth authentication",
-      "features": ["OAuth Security", "Read-only Access", "Instant Sync"]
+      "features": [
+        "OAuth Security",
+        "Read-only Access",
+        "Instant Sync"
+      ]
     },
     "step2": {
       "title": "AI Analysis",
       "description": "Advanced AI analyzes your contributions and coding patterns",
-      "features": ["Smart Insights", "Pattern Recognition", "Personalized Metrics"]
+      "features": [
+        "Smart Insights",
+        "Pattern Recognition",
+        "Personalized Metrics"
+      ]
     },
     "step3": {
       "title": "Create Card",
       "description": "Generate beautiful, customizable cards with your data",
-      "features": ["Multiple Themes", "Custom Branding", "High Quality Export"]
+      "features": [
+        "Multiple Themes",
+        "Custom Branding",
+        "High Quality Export"
+      ]
     },
     "step4": {
       "title": "Share & Track",
       "description": "Share your card and track engagement analytics",
-      "features": ["Social Sharing", "Analytics Dashboard", "Performance Tracking"]
+      "features": [
+        "Social Sharing",
+        "Analytics Dashboard",
+        "Performance Tracking"
+      ]
     }
   },
   "whyChoose": {
@@ -138,32 +154,62 @@
     "security": {
       "title": "Secure & Private",
       "description": "Your data is protected with enterprise-grade security. We only access public GitHub data with your permission.",
-      "features": ["OAuth Authentication", "Read-only Access", "Data Encryption", "GDPR Compliant"]
+      "features": [
+        "OAuth Authentication",
+        "Read-only Access",
+        "Data Encryption",
+        "GDPR Compliant"
+      ]
     },
     "aiPowered": {
       "title": "AI-Powered Insights",
       "description": "Advanced AI analyzes your coding patterns, collaboration style, and project impact to provide meaningful insights.",
-      "features": ["Smart Analysis", "Pattern Recognition", "Personalized Metrics", "Trend Detection"]
+      "features": [
+        "Smart Analysis",
+        "Pattern Recognition",
+        "Personalized Metrics",
+        "Trend Detection"
+      ]
     },
     "design": {
       "title": "Beautiful Design",
       "description": "Professional templates designed by experts. Customize colors, fonts, and layouts to match your brand.",
-      "features": ["Multiple Themes", "Custom Branding", "High Quality Export", "Responsive Design"]
+      "features": [
+        "Multiple Themes",
+        "Custom Branding",
+        "High Quality Export",
+        "Responsive Design"
+      ]
     },
     "analytics": {
       "title": "Analytics Dashboard",
       "description": "Track your card performance, engagement metrics, and audience insights with detailed analytics.",
-      "features": ["Performance Tracking", "Engagement Metrics", "Audience Insights", "Real-time Updates"]
+      "features": [
+        "Performance Tracking",
+        "Engagement Metrics",
+        "Audience Insights",
+        "Real-time Updates"
+      ]
     },
     "global": {
       "title": "Global Community",
       "description": "Join thousands of developers worldwide who are showcasing their skills and connecting with opportunities.",
-      "features": ["Worldwide Reach", "Developer Network", "Career Opportunities", "Community Support"]
+      "features": [
+        "Worldwide Reach",
+        "Developer Network",
+        "Career Opportunities",
+        "Community Support"
+      ]
     },
     "openSource": {
       "title": "Open Source Friendly",
       "description": "Built by developers, for developers. We believe in transparency and community-driven development.",
-      "features": ["Open Source", "Community Driven", "Regular Updates", "Developer First"]
+      "features": [
+        "Open Source",
+        "Community Driven",
+        "Regular Updates",
+        "Developer First"
+      ]
     }
   },
   "faq": {
@@ -233,6 +279,35 @@
     "regenerating": "Regenerating...",
     "retry": "Retry",
     "retrying": "Retrying..."
+  },
+  "aidraw": {
+    "title": "AI Portrait",
+    "generateImage": "Generate Image",
+    "generating": "Generating...",
+    "regenerate": "Regenerate",
+    "regenerating": "Regenerating...",
+    "retry": "Retry",
+    "retrying": "Retrying...",
+    "copy": "Copy",
+    "download": "Download",
+    "pin": "Pin",
+    "pinned": "Pinned as featured",
+    "pinFailed": "Failed to pin",
+    "copied": "Copied to clipboard",
+    "copyFailed": "Failed to copy",
+    "upgrade": "Upgrade",
+    "quotaExceeded": "Quota Exceeded",
+    "notReady": "Complete AI Brief first to generate images",
+    "pleaseWait": "This may take up to 30 seconds",
+    "status": {
+      "generating": "Generating image...",
+      "uploading": "Uploading...",
+      "processing": "Processing..."
+    },
+    "failed": {
+      "title": "Generation Failed",
+      "description": "Something went wrong. Please try again."
+    }
   },
   "leaderboard": {
     "preview": {

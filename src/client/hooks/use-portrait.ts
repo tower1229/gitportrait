@@ -1,0 +1,370 @@
+/**
+ * usePortrait Hook (PRD-06)
+ *
+ * Hook for managing AI Portrait Draw functionality:
+ * - Image generation with status polling
+ * - History management
+ * - Pin/unpin portraits
+ * - Quota tracking
+ */
+
+import useSWR from "swr";
+import { useCallback, useState, useEffect } from "react";
+import { apiGet, apiPost } from "../lib/api-client";
+
+// =================================================================
+// Types
+// =================================================================
+
+/**
+ * Portrait status
+ */
+export type PortraitStatus =
+  | "ready_prompt"
+  | "generating_image"
+  | "uploading"
+  | "done"
+  | "failed";
+
+/**
+ * Portrait history item
+ */
+export interface PortraitHistoryItem {
+  portraitId: string;
+  tagline: string;
+  taglineZh?: string;
+  imageUrl?: string;
+  pinned: boolean;
+  status: PortraitStatus;
+  createdAt: string;
+}
+
+/**
+ * Quota information
+ */
+export interface QuotaInfo {
+  canGenerate: boolean;
+  quotaType: "lifetime" | "monthly" | "none";
+  lifetimeRemaining: number;
+  monthlyRemaining: number;
+  isPro: boolean;
+  monthlyResetAt?: number;
+  displayText: string;
+  isExhausted: boolean;
+  showUpgrade: boolean;
+  nextAvailableAt?: number;
+}
+
+/**
+ * Generation result
+ */
+export interface GenerationResult {
+  portraitId: string;
+  status: PortraitStatus;
+  imageUrl?: string;
+  remainingQuota: number;
+}
+
+/**
+ * Portrait status response (for polling)
+ */
+interface PortraitStatusResponse {
+  success: boolean;
+  data: {
+    portraitId: string;
+    status: PortraitStatus;
+    imageUrl?: string;
+    tagline?: string;
+    taglineZh?: string;
+    error?: string;
+    remainingQuota?: number;
+  };
+}
+
+/**
+ * History response
+ */
+interface HistoryResponse {
+  success: boolean;
+  data: {
+    items: PortraitHistoryItem[];
+    nextCursor?: string;
+  };
+}
+
+/**
+ * Quota response
+ */
+interface QuotaResponse {
+  success: boolean;
+  data: QuotaInfo;
+}
+
+/**
+ * Generate image response
+ */
+interface GenerateImageResponse {
+  success: boolean;
+  data: GenerationResult;
+}
+
+/**
+ * Pin response
+ */
+interface PinResponse {
+  success: boolean;
+  data: {
+    portraitId: string;
+    pinned: boolean;
+  };
+}
+
+// =================================================================
+// Hook Options
+// =================================================================
+
+interface UsePortraitOptions {
+  /** Auto-fetch quota on mount (default: true) */
+  fetchQuota?: boolean;
+  /** Auto-fetch history on mount (default: false) */
+  fetchHistory?: boolean;
+  /** Polling interval while generating (ms, default: 2000) */
+  pollingInterval?: number;
+}
+
+// =================================================================
+// Hook Implementation
+// =================================================================
+
+/**
+ * usePortrait - Hook for AI Portrait Draw functionality
+ *
+ * Features:
+ * - Generate images with automatic status polling
+ * - Fetch and paginate history
+ * - Pin/unpin portraits
+ * - Track quota usage
+ *
+ * @example
+ * ```tsx
+ * const {
+ *   quota,
+ *   isGenerating,
+ *   currentPortrait,
+ *   generateImage,
+ *   pinPortrait,
+ * } = usePortrait();
+ *
+ * // Generate image from current brief
+ * await generateImage({ source: "brief" });
+ *
+ * // Pin a portrait
+ * await pinPortrait(portraitId, true);
+ * ```
+ */
+export function usePortrait(options: UsePortraitOptions = {}) {
+  const {
+    fetchQuota = true,
+    fetchHistory = false,
+    pollingInterval = 2000,
+  } = options;
+
+  // Local state for generation
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [currentPortraitId, setCurrentPortraitId] = useState<string | null>(
+    null
+  );
+  const [currentStatus, setCurrentStatus] = useState<PortraitStatus | null>(
+    null
+  );
+  const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+
+  // Fetch quota
+  const {
+    data: quotaData,
+    error: quotaError,
+    isLoading: quotaLoading,
+    mutate: mutateQuota,
+  } = useSWR<QuotaResponse>(
+    fetchQuota ? "/api/ai/portrait/quota" : null,
+    (url) => apiGet<QuotaResponse>(url),
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 5000,
+    }
+  );
+
+  // Fetch history
+  const {
+    data: historyData,
+    error: historyError,
+    isLoading: historyLoading,
+    mutate: mutateHistory,
+  } = useSWR<HistoryResponse>(
+    fetchHistory ? "/api/ai/portrait/history" : null,
+    (url) => apiGet<HistoryResponse>(url),
+    {
+      revalidateOnFocus: false,
+    }
+  );
+
+  // Poll for status while generating
+  useEffect(() => {
+    if (!isGenerating || !currentPortraitId) {
+      return;
+    }
+
+    const pollStatus = async () => {
+      try {
+        const response = await apiGet<PortraitStatusResponse>(
+          `/api/ai/portrait/status/${currentPortraitId}`
+        );
+
+        const { status, imageUrl, error } = response.data;
+        setCurrentStatus(status);
+
+        if (status === "done" && imageUrl) {
+          setCurrentImageUrl(imageUrl);
+          setIsGenerating(false);
+          // Refresh quota and history
+          mutateQuota();
+          mutateHistory();
+        } else if (status === "failed") {
+          setGenerationError(error || "Generation failed");
+          setIsGenerating(false);
+        }
+      } catch (err) {
+        console.error("[usePortrait] Polling error:", err);
+      }
+    };
+
+    const intervalId = setInterval(pollStatus, pollingInterval);
+    return () => clearInterval(intervalId);
+  }, [
+    isGenerating,
+    currentPortraitId,
+    pollingInterval,
+    mutateQuota,
+    mutateHistory,
+  ]);
+
+  /**
+   * Generate an image
+   */
+  const generateImage = useCallback(
+    async (request: {
+      source: "brief" | "portraitId";
+      portraitId?: string;
+    }): Promise<GenerationResult | null> => {
+      setIsGenerating(true);
+      setGenerationError(null);
+      setCurrentImageUrl(null);
+
+      try {
+        const response = await apiPost<GenerateImageResponse>(
+          "/api/ai/portrait/generate-image",
+          request
+        );
+
+        const result = response.data;
+        setCurrentPortraitId(result.portraitId);
+        setCurrentStatus(result.status);
+
+        if (result.status === "done" && result.imageUrl) {
+          setCurrentImageUrl(result.imageUrl);
+          setIsGenerating(false);
+          mutateQuota();
+          mutateHistory();
+        }
+
+        return result;
+      } catch (err) {
+        console.error("[usePortrait] Generate error:", err);
+        setGenerationError(
+          err instanceof Error ? err.message : "Failed to generate image"
+        );
+        setIsGenerating(false);
+        return null;
+      }
+    },
+    [mutateQuota, mutateHistory]
+  );
+
+  /**
+   * Pin or unpin a portrait
+   */
+  const pinPortrait = useCallback(
+    async (portraitId: string, pinned: boolean): Promise<boolean> => {
+      try {
+        await apiPost<PinResponse>("/api/ai/portrait/pin", {
+          portraitId,
+          pinned,
+        });
+        mutateHistory();
+        return true;
+      } catch (err) {
+        console.error("[usePortrait] Pin error:", err);
+        return false;
+      }
+    },
+    [mutateHistory]
+  );
+
+  /**
+   * Refresh quota
+   */
+  const refreshQuota = useCallback(() => {
+    return mutateQuota();
+  }, [mutateQuota]);
+
+  /**
+   * Refresh history
+   */
+  const refreshHistory = useCallback(() => {
+    return mutateHistory();
+  }, [mutateHistory]);
+
+  /**
+   * Reset generation state (for retry)
+   */
+  const resetGeneration = useCallback(() => {
+    setIsGenerating(false);
+    setCurrentPortraitId(null);
+    setCurrentStatus(null);
+    setCurrentImageUrl(null);
+    setGenerationError(null);
+  }, []);
+
+  return {
+    // Quota
+    quota: quotaData?.data ?? null,
+    quotaLoading,
+    quotaError: quotaError?.message ?? null,
+
+    // History
+    history: historyData?.data?.items ?? [],
+    historyNextCursor: historyData?.data?.nextCursor,
+    historyLoading,
+    historyError: historyError?.message ?? null,
+
+    // Generation state
+    isGenerating,
+    currentPortraitId,
+    currentStatus,
+    currentImageUrl,
+    generationError,
+
+    // Derived states
+    canGenerate: quotaData?.data?.canGenerate ?? false,
+    isExhausted: quotaData?.data?.isExhausted ?? false,
+    showUpgrade: quotaData?.data?.showUpgrade ?? false,
+
+    // Actions
+    generateImage,
+    pinPortrait,
+    refreshQuota,
+    refreshHistory,
+    resetGeneration,
+  };
+}

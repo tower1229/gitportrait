@@ -4,10 +4,12 @@ import toast from "react-hot-toast";
 import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
 import { useAIBrief } from "../hooks/use-ai-brief";
+import { usePortrait } from "../hooks/use-portrait";
 import { useSubscription } from "../hooks/use-subscription";
 import { Navbar } from "../components/layout/Navbar";
 import { SankeyChart } from "../components/charts";
 import { AIBriefSection } from "../components/ai-brief";
+import { AIDrawSection } from "../components/ai-draw";
 import {
   generateSankeyDataFromUserData,
   generateSankeyNodeConfigs,
@@ -26,6 +28,9 @@ export default function GitInsightsPage() {
 
   // AI Brief hook
   const aiBrief = useAIBrief({ enabled: isAuthenticated });
+
+  // AI Portrait Draw hook (PRD-06)
+  const portrait = usePortrait({ fetchQuota: isAuthenticated });
 
   // Fetch GitHub data
   useEffect(() => {
@@ -66,10 +71,14 @@ export default function GitInsightsPage() {
       issues: data.userData.issues,
       reviews: data.userData.reviews,
       contributedRepos: data.userData.contributedRepos,
+      // Convert LanguageStatsSummary to Record<string, number> (language -> percentage)
       languageStats: data.userData.languageStats
-        ? JSON.parse(data.userData.languageStats)
+        ? data.userData.languageStats.languages.reduce((acc, lang) => {
+          const pct = Math.round((lang.totalBytes / data.userData.languageStats!.totalBytes) * 100);
+          return { ...acc, [lang.language]: pct };
+        }, {} as Record<string, number>)
         : undefined,
-      userCreatedAt: data.userData.userCreatedAt,
+      userCreatedAt: data.userData.createdAt,
     };
 
     const scores: MultiDimensionScoreInput = {
@@ -94,7 +103,7 @@ export default function GitInsightsPage() {
     return { userData, scores };
   }, [data]);
 
-  // Handle regenerate
+  // Handle regenerate AI Brief
   const handleRegenerate = useCallback(async () => {
     const input = getPipelineInput();
     if (!input) {
@@ -109,6 +118,39 @@ export default function GitInsightsPage() {
       toast.error(err instanceof Error ? err.message : "Failed to regenerate");
     }
   }, [getPipelineInput, aiBrief]);
+
+  // Handle generate portrait image (PRD-06)
+  const handleGenerateImage = useCallback(async () => {
+    try {
+      const result = await portrait.generateImage({ source: "brief" });
+      if (result) {
+        toast.success("Image generation started");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to generate image");
+    }
+  }, [portrait]);
+
+  // Handle regenerate portrait image
+  const handleRegenerateImage = useCallback(async () => {
+    try {
+      const result = await portrait.generateImage({ source: "brief" });
+      if (result) {
+        toast.success("Regenerating image...");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to regenerate image");
+    }
+  }, [portrait]);
+
+  // Handle pin portrait
+  const handlePinPortrait = useCallback(async (pinned: boolean) => {
+    if (!portrait.currentPortraitId) return;
+    const success = await portrait.pinPortrait(portrait.currentPortraitId, pinned);
+    if (!success) {
+      throw new Error("Failed to pin portrait");
+    }
+  }, [portrait]);
 
   // Handle unauthenticated state
   useEffect(() => {
@@ -247,6 +289,24 @@ export default function GitInsightsPage() {
               isGenerating={aiBrief.isGenerating}
               isTriggering={aiBrief.isTriggering}
               onRegenerate={handleRegenerate}
+            />
+          </div>
+
+          {/* AI Portrait Draw Section (PRD-06) */}
+          <div className="mt-4 w-full max-w-xl">
+            <AIDrawSection
+              isBriefReady={aiBrief.isReady}
+              isPro={isPro}
+              quota={portrait.quota}
+              isGenerating={portrait.isGenerating}
+              currentStatus={portrait.currentStatus}
+              currentImageUrl={portrait.currentImageUrl}
+              generationError={portrait.generationError}
+              onGenerate={handleGenerateImage}
+              onRegenerate={handleRegenerateImage}
+              onPin={handlePinPortrait}
+              currentPortraitId={portrait.currentPortraitId}
+              quotaLoading={portrait.quotaLoading}
             />
           </div>
 

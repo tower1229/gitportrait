@@ -5,6 +5,7 @@ import type { Bindings } from "../../worker/index";
 import { auth } from "./auth";
 import { github } from "./github";
 import { ai } from "./ai";
+import { portrait } from "./portrait"; // PRD-06: AI Portrait Draw
 import { background } from "./background";
 import { share } from "./share";
 import { leaderboard } from "./leaderboard";
@@ -24,6 +25,7 @@ api.get("/health", (c) => {
 api.route("/auth", auth);
 api.route("/github", github);
 api.route("/ai", ai);
+api.route("/ai/portrait", portrait); // PRD-06: AI Portrait Draw
 api.route("/background", background);
 api.route("/share", share);
 api.route("/share-links", share); // Alias for backwards compatibility with original project

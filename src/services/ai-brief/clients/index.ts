@@ -25,6 +25,15 @@ export { LLMClientError, DEFAULT_CONFIG, SUPPORTED_MODELS } from "./types";
 export { OpenRouterClient } from "./openrouter";
 export { AIGatewayClient } from "./aigateway";
 
+// Gemini Image Client (PRD-06)
+export {
+  GeminiImageClient,
+  createGeminiImageClient,
+  GeminiImageError,
+  type GeminiImageConfig,
+  type ImageGenerationOptions,
+  type ImageGenerationResult,
+} from "./gemini-image";
+
 // Factory
 export { LLMClientFactory } from "./factory";
-

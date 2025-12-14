@@ -737,8 +737,12 @@ export const userQuotas = sqliteTable("user_quotas", {
     .primaryKey()
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
+  // Legacy field (kept for compatibility, use imageGenLifetimeUsed instead)
   imageGenUsed: integer("image_gen_used").notNull().default(0),
-  imageGenPeriodStart: integer("image_gen_period_start"), // Unix timestamp (ms)
+  // AI Portrait Draw quota fields (PRD-06)
+  imageGenLifetimeUsed: integer("image_gen_lifetime_used").notNull().default(0), // Free tier: 3 times lifetime
+  imageGenMonthlyUsed: integer("image_gen_monthly_used").notNull().default(0), // Pro tier: 30 times per month
+  imageGenPeriodStart: integer("image_gen_period_start"), // Unix timestamp (ms) - subscription period start for monthly quota reset
   briefGenLastAt: integer("brief_gen_last_at"), // Unix timestamp (ms) - Pro用户上次手动触发AI Brief的时间
   updatedAt: integer("updated_at")
     .notNull()

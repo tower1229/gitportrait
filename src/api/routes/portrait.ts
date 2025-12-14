@@ -1,0 +1,341 @@
+/**
+ * Portrait API Routes (PRD-06)
+ *
+ * Handles AI Portrait Draw endpoints:
+ * - POST /api/ai/portrait/generate-image - Generate portrait image
+ * - GET /api/ai/portrait/history - Get generation history
+ * - POST /api/ai/portrait/pin - Pin/unpin portrait
+ * - GET /api/ai/portrait/status/:id - Get portrait status (for polling)
+ * - GET /api/ai/portrait/quota - Get quota info
+ */
+
+import { Hono } from "hono";
+import { authMiddleware } from "../middleware/auth";
+import type { Bindings } from "../../worker/index";
+import {
+  PortraitImageService,
+  PortraitServiceError,
+  QuotaService,
+} from "../../services/portrait";
+import { SubscriptionService } from "../../services/stripe/subscription";
+import { errorResponse, HttpStatus, handleError } from "../utils/response";
+import { drizzle } from "drizzle-orm/d1";
+import { eq } from "drizzle-orm";
+import { aiPortraits } from "../../services/db/schema";
+
+// =================================================================
+// Helper Functions
+// =================================================================
+
+/**
+ * Check if user has active Pro subscription
+ */
+async function checkProStatus(
+  db: D1Database,
+  userId: string
+): Promise<boolean> {
+  const subscriptionService = new SubscriptionService(db);
+  const subscription = await subscriptionService.getUserSubscription(userId);
+
+  if (!subscription) {
+    return false;
+  }
+
+  // Check if subscription is active and not expired
+  const isActive = subscription.status === "active";
+  const isNotExpired = subscription.currentPeriodEnd > Date.now();
+
+  return isActive && isNotExpired;
+}
+
+/**
+ * Create portrait service from context
+ */
+function createPortraitService(env: Bindings): PortraitImageService {
+  return new PortraitImageService({
+    DB: env.DB,
+    KV: env.KV,
+    R2: env.R2,
+    R2_PUBLIC_URL: env.R2_PUBLIC_URL,
+    GEMINI_API_KEY: env.GEMINI_API_KEY,
+    GEMINI_IMAGE_MODEL: env.GEMINI_IMAGE_MODEL,
+    IMAGE_GENERATION_TIMEOUT: env.IMAGE_GENERATION_TIMEOUT,
+  });
+}
+
+// =================================================================
+// Route Definitions
+// =================================================================
+
+const portrait = new Hono<{ Bindings: Bindings }>();
+
+/**
+ * POST /api/ai/portrait/generate-image
+ *
+ * Generate a portrait image from ready AI Brief.
+ *
+ * Body:
+ * - source: "brief" | "portraitId"
+ * - portraitId?: string (required if source is "portraitId")
+ *
+ * Response:
+ * - data: { portraitId, status, imageUrl?, remainingQuota }
+ *
+ * Errors:
+ * - 401: Unauthorized
+ * - 429: Quota exceeded / Concurrent generation in progress
+ * - 502: Upstream image generation failed
+ * - 500: Server error
+ */
+portrait.post("/generate-image", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const body = await c.req.json<{
+      source?: "brief" | "portraitId";
+      portraitId?: string;
+    }>();
+
+    // Validate input
+    const source = body.source || "brief";
+    if (source === "portraitId" && !body.portraitId) {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "portraitId is required when source is 'portraitId'"
+      );
+    }
+
+    // Check Pro status
+    const isPro = await checkProStatus(c.env.DB, user.id);
+
+    // Create service and generate image
+    const portraitService = createPortraitService(c.env);
+    const result = await portraitService.generateImage(user.id, isPro, {
+      source,
+      portraitId: body.portraitId,
+    });
+
+    return c.json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    console.error("[Portrait API] generate-image error:", error);
+
+    if (error instanceof PortraitServiceError) {
+      return errorResponse(c, error.statusCode, error.message);
+    }
+
+    return handleError(c, error, "Failed to generate image");
+  }
+});
+
+/**
+ * GET /api/ai/portrait/history
+ *
+ * Get user's portrait generation history.
+ *
+ * Query:
+ * - limit?: number (default 20, max 100)
+ * - cursor?: string (portrait ID for pagination)
+ *
+ * Response:
+ * - data: { items: PortraitHistoryItem[], nextCursor?: string }
+ */
+portrait.get("/history", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const limit = parseInt(c.req.query("limit") || "20", 10);
+    const cursor = c.req.query("cursor");
+
+    const portraitService = createPortraitService(c.env);
+    const history = await portraitService.getHistory(user.id, limit, cursor);
+
+    return c.json({
+      success: true,
+      data: history,
+    });
+  } catch (error) {
+    console.error("[Portrait API] history error:", error);
+    return handleError(c, error, "Failed to get history");
+  }
+});
+
+/**
+ * POST /api/ai/portrait/pin
+ *
+ * Pin or unpin a portrait.
+ * Only one portrait can be pinned at a time per user.
+ *
+ * Body:
+ * - portraitId: string
+ * - pinned: boolean
+ *
+ * Response:
+ * - data: { portraitId, pinned }
+ */
+portrait.post("/pin", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const body = await c.req.json<{
+      portraitId?: string;
+      pinned?: boolean;
+    }>();
+
+    // Validate input
+    if (!body.portraitId) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "portraitId is required");
+    }
+    if (typeof body.pinned !== "boolean") {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "pinned must be a boolean"
+      );
+    }
+
+    const portraitService = createPortraitService(c.env);
+    const result = await portraitService.pinPortrait(
+      user.id,
+      body.portraitId,
+      body.pinned
+    );
+
+    return c.json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    console.error("[Portrait API] pin error:", error);
+
+    if (error instanceof PortraitServiceError) {
+      return errorResponse(c, error.statusCode, error.message);
+    }
+
+    return handleError(c, error, "Failed to update pin status");
+  }
+});
+
+/**
+ * GET /api/ai/portrait/status/:id
+ *
+ * Get the current status of a portrait (for polling).
+ *
+ * Response:
+ * - data: { portraitId, status, imageUrl?, tagline?, remainingQuota? }
+ */
+portrait.get("/status/:id", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const portraitId = c.req.param("id");
+
+    const db = drizzle(c.env.DB);
+    const result = await db
+      .select({
+        id: aiPortraits.id,
+        status: aiPortraits.status,
+        imageUrl: aiPortraits.imageUrl,
+        tagline: aiPortraits.tagline,
+        taglineZh: aiPortraits.taglineZh,
+        errorMessage: aiPortraits.errorMessage,
+      })
+      .from(aiPortraits)
+      .where(eq(aiPortraits.id, portraitId))
+      .limit(1);
+
+    if (result.length === 0) {
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Portrait not found");
+    }
+
+    const portrait = result[0];
+
+    // Get remaining quota
+    const isPro = await checkProStatus(c.env.DB, user.id);
+    const quotaService = new QuotaService(c.env.DB);
+    const remainingQuota = await quotaService.getRemainingQuota(user.id, isPro);
+
+    return c.json({
+      success: true,
+      data: {
+        portraitId: portrait.id,
+        status: portrait.status,
+        imageUrl: portrait.imageUrl,
+        tagline: portrait.tagline,
+        taglineZh: portrait.taglineZh,
+        error: portrait.errorMessage,
+        remainingQuota,
+      },
+    });
+  } catch (error) {
+    console.error("[Portrait API] status error:", error);
+    return handleError(c, error, "Failed to get portrait status");
+  }
+});
+
+/**
+ * GET /api/ai/portrait/quota
+ *
+ * Get current quota information for the user.
+ *
+ * Response:
+ * - data: { canGenerate, lifetimeRemaining, monthlyRemaining, isPro, displayText, ... }
+ */
+portrait.get("/quota", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+
+    const isPro = await checkProStatus(c.env.DB, user.id);
+    const quotaService = new QuotaService(c.env.DB);
+
+    const [checkResult, displayInfo] = await Promise.all([
+      quotaService.checkQuota(user.id, isPro),
+      quotaService.getQuotaDisplay(user.id, isPro),
+    ]);
+
+    return c.json({
+      success: true,
+      data: {
+        canGenerate: checkResult.canGenerate,
+        quotaType: checkResult.quotaType,
+        lifetimeRemaining: checkResult.lifetimeRemaining,
+        monthlyRemaining: checkResult.monthlyRemaining,
+        isPro: checkResult.isPro,
+        monthlyResetAt: checkResult.monthlyResetAt,
+        displayText: displayInfo.displayText,
+        isExhausted: displayInfo.isExhausted,
+        showUpgrade: displayInfo.showUpgrade,
+        nextAvailableAt: displayInfo.nextAvailableAt,
+      },
+    });
+  } catch (error) {
+    console.error("[Portrait API] quota error:", error);
+    return handleError(c, error, "Failed to get quota info");
+  }
+});
+
+/**
+ * GET /api/ai/portrait/pinned
+ *
+ * Get the currently pinned portrait for the user.
+ *
+ * Response:
+ * - data: PortraitHistoryItem | null
+ */
+portrait.get("/pinned", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+
+    const portraitService = createPortraitService(c.env);
+    const pinned = await portraitService.getPinnedPortrait(user.id);
+
+    return c.json({
+      success: true,
+      data: pinned,
+    });
+  } catch (error) {
+    console.error("[Portrait API] pinned error:", error);
+    return handleError(c, error, "Failed to get pinned portrait");
+  }
+});
+
+export { portrait };

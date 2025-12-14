@@ -9,35 +9,10 @@ import {
 } from "../services/share-meta";
 import { processExpiredShareLinks } from "../services/share-link-cleanup";
 
-// Type definitions for Cloudflare bindings
-export type Bindings = {
-  DB: D1Database;
-  KV: KVNamespace;
-  R2: R2Bucket;
-  ASSETS: Fetcher;
-  // Environment variables
-  APP_URL: string;
-  GITHUB_ID: string;
-  GITHUB_SECRET: string;
-  GITHUB_TOKENS: string;
-  BETTER_AUTH_SECRET: string;
-  STRIPE_SECRET_KEY: string;
-  STRIPE_WEBHOOK_SECRET: string;
-  R2_PUBLIC_URL: string;
-  PEXELS_API_KEY: string;
-  PIXABAY_API_KEY: string;
-  UNSPLASH_ACCESS_KEY: string;
-  // AI Services - Text Generation (at least one required)
-  OPENROUTER_API_KEY?: string; // Recommended - 300+ models, smart routing
-  AI_GATEWAY_API_KEY?: string; // Vercel AI Gateway - OpenAI compatible
-  // AI Services - Image Generation (PRD-06)
-  GEMINI_API_KEY: string;
-  // AI Optional Configuration
-  AI_BRIEF_MODEL?: string; // Default: openai/gpt-4o-mini
-  AI_BRIEF_PROVIDER?: string; // Default: openrouter | aigateway
-  GEMINI_IMAGE_MODEL?: string;
-  IMAGE_GENERATION_TIMEOUT?: string;
-};
+// Import unified Bindings type from shared types
+// This is the single source of truth for all Cloudflare bindings
+import type { Bindings } from "../shared/types/platform/bindings";
+export type { Bindings };
 
 const app = new Hono<{ Bindings: Bindings }>();
 

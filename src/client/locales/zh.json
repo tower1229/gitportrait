@@ -114,22 +114,38 @@
     "step1": {
       "title": "连接 GitHub",
       "description": "通过 OAuth 安全连接您的 GitHub 账户",
-      "features": ["OAuth 安全", "只读权限", "即时同步"]
+      "features": [
+        "OAuth 安全",
+        "只读权限",
+        "即时同步"
+      ]
     },
     "step2": {
       "title": "AI 分析",
       "description": "先进的 AI 分析您的贡献和编码模式",
-      "features": ["智能洞察", "模式识别", "个性化指标"]
+      "features": [
+        "智能洞察",
+        "模式识别",
+        "个性化指标"
+      ]
     },
     "step3": {
       "title": "创建卡片",
       "description": "用您的数据生成精美、可定制的卡片",
-      "features": ["多种主题", "自定义品牌", "高质量导出"]
+      "features": [
+        "多种主题",
+        "自定义品牌",
+        "高质量导出"
+      ]
     },
     "step4": {
       "title": "分享与追踪",
       "description": "分享您的卡片并追踪互动数据",
-      "features": ["社交分享", "数据看板", "效果追踪"]
+      "features": [
+        "社交分享",
+        "数据看板",
+        "效果追踪"
+      ]
     }
   },
   "whyChoose": {
@@ -138,32 +154,62 @@
     "security": {
       "title": "安全与隐私",
       "description": "您的数据受到企业级安全保护。我们仅在您授权的情况下访问公开的 GitHub 数据。",
-      "features": ["OAuth 认证", "只读权限", "数据加密", "GDPR 合规"]
+      "features": [
+        "OAuth 认证",
+        "只读权限",
+        "数据加密",
+        "GDPR 合规"
+      ]
     },
     "aiPowered": {
       "title": "AI 驱动洞察",
       "description": "先进的 AI 分析您的编码模式、协作风格和项目影响力，提供有意义的洞察。",
-      "features": ["智能分析", "模式识别", "个性化指标", "趋势检测"]
+      "features": [
+        "智能分析",
+        "模式识别",
+        "个性化指标",
+        "趋势检测"
+      ]
     },
     "design": {
       "title": "精美设计",
       "description": "由专家设计的专业模板。自定义颜色、字体和布局以匹配您的品牌。",
-      "features": ["多种主题", "自定义品牌", "高质量导出", "响应式设计"]
+      "features": [
+        "多种主题",
+        "自定义品牌",
+        "高质量导出",
+        "响应式设计"
+      ]
     },
     "analytics": {
       "title": "数据看板",
       "description": "通过详细的分析追踪您的卡片表现、互动指标和受众洞察。",
-      "features": ["效果追踪", "互动指标", "受众洞察", "实时更新"]
+      "features": [
+        "效果追踪",
+        "互动指标",
+        "受众洞察",
+        "实时更新"
+      ]
     },
     "global": {
       "title": "全球社区",
       "description": "加入全球数千名展示技能、寻找机会的开发者行列。",
-      "features": ["全球覆盖", "开发者网络", "职业机会", "社区支持"]
+      "features": [
+        "全球覆盖",
+        "开发者网络",
+        "职业机会",
+        "社区支持"
+      ]
     },
     "openSource": {
       "title": "开源友好",
       "description": "由开发者为开发者打造。我们相信透明和社区驱动的开发。",
-      "features": ["开源", "社区驱动", "持续更新", "开发者优先"]
+      "features": [
+        "开源",
+        "社区驱动",
+        "持续更新",
+        "开发者优先"
+      ]
     }
   },
   "faq": {
@@ -233,6 +279,35 @@
     "regenerating": "正在重新生成...",
     "retry": "重试",
     "retrying": "正在重试..."
+  },
+  "aidraw": {
+    "title": "AI 画像",
+    "generateImage": "生成图片",
+    "generating": "生成中...",
+    "regenerate": "重新生成",
+    "regenerating": "正在重新生成...",
+    "retry": "重试",
+    "retrying": "正在重试...",
+    "copy": "复制",
+    "download": "下载",
+    "pin": "置顶",
+    "pinned": "已置顶为精选",
+    "pinFailed": "置顶失败",
+    "copied": "已复制到剪贴板",
+    "copyFailed": "复制失败",
+    "upgrade": "升级",
+    "quotaExceeded": "配额已用完",
+    "notReady": "请先完成 AI 简报才能生成图片",
+    "pleaseWait": "这可能需要最多 30 秒",
+    "status": {
+      "generating": "正在生成图片...",
+      "uploading": "正在上传...",
+      "processing": "处理中..."
+    },
+    "failed": {
+      "title": "生成失败",
+      "description": "出了点问题，请重试。"
+    }
   },
   "leaderboard": {
     "preview": {

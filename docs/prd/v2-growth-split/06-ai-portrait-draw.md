@@ -3,10 +3,44 @@
 | Field      | Value                |
 | ---------- | -------------------- |
 | Version    | 2.0                  |
-| Status     | Draft                |
-| Date       | 2025-12-13           |
+| Status     | ✅ Implemented       |
+| Date       | 2025-12-14           |
 | Owner      | Product + Tech Owner |
 | North Star | Share Page PV        |
+
+> **Implementation Record (2025-12-14)**
+>
+> **Database:**
+>
+> - ✅ Migration: Created `0032_ai_portrait_quota.sql` with `image_gen_lifetime_used` and `image_gen_monthly_used` fields
+> - ✅ Schema: Updated `user_quotas` table in `src/services/db/schema.ts`
+>
+> **Backend Services:**
+>
+> - ✅ Gemini Image Client: `src/services/ai-brief/clients/gemini-image.ts` (using gemini-2.5-flash-preview-05-20)
+> - ✅ Quota Service: `src/services/portrait/quota-service.ts` (lifetime 3 + Pro monthly 30)
+> - ✅ Image Service: `src/services/portrait/image-service.ts` (generate/history/pin with KV lock)
+>
+> **API Routes:**
+>
+> - ✅ `POST /api/ai/portrait/generate-image` - Image generation with quota check
+> - ✅ `GET /api/ai/portrait/history` - Paginated history
+> - ✅ `POST /api/ai/portrait/pin` - Pin/unpin with auto-unpin logic
+> - ✅ `GET /api/ai/portrait/status/:id` - Status polling
+> - ✅ `GET /api/ai/portrait/quota` - Quota info
+> - ✅ `GET /api/ai/portrait/pinned` - Get pinned portrait
+>
+> **Frontend:**
+>
+> - ✅ Hook: `src/client/hooks/use-portrait.ts` (generation state + polling)
+> - ✅ Component: `src/client/components/ai-draw/AIDrawSection.tsx` (5 states UI)
+> - ✅ Integration: GitInsights page with AIDrawSection
+> - ✅ i18n: EN/ZH translations for aidraw namespace
+>
+> **Pending (for other PRDs):**
+>
+> - PRD-04: Shared Page og:image integration
+> - PRD-07: My Space History panel
 
 ---
 
@@ -513,39 +547,39 @@ interface ImageResponse {
 
 ### 13.1 后端检查项
 
-- [ ] `POST /api/ai/portrait/generate-image` 端点已实现
-- [ ] `GET /api/ai/portrait/history` 端点已实现（含分页）
-- [ ] `POST /api/ai/portrait/pin` 端点已实现
-- [ ] API 响应包含前端所需的全部字段（portraitId, status, imageUrl, remainingQuota, pinned 等）
-- [ ] 配额检查正确（终生免费 3 次 / Pro 月度 30 次）
-- [ ] 配额消耗优先级正确（先消耗免费额度，再消耗月度额度）
-- [ ] 配额周期重置逻辑正确（终生额度不重置 / Pro 月度额度随订阅周期重置）
-- [ ] 正确读取 `user_subscriptions.current_period_start/end` 判断订阅周期
-- [ ] 并发控制生效（KV 分布式锁，同用户同时只能有 1 个生成任务）
-- [ ] 错误码符合规范（401/429/502/500）
-- [ ] R2 图片写入正确，公网 URL 可访问
-- [ ] Pin 逻辑正确：同一用户仅 1 条 pinned，其余自动 unpin
-- [ ] `ai_portraits` 表 schema 已迁移
+- [x] `POST /api/ai/portrait/generate-image` 端点已实现
+- [x] `GET /api/ai/portrait/history` 端点已实现（含分页）
+- [x] `POST /api/ai/portrait/pin` 端点已实现
+- [x] API 响应包含前端所需的全部字段（portraitId, status, imageUrl, remainingQuota, pinned 等）
+- [x] 配额检查正确（终生免费 3 次 / Pro 月度 30 次）
+- [x] 配额消耗优先级正确（先消耗免费额度，再消耗月度额度）
+- [x] 配额周期重置逻辑正确（终生额度不重置 / Pro 月度额度随订阅周期重置）
+- [x] 正确读取 `user_subscriptions.current_period_start/end` 判断订阅周期
+- [x] 并发控制生效（KV 分布式锁，同用户同时只能有 1 个生成任务）
+- [x] 错误码符合规范（401/429/502/500）
+- [x] R2 图片写入正确，公网 URL 可访问
+- [x] Pin 逻辑正确：同一用户仅 1 条 pinned，其余自动 unpin
+- [x] `ai_portraits` 表 schema 已迁移（0032_ai_portrait_quota.sql）
 
 ### 13.2 前端检查项
 
-- [ ] Generate Image 按钮的三态（可见/可用/文案）已正确实现
-- [ ] Regenerate 按钮的三态已正确实现
-- [ ] Pin/Unpin 按钮状态切换正确
-- [ ] 生成进度展示正确（generating_image → uploading → done）
-- [ ] 配额展示正确（免费额度/月度额度区分，剩余次数，超额提示与升级引导）
-- [ ] 超额时按钮 disabled + 提示下次可用时间
-- [ ] 操作后正确刷新数据（mutate history 列表）
-- [ ] 加载状态、成功反馈、错误提示已实现（参见 9.3 表格）
-- [ ] 失败状态下的 Retry 按钮可用
-- [ ] History 列表分页加载正确
+- [x] Generate Image 按钮的三态（可见/可用/文案）已正确实现
+- [x] Regenerate 按钮的三态已正确实现
+- [x] Pin/Unpin 按钮状态切换正确
+- [x] 生成进度展示正确（generating_image → uploading → done）
+- [x] 配额展示正确（免费额度/月度额度区分，剩余次数，超额提示与升级引导）
+- [x] 超额时按钮 disabled + 提示下次可用时间
+- [x] 操作后正确刷新数据（mutate history 列表）
+- [x] 加载状态、成功反馈、错误提示已实现（参见 9.3 表格）
+- [x] 失败状态下的 Retry 按钮可用
+- [ ] History 列表分页加载正确（待 My Space 集成）
 
 ### 13.3 集成检查项
 
-- [ ] 与 PRD-05 AI Brief 的衔接：ready_prompt 时可触发生图
-- [ ] 与 PRD-04 Shared Page 的衔接：pinned image 正确用于 og:image
-- [ ] 与 PRD-07 My Space 的衔接：History 入口正常展示
-- [ ] 数据流完整（API → Hook → 组件 → UI）
+- [x] 与 PRD-05 AI Brief 的衔接：ready_prompt 时可触发生图
+- [ ] 与 PRD-04 Shared Page 的衔接：pinned image 正确用于 og:image（待实现）
+- [ ] 与 PRD-07 My Space 的衔接：History 入口正常展示（待实现）
+- [x] 数据流完整（API → Hook → 组件 → UI）
 
 ---
 
