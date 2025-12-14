@@ -20,7 +20,6 @@ import {
   RefreshCw,
   Settings,
   Clock,
-  Infinity,
   Eye,
   Calendar,
 } from "lucide-react";
@@ -101,14 +100,6 @@ function getRemainingDays(expiresAt: number): number {
   const now = Date.now();
   const diff = expiresAt - now;
   return Math.max(0, Math.ceil(diff / (24 * 60 * 60 * 1000)));
-}
-
-// 检查链接是否是永久链接（Pro用户，10年过期时间）
-function isPermanentLink(expiresAt: number): boolean {
-  const now = Date.now();
-  const diff = expiresAt - now;
-  const years = diff / (365 * 24 * 60 * 60 * 1000);
-  return years > 5; // 如果超过5年，认为是永久链接
 }
 
 export function ShareCenter({
@@ -343,14 +334,7 @@ export function ShareCenter({
                             </div>
                             <div className="flex items-center gap-1">
                               <Clock className="w-3 h-3" />
-                              {isPermanentLink(link.expiresAt) ? (
-                                <div className="flex items-center gap-1">
-                                  <Infinity className="w-3 h-3 text-blue-600" />
-                                  <span className="text-blue-600 font-medium">
-                                    Permanent
-                                  </span>
-                                </div>
-                              ) : link.isActive ? (
+                              {link.isActive ? (
                                 <span
                                   className={`${getRemainingDays(link.expiresAt) < 7
                                     ? "text-orange-500"

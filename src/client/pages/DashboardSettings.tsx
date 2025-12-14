@@ -28,7 +28,7 @@ import {
 export function DashboardSettings() {
   const { user, signOut } = useAuth();
   const { isPro } = useSubscription();
-  const { settings, isLoading, updateSettings, isSaving } = useSettings();
+  const { settings, isLoading, updateSettings, isSaving, refresh } = useSettings();
   const { t, i18n } = useTranslation();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -39,6 +39,8 @@ export function DashboardSettings() {
     try {
       setIsRefreshing(true);
       await apiPost("/api/github/data");
+      // Refresh settings to update lastUpdated timestamp
+      refresh();
       toast.success(t("settings.data.refreshSuccess"));
     } catch (e) {
       const message =
@@ -71,6 +73,31 @@ export function DashboardSettings() {
       minute: "2-digit",
     });
   };
+
+  // Format next refresh available time
+  const formatNextRefresh = (timestamp: number | null) => {
+    if (!timestamp) return "";
+    const now = Date.now();
+    const diffMs = timestamp - now;
+    const diffHours = Math.ceil(diffMs / (1000 * 60 * 60));
+
+    if (diffHours <= 0) return "";
+    if (diffHours < 24) {
+      return i18n.language.startsWith("zh")
+        ? `${diffHours}小时后可刷新`
+        : `Available in ${diffHours}h`;
+    }
+    const date = new Date(timestamp);
+    return date.toLocaleDateString(i18n.language.startsWith("zh") ? "zh-CN" : "en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  // Check if refresh is allowed
+  const canRefresh = settings?.canRefresh ?? false;
 
   // Loading state
   if (isLoading) {
@@ -158,18 +185,30 @@ export function DashboardSettings() {
                       : t("settings.data.freePolicy")}
                   </p>
                 </div>
-                <div className="tooltip tooltip-left" data-tip={!isPro ? t("settings.data.proOnly") : ""}>
+                <div
+                  className="tooltip tooltip-left"
+                  data-tip={
+                    !isPro
+                      ? t("settings.data.proOnly")
+                      : !canRefresh && settings?.nextRefreshAt
+                        ? formatNextRefresh(settings.nextRefreshAt)
+                        : ""
+                  }
+                >
                   <button
                     onClick={handleRefresh}
                     className="btn btn-outline btn-sm gap-2"
-                    disabled={!isPro || isRefreshing}
+                    disabled={!isPro || !canRefresh || isRefreshing}
                   >
                     <RefreshCw
                       className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`}
                     />
                     {isRefreshing
                       ? t("settings.data.refreshing")
-                      : t("settings.data.refresh")}
+                      : canRefresh
+                        ? t("settings.data.refresh")
+                        : formatNextRefresh(settings?.nextRefreshAt ?? null) ||
+                        t("settings.data.refresh")}
                   </button>
                 </div>
               </div>

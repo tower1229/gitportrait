@@ -7,6 +7,7 @@ import {
   MetaInjector,
   TitleRewriter,
 } from "../services/share-meta";
+import { processExpiredShareLinks } from "../services/share-link-cleanup";
 
 // Type definitions for Cloudflare bindings
 export type Bindings = {
@@ -107,4 +108,18 @@ app.get("*", async (c) => {
   });
 });
 
-export default app;
+// Export worker with both fetch and scheduled handlers
+export default {
+  fetch: app.fetch,
+  scheduled: async (
+    event: ScheduledEvent,
+    env: Bindings,
+    ctx: ExecutionContext
+  ) => {
+    console.log("[Cron] Share link cleanup started");
+    const result = await processExpiredShareLinks(env.DB);
+    console.log(
+      `[Cron] Share links processed: ${result.renewed} renewed, ${result.deleted} deleted`
+    );
+  },
+};

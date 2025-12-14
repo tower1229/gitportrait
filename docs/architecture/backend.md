@@ -32,9 +32,11 @@ src/
 │   ├── db/               # Drizzle schema
 │   ├── github/           # GitHub API integration
 │   ├── leaderboard.ts    # Leaderboard service
+│   ├── share-link-cleanup.ts  # Cron: share link expiration
 │   ├── stripe/           # Payment service
 │   └── user-data-service.ts
-└── worker.ts              # Worker entry point
+└── worker/
+    └── index.ts           # Worker entry point (fetch + scheduled)
 ```
 
 ## Worker Entry Point
@@ -237,6 +239,65 @@ app.onError((err, c) => {
     },
     500
   );
+});
+```
+
+## Scheduled Tasks (Cron)
+
+Cloudflare Workers support Cron Triggers for executing scheduled tasks.
+
+### Configuration
+
+```jsonc
+// wrangler.jsonc
+{
+  "triggers": {
+    "crons": ["0 0 * * *"] // Daily at UTC 00:00
+  }
+}
+```
+
+### Worker Entry Point
+
+```typescript
+// src/worker/index.ts
+import { processExpiredShareLinks } from "../services/share-link-cleanup";
+
+export default {
+  fetch: app.fetch,
+  scheduled: async (event, env, ctx) => {
+    // Task 1: Process expired share links
+    const result = await processExpiredShareLinks(env.DB);
+    console.log(
+      `[Cron] Share links: ${result.renewed} renewed, ${result.deleted} deleted`
+    );
+  },
+};
+```
+
+### Current Task List
+
+| Task                  | Trigger Time | Description                             |
+| --------------------- | ------------ | --------------------------------------- |
+| Share link expiration | UTC 00:00    | Auto-renew Pro links, delete Free links |
+
+### Constraints
+
+- **Execution time limit**: 30 seconds (Cloudflare Workers free plan)
+- **Optimization strategy**: Use SQL JOIN + batch operations to avoid N+1 queries
+
+### Testing
+
+For development, a debug endpoint can be added:
+
+```typescript
+// GET /api/cron/cleanup-share-links (development only)
+app.get("/api/cron/cleanup-share-links", async (c) => {
+  if (c.env.ENVIRONMENT !== "development") {
+    return c.json({ error: "Not available in production" }, 403);
+  }
+  const result = await processExpiredShareLinks(c.env.DB);
+  return c.json({ success: true, ...result });
 });
 ```
 

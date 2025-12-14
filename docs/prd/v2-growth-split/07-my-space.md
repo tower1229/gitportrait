@@ -14,7 +14,7 @@
 
 v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾驶舱。用户登录后应在 30 秒内理解：
 
-1) 今天能做什么；2) 得到了什么结果；3) 下一步分享什么。
+1. 今天能做什么；2) 得到了什么结果；3) 下一步分享什么。
 
 本 PRD 聚焦 My Space 的 v1 信息架构与最小可用闭环：PV summary、数据刷新状态、分享与管理入口。
 
@@ -73,13 +73,35 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 ### 4.3 Manage（管理区）
 
 - **Share Links**
-  - 列表：link label + pv + copy + revoke
+  - 列表字段：link label + template type + pv + expiration status + copy + revoke
+  - 过期状态展示：详见下方"Share Links 过期策略"
 - **Recent Cards**
   - 最近产出列表：preview + download/copy/share
 - **AI Portrait History**
   - 列表：缩略图 + tagline + status + createdAt
   - 操作：View / Copy / Download / Pin / Unpin
   - 空状态：引导去 Insights 生成 AI brief 并抽卡
+
+#### Share Links 过期策略（v1.1）
+
+**有效期规则**
+
+- 所有用户分享链接初始有效期：**30 天**
+- 过期处理（由每日 Cron 任务执行，UTC 00:00）：
+  - **Free 用户**：链接删除
+  - **Pro 用户**：自动续期 30 天
+
+**前端状态展示**
+
+- 链接列表统一展示剩余天数（`X days left`）
+- 剩余 < 7 天：橙色警告样式
+- 已过期：红色 `Expired` 标签
+
+**无需实现**
+
+- 手动续期按钮
+- 即时续期功能
+- Pro/Free 差异化文案（前端统一显示）
 
 ### 4.4 Pinned（v1）
 
@@ -191,4 +213,3 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 - 多数据源聚合导致性能波动：推荐 overview API + 服务器侧并行聚合。
 - Share links 与 cards 数据源不统一：需要明确"最新 share link/最新卡片"的选择规则。
-

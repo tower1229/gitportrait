@@ -18,6 +18,8 @@ interface AIBriefSectionProps {
   brief: AIBriefStatus["brief"] | null;
   error: string | null;
   canRegenerate: boolean;
+  nextRegenerateAt?: number;
+  isPro?: boolean;
   isGenerating: boolean;
   isTriggering: boolean;
   onRegenerate?: () => void;
@@ -45,16 +47,42 @@ function GeneratingState() {
 }
 
 /**
+ * Format next available time
+ */
+function formatNextTime(timestamp: number | undefined, locale: string): string {
+  if (!timestamp) return "";
+  const date = new Date(timestamp);
+  const now = new Date();
+  const diffMs = timestamp - now.getTime();
+  const diffHours = Math.ceil(diffMs / (1000 * 60 * 60));
+
+  if (diffHours <= 0) return "";
+  if (diffHours < 24) {
+    return locale.startsWith("zh") ? `${diffHours}小时后可用` : `Available in ${diffHours}h`;
+  }
+  return date.toLocaleDateString(locale.startsWith("zh") ? "zh-CN" : "en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/**
  * Ready State Component
  */
 function ReadyState({
   brief,
   canRegenerate,
+  nextRegenerateAt,
+  isPro,
   isTriggering,
   onRegenerate,
 }: {
   brief: AIBriefStatus["brief"];
   canRegenerate: boolean;
+  nextRegenerateAt?: number;
+  isPro?: boolean;
   isTriggering: boolean;
   onRegenerate?: () => void;
 }) {
@@ -102,21 +130,26 @@ function ReadyState({
       </details>
 
       {/* Regenerate Button (Pro only) */}
-      {canRegenerate && onRegenerate && (
+      {isPro && onRegenerate && (
         <button
           className="btn btn-outline btn-sm w-full"
           onClick={onRegenerate}
-          disabled={isTriggering}
+          disabled={!canRegenerate || isTriggering}
         >
           {isTriggering ? (
             <>
               <span className="loading loading-spinner loading-xs"></span>
               {t("aibrief.regenerating", "Regenerating...")}
             </>
-          ) : (
+          ) : canRegenerate ? (
             <>
               <RefreshIcon />
               {t("aibrief.regenerate", "Regenerate AI Brief")}
+            </>
+          ) : (
+            <>
+              <ClockIcon />
+              {formatNextTime(nextRegenerateAt, i18n.language) || t("aibrief.limitReached", "Daily limit reached")}
             </>
           )}
         </button>
@@ -131,11 +164,13 @@ function ReadyState({
 function FailedState({
   error,
   canRegenerate,
+  isPro,
   isTriggering,
   onRegenerate,
 }: {
   error: string | null;
   canRegenerate: boolean;
+  isPro?: boolean;
   isTriggering: boolean;
   onRegenerate?: () => void;
 }) {
@@ -154,7 +189,7 @@ function FailedState({
           {error || t("aibrief.failed.description", "Something went wrong. Please try again.")}
         </p>
       </div>
-      {canRegenerate && onRegenerate && (
+      {isPro && canRegenerate && onRegenerate && (
         <button
           className="btn btn-error btn-outline btn-sm"
           onClick={onRegenerate}
@@ -203,6 +238,8 @@ export function AIBriefSection({
   brief,
   error,
   canRegenerate,
+  nextRegenerateAt,
+  isPro,
   isGenerating,
   isTriggering,
   onRegenerate,
@@ -224,6 +261,8 @@ export function AIBriefSection({
           <ReadyState
             brief={brief}
             canRegenerate={canRegenerate}
+            nextRegenerateAt={nextRegenerateAt}
+            isPro={isPro}
             isTriggering={isTriggering}
             onRegenerate={onRegenerate}
           />
@@ -232,6 +271,7 @@ export function AIBriefSection({
           <FailedState
             error={error}
             canRegenerate={canRegenerate}
+            isPro={isPro}
             isTriggering={isTriggering}
             onRegenerate={onRegenerate}
           />
@@ -278,6 +318,25 @@ function RefreshIcon() {
         strokeLinecap="round"
         strokeLinejoin="round"
         d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+      />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-4 w-4"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
       />
     </svg>
   );

@@ -3,13 +3,14 @@ import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, desc } from "drizzle-orm";
-import { shareLinks, users, shareLinkPvTotal } from "../../services/db/schema";
+import { shareLinks, shareLinkPvTotal } from "../../services/db/schema";
 import { createUserDataService } from "../../services/user-data-service";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 
 const share = new Hono<{ Bindings: Bindings }>();
 
-// Default expiration: 30 days
+// Unified expiration: 30 days for all users
+// Pro users get auto-renewed by daily cron job (see share-link-cleanup.ts)
 const DEFAULT_EXPIRATION_MS = 30 * 24 * 60 * 60 * 1000;
 
 // POST /api/share - Create a new share link
@@ -41,7 +42,11 @@ async function createShareLink(c: any) {
 
     // If active link exists, return it (with optional backgroundId update)
     if (activeLink) {
-      if (body.forceUpdate && body.backgroundId !== activeLink.backgroundId) {
+      const shouldUpdateBackground =
+        body.backgroundId !== undefined &&
+        body.backgroundId !== activeLink.backgroundId;
+
+      if (shouldUpdateBackground) {
         await db
           .update(shareLinks)
           .set({ backgroundId: body.backgroundId })
@@ -59,6 +64,7 @@ async function createShareLink(c: any) {
 
     // Generate unique token
     const linkToken = crypto.randomUUID().slice(0, 8);
+    // All users get 30 days; Pro users auto-renewed by cron job
     const expiresAt = now + (body.expiresIn || DEFAULT_EXPIRATION_MS);
 
     // Create share link in database

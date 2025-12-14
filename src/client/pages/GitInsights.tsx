@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
 import { useAIBrief } from "../hooks/use-ai-brief";
+import { useSubscription } from "../hooks/use-subscription";
 import { Navbar } from "../components/layout/Navbar";
 import { SankeyChart } from "../components/charts";
 import { AIBriefSection } from "../components/ai-brief";
@@ -17,6 +18,7 @@ import type { GitHubUserInput, MultiDimensionScoreInput } from "../../services/a
 
 export default function GitInsightsPage() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isPro } = useSubscription();
   const navigate = useNavigate();
   const [data, setData] = useState<CompleteUserResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -240,6 +242,8 @@ export default function GitInsightsPage() {
               brief={aiBrief.brief}
               error={aiBrief.error}
               canRegenerate={aiBrief.canRegenerate}
+              nextRegenerateAt={aiBrief.nextRegenerateAt}
+              isPro={isPro}
               isGenerating={aiBrief.isGenerating}
               isTriggering={aiBrief.isTriggering}
               onRegenerate={handleRegenerate}

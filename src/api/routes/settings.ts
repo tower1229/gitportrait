@@ -23,6 +23,9 @@ function isValidLocale(locale: string): locale is ValidLocale {
   return VALID_LOCALES.includes(locale as ValidLocale);
 }
 
+// One day in milliseconds
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
 // Response type for settings API
 interface SettingsResponse {
   leaderboardVisible: boolean;
@@ -31,6 +34,9 @@ interface SettingsResponse {
   // Data refresh info
   lastUpdated: number | null;
   updateStatus: string | null;
+  // Pro refresh quota info
+  canRefresh: boolean;
+  nextRefreshAt: number | null;
 }
 
 /**
@@ -62,15 +68,25 @@ settings.get("/", authMiddleware, async (c) => {
         ? (userSubscription.planId as "free" | "pro" | "premium")
         : "free";
 
-    // Get contribution data for lastUpdated and updateStatus
+    // Get contribution data for lastUpdated, updateStatus, and lastFullUpdate
     const contributeData = await db
       .select({
         lastUpdated: contributeDatas.lastUpdated,
         updateStatus: contributeDatas.updateStatus,
+        lastFullUpdate: contributeDatas.lastFullUpdate,
       })
       .from(contributeDatas)
       .where(eq(contributeDatas.userId, user.id))
       .limit(1);
+
+    // Calculate refresh quota (Pro users: once per day)
+    const isPro = plan === "pro" || plan === "premium";
+    const lastFullUpdate = contributeData[0]?.lastFullUpdate || 0;
+    const now = Date.now();
+    const nextRefreshAt =
+      lastFullUpdate > 0 ? lastFullUpdate + ONE_DAY_MS : null;
+    const canRefresh =
+      isPro && (nextRefreshAt === null || now >= nextRefreshAt);
 
     // If settings don't exist, create default settings
     if (existingSettings.length === 0) {
@@ -86,6 +102,8 @@ settings.get("/", authMiddleware, async (c) => {
         plan,
         lastUpdated: contributeData[0]?.lastUpdated ?? null,
         updateStatus: contributeData[0]?.updateStatus ?? null,
+        canRefresh,
+        nextRefreshAt: canRefresh ? null : nextRefreshAt,
       };
 
       return c.json({ success: true, data: response });
@@ -98,6 +116,8 @@ settings.get("/", authMiddleware, async (c) => {
       plan,
       lastUpdated: contributeData[0]?.lastUpdated ?? null,
       updateStatus: contributeData[0]?.updateStatus ?? null,
+      canRefresh,
+      nextRefreshAt: canRefresh ? null : nextRefreshAt,
     };
 
     return c.json({ success: true, data: response });
@@ -187,15 +207,25 @@ settings.put("/", authMiddleware, async (c) => {
         ? (userSubscription.planId as "free" | "pro" | "premium")
         : "free";
 
-    // Get contribution data for lastUpdated and updateStatus
+    // Get contribution data for lastUpdated, updateStatus, and lastFullUpdate
     const contributeData = await db
       .select({
         lastUpdated: contributeDatas.lastUpdated,
         updateStatus: contributeDatas.updateStatus,
+        lastFullUpdate: contributeDatas.lastFullUpdate,
       })
       .from(contributeDatas)
       .where(eq(contributeDatas.userId, user.id))
       .limit(1);
+
+    // Calculate refresh quota (Pro users: once per day)
+    const isPro = plan === "pro" || plan === "premium";
+    const lastFullUpdate = contributeData[0]?.lastFullUpdate || 0;
+    const now = Date.now();
+    const nextRefreshAt =
+      lastFullUpdate > 0 ? lastFullUpdate + ONE_DAY_MS : null;
+    const canRefresh =
+      isPro && (nextRefreshAt === null || now >= nextRefreshAt);
 
     const userSettingsData = updatedSettings[0];
     const response: SettingsResponse = {
@@ -204,6 +234,8 @@ settings.put("/", authMiddleware, async (c) => {
       plan,
       lastUpdated: contributeData[0]?.lastUpdated ?? null,
       updateStatus: contributeData[0]?.updateStatus ?? null,
+      canRefresh,
+      nextRefreshAt: canRefresh ? null : nextRefreshAt,
     };
 
     return c.json({ success: true, data: response });

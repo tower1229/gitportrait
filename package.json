@@ -34,7 +34,11 @@
         "sub:status": "npx tsx scripts/switch-subscription.ts status",
         "sub:pro": "npx tsx scripts/switch-subscription.ts pro",
         "sub:premium": "npx tsx scripts/switch-subscription.ts premium",
-        "sub:free": "npx tsx scripts/switch-subscription.ts free"
+        "sub:free": "npx tsx scripts/switch-subscription.ts free",
+        "quota:status": "npx tsx scripts/reset-quotas.ts status",
+        "quota:reset-brief": "npx tsx scripts/reset-quotas.ts brief",
+        "quota:reset-refresh": "npx tsx scripts/reset-quotas.ts refresh",
+        "quota:reset-all": "npx tsx scripts/reset-quotas.ts all"
     },
     "dependencies": {
         "@radix-ui/react-dropdown-menu": "^2.1.16",

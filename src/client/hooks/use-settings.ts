@@ -23,6 +23,9 @@ export interface UserSettings {
   plan: "free" | "pro" | "premium";
   lastUpdated: number | null;
   updateStatus: string | null;
+  // Pro refresh quota info
+  canRefresh: boolean;
+  nextRefreshAt: number | null;
 }
 
 /**
