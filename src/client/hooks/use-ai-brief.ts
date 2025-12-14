@@ -16,6 +16,8 @@ import type { GitHubUserInput, MultiDimensionScoreInput } from "../../services/a
 export interface AIBriefStatus {
   success: boolean;
   status: "generating" | "ready_prompt" | "generating_image" | "uploading" | "done" | "failed";
+  /** Portrait ID for the current brief */
+  portraitId?: string;
   brief?: {
     tagline: string;
     taglineZh?: string;
@@ -25,6 +27,8 @@ export interface AIBriefStatus {
     promptVersion: string;
     locale: string;
   };
+  /** Image URL when status is "done" */
+  imageUrl?: string;
   error?: string;
   canRegenerate: boolean;
   nextRegenerateAt?: number;
@@ -123,7 +127,9 @@ export function useAIBrief(options: UseAIBriefOptions = {}) {
   return {
     // Data
     status: data?.status ?? null,
+    portraitId: data?.portraitId ?? null,
     brief: data?.brief ?? null,
+    imageUrl: data?.imageUrl ?? null,
     error: data?.error ?? error?.message ?? null,
     canRegenerate: data?.canRegenerate ?? false,
     nextRegenerateAt: data?.nextRegenerateAt,
@@ -132,6 +138,7 @@ export function useAIBrief(options: UseAIBriefOptions = {}) {
     isLoading,
     isGenerating: data?.status === "generating",
     isReady: data?.status === "ready_prompt" || data?.status === "done",
+    isDone: data?.status === "done",
     isFailed: data?.status === "failed",
     isTriggering,
 

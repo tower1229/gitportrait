@@ -427,17 +427,24 @@ ai.post("/description/custom", authMiddleware, async (c) => {
  * Called silently after data refresh or manually by Pro users.
  */
 ai.post("/brief/trigger", authMiddleware, async (c) => {
+  console.log("[AI Route] POST /brief/trigger - Request received");
   try {
     const { user } = c.get("auth");
+    console.log(`[AI Route] User authenticated: ${user.id}`);
+
     const body = await c.req.json<{
       userData: GitHubUserInput;
       scores: MultiDimensionScoreInput;
       reason?: "data_refresh" | "manual";
       locale?: "en" | "zh";
     }>();
+    console.log(
+      `[AI Route] Request body parsed: reason=${body.reason}, locale=${body.locale}`
+    );
 
     // Validate required fields
     if (!body.userData || !body.scores) {
+      console.log("[AI Route] Validation failed: Missing userData or scores");
       return errorResponse(
         c,
         HttpStatus.BAD_REQUEST,
@@ -445,6 +452,7 @@ ai.post("/brief/trigger", authMiddleware, async (c) => {
       );
     }
 
+    console.log("[AI Route] Creating BriefService...");
     const briefService = new BriefService(c.env.DB, c.env);
 
     const input: PipelineInput = {
@@ -453,10 +461,14 @@ ai.post("/brief/trigger", authMiddleware, async (c) => {
       locale: body.locale || "en",
     };
 
+    console.log("[AI Route] Calling briefService.trigger...");
     const result = await briefService.trigger(
       user.id,
       input,
       body.reason || "data_refresh"
+    );
+    console.log(
+      `[AI Route] Trigger result: status=${result.status}, briefId=${result.briefId}`
     );
 
     return c.json({
@@ -465,7 +477,7 @@ ai.post("/brief/trigger", authMiddleware, async (c) => {
       briefId: result.briefId,
     });
   } catch (error) {
-    console.error("Brief trigger failed:", error);
+    console.error("[AI Route] Brief trigger failed:", error);
     return errorResponse(
       c,
       HttpStatus.INTERNAL_SERVER_ERROR,

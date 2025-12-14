@@ -102,7 +102,7 @@ export function useSettings(): UseSettingsResult {
         // If locale was updated, change i18n language
         if (updates.locale && updates.locale !== i18n.language) {
           i18n.changeLanguage(updates.locale);
-          localStorage.setItem("locale", updates.locale);
+          localStorage.setItem("gitportrait-language", updates.locale);
         }
 
         toast.success(t("settings.saved"));

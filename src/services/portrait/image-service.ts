@@ -7,7 +7,7 @@
  * Flow:
  * 1. Check quota + acquire distributed lock
  * 2. Update status to generating_image
- * 3. Call Gemini Image API
+ * 3. Call Image API (via OpenRouter or AI Gateway)
  * 4. Update status to uploading
  * 5. Decode base64 and write to R2
  * 6. Update status to done with imageUrl
@@ -18,10 +18,11 @@ import { eq, desc, and } from "drizzle-orm";
 import { aiPortraits } from "../db/schema";
 import { QuotaService } from "./quota-service";
 import {
-  GeminiImageClient,
-  GeminiImageError,
-  createGeminiImageClient,
-} from "../ai-brief/clients/gemini-image";
+  ImageClientFactory,
+  ImageConfigFactory,
+  ImageClientError,
+  type AIImageConfig,
+} from "../ai-brief/clients";
 import type {
   D1DatabaseLike,
   KVNamespaceLike,
@@ -91,6 +92,10 @@ export interface PortraitHistoryResponse {
  * - 实际运行时类型为 Cloudflare Workers 的 D1Database, KVNamespace, R2Bucket
  * - 参见 src/shared/types/platform/bindings.ts 获取类型桥接说明
  *
+ * Image Provider 优先级：
+ * 1. OpenRouter (OPENROUTER_API_KEY) - 推荐，无地区限制
+ * 2. AI Gateway (AI_GATEWAY_API_KEY) - 备选，无地区限制
+ *
  * @see {@link ../../shared/types/platform/bindings.ts} 类型桥接定义
  */
 export interface PortraitServiceConfig {
@@ -115,11 +120,14 @@ export interface PortraitServiceConfig {
   /** R2 公共访问 URL */
   R2_PUBLIC_URL: string;
 
-  /** Google Gemini API Key */
-  GEMINI_API_KEY?: string;
+  /** OpenRouter API Key (优先级 1，推荐) */
+  OPENROUTER_API_KEY?: string;
 
-  /** Gemini 图像生成模型 */
-  GEMINI_IMAGE_MODEL?: string;
+  /** Vercel AI Gateway API Key (优先级 2，备选) */
+  AI_GATEWAY_API_KEY?: string;
+
+  /** 图像生成模型（可选，各提供商有默认值） */
+  IMAGE_MODEL?: string;
 
   /** 图像生成超时时间（毫秒） */
   IMAGE_GENERATION_TIMEOUT?: string;
@@ -145,7 +153,7 @@ const LOCK_KEY_PREFIX = "portrait:generating:";
  * Coordinates image generation workflow including:
  * - Quota management
  * - Distributed locking
- * - Gemini API calls
+ * - Image API calls (via OpenRouter or AI Gateway)
  * - R2 storage
  * - Status updates
  */
@@ -157,7 +165,7 @@ export class PortraitImageService {
   private readonly r2: R2BucketLike;
   private readonly r2PublicUrl: string;
   private readonly quotaService: QuotaService;
-  private readonly geminiClient: GeminiImageClient;
+  private readonly imageConfig: AIImageConfig;
 
   constructor(config: PortraitServiceConfig) {
     this.db = drizzle(config.DB);
@@ -165,9 +173,10 @@ export class PortraitImageService {
     this.r2 = config.R2;
     this.r2PublicUrl = config.R2_PUBLIC_URL;
     this.quotaService = new QuotaService(config.DB);
-    this.geminiClient = createGeminiImageClient({
-      GEMINI_API_KEY: config.GEMINI_API_KEY,
-      GEMINI_IMAGE_MODEL: config.GEMINI_IMAGE_MODEL,
+    this.imageConfig = ImageConfigFactory.createConfig({
+      OPENROUTER_API_KEY: config.OPENROUTER_API_KEY,
+      AI_GATEWAY_API_KEY: config.AI_GATEWAY_API_KEY,
+      IMAGE_MODEL: config.IMAGE_MODEL,
       IMAGE_GENERATION_TIMEOUT: config.IMAGE_GENERATION_TIMEOUT,
     });
   }
@@ -223,17 +232,21 @@ export class PortraitImageService {
       // Step 4: Update status to generating_image
       await this.updatePortraitStatus(portrait.id, "generating_image");
 
-      // Step 5: Generate image with Gemini
+      // Step 5: Generate image via OpenRouter/AI Gateway with fallback support
       let imageResult;
       try {
-        imageResult = await this.geminiClient.generateImage({
-          prompt: portrait.imagePrompt,
-          aspectRatio: "1:1",
-        });
+        imageResult = await ImageClientFactory.executeWithFallback(
+          this.imageConfig,
+          (client) =>
+            client.generateImage({
+              prompt: portrait.imagePrompt,
+              aspectRatio: "1:1",
+            })
+        );
       } catch (error) {
         // Mark as failed and rethrow
         const errorMessage =
-          error instanceof GeminiImageError
+          error instanceof ImageClientError
             ? error.message
             : "Image generation failed";
 

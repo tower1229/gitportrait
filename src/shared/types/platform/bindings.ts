@@ -94,10 +94,15 @@ export interface Bindings {
   AI_BRIEF_PROVIDER?: string;
 
   // -------------------- AI Services - Image Generation (PRD-06) --------------------
-  /** Google Gemini API Key */
-  GEMINI_API_KEY: string;
-  /** Gemini Image Model (default: gemini-2.5-flash-image) */
-  GEMINI_IMAGE_MODEL?: string;
+  /**
+   * 图像生成使用 OpenRouter 或 AI Gateway 提供的 Gemini 模型
+   *
+   * 提供商优先级：
+   * 1. OpenRouter (OPENROUTER_API_KEY) - 推荐，无地区限制
+   * 2. AI Gateway (AI_GATEWAY_API_KEY) - 备选，无地区限制
+   */
+  /** Image Model (default: google/gemini-2.5-flash-image) */
+  IMAGE_MODEL?: string;
   /** Image Generation Timeout in ms */
   IMAGE_GENERATION_TIMEOUT?: string;
 }

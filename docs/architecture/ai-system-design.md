@@ -1167,186 +1167,156 @@ export type Bindings = {
 
 ---
 
-## Appendix A: Image Generation Extension
+## Appendix A: Image Generation Architecture (Updated 2025-12-14)
 
-为支持文生图能力（AI Portrait Draw PRD），扩展现有 `ILLMProvider` 接口，**而非新增独立接口**。
+图像生成采用与 LLM 对称的**能力优先 + 共享配置**架构，独立的 `IImageClient` 接口和 `ImageClientFactory` 工厂。
 
-### A.1 关键发现：Nano Banana = Gemini
+### A.1 设计原则
 
-> **Nano Banana 是 Gemini 2.5 Flash Image 的别名**，不是第三方服务！
+> **能力优先**：LLM 和 Image 是两种不同的能力，各自有独立的接口。
 >
-> - Nano Banana = `gemini-2.5-flash-image`
-> - Nano Banana Pro = `gemini-3-pro-image`
+> - LLM: `ILLMClient` - 文本生成能力
+> - Image: `IImageClient` - 图像生成能力
 >
-> 参考：[Gemini 官方文档](https://ai.google.dev/gemini-api/docs/image-generation?hl=zh-cn)
+> 两者共享 Provider 配置（API Key 等），但接口独立。
 
-### A.2 为什么不新增 `IImageProvider`？
+**架构优势**：
 
-Gemini 图片生成使用**同一个 `generateContent` API**，只需更换模型名称：
+| 对比项 | 单一 Provider 接口 | 能力优先架构（当前） |
+| --- | --- | --- |
+| 接口清晰度 | 臃肿（LLM + Image 混在一起） | 单一职责 |
+| 扩展性 | 改 Provider 影响所有能力 | 各能力独立扩展 |
+| 可测试性 | 难 Mock | 各能力独立 Mock |
+| Fallback | 需要复杂逻辑 | 各能力独立 Fallback |
+
+### A.2 核心接口定义
 
 ```typescript
-// 文本生成
-await ai.models.generateContent({
-  model: "gemini-2.5-flash",
-  contents: prompt,
-});
+// src/services/ai-brief/clients/image-types.ts
 
-// 图片生成 - 同样的 API！
-await ai.models.generateContent({
-  model: "gemini-2.5-flash-image", // Nano Banana
-  contents: prompt,
-});
-```
+export type ImageProviderType = "openrouter" | "aigateway";
 
-**统一接口的优势**：
-
-| 对比项   | 新增 IImageProvider      | 扩展 ILLMProvider           |
-| -------- | ------------------------ | --------------------------- |
-| 代码重复 | 高（两套 Provider 管理） | 低（复用现有基础设施）      |
-| 配置管理 | 需要独立管理             | 统一（共用 GEMINI_API_KEY） |
-| 维护成本 | 高                       | 低                          |
-| 灵活性   | 更高                     | 足够                        |
-
-### A.3 扩展后的接口定义
-
-```typescript
-// src/services/ai/core/types.ts
-
-export interface ILLMProvider {
-  readonly providerType: LLMProviderType;
-
-  // 文本生成（已有）
-  chat(options: ChatOptions): Promise<ChatResponse>;
-  chatStream(options: ChatOptions): AsyncGenerator<StreamChunk, void, unknown>;
-
-  // 图片生成（新增，可选 - 只有 GeminiProvider 实现）
-  generateImage?(options: ImageOptions): Promise<ImageResponse>;
-
+export interface IImageClient {
+  generateImage(options: ImageGenerationOptions): Promise<ImageGenerationResult>;
   healthCheck(): Promise<boolean>;
+  getProviderType(): ImageProviderType;
 }
 
-export interface ImageOptions {
+export interface ImageGenerationOptions {
   prompt: string;
-  aspectRatio?: "1:1" | "16:9" | "9:16" | "4:3" | "3:4";
+  aspectRatio?: "1:1" | "16:9" | "9:16";
 }
 
-export interface ImageResponse {
-  base64: string; // 图片 base64 数据
-  mimeType: string; // "image/png"
+export interface ImageGenerationResult {
+  base64: string;
+  mimeType: string;
 }
 ```
 
-### A.4 GeminiProvider 实现（扩展图片生成）
+### A.3 Provider 实现
 
 ```typescript
-// src/services/ai/core/providers/GeminiProvider.ts
-
-export class GeminiProvider implements ILLMProvider {
-  readonly providerType = "gemini" as const;
-
-  private config: LLMConfig;
-  private baseUrl: string;
-
-  constructor(config: LLMConfig) {
-    if (!config.apiKey) {
-      throw new Error("GEMINI_API_KEY is required");
-    }
-    this.config = config;
-    this.baseUrl =
-      config.baseUrl || "https://generativelanguage.googleapis.com/v1beta";
+// src/services/ai-brief/clients/openrouter-image.ts
+export class OpenRouterImageClient implements IImageClient {
+  async generateImage(options: ImageGenerationOptions): Promise<ImageGenerationResult> {
+    // OpenRouter 专属逻辑：添加 HTTP-Referer, X-Title headers
+    // 使用 Gemini 2.5 Flash Image 模型
   }
+}
 
-  // 文本生成（已有）
-  async chat(options: ChatOptions): Promise<ChatResponse> {
-    // ... existing implementation
+// src/services/ai-brief/clients/aigateway-image.ts
+export class AIGatewayImageClient implements IImageClient {
+  async generateImage(options: ImageGenerationOptions): Promise<ImageGenerationResult> {
+    // AI Gateway 专属逻辑
   }
+}
+```
 
-  // 图片生成（新增）
-  async generateImage(options: ImageOptions): Promise<ImageResponse> {
-    const model = "gemini-2.5-flash-image"; // Nano Banana
+### A.4 工厂模式 + Fallback
 
-    const response = await fetch(
-      `${this.baseUrl}/models/${model}:generateContent?key=${this.config.apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: options.prompt }] }],
-          generationConfig: {
-            responseModalities: ["image", "text"],
-            // aspectRatio 通过 prompt 控制或使用默认 1:1
-          },
-        }),
-      }
-    );
+```typescript
+// src/services/ai-brief/clients/image-factory.ts
 
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Gemini Image API error: ${response.status} - ${error}`);
-    }
+export class ImageClientFactory {
+  static create(config: ImageConfig): IImageClient { ... }
+  static createPrimary(config: AIImageConfig): IImageClient { ... }
+  static createFallback(config: AIImageConfig): IImageClient | null { ... }
 
-    const data = await response.json();
+  /**
+   * Execute with fallback support
+   * 主 Provider 失败后自动切换到备选 Provider
+   */
+  static async executeWithFallback<T>(
+    config: AIImageConfig,
+    operation: (client: IImageClient) => Promise<T>
+  ): Promise<T> { ... }
+}
 
-    // 从响应中提取图片
-    for (const part of data.candidates?.[0]?.content?.parts || []) {
-      if (part.inlineData) {
-        return {
-          base64: part.inlineData.data,
-          mimeType: part.inlineData.mimeType || "image/png",
-        };
-      }
-    }
-
-    throw new Error("No image in response");
-  }
-
-  async healthCheck(): Promise<boolean> {
-    // ... existing implementation
-  }
+export class ImageConfigFactory {
+  /**
+   * Create config from bindings
+   * Priority: OpenRouter > AI Gateway
+   */
+  static createConfig(bindings: ImageBindings): AIImageConfig { ... }
 }
 ```
 
 ### A.5 使用示例
 
 ```typescript
-// 在 API 路由中使用
-const aiConfig = createAIConfig(c.env);
-const geminiConfig = aiConfig.getGeminiConfig();
-const provider = llmClientManager.getProvider(geminiConfig);
+// 在 PortraitImageService 中使用
+import { ImageClientFactory, ImageConfigFactory } from "../ai-brief/clients";
 
-// 检查是否支持图片生成
-if (!provider.generateImage) {
-  throw new Error("Current provider does not support image generation");
+export class PortraitImageService {
+  private readonly imageConfig: AIImageConfig;
+
+  constructor(config: PortraitServiceConfig) {
+    this.imageConfig = ImageConfigFactory.createConfig({
+      OPENROUTER_API_KEY: config.OPENROUTER_API_KEY,
+      AI_GATEWAY_API_KEY: config.AI_GATEWAY_API_KEY,
+      IMAGE_MODEL: config.IMAGE_MODEL,
+    });
+  }
+
+  async generateImage(userId: string, isPro: boolean, request: GenerateImageRequest) {
+    // 使用 executeWithFallback 自动处理 Provider 切换
+    const imageResult = await ImageClientFactory.executeWithFallback(
+      this.imageConfig,
+      (client) => client.generateImage({
+        prompt: portrait.imagePrompt,
+        aspectRatio: "1:1",
+      })
+    );
+
+    // imageResult.base64 → 写入 R2
+  }
 }
-
-const result = await provider.generateImage({
-  prompt: imagePrompt,
-  aspectRatio: "1:1",
-});
-
-// result.base64 → 写入 R2
-const buffer = Buffer.from(result.base64, "base64");
-await r2.put(key, buffer, { httpMetadata: { contentType: result.mimeType } });
 ```
 
-### A.6 目录结构（无变化）
+### A.6 目录结构
 
 ```
-src/services/ai/
-├── core/
-│   ├── types.ts                    # 扩展 ILLMProvider + ImageOptions/ImageResponse
-│   ├── config.ts                   # 无变化
-│   ├── LLMClientManager.ts         # 无变化
-│   └── providers/
-│       ├── AIGatewayProvider.ts    # 不实现 generateImage
-│       ├── OpenRouterProvider.ts   # 不实现 generateImage
-│       └── GeminiProvider.ts       # 实现 generateImage
-├── pipeline/
-│   └── ...
-└── ...
+src/services/ai-brief/clients/
+├── types.ts                # LLM 类型定义
+├── image-types.ts          # Image 类型定义（IImageClient）
+├── openrouter.ts           # OpenRouter LLM 实现
+├── openrouter-image.ts     # OpenRouter Image 实现
+├── aigateway.ts            # AI Gateway LLM 实现
+├── aigateway-image.ts      # AI Gateway Image 实现
+├── factory.ts              # LLM 工厂
+├── image-factory.ts        # Image 工厂 + Fallback
+├── gemini-image.ts         # 兼容层（deprecated）
+└── index.ts                # 统一导出
 ```
 
-**关键点**：无需新增目录或管理器，只需扩展现有 GeminiProvider。
+### A.7 Provider 优先级
+
+| 优先级 | Provider | 环境变量 | 说明 |
+| --- | --- | --- | --- |
+| 1 | OpenRouter | `OPENROUTER_API_KEY` | 推荐，300+ 模型，无地区限制 |
+| 2 | AI Gateway | `AI_GATEWAY_API_KEY` | 备选，OpenAI 兼容 |
+
+当两个 API Key 都配置时，OpenRouter 为主，AI Gateway 为备选（自动 Fallback）。
 
 ---
 

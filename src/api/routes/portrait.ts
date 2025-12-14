@@ -50,6 +50,10 @@ async function checkProStatus(
 
 /**
  * Create portrait service from context
+ *
+ * Image provider priority:
+ * 1. OpenRouter (OPENROUTER_API_KEY) - 推荐，无地区限制
+ * 2. AI Gateway (AI_GATEWAY_API_KEY) - 备选，无地区限制
  */
 function createPortraitService(env: Bindings): PortraitImageService {
   return new PortraitImageService({
@@ -57,8 +61,9 @@ function createPortraitService(env: Bindings): PortraitImageService {
     KV: env.KV,
     R2: env.R2,
     R2_PUBLIC_URL: env.R2_PUBLIC_URL,
-    GEMINI_API_KEY: env.GEMINI_API_KEY,
-    GEMINI_IMAGE_MODEL: env.GEMINI_IMAGE_MODEL,
+    OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
+    AI_GATEWAY_API_KEY: env.AI_GATEWAY_API_KEY,
+    IMAGE_MODEL: env.IMAGE_MODEL,
     IMAGE_GENERATION_TIMEOUT: env.IMAGE_GENERATION_TIMEOUT,
   });
 }

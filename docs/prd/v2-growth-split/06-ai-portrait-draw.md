@@ -319,99 +319,99 @@ function wrapPromptForGeminiImage(briefPrompt: string): string {
 
 ### 8.1 Provider 选型
 
-> **重要发现**：Nano Banana 是 Gemini 2.5 Flash Image 的别名，不是第三方服务！
+> **架构决策（2025-12-14 更新）**：
 >
-> 参考：[Gemini 官方文档](https://ai.google.dev/gemini-api/docs/image-generation?hl=zh-cn)
+> 为规避 Google Gemini API 的地区限制问题，图像生成统一通过 **OpenRouter** 或 **Vercel AI Gateway** 调用 Gemini 模型，
+> 不再直连 Google API。这两个平台都提供 OpenAI 兼容的 API 接口，无地区限制。
 
-| 模型别名        | 实际模型                 | 特点                        | v1 选择 |
-| --------------- | ------------------------ | --------------------------- | ------- |
-| **Nano Banana** | `gemini-2.5-flash-image` | 快速、1K 分辨率、低延迟     | ✅      |
-| Nano Banana Pro | `gemini-3-pro-image`     | 高质量、4K 分辨率、支持思考 | 备选    |
+| 提供商         | 模型标识                                | 特点                        | 优先级 |
+| -------------- | --------------------------------------- | --------------------------- | ------ |
+| **OpenRouter** | `google/gemini-2.5-flash-image`         | 无地区限制、稳定、推荐      | 1️⃣     |
+| **AI Gateway** | `google/gemini-2.5-flash-image-preview` | 无地区限制、Vercel 原生集成 | 2️⃣     |
 
-**v1 使用 Gemini 2.5 Flash Image (Nano Banana)**，原因：
+**提供商选择逻辑**：
 
-- 速度快，适合交互式抽卡体验
-- 1024x1024 分辨率足够用于 OG 图片
-- 成本较低（基于 token 计费）
+1. 优先使用 OpenRouter（如果配置了 `OPENROUTER_API_KEY`）
+2. 备选使用 AI Gateway（如果配置了 `AI_GATEWAY_API_KEY`）
+3. 两者都未配置时抛出错误
 
-### 8.2 Gemini Image API 规格
+### 8.2 Image API 规格
 
-**调用方式**：与文本生成使用**同一个 `generateContent` API**，只需更换模型名称。
+**调用方式**：使用 OpenAI 兼容的 Chat Completions API，通过 `modalities` 参数启用图像生成。
 
 ```typescript
-// 使用 Google Gen AI SDK
-const response = await ai.models.generateContent({
-  model: "gemini-2.5-flash-image", // Nano Banana
-  contents: prompt,
+const response = await fetch(`${baseURL}/chat/completions`, {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${apiKey}`,
+  },
+  body: JSON.stringify({
+    model: "google/gemini-2.5-flash-image", // OpenRouter
+    // model: "google/gemini-2.5-flash-image-preview", // AI Gateway
+    messages: [{ role: "user", content: prompt }],
+    modalities: ["text", "image"],
+  }),
 });
 
-// 响应包含 base64 图片
-for (const part of response.candidates[0].content.parts) {
-  if (part.inlineData) {
-    const imageData = part.inlineData.data; // base64 字符串
-    const mimeType = part.inlineData.mimeType; // "image/png"
-  }
-}
+// 响应包含 base64 图片 (data URL 格式)
+const data = await response.json();
+const content = data.choices[0].message.content;
+// content 包含 "data:image/png;base64,..." 格式的图片
 ```
 
 **支持的宽高比**（v1 使用 1:1）：
 
-| 宽高比  | 分辨率    | Token 消耗 |
-| ------- | --------- | ---------- |
-| **1:1** | 1024x1024 | 1290       |
-| 16:9    | 1344x768  | 1290       |
-| 9:16    | 768x1344  | 1290       |
+| 宽高比  | 分辨率    |
+| ------- | --------- |
+| **1:1** | 1024x1024 |
+| 16:9    | 1344x768  |
+| 9:16    | 768x1344  |
 
 **注意事项**：
 
 - 所有生成的图片都包含 **SynthID 水印**（已接受）
-- 响应格式为 **base64**，需要解码后写入 R2
+- 响应格式为 **base64 data URL**，需要解码后写入 R2
 
 ### 8.3 Bindings（已配置）
 
-| Binding                    | 类型        | 说明                                    |
-| -------------------------- | ----------- | --------------------------------------- |
-| `GEMINI_API_KEY`           | Secret      | Google AI API 密钥（与文本生成共用）    |
-| `GEMINI_IMAGE_MODEL`       | Var（可选） | 图片模型，默认 `gemini-2.5-flash-image` |
-| `IMAGE_GENERATION_TIMEOUT` | Var（可选） | 超时时间，默认 30000ms                  |
+| Binding                    | 类型        | 说明                                            |
+| -------------------------- | ----------- | ----------------------------------------------- |
+| `OPENROUTER_API_KEY`       | Secret      | OpenRouter API 密钥（推荐，用于文本和图像生成） |
+| `AI_GATEWAY_API_KEY`       | Secret      | Vercel AI Gateway API 密钥（备选）              |
+| `IMAGE_MODEL`              | Var（可选） | 图片模型，默认根据提供商自动选择                |
+| `IMAGE_GENERATION_TIMEOUT` | Var（可选） | 超时时间，默认 60000ms                          |
 
 ### 8.4 架构适配
 
-**关键决策：不新增 `IImageProvider` 接口**
+**关键决策：独立的 ImageClient**
 
-由于 Gemini 图片生成使用同一个 `generateContent` API，通过扩展现有 `ILLMProvider` 接口支持图片生成，避免引入不必要的兼容成本：
+图像生成使用独立的 `ImageClient` 类（`src/services/ai-brief/clients/gemini-image.ts`），支持多提供商：
 
 ```typescript
-// 扩展现有接口（新增可选方法）
-export interface ILLMProvider {
-  readonly providerType: LLMProviderType;
+// 创建图像客户端（自动选择提供商）
+const imageClient = createImageClient({
+  OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
+  AI_GATEWAY_API_KEY: env.AI_GATEWAY_API_KEY,
+  IMAGE_MODEL: env.IMAGE_MODEL,
+  IMAGE_GENERATION_TIMEOUT: env.IMAGE_GENERATION_TIMEOUT,
+});
 
-  // 文本生成（已有）
-  chat(options: ChatOptions): Promise<ChatResponse>;
-  chatStream(options: ChatOptions): AsyncGenerator<StreamChunk, void, unknown>;
+// 生成图像
+const result = await imageClient.generateImage({
+  prompt: imagePrompt,
+  aspectRatio: "1:1",
+});
 
-  // 图片生成（新增，可选 - 只有 Gemini 实现）
-  generateImage?(options: ImageOptions): Promise<ImageResponse>;
-
-  healthCheck(): Promise<boolean>;
-}
-
-interface ImageOptions {
-  prompt: string;
-  aspectRatio?: "1:1" | "16:9" | "9:16"; // v1 固定 1:1
-}
-
-interface ImageResponse {
-  base64: string; // 图片 base64 数据
-  mimeType: string; // "image/png"
-}
+// result: { base64: string, mimeType: string, model: string, provider: string }
 ```
 
 **优势**：
 
-- 复用现有 `LLMClientManager` 和配置管理
-- 统一的 API Key 管理（`GEMINI_API_KEY` 同时用于文本和图片）
-- 减少代码重复和维护成本
+- 无地区限制，全球可用
+- 统一的 OpenAI 兼容 API 格式
+- 自动提供商切换（OpenRouter → AI Gateway）
+- 与文本生成共用 API Key 配置
 
 ---
 

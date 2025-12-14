@@ -175,7 +175,15 @@ github.post("/data", authMiddleware, async (c) => {
 
     // Trigger AI brief generation silently after data refresh
     // This runs in the background and doesn't block the response
+    console.log(`[GitHub Refresh] Checking if AI Brief should be triggered...`);
+    console.log(
+      `[GitHub Refresh] userData exists: ${!!result.data
+        ?.userData}, scores exists: ${!!result.data?.multiDimensionScore}`
+    );
     if (result.data?.userData && result.data?.multiDimensionScore) {
+      console.log(
+        `[GitHub Refresh] Preparing to trigger AI Brief for user: ${user.id}`
+      );
       try {
         const userData: GitHubUserInput = {
           login: result.data.userData.login,
@@ -194,7 +202,9 @@ github.post("/data", authMiddleware, async (c) => {
           reviews: result.data.userData.reviews,
           contributedRepos: result.data.userData.contributedRepos,
           languageStats: result.data.userData.languageStats
-            ? JSON.parse(result.data.userData.languageStats)
+            ? typeof result.data.userData.languageStats === "string"
+              ? JSON.parse(result.data.userData.languageStats)
+              : result.data.userData.languageStats
             : undefined,
           userCreatedAt: result.data.userData.createdAt,
         };

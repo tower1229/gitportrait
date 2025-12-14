@@ -1,13 +1,17 @@
 /**
- * Gemini Image Generation Client
+ * AI Image Generation Client
  *
- * Uses Google's Gemini 2.5 Flash Image model for AI portrait generation.
- * Implements the same generateContent API as text generation but with image output.
+ * Supports multiple providers for AI portrait generation via OpenAI-compatible API:
+ * - OpenRouter (primary): 300+ models, smart routing, no region restrictions
+ * - AI Gateway (fallback): Vercel AI Gateway, no region restrictions
+ *
+ * Both providers use the Gemini 2.5 Flash Image model for image generation.
  *
  * Design Principles:
  * - All configuration via c.env (Hono bindings) - NO process.env
  * - Dependency injection for all external dependencies
  * - Fail fast with explicit error handling
+ * - Provider auto-selection based on available API keys
  */
 
 // =================================================================
@@ -15,12 +19,19 @@
 // =================================================================
 
 /**
- * Gemini Image generation configuration
+ * Image provider types
  */
-export interface GeminiImageConfig {
+export type ImageProviderType = "openrouter" | "aigateway";
+
+/**
+ * Image generation configuration
+ */
+export interface ImageClientConfig {
+  provider: ImageProviderType;
   apiKey: string;
   model?: string;
   timeout?: number;
+  baseURL?: string;
 }
 
 /**
@@ -40,25 +51,25 @@ export interface ImageGenerationResult {
 }
 
 /**
- * Gemini API response structure
+ * OpenAI-compatible response structure (OpenRouter/AI Gateway)
  */
-interface GeminiResponse {
-  candidates?: Array<{
-    content?: {
-      parts?: Array<{
-        text?: string;
-        inlineData?: {
-          mimeType: string;
-          data: string;
+interface OpenAICompatibleResponse {
+  choices?: Array<{
+    message?: {
+      role?: string;
+      content?: string;
+      images?: Array<{
+        image_url?: {
+          url?: string;
         };
       }>;
     };
-    finishReason?: string;
+    finish_reason?: string;
   }>;
   error?: {
-    code: number;
     message: string;
-    status: string;
+    type?: string;
+    code?: string;
   };
 }
 
@@ -66,15 +77,25 @@ interface GeminiResponse {
 // Constants
 // =================================================================
 
-const DEFAULT_MODEL = "gemini-2.5-flash-image";
 const DEFAULT_TIMEOUT = 60000; // 60 seconds for image generation
-const BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
+
+/** Provider-specific configurations */
+const PROVIDER_CONFIG = {
+  openrouter: {
+    baseURL: "https://openrouter.ai/api/v1",
+    defaultModel: "google/gemini-2.5-flash-image",
+  },
+  aigateway: {
+    baseURL: "https://ai-gateway.vercel.sh/v1",
+    defaultModel: "google/gemini-2.5-flash-image-preview",
+  },
+} as const;
 
 // =================================================================
 // Error Classes
 // =================================================================
 
-export class GeminiImageError extends Error {
+export class ImageGenerationError extends Error {
   constructor(
     message: string,
     public readonly code: string,
@@ -82,36 +103,43 @@ export class GeminiImageError extends Error {
     public readonly retryable: boolean = false
   ) {
     super(message);
-    this.name = "GeminiImageError";
+    this.name = "ImageGenerationError";
   }
 }
+
+// Keep legacy alias for backwards compatibility
+export { ImageGenerationError as GeminiImageError };
 
 // =================================================================
 // Client Implementation
 // =================================================================
 
 /**
- * Gemini Image Generation Client
+ * AI Image Generation Client
+ *
+ * Uses OpenAI-compatible API (OpenRouter/AI Gateway) with Gemini models.
  *
  * Usage:
  * ```typescript
- * const client = new GeminiImageClient({
- *   apiKey: c.env.GEMINI_API_KEY,
+ * const client = createImageClient({
+ *   OPENROUTER_API_KEY: c.env.OPENROUTER_API_KEY,
+ *   AI_GATEWAY_API_KEY: c.env.AI_GATEWAY_API_KEY,
  * });
  * const result = await client.generateImage({ prompt: "A movie poster..." });
  * // result.base64 contains the image data
  * // result.mimeType is "image/png"
  * ```
  */
-export class GeminiImageClient {
-  private readonly config: GeminiImageConfig;
+export class ImageClient {
+  private readonly config: ImageClientConfig;
   private readonly model: string;
   private readonly timeout: number;
+  private readonly baseURL: string;
 
-  constructor(config: GeminiImageConfig) {
+  constructor(config: ImageClientConfig) {
     if (!config.apiKey) {
-      throw new GeminiImageError(
-        "GEMINI_API_KEY is required",
+      throw new ImageGenerationError(
+        `API key is required for provider: ${config.provider}`,
         "missing_api_key",
         undefined,
         false
@@ -119,8 +147,16 @@ export class GeminiImageClient {
     }
 
     this.config = config;
-    this.model = config.model || DEFAULT_MODEL;
+    this.model = config.model || PROVIDER_CONFIG[config.provider].defaultModel;
     this.timeout = config.timeout || DEFAULT_TIMEOUT;
+    this.baseURL = config.baseURL || PROVIDER_CONFIG[config.provider].baseURL;
+  }
+
+  /**
+   * Get the current provider type
+   */
+  getProviderType(): ImageProviderType {
+    return this.config.provider;
   }
 
   /**
@@ -128,46 +164,54 @@ export class GeminiImageClient {
    *
    * @param options - Image generation options
    * @returns Generated image as base64 with mime type
-   * @throws GeminiImageError on failure
+   * @throws ImageGenerationError on failure
    */
   async generateImage(
     options: ImageGenerationOptions
   ): Promise<ImageGenerationResult> {
     const { prompt, aspectRatio = "1:1" } = options;
 
-    // Enhance prompt with aspect ratio and quality hints
-    const enhancedPrompt = this.enhancePrompt(prompt, aspectRatio);
+    console.log(
+      `[ImageClient] Generating image with provider: ${this.config.provider}, model: ${this.model}`
+    );
 
-    const url = `${BASE_URL}/models/${this.model}:generateContent?key=${this.config.apiKey}`;
+    const enhancedPrompt = this.enhancePrompt(prompt, aspectRatio);
+    const url = `${this.baseURL}/chat/completions`;
 
     const requestBody = {
-      contents: [
+      model: this.model,
+      messages: [
         {
-          parts: [
-            {
-              text: enhancedPrompt,
-            },
-          ],
+          role: "user",
+          content: enhancedPrompt,
         },
       ],
-      generationConfig: {
-        responseModalities: ["IMAGE", "TEXT"],
+      modalities: ["image", "text"],
+      image_config: {
+        aspect_ratio: aspectRatio,
       },
     };
-
-    console.log(
-      `[GeminiImageClient] Generating image with model: ${this.model}`
-    );
 
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), this.timeout);
 
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${this.config.apiKey}`,
+        "Content-Type": "application/json",
+      };
+
+      // Add OpenRouter-specific headers
+      if (this.config.provider === "openrouter") {
+        headers["HTTP-Referer"] = "https://gitportrait.refined-x.workers.dev";
+        headers["X-Title"] = "GitPortrait";
+      }
+
+      console.log(`[ImageClient] Sending request to ${url}`);
+
       const response = await fetch(url, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers,
         body: JSON.stringify(requestBody),
         signal: controller.signal,
       });
@@ -177,26 +221,26 @@ export class GeminiImageClient {
       if (!response.ok) {
         const errorText = await response.text();
         console.error(
-          `[GeminiImageClient] API error: ${response.status} - ${errorText}`
+          `[ImageClient] API error: ${response.status} - ${errorText}`
         );
 
-        throw new GeminiImageError(
-          `Gemini API error: ${response.status}`,
+        throw new ImageGenerationError(
+          `${this.config.provider} API error: ${response.status}`,
           "api_error",
           response.status,
           response.status >= 500 || response.status === 429
         );
       }
 
-      const data: GeminiResponse = await response.json();
+      const data: OpenAICompatibleResponse = await response.json();
 
       // Check for API-level errors
       if (data.error) {
-        throw new GeminiImageError(
+        throw new ImageGenerationError(
           data.error.message,
-          data.error.status,
-          data.error.code,
-          data.error.code >= 500 || data.error.code === 429
+          data.error.code || "api_error",
+          undefined,
+          false
         );
       }
 
@@ -205,10 +249,10 @@ export class GeminiImageClient {
 
       if (!imageData) {
         console.error(
-          "[GeminiImageClient] No image in response:",
+          "[ImageClient] No image in response:",
           JSON.stringify(data, null, 2)
         );
-        throw new GeminiImageError(
+        throw new ImageGenerationError(
           "No image generated in response",
           "no_image_in_response",
           undefined,
@@ -217,17 +261,17 @@ export class GeminiImageClient {
       }
 
       console.log(
-        `[GeminiImageClient] Image generated successfully, mime type: ${imageData.mimeType}`
+        `[ImageClient] Image generated successfully via ${this.config.provider}, mime type: ${imageData.mimeType}`
       );
 
       return imageData;
     } catch (error) {
-      if (error instanceof GeminiImageError) {
+      if (error instanceof ImageGenerationError) {
         throw error;
       }
 
       if (error instanceof Error && error.name === "AbortError") {
-        throw new GeminiImageError(
+        throw new ImageGenerationError(
           "Image generation timed out",
           "timeout",
           undefined,
@@ -235,8 +279,8 @@ export class GeminiImageClient {
         );
       }
 
-      console.error("[GeminiImageClient] Unexpected error:", error);
-      throw new GeminiImageError(
+      console.error("[ImageClient] Unexpected error:", error);
+      throw new ImageGenerationError(
         error instanceof Error ? error.message : "Unknown error",
         "unknown_error",
         undefined,
@@ -246,24 +290,10 @@ export class GeminiImageClient {
   }
 
   /**
-   * Health check - verify API key is valid
+   * Health check - verify API key is configured
    */
   async healthCheck(): Promise<boolean> {
-    try {
-      // Use a simple text generation request to verify API key
-      const url = `${BASE_URL}/models/${this.model}?key=${this.config.apiKey}`;
-
-      const response = await fetch(url, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
-
-      return response.ok;
-    } catch {
-      return false;
-    }
+    return !!this.config.apiKey;
   }
 
   /**
@@ -284,50 +314,108 @@ export class GeminiImageClient {
   }
 
   /**
-   * Extract image data from Gemini response
+   * Extract image data from OpenAI-compatible response
    */
   private extractImageFromResponse(
-    response: GeminiResponse
+    response: OpenAICompatibleResponse
   ): ImageGenerationResult | null {
-    if (!response.candidates || response.candidates.length === 0) {
+    if (!response.choices || response.choices.length === 0) {
       return null;
     }
 
-    const candidate = response.candidates[0];
-    if (!candidate.content?.parts) {
+    const message = response.choices[0].message;
+    if (!message?.images || message.images.length === 0) {
       return null;
     }
 
-    // Find the first image part
-    for (const part of candidate.content.parts) {
-      if (part.inlineData?.data && part.inlineData?.mimeType) {
-        return {
-          base64: part.inlineData.data,
-          mimeType: part.inlineData.mimeType,
-        };
-      }
+    // Get the first image
+    const imageUrl = message.images[0].image_url?.url;
+    if (!imageUrl) {
+      return null;
     }
 
-    return null;
+    // Parse data URL: data:image/png;base64,<data>
+    const match = imageUrl.match(/^data:([^;]+);base64,(.+)$/);
+    if (!match) {
+      console.error(
+        "[ImageClient] Invalid image URL format:",
+        imageUrl.substring(0, 50)
+      );
+      return null;
+    }
+
+    return {
+      mimeType: match[1],
+      base64: match[2],
+    };
   }
 }
 
+// Keep legacy alias for backwards compatibility
+export { ImageClient as GeminiImageClient };
+
+// =================================================================
+// Factory Function
+// =================================================================
+
 /**
- * Factory function to create GeminiImageClient from Hono bindings
- *
- * @param bindings - Cloudflare Worker bindings containing GEMINI_API_KEY
- * @returns GeminiImageClient instance
+ * Bindings for creating ImageClient
  */
-export function createGeminiImageClient(bindings: {
-  GEMINI_API_KEY?: string;
-  GEMINI_IMAGE_MODEL?: string;
+export interface ImageClientBindings {
+  OPENROUTER_API_KEY?: string;
+  AI_GATEWAY_API_KEY?: string;
+  IMAGE_MODEL?: string;
   IMAGE_GENERATION_TIMEOUT?: string;
-}): GeminiImageClient {
-  return new GeminiImageClient({
-    apiKey: bindings.GEMINI_API_KEY || "",
-    model: bindings.GEMINI_IMAGE_MODEL,
-    timeout: bindings.IMAGE_GENERATION_TIMEOUT
-      ? parseInt(bindings.IMAGE_GENERATION_TIMEOUT, 10)
-      : undefined,
-  });
 }
+
+/**
+ * Factory function to create ImageClient from Hono bindings
+ *
+ * Provider selection priority:
+ * 1. OpenRouter (if OPENROUTER_API_KEY is set) - recommended
+ * 2. AI Gateway (if AI_GATEWAY_API_KEY is set) - fallback
+ *
+ * @param bindings - Cloudflare Worker bindings
+ * @returns ImageClient instance
+ * @throws ImageGenerationError if no API key is configured
+ */
+export function createImageClient(bindings: ImageClientBindings): ImageClient {
+  const timeout = bindings.IMAGE_GENERATION_TIMEOUT
+    ? parseInt(bindings.IMAGE_GENERATION_TIMEOUT, 10)
+    : undefined;
+
+  // Priority 1: OpenRouter
+  if (bindings.OPENROUTER_API_KEY) {
+    console.log("[ImageClient] Using OpenRouter provider for image generation");
+    return new ImageClient({
+      provider: "openrouter",
+      apiKey: bindings.OPENROUTER_API_KEY,
+      model: bindings.IMAGE_MODEL || PROVIDER_CONFIG.openrouter.defaultModel,
+      timeout,
+    });
+  }
+
+  // Priority 2: AI Gateway
+  if (bindings.AI_GATEWAY_API_KEY) {
+    console.log(
+      "[ImageClient] Using AI Gateway provider for image generation"
+    );
+    return new ImageClient({
+      provider: "aigateway",
+      apiKey: bindings.AI_GATEWAY_API_KEY,
+      model: bindings.IMAGE_MODEL || PROVIDER_CONFIG.aigateway.defaultModel,
+      timeout,
+    });
+  }
+
+  // No API key configured
+  throw new ImageGenerationError(
+    "No image generation API key configured. Set OPENROUTER_API_KEY or AI_GATEWAY_API_KEY.",
+    "missing_api_key",
+    undefined,
+    false
+  );
+}
+
+// Keep legacy alias for backwards compatibility
+export { createImageClient as createGeminiImageClient };

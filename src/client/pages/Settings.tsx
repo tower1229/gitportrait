@@ -247,7 +247,7 @@ export function Settings() {
 
             <div className="flex flex-wrap gap-2">
               <button
-                className={`btn btn-sm ${settings?.locale === "en" ? "btn-primary" : "btn-ghost"
+                className={`btn btn-sm ${i18n.language === "en" ? "btn-primary" : "btn-ghost"
                   }`}
                 onClick={() => handleLocaleChange("en")}
                 disabled={isSaving}
@@ -255,7 +255,7 @@ export function Settings() {
                 English
               </button>
               <button
-                className={`btn btn-sm ${settings?.locale === "zh" ? "btn-primary" : "btn-ghost"
+                className={`btn btn-sm ${i18n.language === "zh" || i18n.language.startsWith("zh") ? "btn-primary" : "btn-ghost"
                   }`}
                 onClick={() => handleLocaleChange("zh")}
                 disabled={isSaving}

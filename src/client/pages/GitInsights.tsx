@@ -124,14 +124,20 @@ export default function GitInsightsPage() {
   // Handle regenerate portrait image
   const handleRegenerateImage = useCallback(async () => {
     try {
-      const result = await portrait.generateImage({ source: "brief" });
+      // Use existing portraitId if available, otherwise use brief source
+      const portraitId = portrait.currentPortraitId ?? aiBrief.portraitId;
+      const result = await portrait.generateImage(
+        portraitId
+          ? { source: "portraitId", portraitId }
+          : { source: "brief" }
+      );
       if (result) {
         toast.success("Regenerating image...");
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to regenerate image");
     }
-  }, [portrait]);
+  }, [portrait, aiBrief.portraitId]);
 
   // Handle pin portrait
   const handlePinPortrait = useCallback(async (pinned: boolean) => {
@@ -289,13 +295,13 @@ export default function GitInsightsPage() {
               isPro={isPro}
               quota={portrait.quota}
               isGenerating={portrait.isGenerating}
-              currentStatus={portrait.currentStatus}
-              currentImageUrl={portrait.currentImageUrl}
+              currentStatus={portrait.currentStatus ?? (aiBrief.isDone ? "done" : null)}
+              currentImageUrl={portrait.currentImageUrl ?? aiBrief.imageUrl}
               generationError={portrait.generationError}
               onGenerate={handleGenerateImage}
               onRegenerate={handleRegenerateImage}
               onPin={handlePinPortrait}
-              currentPortraitId={portrait.currentPortraitId}
+              currentPortraitId={portrait.currentPortraitId ?? aiBrief.portraitId}
               quotaLoading={portrait.quotaLoading}
             />
           </div>

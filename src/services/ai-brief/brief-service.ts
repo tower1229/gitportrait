@@ -51,6 +51,8 @@ export interface BriefData {
  */
 export interface BriefStatusResponse {
   status: BriefStatus;
+  /** Portrait ID for the current brief */
+  portraitId?: string;
   brief?: {
     tagline: string;
     taglineZh?: string;
@@ -60,6 +62,8 @@ export interface BriefStatusResponse {
     promptVersion: string;
     locale: string;
   };
+  /** Image URL when status is "done" */
+  imageUrl?: string;
   error?: string;
   canRegenerate: boolean;
   nextRegenerateAt?: number;
@@ -89,6 +93,8 @@ export class BriefService {
     userId: string,
     isPro: boolean
   ): Promise<BriefStatusResponse> {
+    console.log(`[BriefService] getStatus called for user: ${userId}`);
+
     // Get latest brief
     const briefs = await this.db
       .select()
@@ -98,14 +104,22 @@ export class BriefService {
       .limit(1);
 
     const brief = briefs[0];
-
-    // Check regeneration eligibility for Pro users
-    const { canRegenerate, nextRegenerateAt } = await this.checkRegenerateEligibility(
-      userId,
-      isPro
+    console.log(
+      `[BriefService] Found brief: ${
+        brief ? `id=${brief.id}, status=${brief.status}` : "null (no record)"
+      }`
     );
 
+    // Check regeneration eligibility for Pro users
+    const { canRegenerate, nextRegenerateAt } =
+      await this.checkRegenerateEligibility(userId, isPro);
+
     if (!brief) {
+      // 注意: 没有记录时返回 "generating" 是为了让前端显示等待状态
+      // 但这需要配合 GitHub 数据刷新触发 AI Brief 生成
+      console.log(
+        `[BriefService] No brief record found, returning 'generating' status (需要触发数据刷新)`
+      );
       return {
         status: "generating",
         canRegenerate,
@@ -115,6 +129,7 @@ export class BriefService {
 
     const response: BriefStatusResponse = {
       status: brief.status as BriefStatus,
+      portraitId: brief.id,
       canRegenerate,
       nextRegenerateAt,
     };
@@ -129,6 +144,11 @@ export class BriefService {
         promptVersion: brief.promptVersion,
         locale: brief.locale,
       };
+    }
+
+    // Include imageUrl when portrait is done
+    if (brief.status === "done" && brief.imageUrl) {
+      response.imageUrl = brief.imageUrl;
     }
 
     if (brief.status === "failed" && brief.errorMessage) {
@@ -155,7 +175,9 @@ export class BriefService {
     reason: "data_refresh" | "manual" = "data_refresh",
     syncMode: boolean = false
   ): Promise<{ status: BriefStatus; briefId: string }> {
-    console.log(`[BriefService] trigger called for userId: ${userId}, reason: ${reason}, syncMode: ${syncMode}`);
+    console.log(
+      `[BriefService] trigger called for userId: ${userId}, reason: ${reason}, syncMode: ${syncMode}`
+    );
 
     // Get latest brief for this user
     const briefs = await this.db
@@ -172,7 +194,11 @@ export class BriefService {
     const GENERATING_TIMEOUT_MS = 5 * 60 * 1000;
 
     if (latestBrief) {
-      console.log(`[BriefService] Found existing brief: id=${latestBrief.id}, status=${latestBrief.status}, age=${now - latestBrief.createdAt}ms`);
+      console.log(
+        `[BriefService] Found existing brief: id=${latestBrief.id}, status=${
+          latestBrief.status
+        }, age=${now - latestBrief.createdAt}ms`
+      );
 
       // Case 1: Already generating
       if (latestBrief.status === "generating") {
@@ -180,14 +206,18 @@ export class BriefService {
 
         if (age < GENERATING_TIMEOUT_MS) {
           // Still generating, reuse existing (deduplication)
-          console.log(`[BriefService] Brief is still generating (age=${age}ms), reusing existing`);
+          console.log(
+            `[BriefService] Brief is still generating (age=${age}ms), reusing existing`
+          );
           return {
             status: "generating",
             briefId: latestBrief.id,
           };
         } else {
           // Timed out, mark as failed
-          console.log(`[BriefService] Brief timed out (age=${age}ms), marking as failed`);
+          console.log(
+            `[BriefService] Brief timed out (age=${age}ms), marking as failed`
+          );
           await this.db
             .update(aiPortraits)
             .set({
@@ -201,22 +231,31 @@ export class BriefService {
       }
 
       // Case 2: Already completed (ready_prompt or done)
-      if (latestBrief.status === "ready_prompt" || latestBrief.status === "done") {
+      if (
+        latestBrief.status === "ready_prompt" ||
+        latestBrief.status === "done"
+      ) {
         if (reason === "data_refresh") {
           // For auto-refresh, don't regenerate if already have a valid brief
-          console.log(`[BriefService] Valid brief exists, skipping auto-refresh`);
+          console.log(
+            `[BriefService] Valid brief exists, skipping auto-refresh`
+          );
           return {
             status: latestBrief.status as BriefStatus,
             briefId: latestBrief.id,
           };
         }
         // For manual trigger, allow regeneration (handled by Pro check in route)
-        console.log(`[BriefService] Manual regeneration requested, proceeding...`);
+        console.log(
+          `[BriefService] Manual regeneration requested, proceeding...`
+        );
       }
 
       // Case 3: Failed - allow new generation
       if (latestBrief.status === "failed") {
-        console.log(`[BriefService] Previous brief failed, allowing new generation`);
+        console.log(
+          `[BriefService] Previous brief failed, allowing new generation`
+        );
       }
     } else {
       console.log(`[BriefService] No existing brief found, creating new one`);
@@ -273,7 +312,9 @@ export class BriefService {
 
     try {
       // Create LLM client
-      console.log(`[BriefService] Creating LLM client with provider: ${this.config.llm.provider}`);
+      console.log(
+        `[BriefService] Creating LLM client with provider: ${this.config.llm.provider}`
+      );
       const client = LLMClientFactory.createPrimary(this.config);
       console.log(`[BriefService] LLM client created successfully`);
 
@@ -281,7 +322,9 @@ export class BriefService {
       console.log(`[BriefService] Starting pipeline execution...`);
       const orchestrator = new PipelineOrchestrator(client);
       const result = await orchestrator.execute(input);
-      console.log(`[BriefService] Pipeline completed with status: ${result.status}`);
+      console.log(
+        `[BriefService] Pipeline completed with status: ${result.status}`
+      );
 
       if (result.status === "success" && result.writer) {
         // Update brief with bilingual results
@@ -310,13 +353,17 @@ export class BriefService {
           .where(eq(aiPortraits.id, briefId));
       }
     } catch (error) {
-      console.error(`[BriefService] Pipeline failed for briefId: ${briefId}`, error);
+      console.error(
+        `[BriefService] Pipeline failed for briefId: ${briefId}`,
+        error
+      );
       // Mark as failed
       await this.db
         .update(aiPortraits)
         .set({
           status: "failed",
-          errorMessage: error instanceof Error ? error.message : "Unknown error",
+          errorMessage:
+            error instanceof Error ? error.message : "Unknown error",
           updatedAt: Date.now(),
         })
         .where(eq(aiPortraits.id, briefId));
@@ -330,7 +377,11 @@ export class BriefService {
     userId: string,
     input: PipelineInput,
     client: ILLMClient
-  ): AsyncGenerator<{ stage: string; progress: number; message?: string }, BriefResult | null, unknown> {
+  ): AsyncGenerator<
+    { stage: string; progress: number; message?: string },
+    BriefResult | null,
+    unknown
+  > {
     const briefId = crypto.randomUUID();
     const now = Date.now();
 
@@ -441,7 +492,8 @@ export class BriefService {
         .update(aiPortraits)
         .set({
           status: "failed",
-          errorMessage: error instanceof Error ? error.message : "Unknown error",
+          errorMessage:
+            error instanceof Error ? error.message : "Unknown error",
           updatedAt: Date.now(),
         })
         .where(eq(aiPortraits.id, briefId));
@@ -530,7 +582,9 @@ export class BriefService {
     const briefId = crypto.randomUUID();
     const now = Date.now();
 
-    console.log(`[BriefService] Saving brief result directly for userId: ${userId}`);
+    console.log(
+      `[BriefService] Saving brief result directly for userId: ${userId}`
+    );
 
     await this.db.insert(aiPortraits).values({
       id: briefId,
@@ -553,4 +607,3 @@ export class BriefService {
     return { briefId };
   }
 }
-
