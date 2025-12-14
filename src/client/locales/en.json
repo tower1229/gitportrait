@@ -30,9 +30,18 @@
     "shareCard": "Share Card",
     "generatePortrait": "Generate Portrait",
     "upgradePro": "Upgrade to Pro",
+    "manageSubscription": "Manage subscription",
     "learnMore": "Learn More",
     "generateMyCard": "Generate My Card",
     "viewRankings": "View Rankings"
+  },
+  "subscription": {
+    "currentPlan": "Current Plan",
+    "included": "Included",
+    "upgradeNow": "Upgrade Now",
+    "redirecting": "Redirecting...",
+    "alreadySubscribed": "You already have an active subscription",
+    "stripeNotConfigured": "Stripe price is not configured"
   },
   "auth": {
     "signInWithGitHub": "Sign in with GitHub",

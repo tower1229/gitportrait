@@ -3,6 +3,7 @@ import { authMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { createSubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
+import { normalizePlanId, toPlanKey } from "../../shared/constants/subscription";
 
 const subscription = new Hono<{ Bindings: Bindings }>();
 
@@ -112,7 +113,7 @@ async function getSubscriptionStatus(c: any) {
           userSubscription.status === "active" &&
           userSubscription.currentPeriodEnd > Date.now(),
       },
-      plan: userSubscription.planId,
+      plan: normalizePlanId(userSubscription.planId),
       status: userSubscription.status,
     });
   } catch (error) {
@@ -147,9 +148,17 @@ subscription.post("/checkout", authMiddleware, async (c) => {
     const baseUrl =
       c.env.APP_URL || "https://gitportrait.refined-x.workers.dev";
 
+    const basePlanId = normalizePlanId(body.planId);
+    if (basePlanId === "free") {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "Invalid plan");
+    }
+
+    const interval = body.isYearly ? "year" : "month";
+    const planKey = toPlanKey(basePlanId, interval);
+
     const result = await subscriptionService.createCheckoutSession(
       user.id,
-      body.planId,
+      planKey,
       body.isYearly || false,
       `${baseUrl}/dashboard?subscription=success`,
       `${baseUrl}/dashboard?subscription=canceled`

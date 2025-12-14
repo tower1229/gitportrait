@@ -12,7 +12,8 @@ import {
   type UserSubscription,
 } from "../db/schema";
 import Stripe from "stripe";
-import { createStripeClient, getStripePriceId } from "./client";
+import { createStripeClient } from "./client";
+import { subscriptionPlans } from "../db/schema";
 
 /**
  * SubscriptionService class
@@ -89,6 +90,16 @@ export class SubscriptionService {
     }
 
     try {
+      // Block duplicate active subscriptions
+      const existing = await this.getUserSubscription(userId);
+      if (
+        existing &&
+        existing.status === "active" &&
+        existing.currentPeriodEnd > Date.now()
+      ) {
+        return { url: null, error: "You already have an active subscription" };
+      }
+
       // Get user
       const user = await this.db
         .select()
@@ -100,10 +111,26 @@ export class SubscriptionService {
         return { url: null, error: "User not found" };
       }
 
-      // Get price ID
-      const priceId = getStripePriceId(planId, isYearly);
-      if (!priceId) {
+      // Get price ID from subscription plan config (D1)
+      const expectedInterval = isYearly ? "year" : "month";
+      const planRows = await this.db
+        .select()
+        .from(subscriptionPlans)
+        .where(eq(subscriptionPlans.id, planId))
+        .limit(1);
+
+      if (!planRows.length) {
         return { url: null, error: "Invalid plan" };
+      }
+
+      const plan = planRows[0];
+      if (plan.interval !== expectedInterval) {
+        return { url: null, error: "Plan interval not configured" };
+      }
+
+      const priceId = plan.stripePriceId || "";
+      if (!priceId) {
+        return { url: null, error: "Stripe price is not configured" };
       }
 
       // Create Stripe checkout session
@@ -201,19 +228,52 @@ export class SubscriptionService {
   private async handleCheckoutCompleted(
     session: Stripe.Checkout.Session
   ): Promise<void> {
-    const userId = session.metadata?.userId;
-    const planId = session.metadata?.planId;
-
-    if (!userId || !planId) {
-      console.error("Missing userId or planId in checkout session metadata");
+    if (!this.stripe) {
+      console.error("Stripe not configured in webhook handler");
       return;
+    }
+
+    const userId = session.metadata?.userId || session.client_reference_id || "";
+    let planId = session.metadata?.planId || "";
+
+    // Fetch line items to reliably obtain the price id (webhook payload doesn't include it by default)
+    let priceId = "";
+    try {
+      const items = await this.stripe.checkout.sessions.listLineItems(session.id, {
+        limit: 1,
+      });
+      const first = items.data[0];
+      priceId = (first?.price?.id as string) || "";
+    } catch (e) {
+      console.error("Failed to fetch checkout session line items:", e);
     }
 
     const stripeSubscriptionId = session.subscription as string;
     const stripeCustomerId = session.customer as string;
 
-    // Get priceId from session
-    const priceId = session.line_items?.data[0]?.price?.id || "";
+    // If planId missing, map from priceId -> planId using D1 config
+    if (!planId && priceId) {
+      try {
+        const mapped = await this.db
+          .select()
+          .from(subscriptionPlans)
+          .where(eq(subscriptionPlans.stripePriceId, priceId))
+          .limit(1);
+        planId = mapped[0]?.id || "";
+      } catch (e) {
+        console.error("Failed to map priceId to planId:", e);
+      }
+    }
+
+    if (!userId || !planId) {
+      console.error("Missing userId or planId for checkout completion", {
+        sessionId: session.id,
+        userId,
+        planId,
+        priceId,
+      });
+      return;
+    }
 
     // Create or update subscription in database
     await this.db
@@ -222,7 +282,7 @@ export class SubscriptionService {
         id: crypto.randomUUID(),
         userId,
         planId,
-        priceId,
+        priceId: priceId || "unknown",
         status: "active",
         currentPeriodStart: Date.now(),
         currentPeriodEnd: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30 days

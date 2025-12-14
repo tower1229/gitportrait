@@ -6,6 +6,7 @@ import { eq, and, desc, sql } from "drizzle-orm";
 import { shareLinks, shareLinkPvDaily, shareLinkPvTotal } from "../../services/db/schema";
 import { createUserDataService } from "../../services/user-data-service";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
+import { normalizePlanId } from "../../shared/constants/subscription";
 
 const share = new Hono<{ Bindings: Bindings }>();
 
@@ -189,10 +190,11 @@ share.get("/links", authMiddleware, async (c) => {
     );
     const subscription = await subscriptionService.getUserSubscription(user.id);
 
+    const planId = normalizePlanId(subscription?.planId);
     const isPro =
       subscription?.status === "active" &&
       subscription?.currentPeriodEnd > now &&
-      (subscription?.planId === "pro" || subscription?.planId === "premium");
+      (planId === "pro" || planId === "premium");
 
     if (isPro) {
       // Find links expiring within 7 days and renew them

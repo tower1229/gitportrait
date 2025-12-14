@@ -12,6 +12,7 @@ import type { Bindings } from "../../worker/index";
 import { userSettings, contributeDatas } from "../../services/db/schema";
 import { createSubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
+import { normalizePlanId } from "../../shared/constants/subscription";
 
 const settings = new Hono<{ Bindings: Bindings }>();
 
@@ -65,7 +66,7 @@ settings.get("/", authMiddleware, async (c) => {
 
     const plan =
       userSubscription?.status === "active"
-        ? (userSubscription.planId as "free" | "pro" | "premium")
+        ? (normalizePlanId(userSubscription.planId) as "free" | "pro" | "premium")
         : "free";
 
     // Get contribution data for lastUpdated, updateStatus, and lastFullUpdate
@@ -204,7 +205,7 @@ settings.put("/", authMiddleware, async (c) => {
 
     const plan =
       userSubscription?.status === "active"
-        ? (userSubscription.planId as "free" | "pro" | "premium")
+        ? (normalizePlanId(userSubscription.planId) as "free" | "pro" | "premium")
         : "free";
 
     // Get contribution data for lastUpdated, updateStatus, and lastFullUpdate

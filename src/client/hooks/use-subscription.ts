@@ -1,6 +1,7 @@
 import useSWR from "swr";
 import { useAuth } from "./use-auth";
 import { fetcher, swrConfigs } from "@/lib/swr-config";
+import { normalizePlanId } from "@/constants/subscription";
 
 type SubscriptionStatusResponse =
   | {
@@ -61,10 +62,11 @@ export function useSubscription(): UseSubscriptionResult {
   );
 
   const isSubscribed = subscription?.success === true && subscription.status === "active";
-  const planId =
+  const rawPlanId =
     subscription?.success === true ? String(subscription.plan || "free") : "free";
-  const isPro = isSubscribed && planId.toLowerCase() === "pro";
-  const isPremium = isSubscribed && planId.toLowerCase() === "premium";
+  const planId = normalizePlanId(rawPlanId);
+  const isPro = isSubscribed && planId === "pro";
+  const isPremium = isSubscribed && planId === "premium";
 
   const canUseFeature = (feature: string): boolean => {
     if (subscription?.success !== true || subscription.status !== "active") return false;

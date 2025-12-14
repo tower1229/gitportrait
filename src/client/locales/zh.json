@@ -30,9 +30,18 @@
     "shareCard": "分享卡片",
     "generatePortrait": "生成画像",
     "upgradePro": "升级 Pro",
+    "manageSubscription": "管理订阅",
     "learnMore": "了解更多",
     "generateMyCard": "生成我的卡片",
     "viewRankings": "查看排名"
+  },
+  "subscription": {
+    "currentPlan": "当前方案",
+    "included": "已包含",
+    "upgradeNow": "立即升级",
+    "redirecting": "正在跳转…",
+    "alreadySubscribed": "您已拥有有效订阅",
+    "stripeNotConfigured": "未配置 Stripe 价格（Price ID）"
   },
   "auth": {
     "signInWithGitHub": "使用 GitHub 登录",

@@ -38,7 +38,8 @@
         "quota:status": "npx tsx scripts/reset-quotas.ts status",
         "quota:reset-brief": "npx tsx scripts/reset-quotas.ts brief",
         "quota:reset-refresh": "npx tsx scripts/reset-quotas.ts refresh",
-        "quota:reset-all": "npx tsx scripts/reset-quotas.ts all"
+        "quota:reset-all": "npx tsx scripts/reset-quotas.ts all",
+        "stripe:sync-plans": "npx tsx scripts/sync-stripe-plans.ts"
     },
     "dependencies": {
         "@radix-ui/react-dropdown-menu": "^2.1.16",

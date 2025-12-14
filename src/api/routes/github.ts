@@ -6,6 +6,7 @@ import { createSubscriptionService } from "../../services/stripe/subscription";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import { contributeDatas } from "../../services/db/schema";
+import { normalizePlanId } from "../../shared/constants/subscription";
 import {
   createGitHubService,
   createGitHubExtendedService,
@@ -41,7 +42,7 @@ async function assertManualRefreshAllowed(
     !!subscription &&
     subscription.status === "active" &&
     subscription.currentPeriodEnd > Date.now();
-  const planId = subscription?.planId?.toLowerCase() || "free";
+  const planId = normalizePlanId(subscription?.planId);
   const isPro = isActive && (planId === "pro" || planId === "premium");
 
   if (!isPro) {

@@ -23,6 +23,16 @@ export interface PortalSessionResponse {
   url: string;
 }
 
+export interface SubscriptionCheckoutParams {
+  planId: string;
+  isYearly?: boolean;
+}
+
+export interface SubscriptionCheckoutResponse {
+  success: boolean;
+  checkoutUrl: string;
+}
+
 /**
  * Create a Stripe checkout session and redirect to payment page
  */
@@ -78,4 +88,26 @@ export async function redirectToBillingPortal(
     console.error("Billing portal error:", error);
     throw error;
   }
+}
+
+/**
+ * Create a subscription checkout session via backend (planId-based),
+ * and redirect to Stripe Checkout.
+ *
+ * This avoids hardcoding Stripe Price IDs in the client.
+ */
+export async function redirectToSubscriptionCheckout({
+  planId,
+  isYearly,
+}: SubscriptionCheckoutParams): Promise<void> {
+  const res = await apiPost<SubscriptionCheckoutResponse>(
+    "/api/subscription/checkout",
+    { planId, isYearly: Boolean(isYearly) }
+  );
+
+  if (!res.checkoutUrl) {
+    throw new Error("No checkout URL returned from server");
+  }
+
+  window.location.href = res.checkoutUrl;
 }

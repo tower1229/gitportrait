@@ -9,6 +9,7 @@ import { useSubscription } from "../hooks/use-subscription";
 import { useSettings } from "../hooks/use-settings";
 import { useTranslation } from "react-i18next";
 import { apiPost } from "@/lib/api-client";
+import { redirectToBillingPortal } from "@/lib/stripe-client";
 import toast from "react-hot-toast";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -31,6 +32,7 @@ export function Settings() {
   const { settings, isLoading, updateSettings, isSaving, refresh } = useSettings();
   const { t, i18n } = useTranslation();
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isOpeningBilling, setIsOpeningBilling] = useState(false);
 
   // Handle GitHub data refresh (Pro only)
   const handleRefresh = async () => {
@@ -48,6 +50,19 @@ export function Settings() {
       toast.error(message);
     } finally {
       setIsRefreshing(false);
+    }
+  };
+
+  const handleManageSubscription = async () => {
+    if (!isPro) return;
+    try {
+      setIsOpeningBilling(true);
+      await redirectToBillingPortal("/setting");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : t("errors.serverError");
+      toast.error(message);
+    } finally {
+      setIsOpeningBilling(false);
     }
   };
 
@@ -305,12 +320,24 @@ export function Settings() {
                       : t("settings.account.freePlan")}
                   </p>
                 </div>
-                {!isPro && (
+                {!isPro ? (
                   <Link to="/subscription" className="btn btn-primary btn-sm gap-2">
                     <Crown className="w-4 h-4" />
                     {t("cta.upgradePro")}
                     <ChevronRight className="w-4 h-4" />
                   </Link>
+                ) : (
+                  <button
+                    onClick={handleManageSubscription}
+                    className="btn btn-outline btn-sm gap-2"
+                    disabled={isOpeningBilling}
+                  >
+                    <Crown className="w-4 h-4" />
+                    {isOpeningBilling
+                      ? t("subscription.redirecting")
+                      : t("cta.manageSubscription")}
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
                 )}
               </div>
 

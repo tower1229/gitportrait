@@ -1,6 +1,85 @@
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { useState } from "react";
+import toast from "react-hot-toast";
+
+import { useAuth } from "@/hooks/use-auth";
+import { useSubscription } from "@/hooks/use-subscription";
+import { useSubscriptionPlans } from "@/hooks/use-subscription-plans";
+import {
+  redirectToBillingPortal,
+  redirectToSubscriptionCheckout,
+} from "@/lib/stripe-client";
+import { normalizePlanId } from "@/constants/subscription";
 
 export function Subscription() {
+  const { t } = useTranslation();
+  const { isAuthenticated, signIn } = useAuth();
+  const { isPro, isPremium } = useSubscription();
+  const { plans } = useSubscriptionPlans();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [billingInterval, setBillingInterval] = useState<"month" | "year">(
+    "month"
+  );
+
+  const isPaid = isPro || isPremium;
+
+  const proMonthly = plans.find(
+    (p) => normalizePlanId(p.id) === "pro" && p.interval === "month"
+  );
+  const proYearly = plans.find(
+    (p) => normalizePlanId(p.id) === "pro" && p.interval === "year"
+  );
+
+  const displayedProPlan = billingInterval === "year" ? proYearly : proMonthly;
+  const displayedProPrice = displayedProPlan?.price ?? (billingInterval === "year" ? 3600 : 900);
+
+  const formattedProPrice = (displayedProPrice / 100).toFixed(0);
+
+  const handleUpgrade = async () => {
+    if (!isAuthenticated) {
+      toast.error(t("auth.signInRequired"));
+      signIn();
+      return;
+    }
+
+    if (isPaid) {
+      toast(t("subscription.alreadySubscribed"));
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      await redirectToSubscriptionCheckout({
+        planId: "pro",
+        isYearly: billingInterval === "year",
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : t("errors.serverError");
+      toast.error(message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleManage = async () => {
+    if (!isAuthenticated) {
+      toast.error(t("auth.signInRequired"));
+      signIn();
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      await redirectToBillingPortal("/setting");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : t("errors.serverError");
+      toast.error(message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="text-center mb-12">
@@ -46,7 +125,7 @@ export function Subscription() {
 
             <div className="card-actions justify-center mt-8">
               <Link to="/git-card" className="btn btn-outline btn-block">
-                Current Plan
+                {isPaid ? t("subscription.included") : t("subscription.currentPlan")}
               </Link>
             </div>
           </div>
@@ -59,7 +138,31 @@ export function Subscription() {
               <h2 className="card-title text-2xl">Pro</h2>
               <span className="badge badge-secondary">Popular</span>
             </div>
-            <p className="text-4xl font-bold mt-4">$9<span className="text-base font-normal opacity-70">/month</span></p>
+            <p className="text-4xl font-bold mt-4">
+              ${formattedProPrice}
+              <span className="text-base font-normal opacity-70">
+                /{billingInterval}
+              </span>
+            </p>
+
+            <div className="mt-4 flex justify-center">
+              <div className="join">
+                <button
+                  className={`btn btn-sm join-item ${billingInterval === "month" ? "btn-secondary" : "btn-ghost"}`}
+                  onClick={() => setBillingInterval("month")}
+                  disabled={isSubmitting}
+                >
+                  Monthly
+                </button>
+                <button
+                  className={`btn btn-sm join-item ${billingInterval === "year" ? "btn-secondary" : "btn-ghost"}`}
+                  onClick={() => setBillingInterval("year")}
+                  disabled={isSubmitting}
+                >
+                  Yearly
+                </button>
+              </div>
+            </div>
 
             <ul className="mt-6 space-y-3">
               <li className="flex items-center gap-2">
@@ -89,9 +192,27 @@ export function Subscription() {
             </ul>
 
             <div className="card-actions justify-center mt-8">
-              <button className="btn btn-secondary btn-block">
-                Upgrade Now
-              </button>
+              {isPaid ? (
+                <button
+                  className="btn btn-secondary btn-block"
+                  onClick={handleManage}
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting
+                    ? t("subscription.redirecting")
+                    : t("cta.manageSubscription")}
+                </button>
+              ) : (
+                <button
+                  className="btn btn-secondary btn-block"
+                  onClick={handleUpgrade}
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting
+                    ? t("subscription.redirecting")
+                    : t("subscription.upgradeNow")}
+                </button>
+              )}
             </div>
           </div>
         </div>
