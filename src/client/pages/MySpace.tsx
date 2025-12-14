@@ -9,7 +9,6 @@
  */
 
 import { useAuth } from "../hooks/use-auth";
-import { useShareStats } from "../hooks/use-share-stats";
 import { useShareLinks } from "../hooks/use-share-links";
 import { usePortrait } from "../hooks/use-portrait";
 import {
@@ -22,15 +21,6 @@ import { LogIn } from "lucide-react";
 
 export function MySpace() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
-
-  // Fetch all data in parallel
-  const {
-    totalPv,
-    topLinks: pvTopLinks,
-    isLoading: pvLoading,
-    error: pvError,
-    refresh: refreshPv,
-  } = useShareStats();
 
   const {
     links,
@@ -112,27 +102,27 @@ export function MySpace() {
 
         {/* Impact Section - Stats Grid */}
         <ImpactSection
-          totalPv={totalPv}
-          topLinks={pvTopLinks}
-          pvLoading={pvLoading}
-          pvError={pvError ?? null}
-          onRefreshPv={refreshPv}
-        />
-
-        {/* Manage Section - Links & Portraits */}
-        <ManageSection
           links={links}
           linksLoading={linksLoading}
           linksError={linksError}
-          onRevokeLink={revokeLink}
-          isRevoking={isRevoking}
-          onRefreshLinks={refreshLinks}
-          portraits={portraits}
-          portraitsLoading={portraitsLoading}
-          portraitsError={portraitsError}
-          onPinPortrait={pinPortrait}
-          onRefreshPortraits={refreshPortraits}
         />
+
+        {/* Manage Section - Links & Portraits */}
+        <div id="manage">
+          <ManageSection
+            links={links}
+            linksLoading={linksLoading}
+            linksError={linksError}
+            onRevokeLink={revokeLink}
+            isRevoking={isRevoking}
+            onRefreshLinks={refreshLinks}
+            portraits={portraits}
+            portraitsLoading={portraitsLoading}
+            portraitsError={portraitsError}
+            onPinPortrait={pinPortrait}
+            onRefreshPortraits={refreshPortraits}
+          />
+        </div>
       </div>
     </div>
   );

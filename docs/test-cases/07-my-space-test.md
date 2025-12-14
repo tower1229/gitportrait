@@ -72,6 +72,19 @@
 | D-03 | 删除他人的链接    | 目标链接属于其他用户  | DELETE 他人的链接             | 链接不会被删除（权限检查）         |
 | D-04 | 删除不存在的链接  | 无                    | DELETE 无效 token             | 返回成功（幂等操作）               |
 
+### 2.5 GET /api/share/analytics（v1.1 PV Analysis Panel）
+
+| ID     | 用例名称                     | 前置条件                     | 测试步骤                                             | 预期结果                                                                 |
+| ------ | ---------------------------- | ---------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------ |
+| AN-01  | 未登录获取 analytics         | 用户未登录                   | GET `/api/share/analytics?range=30d`                 | 返回 401 Unauthorized                                                    |
+| AN-02  | 默认 range=30d               | 用户已登录                   | GET `/api/share/analytics`                           | 返回 success=true，data.range.days=30                                    |
+| AN-03  | range 切换支持               | 用户已登录                   | 分别请求 `range=7d/30d/90d/365d`                     | 返回 success=true，data.range.days 对应 7/30/90/365                       |
+| AN-04  | 不支持 custom / 非法 range   | 用户已登录                   | GET `/api/share/analytics?range=custom` / `range=1d` | 返回 400 Bad Request（提示 Supported: 7d, 30d, 90d, 365d）               |
+| AN-05  | 趋势图零填充                 | 用户已登录，有断档日期数据    | GET `/api/share/analytics?range=30d`                 | data.series 按日连续（days 条），缺失日期 pv=0                           |
+| AN-06  | prev=0 时 changePct 为空     | 用户已登录，上一周期无 PV     | GET `/api/share/analytics?range=7d`                  | data.summary.changePct 为 null（前端应展示 `—`）                         |
+| AN-07  | linkToken drilldown 正常返回 | 用户已登录，有该 token 的链接 | GET `/api/share/analytics?range=30d&linkToken=XXXX`  | 返回 linkSeries（按日连续）+ linkSummary（含 totalPv/prevTotalPv/changePct/last7dPv） |
+| AN-08  | linkToken 不存在/不属于用户  | 用户已登录                   | GET `/api/share/analytics?range=30d&linkToken=BAD`   | 返回 404 Not Found                                                      |
+
 ### 2.7 GET /api/ai/portrait/history
 
 | ID   | 用例名称     | 前置条件                | 测试步骤                 | 预期结果                                    |
@@ -109,15 +122,17 @@
 | AC-02 | 已登录访问         | 用户已登录   | 访问 `/my-space`     | 正常显示 My Space 页面                |
 | AC-03 | 从 dashboard 跳转  | 用户已登录   | 访问 `/dashboard`    | 自动重定向到 `/my-space`              |
 
-### 3.2 PV Summary 模块
+### 3.2 PV Analysis Panel（v1.1）
 
-| ID    | 用例名称         | 前置条件           | 测试步骤          | 预期结果                              |
-| ----- | ---------------- | ------------------ | ----------------- | ------------------------------------- |
-| PV-01 | 显示 Total PV    | 有 PV 数据         | 访问 My Space     | 正确显示 Total PV 数字                |
-| PV-02 | 显示 Top Links   | 有多个链接 PV 数据 | 访问 My Space     | 显示 Top 1-3 链接及其 PV              |
-| PV-03 | 无数据空状态     | 无 Share Links     | 访问 My Space     | 显示空状态提示                        |
-| PV-04 | Loading 状态     | 首次加载           | 访问 My Space     | 显示骨架屏                            |
-| PV-05 | 加载失败         | 模拟 API 失败      | 访问 My Space     | 显示错误提示 + Retry 按钮             |
+| ID     | 用例名称                     | 前置条件                                | 测试步骤                                  | 预期结果                                                                 |
+| ------ | ---------------------------- | --------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------ |
+| PA-01  | 默认显示 30d                 | 用户已登录                              | 访问 My Space                              | PV Analysis 默认 range=30d，展示 KPI/趋势图/Top links                     |
+| PA-02  | range 切换（固定枚举）       | 用户已登录                              | 点击 `7d/30d/90d/365d`                    | KPI 与图表更新（请求 `/api/share/analytics?range=...`），不出现 custom UI |
+| PA-03  | prev=0 时 change% 展示为 `—` | 用户已登录，上一周期 PV=0               | 访问 My Space                              | change% 位置显示 `—`                                                     |
+| PA-04  | 趋势图包含 0 PV 的日期       | 用户有断档日期 PV 数据                   | 访问 My Space                              | 图表连续显示（缺失日期也有点，PV=0）                                     |
+| PA-05  | Top links 表格 + drilldown   | 用户有 links + PV                        | 点击 Top links 行                          | 展开 drilldown，展示 linkSummary + linkSeries 折线图                      |
+| PA-06  | Drilldown 关闭               | 已打开某条 link drilldown               | 再次点击同一行或点 Close                   | drilldown 收起                                                           |
+| PA-07  | analytics 失败模块级降级     | 模拟 `/api/share/analytics` 返回失败    | 刷新 My Space                              | PV Analysis 显示错误态 + Retry，PV Summary/Manage/Pinned 不受影响         |
 
 ### 3.4 Share Links 模块
 
@@ -197,7 +212,7 @@
 
 | ID     | 用例名称               | 测试步骤                     | 预期结果                              |
 | ------ | ---------------------- | ---------------------------- | ------------------------------------- |
-| DG-01  | PV 模块失败            | 模拟 /share/stats 失败       | PV 区显示错误，其他模块正常           |
+| DG-02  | PV Analysis 模块失败   | 模拟 /share/analytics 失败   | PV Analysis 显示错误，其他模块正常    |
 | DG-03  | Portrait 模块失败      | 模拟 /portrait/history 失败  | Portrait 区显示错误，其他正常         |
 | DG-04  | 多模块同时失败         | 模拟多个 API 失败            | 各模块独立显示错误，主 CTA 仍可用     |
 

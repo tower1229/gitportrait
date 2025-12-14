@@ -2,8 +2,8 @@ import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { drizzle } from "drizzle-orm/d1";
-import { eq, and, desc } from "drizzle-orm";
-import { shareLinks, shareLinkPvTotal } from "../../services/db/schema";
+import { eq, and, desc, sql } from "drizzle-orm";
+import { shareLinks, shareLinkPvDaily, shareLinkPvTotal } from "../../services/db/schema";
 import { createUserDataService } from "../../services/user-data-service";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 
@@ -96,6 +96,69 @@ share.post("/create", authMiddleware, createShareLink); // Alias for /api/share/
 // Constants for expiration
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+// =================================================================
+// v1.1: PV Analytics helpers
+// =================================================================
+
+type AnalyticsRange = "7d" | "30d" | "90d" | "365d";
+
+function formatUtcDate(date: Date): string {
+  // YYYY-MM-DD in UTC
+  return date.toISOString().slice(0, 10);
+}
+
+function addDaysUtc(dateUtc: string, days: number): string {
+  const d = new Date(`${dateUtc}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return formatUtcDate(d);
+}
+
+function getTodayUtc(): string {
+  return formatUtcDate(new Date());
+}
+
+function parseRangeDays(range: AnalyticsRange): number {
+  switch (range) {
+    case "7d":
+      return 7;
+    case "30d":
+      return 30;
+    case "90d":
+      return 90;
+    case "365d":
+      return 365;
+  }
+}
+
+function buildDateSeriesFilled(
+  fromUtc: string,
+  toUtc: string,
+  points: Array<{ dateUtc: string; pv: number }>
+): Array<{ dateUtc: string; pv: number }> {
+  const map = new Map(points.map((p) => [p.dateUtc, p.pv]));
+  const series: Array<{ dateUtc: string; pv: number }> = [];
+
+  let cursor = fromUtc;
+  while (cursor <= toUtc) {
+    series.push({ dateUtc: cursor, pv: map.get(cursor) ?? 0 });
+    cursor = addDaysUtc(cursor, 1);
+  }
+
+  return series;
+}
+
+function calcChangePct(cur: number, prev: number): number | null {
+  if (prev === 0) return null;
+  const pct = ((cur - prev) / prev) * 100;
+  return Math.round(pct * 10) / 10; // 1 decimal
+}
+
+function calcSharePct(part: number, total: number): number {
+  if (total === 0) return 0;
+  const pct = (part / total) * 100;
+  return Math.round(pct * 10) / 10; // 1 decimal
+}
 
 // GET /api/share/links - List user's share links
 // PRD-07: Pro users get auto-renewed when accessing this endpoint
@@ -282,12 +345,219 @@ share.get("/stats", authMiddleware, async (c) => {
   }
 });
 
+// GET /api/share/analytics - PV analytics for My Space (v1.1)
+// NOTE: Must be defined BEFORE /:token to avoid being caught by the wildcard
+share.get("/analytics", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    const rangeRaw = (c.req.query("range") || "30d") as string;
+    const linkToken = c.req.query("linkToken");
+
+    const allowedRanges: AnalyticsRange[] = ["7d", "30d", "90d", "365d"];
+    if (!allowedRanges.includes(rangeRaw as AnalyticsRange)) {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Invalid range. Supported: 7d, 30d, 90d, 365d"
+      );
+    }
+
+    const range = rangeRaw as AnalyticsRange;
+    const days = parseRangeDays(range);
+
+    const toUtc = getTodayUtc();
+    const fromUtc = addDaysUtc(toUtc, -(days - 1));
+
+    const prevToUtc = addDaysUtc(fromUtc, -1);
+    const prevFromUtc = addDaysUtc(prevToUtc, -(days - 1));
+
+    const db = drizzle(c.env.DB);
+    const now = Date.now();
+
+    // Active links count
+    const activeLinksCountRow = await db
+      .select({
+        count: sql<number>`count(*)`.mapWith(Number),
+      })
+      .from(shareLinks)
+      .where(and(eq(shareLinks.userId, user.id), sql`${shareLinks.expiresAt} > ${now}`))
+      .get();
+
+    const activeLinksCount = activeLinksCountRow?.count ?? 0;
+
+    // Overall totals (current vs previous period) from pv_daily
+    const curTotalExpr = sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${fromUtc} and ${shareLinkPvDaily.dateUtc} <= ${toUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
+      Number
+    );
+    const prevTotalExpr = sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${prevFromUtc} and ${shareLinkPvDaily.dateUtc} <= ${prevToUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
+      Number
+    );
+
+    const totalsRow = await db
+      .select({
+        totalPv: curTotalExpr,
+        prevTotalPv: prevTotalExpr,
+      })
+      .from(shareLinkPvDaily)
+      .where(
+        and(
+          eq(shareLinkPvDaily.userId, user.id),
+          sql`${shareLinkPvDaily.dateUtc} >= ${prevFromUtc} AND ${shareLinkPvDaily.dateUtc} <= ${toUtc}`
+        )
+      )
+      .get();
+
+    const totalPv = totalsRow?.totalPv ?? 0;
+    const prevTotalPv = totalsRow?.prevTotalPv ?? 0;
+
+    // Trend series (all links aggregated by day, current period only)
+    const seriesRows = await db
+      .select({
+        dateUtc: shareLinkPvDaily.dateUtc,
+        pv: sql<number>`coalesce(sum(${shareLinkPvDaily.pvCount}), 0)`.mapWith(Number),
+      })
+      .from(shareLinkPvDaily)
+      .where(
+        and(
+          eq(shareLinkPvDaily.userId, user.id),
+          sql`${shareLinkPvDaily.dateUtc} >= ${fromUtc} AND ${shareLinkPvDaily.dateUtc} <= ${toUtc}`
+        )
+      )
+      .groupBy(shareLinkPvDaily.dateUtc)
+      .orderBy(shareLinkPvDaily.dateUtc);
+
+    const series = buildDateSeriesFilled(fromUtc, toUtc, seriesRows);
+
+    // Top links (pvTotal + prevPvTotal) based on pv_daily
+    const curPvExpr = sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${fromUtc} and ${shareLinkPvDaily.dateUtc} <= ${toUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
+      Number
+    );
+    const prevPvExpr = sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${prevFromUtc} and ${shareLinkPvDaily.dateUtc} <= ${prevToUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
+      Number
+    );
+
+    const topLinkRows = await db
+      .select({
+        linkId: shareLinkPvDaily.linkId,
+        linkToken: shareLinks.linkToken,
+        pvTotal: curPvExpr,
+        prevPvTotal: prevPvExpr,
+      })
+      .from(shareLinkPvDaily)
+      .innerJoin(shareLinks, eq(shareLinkPvDaily.linkId, shareLinks.id))
+      .where(
+        and(
+          eq(shareLinkPvDaily.userId, user.id),
+          sql`${shareLinkPvDaily.dateUtc} >= ${prevFromUtc} AND ${shareLinkPvDaily.dateUtc} <= ${toUtc}`
+        )
+      )
+      .groupBy(shareLinkPvDaily.linkId, shareLinks.linkToken)
+      .orderBy(desc(curPvExpr))
+      .limit(10);
+
+    const topLinks = topLinkRows
+      .filter((r) => r.pvTotal > 0)
+      .map((r) => ({
+        linkToken: r.linkToken,
+        pvTotal: r.pvTotal,
+        sharePct: calcSharePct(r.pvTotal, totalPv),
+        prevPvTotal: r.prevPvTotal,
+        changePct: calcChangePct(r.pvTotal, r.prevPvTotal),
+      }));
+
+    const bestLink = topLinks.length
+      ? { linkToken: topLinks[0].linkToken, pvTotal: topLinks[0].pvTotal }
+      : null;
+
+    const responseData: Record<string, unknown> = {
+      range: { fromUtc, toUtc, days },
+      summary: {
+        totalPv,
+        prevTotalPv,
+        changePct: calcChangePct(totalPv, prevTotalPv),
+        activeLinksCount,
+        bestLink,
+      },
+      series,
+      topLinks,
+    };
+
+    // Optional drilldown for a single link
+    if (linkToken) {
+      const link = await db
+        .select({ id: shareLinks.id })
+        .from(shareLinks)
+        .where(and(eq(shareLinks.userId, user.id), eq(shareLinks.linkToken, linkToken)))
+        .get();
+
+      if (!link) {
+        return errorResponse(c, HttpStatus.NOT_FOUND, "Share link not found");
+      }
+
+      const linkSeriesRows = await db
+        .select({
+          dateUtc: shareLinkPvDaily.dateUtc,
+          pv: sql<number>`coalesce(sum(${shareLinkPvDaily.pvCount}), 0)`.mapWith(Number),
+        })
+        .from(shareLinkPvDaily)
+        .where(
+          and(
+            eq(shareLinkPvDaily.userId, user.id),
+            eq(shareLinkPvDaily.linkId, link.id),
+            sql`${shareLinkPvDaily.dateUtc} >= ${fromUtc} AND ${shareLinkPvDaily.dateUtc} <= ${toUtc}`
+          )
+        )
+        .groupBy(shareLinkPvDaily.dateUtc)
+        .orderBy(shareLinkPvDaily.dateUtc);
+
+      const linkSeries = buildDateSeriesFilled(fromUtc, toUtc, linkSeriesRows);
+
+      const linkTotalsRow = await db
+        .select({
+          totalPv: curTotalExpr,
+          prevTotalPv: prevTotalExpr,
+        })
+        .from(shareLinkPvDaily)
+        .where(
+          and(
+            eq(shareLinkPvDaily.userId, user.id),
+            eq(shareLinkPvDaily.linkId, link.id),
+            sql`${shareLinkPvDaily.dateUtc} >= ${prevFromUtc} AND ${shareLinkPvDaily.dateUtc} <= ${toUtc}`
+          )
+        )
+        .get();
+
+      const linkTotalPv = linkTotalsRow?.totalPv ?? 0;
+      const linkPrevTotalPv = linkTotalsRow?.prevTotalPv ?? 0;
+
+      const last7FromCandidate = addDaysUtc(toUtc, -6);
+      const last7From = last7FromCandidate < fromUtc ? fromUtc : last7FromCandidate;
+      const last7dPv = linkSeries
+        .filter((p) => p.dateUtc >= last7From)
+        .reduce((sum, p) => sum + p.pv, 0);
+
+      responseData.linkSeries = linkSeries;
+      responseData.linkSummary = {
+        totalPv: linkTotalPv,
+        prevTotalPv: linkPrevTotalPv,
+        changePct: calcChangePct(linkTotalPv, linkPrevTotalPv),
+        last7dPv,
+      };
+    }
+
+    return c.json({ success: true, data: responseData });
+  } catch (error) {
+    return handleError(c, error, "Failed to get analytics");
+  }
+});
+
 // GET /api/share/:token - Get share link data for rendering (public, used by SharedCard page)
 share.get("/:token", optionalAuthMiddleware, async (c) => {
   const { token } = c.req.param();
 
   // Skip if token matches reserved paths (fallback safety check)
-  if (["links", "stats", "validate", "create", "user"].includes(token)) {
+  if (["links", "stats", "analytics", "validate", "create", "user"].includes(token)) {
     return c.notFound();
   }
 
