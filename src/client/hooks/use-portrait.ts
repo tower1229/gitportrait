@@ -66,57 +66,32 @@ export interface GenerationResult {
 }
 
 /**
- * Portrait status response (for polling)
+ * History data (unwrapped by apiGet)
  */
-interface PortraitStatusResponse {
-  success: boolean;
-  data: {
-    portraitId: string;
-    status: PortraitStatus;
-    imageUrl?: string;
-    tagline?: string;
-    taglineZh?: string;
-    error?: string;
-    remainingQuota?: number;
-  };
+interface HistoryData {
+  items: PortraitHistoryItem[];
+  nextCursor?: string;
 }
 
 /**
- * History response
+ * Portrait status data (unwrapped by apiGet)
  */
-interface HistoryResponse {
-  success: boolean;
-  data: {
-    items: PortraitHistoryItem[];
-    nextCursor?: string;
-  };
+interface PortraitStatusData {
+  portraitId: string;
+  status: PortraitStatus;
+  imageUrl?: string;
+  tagline?: string;
+  taglineZh?: string;
+  error?: string;
+  remainingQuota?: number;
 }
 
 /**
- * Quota response
- */
-interface QuotaResponse {
-  success: boolean;
-  data: QuotaInfo;
-}
-
-/**
- * Generate image response
- */
-interface GenerateImageResponse {
-  success: boolean;
-  data: GenerationResult;
-}
-
-/**
- * Pin response
+ * Pin response data
  */
 interface PinResponse {
-  success: boolean;
-  data: {
-    portraitId: string;
-    pinned: boolean;
-  };
+  portraitId: string;
+  pinned: boolean;
 }
 
 // =================================================================
@@ -180,30 +155,30 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
   const [generationError, setGenerationError] = useState<string | null>(null);
 
-  // Fetch quota
+  // Fetch quota - apiGet unwraps response, so data is QuotaInfo directly
   const {
     data: quotaData,
     error: quotaError,
     isLoading: quotaLoading,
     mutate: mutateQuota,
-  } = useSWR<QuotaResponse>(
+  } = useSWR<QuotaInfo>(
     fetchQuota ? "/api/ai/portrait/quota" : null,
-    (url) => apiGet<QuotaResponse>(url),
+    (url) => apiGet<QuotaInfo>(url),
     {
       revalidateOnFocus: false,
       dedupingInterval: 5000,
     }
   );
 
-  // Fetch history
+  // Fetch history - apiGet unwraps response, so data is HistoryData directly
   const {
     data: historyData,
     error: historyError,
     isLoading: historyLoading,
     mutate: mutateHistory,
-  } = useSWR<HistoryResponse>(
+  } = useSWR<HistoryData>(
     fetchHistory ? "/api/ai/portrait/history" : null,
-    (url) => apiGet<HistoryResponse>(url),
+    (url) => apiGet<HistoryData>(url),
     {
       revalidateOnFocus: false,
     }
@@ -217,11 +192,12 @@ export function usePortrait(options: UsePortraitOptions = {}) {
 
     const pollStatus = async () => {
       try {
-        const response = await apiGet<PortraitStatusResponse>(
+        // apiGet unwraps response, so we get PortraitStatusData directly
+        const statusData = await apiGet<PortraitStatusData>(
           `/api/ai/portrait/status/${currentPortraitId}`
         );
 
-        const { status, imageUrl, error } = response.data;
+        const { status, imageUrl, error } = statusData;
         setCurrentStatus(status);
 
         if (status === "done" && imageUrl) {
@@ -262,12 +238,12 @@ export function usePortrait(options: UsePortraitOptions = {}) {
       setCurrentImageUrl(null);
 
       try {
-        const response = await apiPost<GenerateImageResponse>(
+        // apiPost unwraps response, so we get GenerationResult directly
+        const result = await apiPost<GenerationResult>(
           "/api/ai/portrait/generate-image",
           request
         );
 
-        const result = response.data;
         setCurrentPortraitId(result.portraitId);
         setCurrentStatus(result.status);
 
@@ -284,6 +260,7 @@ export function usePortrait(options: UsePortraitOptions = {}) {
         setGenerationError(
           err instanceof Error ? err.message : "Failed to generate image"
         );
+        setCurrentStatus("failed");
         setIsGenerating(false);
         return null;
       }
@@ -337,14 +314,14 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   }, []);
 
   return {
-    // Quota
-    quota: quotaData?.data ?? null,
+    // Quota - apiGet already unwraps the response, so quotaData is QuotaInfo directly
+    quota: quotaData ?? null,
     quotaLoading,
     quotaError: quotaError?.message ?? null,
 
-    // History
-    history: historyData?.data?.items ?? [],
-    historyNextCursor: historyData?.data?.nextCursor,
+    // History - apiGet already unwraps, so historyData is { items, nextCursor } directly
+    history: historyData?.items ?? [],
+    historyNextCursor: historyData?.nextCursor,
     historyLoading,
     historyError: historyError?.message ?? null,
 
@@ -355,10 +332,10 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     currentImageUrl,
     generationError,
 
-    // Derived states
-    canGenerate: quotaData?.data?.canGenerate ?? false,
-    isExhausted: quotaData?.data?.isExhausted ?? false,
-    showUpgrade: quotaData?.data?.showUpgrade ?? false,
+    // Derived states - quotaData is QuotaInfo directly
+    canGenerate: quotaData?.canGenerate ?? false,
+    isExhausted: quotaData?.isExhausted ?? false,
+    showUpgrade: quotaData?.showUpgrade ?? false,
 
     // Actions
     generateImage,

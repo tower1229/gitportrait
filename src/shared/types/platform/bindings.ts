@@ -96,7 +96,7 @@ export interface Bindings {
   // -------------------- AI Services - Image Generation (PRD-06) --------------------
   /** Google Gemini API Key */
   GEMINI_API_KEY: string;
-  /** Gemini Image Model (default: gemini-2.5-flash-preview-05-20) */
+  /** Gemini Image Model (default: gemini-2.5-flash-image) */
   GEMINI_IMAGE_MODEL?: string;
   /** Image Generation Timeout in ms */
   IMAGE_GENERATION_TIMEOUT?: string;

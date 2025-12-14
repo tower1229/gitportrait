@@ -66,7 +66,7 @@ interface GeminiResponse {
 // Constants
 // =================================================================
 
-const DEFAULT_MODEL = "gemini-2.5-flash-preview-05-20";
+const DEFAULT_MODEL = "gemini-2.5-flash-image";
 const DEFAULT_TIMEOUT = 60000; // 60 seconds for image generation
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 
