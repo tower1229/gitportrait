@@ -29,7 +29,7 @@
 ### 2.1 Goals
 
 - 在 Insights 提供"一键生图抽卡"：
-  - 消耗配额（Free daily 1；Pro monthly 100；regen 计入）
+  - 消耗配额（终生免费 3 次；Pro 额外月度 30 次；regen 计入）
   - 展示进度
   - 完成后得到 `imageUrl`
 - My Space 提供：
@@ -83,10 +83,28 @@
 
 ### 5.1 Rules（v1）
 
-| 用户类型 | 配额   | 重置周期 | 重置时间            |
-| -------- | ------ | -------- | ------------------- |
-| Free     | 1 次   | 每日     | UTC 00:00           |
-| Pro      | 100 次 | 每月     | 每月 1 号 UTC 00:00 |
+| 用户类型 | 免费终生额度 | 订阅月度额度 | 重置时间               |
+| -------- | ------------ | ------------ | ---------------------- |
+| Free     | 3 次         | -            | 不重置                 |
+| Pro      | 3 次         | 30 次/月     | 订阅周期开始时自动重置 |
+
+**订阅周期重置机制**：
+
+- Pro 用户的月度配额与 **Stripe 订阅周期** 挂钩，而非固定日历月
+- 复用 `user_subscriptions.current_period_start` 和 `current_period_end` 字段
+- 当 Stripe webhook 收到订阅续期事件时，会自动更新周期字段
+- 配额检查时判断当前时间是否在 `[period_start, period_end)` 区间内
+
+**示例**：
+
+- 用户 12 月 15 日购买 Pro → 月度配额周期为 12/15 ~ 1/14
+- 下次续费成功 → Stripe 更新周期为 1/15 ~ 2/14，月度配额自动重置
+
+**额度消耗优先级**：
+
+1. 优先消耗终生免费额度（3 次）
+2. 免费额度用尽后，Pro 用户消耗月度订阅额度（30 次/月）
+3. Free 用户免费额度用尽后无法继续生成
 
 - Regenerate：计入配额（与首次生成无区别）
 - 并发限制：同一用户同时只能有 1 个生成任务进行中
@@ -105,10 +123,22 @@
 
 **配额检查流程**：
 
-1. 读取 `user_quotas`，判断 `image_gen_period_start` 是否在当前周期内
-2. 如果不在当前周期 → 重置 `image_gen_used = 0`，更新 `period_start`
-3. 如果 `image_gen_used >= limit` → 返回 `429`
-4. 生成成功后 → `image_gen_used++`
+1. 读取 `user_quotas`，获取 `image_gen_lifetime_used`（终生已用）和 `image_gen_monthly_used`（月度已用）
+2. 检查终生免费额度：
+   - 如果 `image_gen_lifetime_used < 3` → 可使用免费额度，跳到步骤 5
+3. 如果免费额度已用完，检查 Pro 用户的月度订阅额度：
+   - 查询 `user_subscriptions` 获取 `current_period_start` 和 `current_period_end`
+   - 如果当前时间不在 `[period_start, period_end)` 区间内 → 订阅已过期，返回 `429`
+   - 如果 `image_gen_period_start` < `current_period_start`（新周期开始）→ 重置 `image_gen_monthly_used = 0`，更新 `image_gen_period_start = current_period_start`
+   - 如果 `image_gen_monthly_used >= 30` → 返回 `429`
+4. Free 用户免费额度用完 → 返回 `429`（提示升级 Pro）
+5. 生成成功后 → 根据消耗类型更新对应计数器
+
+**关键设计**：
+
+- `image_gen_period_start` 记录的是该用户**开始使用当前周期配额**的时间点
+- 与 `user_subscriptions.current_period_start` 比较可判断是否进入了新订阅周期
+- 无需定时任务，配额在用户请求时按需重置（Lazy Reset）
 
 **并发控制**：
 
@@ -359,7 +389,103 @@ interface ImageResponse {
 
 ---
 
-## 9. Analytics
+## 9. UI 交互规范
+
+### 9.1 UI 状态矩阵
+
+| 元素名称                | 可见条件                                       | 可用条件                   | 文案/样式变化                                                                                 |
+| ----------------------- | ---------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------- |
+| **Generate Image 按钮** | AI Brief status=`ready_prompt`                 | 配额未超额 && 无进行中任务 | 可用时 "Generate Image"；生成中 "Generating..." + spinner；超额时 "Quota Exceeded" + disabled |
+| **Regenerate 按钮**     | 已有至少一条 portrait 且 status=`done`         | 配额未超额 && 无进行中任务 | 可用时 "Regenerate"；超额时 "Quota Exceeded" + disabled                                       |
+| **Pin 按钮**            | portrait status=`done`                         | 总是可用                   | 未置顶时 "Pin"；已置顶时 "Unpin"                                                              |
+| **Copy 按钮**           | portrait status=`done`                         | imageUrl 存在              | "Copy"                                                                                        |
+| **Download 按钮**       | portrait status=`done`                         | imageUrl 存在              | "Download"                                                                                    |
+| **Cancel 按钮**         | 生成进行中（`generating_image` / `uploading`） | 总是可用                   | "Cancel"                                                                                      |
+
+### 9.2 状态流转图
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                        AI Portrait Draw 状态流转                     │
+└─────────────────────────────────────────────────────────────────────┘
+
+[AI Brief ready_prompt]
+        │
+        │ 用户点击 "Generate Image"
+        ▼
+┌───────────────────┐
+│ generating_image  │ ← 调用 Gemini Image API
+│   (展示进度条)     │
+└───────────────────┘
+        │
+        ├──── 成功 ────▶ ┌───────────────────┐
+        │                │    uploading      │ ← 写入 R2
+        │                │   (展示进度条)     │
+        │                └───────────────────┘
+        │                        │
+        │                        ├──── 成功 ────▶ ┌───────────────────┐
+        │                        │                │       done        │
+        │                        │                │ (展示图片+操作按钮) │
+        │                        │                └───────────────────┘
+        │                        │
+        │                        └──── 失败 ────▶ ┌───────────────────┐
+        │                                         │      failed       │
+        │                                         │ (R2写入失败提示)   │
+        │                                         └───────────────────┘
+        │
+        └──── 失败 ────▶ ┌───────────────────┐
+                         │      failed       │
+                         │ (上游生图失败提示) │
+                         └───────────────────┘
+                                 │
+                                 │ 用户点击 "Retry"
+                                 ▼
+                         [返回 generating_image]
+```
+
+### 9.3 加载与反馈
+
+| 操作               | 加载态表现                                                                              | 成功反馈                                        | 失败反馈                                           |
+| ------------------ | --------------------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
+| **Generate Image** | 按钮变为 "Generating..." + spinner；展示阶段进度（generating_image → uploading → done） | 图片展示 + toast "Image generated successfully" | toast "Failed to generate image" + 显示 Retry 按钮 |
+| **Regenerate**     | 同 Generate Image                                                                       | 新图片替换展示 + toast "New image generated"    | toast "Failed to regenerate" + 显示 Retry 按钮     |
+| **Pin/Unpin**      | 按钮短暂 loading                                                                        | toast "Pinned as featured" / "Unpinned"         | toast "Failed to update"                           |
+| **Copy**           | 无                                                                                      | toast "Copied to clipboard"                     | toast "Failed to copy"                             |
+| **Download**       | 触发浏览器下载                                                                          | 无额外 toast                                    | toast "Download failed"                            |
+| **Cancel**         | 无                                                                                      | 取消生成，恢复初始状态                          | -                                                  |
+
+### 9.4 配额状态展示
+
+| 用户类型            | 配额展示位置      | 展示内容                                         |
+| ------------------- | ----------------- | ------------------------------------------------ |
+| **Free（有额度）**  | Generate 按钮下方 | "X/3 free"                                       |
+| **Free（超额）**    | Generate 按钮下方 | "Free quota exhausted. Upgrade to Pro for more!" |
+| **Pro（免费额度）** | Generate 按钮下方 | "X/3 free"                                       |
+| **Pro（月度额度）** | Generate 按钮下方 | "X/30 monthly (free quota exhausted)"            |
+| **Pro（超额）**     | Generate 按钮下方 | "Monthly quota exceeded. Resets on {date}"       |
+
+> **注意**：Pro 超额提示中的 `{date}` 为该用户订阅周期的下次重置日期（`current_period_end`），而非固定日历日。
+
+---
+
+## 10. 前端所需字段清单
+
+> 明确列出前端 UI 渲染所需的每个字段，确保 API 响应与 UI 需求对齐。
+
+| 字段名           | 类型    | 用途                              | 来源 API                             |
+| ---------------- | ------- | --------------------------------- | ------------------------------------ |
+| `portraitId`     | string  | 唯一标识，用于轮询/Pin/Regenerate | POST /api/ai/portrait/generate-image |
+| `status`         | string  | 控制进度条展示和按钮状态          | POST /api/ai/portrait/generate-image |
+| `imageUrl`       | string? | 图片展示、Copy、Download          | POST /api/ai/portrait/generate-image |
+| `remainingQuota` | number  | 显示剩余配额                      | POST /api/ai/portrait/generate-image |
+| `tagline`        | string  | 展示在卡面上                      | GET /api/ai/portrait/history         |
+| `pinned`         | boolean | 控制 Pin/Unpin 按钮状态           | GET /api/ai/portrait/history         |
+| `createdAt`      | string  | History 列表排序和展示            | GET /api/ai/portrait/history         |
+| `nextCursor`     | string? | History 分页加载                  | GET /api/ai/portrait/history         |
+
+---
+
+## 11. Analytics
 
 - `ai_draw_start` / `ai_draw_success` / `ai_draw_fail`
   - props: `promptVersion`, `status`, `durationMs?`, `remainingQuota?`
@@ -372,7 +498,7 @@ interface ImageResponse {
 
 ---
 
-## 10. Acceptance Criteria
+## 12. Acceptance Criteria
 
 - 从 Insights 可完成一次生图抽卡：成功返回 imageUrl 并可展示。
 - History 可列出抽卡结果，且支持 Pin。
@@ -381,7 +507,49 @@ interface ImageResponse {
 
 ---
 
-## 11. Milestones (1–2 weeks)
+## 13. 验收检查清单
+
+> 开发完成后必须逐项检查，避免实现遗漏。
+
+### 13.1 后端检查项
+
+- [ ] `POST /api/ai/portrait/generate-image` 端点已实现
+- [ ] `GET /api/ai/portrait/history` 端点已实现（含分页）
+- [ ] `POST /api/ai/portrait/pin` 端点已实现
+- [ ] API 响应包含前端所需的全部字段（portraitId, status, imageUrl, remainingQuota, pinned 等）
+- [ ] 配额检查正确（终生免费 3 次 / Pro 月度 30 次）
+- [ ] 配额消耗优先级正确（先消耗免费额度，再消耗月度额度）
+- [ ] 配额周期重置逻辑正确（终生额度不重置 / Pro 月度额度随订阅周期重置）
+- [ ] 正确读取 `user_subscriptions.current_period_start/end` 判断订阅周期
+- [ ] 并发控制生效（KV 分布式锁，同用户同时只能有 1 个生成任务）
+- [ ] 错误码符合规范（401/429/502/500）
+- [ ] R2 图片写入正确，公网 URL 可访问
+- [ ] Pin 逻辑正确：同一用户仅 1 条 pinned，其余自动 unpin
+- [ ] `ai_portraits` 表 schema 已迁移
+
+### 13.2 前端检查项
+
+- [ ] Generate Image 按钮的三态（可见/可用/文案）已正确实现
+- [ ] Regenerate 按钮的三态已正确实现
+- [ ] Pin/Unpin 按钮状态切换正确
+- [ ] 生成进度展示正确（generating_image → uploading → done）
+- [ ] 配额展示正确（免费额度/月度额度区分，剩余次数，超额提示与升级引导）
+- [ ] 超额时按钮 disabled + 提示下次可用时间
+- [ ] 操作后正确刷新数据（mutate history 列表）
+- [ ] 加载状态、成功反馈、错误提示已实现（参见 9.3 表格）
+- [ ] 失败状态下的 Retry 按钮可用
+- [ ] History 列表分页加载正确
+
+### 13.3 集成检查项
+
+- [ ] 与 PRD-05 AI Brief 的衔接：ready_prompt 时可触发生图
+- [ ] 与 PRD-04 Shared Page 的衔接：pinned image 正确用于 og:image
+- [ ] 与 PRD-07 My Space 的衔接：History 入口正常展示
+- [ ] 数据流完整（API → Hook → 组件 → UI）
+
+---
+
+## 14. Milestones (1–2 weeks)
 
 - Day 1：生图 provider 调用与 R2 写入方案定稿（含安全与权限）
 - Day 2-4：generate-image API + DB/R2 落地 + 状态轮询
@@ -390,7 +558,7 @@ interface ImageResponse {
 
 ---
 
-## 12. Dependencies / Risks
+## 15. Dependencies / Risks
 
 ### Dependencies
 
@@ -404,4 +572,3 @@ interface ImageResponse {
 - 成本与延迟：需要严格配额与避免重复生成（幂等处理）
 - R2 公网 URL 可访问性与缓存：确保分享预览稳定
 - 上游不稳定：需要清晰错误提示与显式重试（不做自动降级）
-

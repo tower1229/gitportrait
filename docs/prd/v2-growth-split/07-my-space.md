@@ -87,20 +87,26 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 **有效期规则**
 
 - 所有用户分享链接初始有效期：**30 天**
-- 过期处理（由每日 Cron 任务执行，UTC 00:00）：
-  - **Free 用户**：链接删除
-  - **Pro 用户**：自动续期 30 天
+- 过期清理（由每日 Cron 任务执行，UTC 00:00）：
+  - 删除所有已过期链接（无论 Free/Pro）
+
+**Pro 用户自动续期机制**
+
+- **触发条件**：Pro 用户 + 链接剩余有效期 < 7 天
+- **触发时机**：请求 `GET /api/my-space/overview` 或 `GET /api/share/links` 时
+- **续期行为**：自动将 `expiresAt` 延长 30 天
+- **静默执行**：后端自动处理，无需用户操作，无额外 toast
 
 **前端状态展示**
 
 - 链接列表统一展示剩余天数（`X days left`）
-- 剩余 < 7 天：橙色警告样式
-- 已过期：红色 `Expired` 标签
+- 剩余 < 7 天：橙色警告样式（Pro 用户下次访问时会自动续期）
+- 已过期：红色 `Expired` 标签（仅理论上存在，实际会被 Cron 清理）
 
 **无需实现**
 
 - 手动续期按钮
-- 即时续期功能
+- 续期成功提示（静默处理）
 - Pro/Free 差异化文案（前端统一显示）
 
 ### 4.4 Pinned（v1）
@@ -164,7 +170,119 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 ---
 
-## 8. Analytics
+## 8. UI 交互规范
+
+### 8.1 UI 状态矩阵
+
+| 元素名称                        | 可见条件               | 可用条件                | 文案/样式变化                                                     |
+| ------------------------------- | ---------------------- | ----------------------- | ----------------------------------------------------------------- |
+| **Refresh now 按钮**            | 仅 Pro 用户            | `canManualRefresh=true` | 可用时 "Refresh now"；冷却中 "Next refresh in X hours" + disabled |
+| **Copy latest share link 按钮** | 始终可见               | `latestShareUrl` 存在   | 无 URL 时 disabled + "No link available"                          |
+| **Download latest card 按钮**   | 始终可见               | `latestCardUrl` 存在    | 无 Card 时 disabled + "No card available"                         |
+| **Share Links - Copy 按钮**     | 列表项存在             | 链接未过期              | 过期时 disabled                                                   |
+| **Share Links - Revoke 按钮**   | 列表项存在             | 总是可用                | -                                                                 |
+| **AI Portrait - View 按钮**     | portrait 存在          | status=`done`           | generating 时 disabled                                            |
+| **AI Portrait - Copy 按钮**     | portrait 存在          | `imageUrl` 存在         | 无图时 disabled                                                   |
+| **AI Portrait - Download 按钮** | portrait 存在          | `imageUrl` 存在         | 无图时 disabled                                                   |
+| **AI Portrait - Pin 按钮**      | portrait status=`done` | 总是可用                | 已 pinned 时显示 "Unpin"                                          |
+
+### 8.2 状态流转图
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                     Data Refresh 状态流转 (Pro 用户)                 │
+└─────────────────────────────────────────────────────────────────────┘
+
+[ready]
+   │
+   │ Pro 用户点击 "Refresh now"
+   ▼
+[updating] ← 触发数据刷新 + AI Brief 静默生成（PRD-05）
+   │
+   ├──── 成功 ────▶ [ready]
+   │                  └── lastUpdatedAt 更新
+   │                  └── canManualRefresh=false（进入冷却）
+   │
+   └──── 失败 ────▶ [failed]
+                       │
+                       │ 自动恢复或用户重试
+                       ▼
+                    [ready]
+```
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                      Share Link 生命周期                             │
+└─────────────────────────────────────────────────────────────────────┘
+
+[active] ← 初始有效期 30 天
+   │
+   │ 剩余 < 7 天
+   ▼
+[expiring_soon] ← 橙色警告样式
+   │
+   ├──── Pro 用户访问 My Space ────▶ [active] （静默续期 30 天）
+   │     （请求 share-links API 时触发）
+   │
+   │ 未续期，继续过期
+   ▼
+[expired]
+   │
+   │ 每日 Cron 任务（UTC 00:00）
+   ▼
+[deleted] ← 所有过期链接删除（Free/Pro 均适用）
+```
+
+### 8.3 加载与反馈
+
+| 操作              | 加载态表现                            | 成功反馈                                                  | 失败反馈                      |
+| ----------------- | ------------------------------------- | --------------------------------------------------------- | ----------------------------- |
+| **页面加载**      | 各模块骨架屏独立加载                  | 数据展示                                                  | 模块级错误提示，主 CTA 仍可用 |
+| **Refresh now**   | 按钮 loading + status 变为 "updating" | toast "Data refreshed" + status 变为 "ready"              | toast "Refresh failed"        |
+| **Copy link**     | 无                                    | toast "Copied to clipboard"                               | toast "Failed to copy"        |
+| **Download card** | 触发浏览器下载                        | 无额外 toast                                              | toast "Download failed"       |
+| **Revoke link**   | 二次确认弹窗 → 确认后 loading         | toast "Link revoked" + 列表刷新                           | toast "Failed to revoke"      |
+| **Pin/Unpin**     | 按钮短暂 loading                      | toast "Pinned as featured" / "Unpinned" + Pinned 区块刷新 | toast "Failed to update"      |
+
+### 8.4 模块级降级策略
+
+| 模块                     | 加载失败表现                             | 是否阻塞其他模块 |
+| ------------------------ | ---------------------------------------- | ---------------- |
+| **PV Summary**           | 显示 "Failed to load stats" + Retry 按钮 | ❌ 不阻塞        |
+| **Leaderboard Snapshot** | 显示 "Unavailable"                       | ❌ 不阻塞        |
+| **Share Links**          | 显示 "Failed to load" + Retry 按钮       | ❌ 不阻塞        |
+| **Recent Cards**         | 显示 "Failed to load" + Retry 按钮       | ❌ 不阻塞        |
+| **AI Portrait History**  | 显示 "Failed to load" + Retry 按钮       | ❌ 不阻塞        |
+| **Pinned Portrait**      | 显示空状态（引导去 Insights）            | ❌ 不阻塞        |
+
+---
+
+## 9. 前端所需字段清单
+
+> 明确列出前端 UI 渲染所需的每个字段，确保 API 响应与 UI 需求对齐。
+
+| 字段名                   | 类型    | 用途                                  | 来源                 |
+| ------------------------ | ------- | ------------------------------------- | -------------------- |
+| `plan`                   | string  | 控制 Refresh 按钮可见性、配额展示     | overview.plan        |
+| `canManualRefresh`       | boolean | 控制 Refresh 按钮是否可点击           | overview.refresh     |
+| `status`                 | string  | 展示刷新状态（updating/ready/failed） | overview.refresh     |
+| `lastUpdatedAt`          | string  | 显示上次更新时间                      | overview.refresh     |
+| `nextEligibleAt`         | string? | 冷却中显示下次可刷新时间              | overview.refresh     |
+| `totalPv`                | number  | PV 总量展示                           | overview.pv          |
+| `topLinks`               | array   | Top 1-3 链接 PV 展示                  | overview.pv          |
+| `rank`                   | number? | 排行榜排名展示                        | overview.leaderboard |
+| `grade`                  | string? | 等级展示                              | overview.leaderboard |
+| `latestShareUrl`         | string? | Copy 按钮目标                         | overview.share       |
+| `latestCardUrl`          | string? | Download 按钮目标                     | overview.share       |
+| `shareLinks`             | array   | Share Links 列表渲染                  | overview.manage      |
+| `shareLinks[].expiresAt` | string  | 计算剩余天数、过期状态                | overview.manage      |
+| `recentCards`            | array   | Recent Cards 列表渲染                 | overview.manage      |
+| `aiPortraits`            | array   | AI Portrait History 列表渲染          | overview.manage      |
+| `pinnedAiPortrait`       | object? | Pinned 区块渲染                       | overview             |
+
+---
+
+## 10. Analytics
 
 - `page_view`：`page=my_space`
 - `cta_click`
@@ -178,7 +296,7 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 ---
 
-## 9. Acceptance Criteria
+## 11. Acceptance Criteria
 
 - 未登录无法访问 My Space（显示登录提示，不自动 OAuth）。
 - PV Summary 正确展示 total + top 1–3 links。
@@ -190,7 +308,47 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 ---
 
-## 10. Milestones (1–2 weeks)
+## 12. 验收检查清单
+
+> 开发完成后必须逐项检查，避免实现遗漏。
+
+### 12.1 后端检查项
+
+- [ ] `GET /api/my-space/overview` 端点已实现（或拆分接口均已实现）
+- [ ] API 响应包含前端所需的全部字段（参见第 9 节字段清单）
+- [ ] 权限检查正确：未登录返回 401
+- [ ] Free/Pro 用户返回正确的 `canManualRefresh` 状态
+- [ ] Share Links 包含 `expiresAt` 字段，支持过期状态展示
+- [ ] **Pro 用户自动续期**：请求 share-links 时，剩余 < 7 天的链接自动续期 30 天
+- [ ] **Cron 过期清理**：每日 UTC 00:00 删除所有已过期链接
+- [ ] 服务端并行聚合多数据源，避免串行阻塞
+- [ ] 各数据源超时降级：单个失败不影响其他模块
+
+### 12.2 前端检查项
+
+- [ ] Refresh now 按钮的三态（可见/可用/文案）已正确实现
+- [ ] Free 用户不显示 Refresh now 按钮
+- [ ] Pro 用户冷却中显示下次可刷新时间
+- [ ] Copy/Download 按钮在无数据时 disabled + 提示
+- [ ] Share Links 过期状态展示正确（剩余天数、< 7 天橙色、已过期红色）
+- [ ] Revoke 操作有二次确认弹窗
+- [ ] Pin/Unpin 状态切换正确，Pinned 区块实时刷新
+- [ ] 各模块独立 loading/empty/error 状态（参见 8.4 表格）
+- [ ] 模块失败不阻塞主 CTA（Copy/Download 仍可用）
+- [ ] 加载状态、成功反馈、错误提示已实现（参见 8.3 表格）
+- [ ] AI Portrait History 空状态引导去 Insights 生成
+
+### 12.3 集成检查项
+
+- [ ] 与 PRD-01 PV Tracking 的衔接：PV 数据正确展示
+- [ ] 与 PRD-02 Settings 的衔接：plan/locale 正确读取
+- [ ] 与 PRD-03 Leaderboard 的衔接：rank/grade 正确展示
+- [ ] 与 PRD-05/06 AI Brief & Draw 的衔接：Portrait History 和 Pin 功能正常
+- [ ] 数据流完整（API → Hook → 组件 → UI）
+
+---
+
+## 13. Milestones (1–2 weeks)
 
 - Day 1：信息架构与 UI 草图定稿
 - Day 2-4：overview API（或拆分 API）+ 前端接入
@@ -199,9 +357,9 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 ---
 
-## 11. Dependencies / Risks
+## 14. Dependencies / Risks
 
-### Dependencies
+### 14.1 Dependencies
 
 - **PRD-01 PV Tracking**：统计接口与口径
 - **PRD-02 Settings**：plan/refresh policy/locale
@@ -209,7 +367,11 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 - **PRD-05/06 AI Brief & Draw**：AI Portrait History 与 Pin 功能
 - **PRD-00 Infra**：错误模型、auth gating
 
-### Risks
+### 14.2 Risks
 
-- 多数据源聚合导致性能波动：推荐 overview API + 服务器侧并行聚合。
-- Share links 与 cards 数据源不统一：需要明确"最新 share link/最新卡片"的选择规则。
+| 风险                              | 可能性 | 影响 | 应对措施                                                 |
+| --------------------------------- | ------ | ---- | -------------------------------------------------------- |
+| 多数据源聚合导致性能波动          | 中     | 中   | overview API + 服务端并行聚合 + 单源超时降级             |
+| Share links 与 cards 数据源不统一 | 中     | 低   | 明确"最新 share link/最新卡片"的选择规则（by createdAt） |
+| 模块级 API 部分失败导致页面不可用 | 低     | 高   | 模块级降级（显示错误态 + Retry），不阻塞其他模块         |
+| Pinned 数据与 History 不同步      | 低     | 中   | Pin 操作后同时 mutate Overview + History 缓存            |
