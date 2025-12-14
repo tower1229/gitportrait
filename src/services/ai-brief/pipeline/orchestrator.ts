@@ -54,7 +54,10 @@ export class PipelineOrchestrator {
       console.log(`[PipelineOrchestrator] Stage 1: Starting Analyzer...`);
       this.reportProgress("analyzer", 0, "Starting analysis...");
       const analyzerResult = await this.runAnalyzer(input);
-      console.log(`[PipelineOrchestrator] Stage 1: Analyzer completed`, analyzerResult ? "success" : "failed");
+      console.log(
+        `[PipelineOrchestrator] Stage 1: Analyzer completed`,
+        analyzerResult ? "success" : "failed"
+      );
 
       if (!analyzerResult) {
         return this.createFailedOutput("Analyzer stage failed", startTime);
@@ -63,8 +66,14 @@ export class PipelineOrchestrator {
       // Stage 2: Deep Analyzer
       console.log(`[PipelineOrchestrator] Stage 2: Starting DeepAnalyzer...`);
       this.reportProgress("deepAnalyzer", 0, "Starting deep analysis...");
-      const deepAnalyzerResult = await this.runDeepAnalyzer(input, analyzerResult);
-      console.log(`[PipelineOrchestrator] Stage 2: DeepAnalyzer completed`, deepAnalyzerResult ? "success" : "failed");
+      const deepAnalyzerResult = await this.runDeepAnalyzer(
+        input,
+        analyzerResult
+      );
+      console.log(
+        `[PipelineOrchestrator] Stage 2: DeepAnalyzer completed`,
+        deepAnalyzerResult ? "success" : "failed"
+      );
 
       if (!deepAnalyzerResult) {
         return this.createFailedOutput("DeepAnalyzer stage failed", startTime);
@@ -74,7 +83,10 @@ export class PipelineOrchestrator {
       console.log(`[PipelineOrchestrator] Stage 3: Starting Writer...`);
       this.reportProgress("writer", 0, "Starting creative writing...");
       const writerResult = await this.runWriter(input, deepAnalyzerResult);
-      console.log(`[PipelineOrchestrator] Stage 3: Writer completed`, writerResult ? "success" : "failed");
+      console.log(
+        `[PipelineOrchestrator] Stage 3: Writer completed`,
+        writerResult ? "success" : "failed"
+      );
 
       if (!writerResult) {
         return this.createFailedOutput("Writer stage failed", startTime);
@@ -100,7 +112,9 @@ export class PipelineOrchestrator {
   /**
    * Run analyzer stage
    */
-  private async runAnalyzer(input: PipelineInput): Promise<AnalyzerOutput | null> {
+  private async runAnalyzer(
+    input: PipelineInput
+  ): Promise<AnalyzerOutput | null> {
     const analyzer = new AnalyzerModule(this.client);
 
     if (this.onProgress) {
@@ -233,12 +247,13 @@ export class PipelineOrchestrator {
     }
 
     return {
-      tagline: output.writer.tagline,
-      why: output.writer.why,
+      tagline: output.writer.tagline.en,
+      taglineZh: output.writer.tagline.zh,
+      why: output.writer.why.en,
+      whyZh: output.writer.why.zh,
       imagePrompt: output.writer.imagePrompt,
       promptVersion: output.writer.promptVersion,
       locale,
     };
   }
 }
-

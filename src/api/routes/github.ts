@@ -11,7 +11,11 @@ import {
   createGitHubExtendedService,
 } from "../../services/github";
 import { BriefService } from "../../services/ai-brief/brief-service";
-import type { GitHubUserInput, MultiDimensionScoreInput, PipelineInput } from "../../services/ai-brief/pipeline/types";
+import type {
+  GitHubUserInput,
+  MultiDimensionScoreInput,
+  PipelineInput,
+} from "../../services/ai-brief/pipeline/types";
 import {
   errorResponse,
   errorWithSuccess,
@@ -98,7 +102,11 @@ github.get("/data", authMiddleware, async (c) => {
     });
 
     if (!result.success) {
-      return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, result.error || "Failed to fetch data");
+      return errorResponse(
+        c,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+        result.error || "Failed to fetch data"
+      );
     }
 
     return c.json({
@@ -158,7 +166,11 @@ github.post("/data", authMiddleware, async (c) => {
     });
 
     if (!result.success) {
-      return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, result.error || "Failed to refresh data");
+      return errorResponse(
+        c,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+        result.error || "Failed to refresh data"
+      );
     }
 
     // Trigger AI brief generation silently after data refresh
@@ -184,37 +196,32 @@ github.post("/data", authMiddleware, async (c) => {
           languageStats: result.data.userData.languageStats
             ? JSON.parse(result.data.userData.languageStats)
             : undefined,
-          userCreatedAt: result.data.userData.userCreatedAt,
+          userCreatedAt: result.data.userData.createdAt,
         };
 
         const scores: MultiDimensionScoreInput = {
-          codeArchitect: {
-            score: result.data.multiDimensionScore.codeArchitect.score,
-            percentage: result.data.multiDimensionScore.codeArchitect.percentage,
-          },
-          communityBuilder: {
-            score: result.data.multiDimensionScore.communityBuilder.score,
-            percentage: result.data.multiDimensionScore.communityBuilder.percentage,
-          },
-          openSourcePioneer: {
-            score: result.data.multiDimensionScore.openSourcePioneer.score,
-            percentage: result.data.multiDimensionScore.openSourcePioneer.percentage,
-          },
-          innovationExplorer: {
-            score: result.data.multiDimensionScore.innovationExplorer.score,
-            percentage: result.data.multiDimensionScore.innovationExplorer.percentage,
-          },
+          commitScore: result.data.multiDimensionScore.commitScore,
+          collaborationScore:
+            result.data.multiDimensionScore.collaborationScore,
+          influenceScore: result.data.multiDimensionScore.influenceScore,
+          explorationScore: result.data.multiDimensionScore.explorationScore,
+          overallGrade: result.data.multiDimensionScore.overallGrade,
+          totalScore: result.data.multiDimensionScore.totalScore,
         };
 
         const briefService = new BriefService(c.env.DB, c.env);
         const pipelineInput: PipelineInput = { userData, scores, locale: "en" };
 
         // Trigger in background (non-blocking)
-        briefService.trigger(user.id, pipelineInput, "data_refresh").catch((err) => {
-          console.error("AI Brief trigger failed (non-blocking):", err);
-        });
+        briefService
+          .trigger(user.id, pipelineInput, "data_refresh")
+          .catch((err) => {
+            console.error("AI Brief trigger failed (non-blocking):", err);
+          });
 
-        console.log(`[GitHub Data Refresh] AI Brief triggered for user ${user.id}`);
+        console.log(
+          `[GitHub Data Refresh] AI Brief triggered for user ${user.id}`
+        );
       } catch (briefError) {
         // Log but don't fail the data refresh
         console.error("AI Brief trigger setup failed:", briefError);
@@ -370,7 +377,9 @@ github.post("/extended", authMiddleware, async (c) => {
     return errorWithSuccess(
       c,
       HttpStatus.INTERNAL_SERVER_ERROR,
-      `Data refresh failed: ${error instanceof Error ? error.message : String(error)}`
+      `Data refresh failed: ${
+        error instanceof Error ? error.message : String(error)
+      }`
     );
   }
 });

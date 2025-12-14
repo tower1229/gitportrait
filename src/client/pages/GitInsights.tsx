@@ -82,22 +82,12 @@ export default function GitInsightsPage() {
     };
 
     const scores: MultiDimensionScoreInput = {
-      codeArchitect: {
-        score: data.multiDimensionScore.codeArchitect.score,
-        percentage: data.multiDimensionScore.codeArchitect.percentage,
-      },
-      communityBuilder: {
-        score: data.multiDimensionScore.communityBuilder.score,
-        percentage: data.multiDimensionScore.communityBuilder.percentage,
-      },
-      openSourcePioneer: {
-        score: data.multiDimensionScore.openSourcePioneer.score,
-        percentage: data.multiDimensionScore.openSourcePioneer.percentage,
-      },
-      innovationExplorer: {
-        score: data.multiDimensionScore.innovationExplorer.score,
-        percentage: data.multiDimensionScore.innovationExplorer.percentage,
-      },
+      commitScore: data.multiDimensionScore.commitScore,
+      collaborationScore: data.multiDimensionScore.collaborationScore,
+      influenceScore: data.multiDimensionScore.influenceScore,
+      explorationScore: data.multiDimensionScore.explorationScore,
+      overallGrade: data.multiDimensionScore.overallGrade,
+      totalScore: data.multiDimensionScore.totalScore,
     };
 
     return { userData, scores };

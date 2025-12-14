@@ -81,16 +81,25 @@ export class OpenRouterClient implements ILLMClient {
    */
   async chat(options: ChatOptions): Promise<ChatResponse> {
     const controller = new AbortController();
-    const timeout = options.timeout || this.config.timeout || DEFAULT_CONFIG.TIMEOUT;
+    const timeout =
+      options.timeout || this.config.timeout || DEFAULT_CONFIG.TIMEOUT;
     const timeoutId = setTimeout(() => controller.abort(), timeout);
 
-    console.log(`[OpenRouter] Starting chat request to model: ${options.model || this.config.model}`);
-    console.log(`[OpenRouter] Timeout: ${timeout}ms, Max tokens: ${options.max_tokens}`);
+    console.log(
+      `[OpenRouter] Starting chat request to model: ${
+        options.model || this.config.model
+      }`
+    );
+    console.log(
+      `[OpenRouter] Timeout: ${timeout}ms, Max tokens: ${options.max_tokens}`
+    );
 
     try {
       const request = this.buildRequest(options);
 
-      console.log(`[OpenRouter] Sending request to ${this.baseURL}/chat/completions`);
+      console.log(
+        `[OpenRouter] Sending request to ${this.baseURL}/chat/completions`
+      );
       const response = await fetch(`${this.baseURL}/chat/completions`, {
         method: "POST",
         headers: this.buildHeaders(),
@@ -103,7 +112,9 @@ export class OpenRouterClient implements ILLMClient {
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.error(`[OpenRouter] API error: ${response.status} - ${errorText}`);
+        console.error(
+          `[OpenRouter] API error: ${response.status} - ${errorText}`
+        );
         throw new LLMClientError(
           `OpenRouter API error: ${response.status} - ${errorText}`,
           "openrouter",
@@ -113,7 +124,7 @@ export class OpenRouterClient implements ILLMClient {
         );
       }
 
-      const result = await response.json();
+      const result = (await response.json()) as RawAPIResponse;
       console.log(`[OpenRouter] Request successful, model: ${result.model}`);
       return this.transformResponse(result);
     } catch (error) {
@@ -144,9 +155,12 @@ export class OpenRouterClient implements ILLMClient {
   /**
    * Execute streaming chat completion
    */
-  async *chatStream(options: ChatOptions): AsyncGenerator<StreamChunk, void, unknown> {
+  async *chatStream(
+    options: ChatOptions
+  ): AsyncGenerator<StreamChunk, void, unknown> {
     const controller = new AbortController();
-    const timeout = options.timeout || this.config.timeout || DEFAULT_CONFIG.TIMEOUT;
+    const timeout =
+      options.timeout || this.config.timeout || DEFAULT_CONFIG.TIMEOUT;
     const timeoutId = setTimeout(() => controller.abort(), timeout);
 
     try {
@@ -329,4 +343,3 @@ export class OpenRouterClient implements ILLMClient {
     return [408, 429, 500, 502, 503, 504].includes(status);
   }
 }
-

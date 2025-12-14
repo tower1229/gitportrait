@@ -13,11 +13,7 @@
 
 export type PipelineStage = "analyzer" | "deepAnalyzer" | "writer";
 
-export type PipelineStatus =
-  | "idle"
-  | "running"
-  | "completed"
-  | "failed";
+export type PipelineStatus = "idle" | "running" | "completed" | "failed";
 
 // =================================================================
 // Input Types
@@ -178,5 +174,6 @@ export interface BriefResult {
   imagePrompt: string;
   /** Prompt version */
   promptVersion: string;
+  /** Locale preference */
+  locale?: "en" | "zh";
 }
-

@@ -25,7 +25,10 @@ import { aiPortraits } from "../../services/db/schema";
 /**
  * Check if user has active Pro subscription
  */
-async function checkProStatus(db: D1Database, userId: string): Promise<boolean> {
+async function checkProStatus(
+  db: D1Database,
+  userId: string
+): Promise<boolean> {
   const subscriptionService = new SubscriptionService(db);
   const subscription = await subscriptionService.getUserSubscription(userId);
 
@@ -390,7 +393,8 @@ ai.get("/description", authMiddleware, async (c) => {
       description: null,
       generatedAt: null,
       style: null,
-      error: error instanceof Error ? error.message : "Failed to fetch description",
+      error:
+        error instanceof Error ? error.message : "Failed to fetch description",
     });
   }
 });
@@ -405,7 +409,8 @@ ai.post("/description/custom", authMiddleware, async (c) => {
   return c.json(
     {
       success: false,
-      error: "This endpoint is deprecated. Custom descriptions are not supported in AI Brief. Use the regenerate feature for Pro users instead.",
+      error:
+        "This endpoint is deprecated. Custom descriptions are not supported in AI Brief. Use the regenerate feature for Pro users instead.",
     },
     HttpStatus.GONE
   );
@@ -433,7 +438,11 @@ ai.post("/brief/trigger", authMiddleware, async (c) => {
 
     // Validate required fields
     if (!body.userData || !body.scores) {
-      return errorResponse(c, HttpStatus.BAD_REQUEST, "Missing userData or scores");
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Missing userData or scores"
+      );
     }
 
     const briefService = new BriefService(c.env.DB, c.env);
@@ -460,7 +469,9 @@ ai.post("/brief/trigger", authMiddleware, async (c) => {
     return errorResponse(
       c,
       HttpStatus.INTERNAL_SERVER_ERROR,
-      error instanceof Error ? error.message : "Failed to trigger brief generation"
+      error instanceof Error
+        ? error.message
+        : "Failed to trigger brief generation"
     );
   }
 });
@@ -523,7 +534,11 @@ ai.post("/brief/trigger-sync", authMiddleware, async (c) => {
 
     // Validate required fields
     if (!body.userData || !body.scores) {
-      return errorResponse(c, HttpStatus.BAD_REQUEST, "Missing userData or scores");
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Missing userData or scores"
+      );
     }
 
     console.log(`[AI Brief Debug] Starting SYNC trigger for user ${user.id}`);
@@ -547,7 +562,9 @@ ai.post("/brief/trigger-sync", authMiddleware, async (c) => {
     // After sync completion, get the latest status
     const status = await briefService.getStatus(user.id, false);
 
-    console.log(`[AI Brief Debug] SYNC trigger completed with status: ${status.status}`);
+    console.log(
+      `[AI Brief Debug] SYNC trigger completed with status: ${status.status}`
+    );
 
     return c.json({
       success: true,
@@ -561,7 +578,9 @@ ai.post("/brief/trigger-sync", authMiddleware, async (c) => {
     return errorResponse(
       c,
       HttpStatus.INTERNAL_SERVER_ERROR,
-      error instanceof Error ? error.message : "Failed to trigger brief generation"
+      error instanceof Error
+        ? error.message
+        : "Failed to trigger brief generation"
     );
   }
 });
@@ -608,7 +627,11 @@ ai.get("/brief/stream", authMiddleware, async (c) => {
   // Check Pro status
   const isPro = await checkProStatus(c.env.DB, user.id);
   if (!isPro) {
-    return errorResponse(c, HttpStatus.FORBIDDEN, "Pro subscription required for streaming regeneration");
+    return errorResponse(
+      c,
+      HttpStatus.FORBIDDEN,
+      "Pro subscription required for streaming regeneration"
+    );
   }
 
   // Check daily limit via BriefService
@@ -637,7 +660,9 @@ ai.get("/brief/stream", authMiddleware, async (c) => {
       if (!userDataParam || !scoresParam) {
         await stream.writeSSE({
           data: StreamingService.serialize(
-            streamingService.createErrorEvent("Missing userData or scores parameters")
+            streamingService.createErrorEvent(
+              "Missing userData or scores parameters"
+            )
           ),
         });
         return;
@@ -652,7 +677,9 @@ ai.get("/brief/stream", authMiddleware, async (c) => {
       } catch {
         await stream.writeSSE({
           data: StreamingService.serialize(
-            streamingService.createErrorEvent("Invalid userData or scores format")
+            streamingService.createErrorEvent(
+              "Invalid userData or scores format"
+            )
           ),
         });
         return;
@@ -710,8 +737,10 @@ ai.get("/brief/stream", authMiddleware, async (c) => {
         await stream.writeSSE({
           data: StreamingService.serialize(
             streamingService.createCompleteEvent({
-              tagline: result.writer.tagline,
-              why: result.writer.why,
+              tagline: result.writer.tagline.en,
+              taglineZh: result.writer.tagline.zh,
+              why: result.writer.why.en,
+              whyZh: result.writer.why.zh,
               imagePrompt: result.writer.imagePrompt,
               promptVersion: result.writer.promptVersion,
               locale: input.locale || "en",
@@ -722,7 +751,9 @@ ai.get("/brief/stream", authMiddleware, async (c) => {
         // Send error event
         await stream.writeSSE({
           data: StreamingService.serialize(
-            streamingService.createErrorEvent(result.error || "Generation failed")
+            streamingService.createErrorEvent(
+              result.error || "Generation failed"
+            )
           ),
         });
       }
@@ -817,11 +848,14 @@ ai.get("/test-llm", async (c) => {
     });
   } catch (error) {
     console.error("[AI Test] LLM test failed:", error);
-    return c.json({
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-      stack: error instanceof Error ? error.stack : undefined,
-    }, 500);
+    return c.json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+        stack: error instanceof Error ? error.stack : undefined,
+      },
+      500
+    );
   }
 });
 

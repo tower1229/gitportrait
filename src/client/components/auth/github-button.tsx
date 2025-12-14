@@ -79,7 +79,7 @@ export function GithubButton({ className = "" }: GithubButtonProps) {
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link
-                to="/dashboard/settings"
+                to="/setting"
                 className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content"
               >
                 <Settings className="h-4 w-4 text-info" />

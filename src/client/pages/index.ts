@@ -7,8 +7,7 @@ export { default as GitInsights } from "./GitInsights";
 
 // Pages with named exports
 export { MySpace } from "./MySpace";
-export { Dashboard } from "./Dashboard";
-export { DashboardSettings } from "./DashboardSettings";
+export { Settings } from "./Settings";
 export { Subscription } from "./Subscription";
 export { SharedCard } from "./SharedCard";
 export { AuthError } from "./AuthError";

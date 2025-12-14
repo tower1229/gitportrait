@@ -62,7 +62,8 @@ export class AIGatewayClient implements ILLMClient {
    */
   async chat(options: ChatOptions): Promise<ChatResponse> {
     const controller = new AbortController();
-    const timeout = options.timeout || this.config.timeout || DEFAULT_CONFIG.TIMEOUT;
+    const timeout =
+      options.timeout || this.config.timeout || DEFAULT_CONFIG.TIMEOUT;
     const timeoutId = setTimeout(() => controller.abort(), timeout);
 
     try {
@@ -88,7 +89,7 @@ export class AIGatewayClient implements ILLMClient {
         );
       }
 
-      const result = await response.json();
+      const result = (await response.json()) as RawAPIResponse;
       return this.transformResponse(result);
     } catch (error) {
       clearTimeout(timeoutId);
@@ -118,9 +119,12 @@ export class AIGatewayClient implements ILLMClient {
   /**
    * Execute streaming chat completion
    */
-  async *chatStream(options: ChatOptions): AsyncGenerator<StreamChunk, void, unknown> {
+  async *chatStream(
+    options: ChatOptions
+  ): AsyncGenerator<StreamChunk, void, unknown> {
     const controller = new AbortController();
-    const timeout = options.timeout || this.config.timeout || DEFAULT_CONFIG.TIMEOUT;
+    const timeout =
+      options.timeout || this.config.timeout || DEFAULT_CONFIG.TIMEOUT;
     const timeoutId = setTimeout(() => controller.abort(), timeout);
 
     try {
@@ -300,4 +304,3 @@ export class AIGatewayClient implements ILLMClient {
     return [408, 429, 500, 502, 503, 504].includes(status);
   }
 }
-

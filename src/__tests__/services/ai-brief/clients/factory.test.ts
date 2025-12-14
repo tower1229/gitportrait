@@ -9,25 +9,22 @@ import { LLMClientFactory } from "@/services/ai-brief/clients/factory";
 import { OpenRouterClient } from "@/services/ai-brief/clients/openrouter";
 import { AIGatewayClient } from "@/services/ai-brief/clients/aigateway";
 import { LLMClientError } from "@/services/ai-brief/clients/types";
-import type { LLMConfig, AIBriefConfig } from "@/services/ai-brief/clients/types";
+import type {
+  LLMConfig,
+  AIBriefConfig,
+} from "@/services/ai-brief/clients/types";
 
 describe("LLMClientFactory", () => {
   const openRouterConfig: LLMConfig = {
     provider: "openrouter",
     apiKey: "test-api-key",
     model: "anthropic/claude-3.5-sonnet",
-    temperature: 0.7,
-    maxTokens: 1000,
   };
 
   const aiGatewayConfig: LLMConfig = {
     provider: "aigateway",
     apiKey: "test-api-key",
     model: "@cf/meta/llama-3.1-8b-instruct",
-    accountId: "test-account-id",
-    gatewayId: "test-gateway-id",
-    temperature: 0.7,
-    maxTokens: 1000,
   };
 
   describe("create", () => {
@@ -64,7 +61,9 @@ describe("LLMClientFactory", () => {
     it("creates primary client from AIBriefConfig", () => {
       const config: AIBriefConfig = {
         llm: openRouterConfig,
-        debug: false,
+        defaultTimeout: 60000,
+        maxTokens: 2048,
+        temperature: 0.7,
       };
 
       const client = LLMClientFactory.createPrimary(config);
@@ -77,7 +76,9 @@ describe("LLMClientFactory", () => {
     it("returns null when no fallback is configured", () => {
       const config: AIBriefConfig = {
         llm: openRouterConfig,
-        debug: false,
+        defaultTimeout: 60000,
+        maxTokens: 2048,
+        temperature: 0.7,
       };
 
       const fallback = LLMClientFactory.createFallback(config);
@@ -89,7 +90,9 @@ describe("LLMClientFactory", () => {
       const config: AIBriefConfig = {
         llm: openRouterConfig,
         fallbackLLM: aiGatewayConfig,
-        debug: false,
+        defaultTimeout: 60000,
+        maxTokens: 2048,
+        temperature: 0.7,
       };
 
       const fallback = LLMClientFactory.createFallback(config);
@@ -102,7 +105,9 @@ describe("LLMClientFactory", () => {
     it("returns result from primary when successful", async () => {
       const config: AIBriefConfig = {
         llm: openRouterConfig,
-        debug: false,
+        defaultTimeout: 60000,
+        maxTokens: 2048,
+        temperature: 0.7,
       };
 
       const operation = vi.fn().mockResolvedValue("primary-result");
@@ -119,7 +124,9 @@ describe("LLMClientFactory", () => {
     it("throws error when primary fails and no fallback configured", async () => {
       const config: AIBriefConfig = {
         llm: openRouterConfig,
-        debug: false,
+        defaultTimeout: 60000,
+        maxTokens: 2048,
+        temperature: 0.7,
       };
 
       const operation = vi.fn().mockRejectedValue(new Error("Primary failed"));
@@ -133,7 +140,9 @@ describe("LLMClientFactory", () => {
       const config: AIBriefConfig = {
         llm: openRouterConfig,
         fallbackLLM: aiGatewayConfig,
-        debug: false,
+        defaultTimeout: 60000,
+        maxTokens: 2048,
+        temperature: 0.7,
       };
 
       let callCount = 0;
@@ -158,7 +167,9 @@ describe("LLMClientFactory", () => {
       const config: AIBriefConfig = {
         llm: openRouterConfig,
         fallbackLLM: aiGatewayConfig,
-        debug: false,
+        defaultTimeout: 60000,
+        maxTokens: 2048,
+        temperature: 0.7,
       };
 
       const operation = vi.fn().mockRejectedValue(new Error("All failed"));
@@ -175,7 +186,9 @@ describe("LLMClientFactory", () => {
     it("returns health status for primary only when no fallback", async () => {
       const config: AIBriefConfig = {
         llm: openRouterConfig,
-        debug: false,
+        defaultTimeout: 60000,
+        maxTokens: 2048,
+        temperature: 0.7,
       };
 
       // We can't easily test actual health checks without mocking fetch,
@@ -191,4 +204,3 @@ describe("LLMClientFactory", () => {
     });
   });
 });
-

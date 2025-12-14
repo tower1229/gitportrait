@@ -1,5 +1,5 @@
 /**
- * Dashboard Settings Page
+ * Settings Page
  *
  * PRD-02: Settings page with Privacy, Data, Language, and Account sections.
  */
@@ -25,7 +25,7 @@ import {
   EyeOff,
 } from "lucide-react";
 
-export function DashboardSettings() {
+export function Settings() {
   const { user, signOut } = useAuth();
   const { isPro } = useSubscription();
   const { settings, isLoading, updateSettings, isSaving, refresh } = useSettings();

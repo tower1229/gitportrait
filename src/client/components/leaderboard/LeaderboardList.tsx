@@ -16,7 +16,8 @@ interface LeaderboardResponse {
   lastUpdated: string;
 }
 
-const fetcher = (url: string) => fetch(url).then((res) => res.json());
+const fetcher = (url: string): Promise<LeaderboardResponse> =>
+  fetch(url).then((res) => res.json());
 
 export default function LeaderboardList() {
   const { data, error, isLoading } = useSWR<LeaderboardResponse>(

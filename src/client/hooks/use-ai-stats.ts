@@ -1,13 +1,22 @@
-
 import useSWR from "swr";
 import { useAuth } from "./use-auth";
 
-const fetcher = (url: string) => fetch(url).then((res) => res.json());
+interface AIStatsResponse {
+  success: boolean;
+  data: {
+    totalGenerations: number;
+    thisMonthGenerations: number;
+    lastGenerated?: string;
+  } | null;
+}
+
+const fetcher = (url: string): Promise<AIStatsResponse> =>
+  fetch(url).then((res) => res.json());
 
 export function useAIStats() {
   const { user, isAuthenticated } = useAuth();
 
-  const { data, error, isLoading, mutate } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR<AIStatsResponse>(
     isAuthenticated && user?.id ? "/api/ai/stats" : null,
     fetcher,
     {

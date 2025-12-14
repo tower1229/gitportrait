@@ -4,7 +4,7 @@
  * Global test configuration and mocks.
  */
 
-import { vi } from "vitest";
+import { vi, afterEach } from "vitest";
 
 // Mock crypto.randomUUID for Node.js < 19
 if (!global.crypto) {
@@ -43,4 +43,3 @@ export const createMockContext = () => ({
 afterEach(() => {
   vi.clearAllMocks();
 });
-

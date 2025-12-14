@@ -39,15 +39,13 @@ export class SubscriptionService {
         .where(eq(subscriptionPlans.isActive, true));
 
       return plans.map((plan) => ({
-        id: plan.id,
-        name: plan.name,
-        description: plan.description,
-        price: plan.price,
-        interval: plan.interval,
-        features: plan.features ? JSON.parse(plan.features) : [],
-        stripePriceId: plan.stripePriceId,
-        isActive: plan.isActive,
-      }));
+        ...plan,
+        // Parse features from JSON string if needed
+        features:
+          typeof plan.features === "string"
+            ? JSON.parse(plan.features)
+            : plan.features,
+      })) as SubscriptionPlan[];
     } catch (error) {
       console.error("Failed to get subscription plans:", error);
       return [];
@@ -69,17 +67,7 @@ export class SubscriptionService {
         return null;
       }
 
-      const sub = subscription[0];
-      return {
-        id: sub.id,
-        userId: sub.userId,
-        planId: sub.planId,
-        status: sub.status,
-        currentPeriodStart: sub.currentPeriodStart,
-        currentPeriodEnd: sub.currentPeriodEnd,
-        stripeSubscriptionId: sub.stripeSubscriptionId,
-        stripeCustomerId: sub.stripeCustomerId,
-      };
+      return subscription[0];
     } catch (error) {
       console.error("Failed to get user subscription:", error);
       return null;
@@ -224,6 +212,9 @@ export class SubscriptionService {
     const stripeSubscriptionId = session.subscription as string;
     const stripeCustomerId = session.customer as string;
 
+    // Get priceId from session
+    const priceId = session.line_items?.data[0]?.price?.id || "";
+
     // Create or update subscription in database
     await this.db
       .insert(userSubscriptions)
@@ -231,6 +222,7 @@ export class SubscriptionService {
         id: crypto.randomUUID(),
         userId,
         planId,
+        priceId,
         status: "active",
         currentPeriodStart: Date.now(),
         currentPeriodEnd: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30 days
@@ -270,12 +262,20 @@ export class SubscriptionService {
     }
 
     // Update subscription status
+    // Note: Stripe returns timestamps in seconds, convert to milliseconds
+    const periodStart = (
+      subscription as unknown as { current_period_start: number }
+    ).current_period_start;
+    const periodEnd = (
+      subscription as unknown as { current_period_end: number }
+    ).current_period_end;
+
     await this.db
       .update(userSubscriptions)
       .set({
         status: subscription.status,
-        currentPeriodStart: subscription.current_period_start * 1000,
-        currentPeriodEnd: subscription.current_period_end * 1000,
+        currentPeriodStart: periodStart * 1000,
+        currentPeriodEnd: periodEnd * 1000,
         updatedAt: Date.now(),
       })
       .where(eq(userSubscriptions.stripeSubscriptionId, stripeSubscriptionId));
