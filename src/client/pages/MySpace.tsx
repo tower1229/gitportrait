@@ -3,38 +3,27 @@
  *
  * PRD-07: User's personal growth hub - the login-only management center.
  * Displays:
- * - Today: Data refresh status and quick share actions
- * - Impact: PV summary and leaderboard snapshot
+ * - Impact: PV summary
  * - Manage: Share links and AI portrait history
  * - Pinned: Featured AI portrait
  */
 
 import { useAuth } from "../hooks/use-auth";
-import { useSettings } from "../hooks/use-settings";
 import { useShareStats } from "../hooks/use-share-stats";
 import { useShareLinks } from "../hooks/use-share-links";
-import { useLeaderboardMe } from "../hooks/use-leaderboard-me";
 import { usePortrait } from "../hooks/use-portrait";
 import {
-  TodaySection,
   ImpactSection,
   ManageSection,
   PinnedSection,
 } from "../components/my-space";
 import { Link } from "react-router-dom";
-import { LogIn, User } from "lucide-react";
+import { LogIn } from "lucide-react";
 
 export function MySpace() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
   // Fetch all data in parallel
-  const {
-    settings,
-    isLoading: settingsLoading,
-    error: settingsError,
-    refresh: refreshSettings,
-  } = useSettings();
-
   const {
     totalPv,
     topLinks: pvTopLinks,
@@ -50,17 +39,7 @@ export function MySpace() {
     revokeLink,
     isRevoking,
     refresh: refreshLinks,
-    latestLink,
   } = useShareLinks();
-
-  const {
-    rank,
-    grade,
-    status: leaderboardStatus,
-    isLoading: leaderboardLoading,
-    error: leaderboardError,
-    refresh: refreshLeaderboard,
-  } = useLeaderboardMe();
 
   const {
     history: portraits,
@@ -131,16 +110,6 @@ export function MySpace() {
           error={pinnedError}
         />
 
-        {/* Today Section - Main Actions */}
-        <TodaySection
-          settings={settings}
-          settingsLoading={settingsLoading}
-          settingsError={settingsError}
-          latestLink={latestLink}
-          pinnedPortrait={pinnedPortrait}
-          onRefreshSettings={refreshSettings}
-        />
-
         {/* Impact Section - Stats Grid */}
         <ImpactSection
           totalPv={totalPv}
@@ -148,12 +117,6 @@ export function MySpace() {
           pvLoading={pvLoading}
           pvError={pvError ?? null}
           onRefreshPv={refreshPv}
-          rank={rank}
-          grade={grade}
-          leaderboardStatus={leaderboardStatus}
-          leaderboardLoading={leaderboardLoading}
-          leaderboardError={leaderboardError}
-          onRefreshLeaderboard={refreshLeaderboard}
         />
 
         {/* Manage Section - Links & Portraits */}

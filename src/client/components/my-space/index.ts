@@ -5,7 +5,6 @@
  */
 
 export { ModuleCard, ModuleSkeleton, ModuleError, ModuleEmpty } from "./ModuleCard";
-export { TodaySection } from "./TodaySection";
 export { ImpactSection } from "./ImpactSection";
 export { ManageSection } from "./ManageSection";
 export { PinnedSection } from "./PinnedSection";

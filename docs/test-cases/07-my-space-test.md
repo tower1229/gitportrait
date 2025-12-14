@@ -17,7 +17,7 @@
 
 - **后端 API**：9 个端点的功能验证
 - **前端页面**：My Space 页面 UI 和交互
-- **业务逻辑**：PV 统计、数据刷新、Share Links 管理、AI Portrait 管理
+- **业务逻辑**：PV 统计、Share Links 管理、AI Portrait 管理
 - **集成测试**：与 PRD-01/02/03/05/06 的衔接
 
 ### 1.2 测试环境
@@ -40,17 +40,6 @@
 ---
 
 ## 2. API 测试用例
-
-### 2.1 GET /api/settings
-
-| ID   | 用例名称                | 前置条件                       | 测试步骤     | 预期结果                                                             |
-| ---- | ----------------------- | ------------------------------ | ------------ | -------------------------------------------------------------------- |
-| S-01 | 未登录获取设置          | 用户未登录                     | 直接调用 API | 返回 401 Unauthorized                                                |
-| S-02 | Free 用户获取设置       | Free 用户已登录                | 调用 API     | 返回 `plan: "free", canRefresh: false`                               |
-| S-03 | Pro 用户首次获取设置    | Pro 用户，今日未刷新           | 调用 API     | 返回 `plan: "pro", canRefresh: true, nextRefreshAt: null`            |
-| S-04 | Pro 用户刷新后获取设置  | Pro 用户，今日已刷新           | 调用 API     | 返回 `canRefresh: false, nextRefreshAt: timestamp`                   |
-| S-05 | 返回 lastUpdated 字段   | 有历史刷新记录                 | 调用 API     | 返回 `lastUpdated: number` 毫秒时间戳                                |
-| S-06 | 返回 updateStatus 字段  | 有 contribute_datas 记录       | 调用 API     | 返回 `updateStatus: "ready" \| "updating" \| "failed"`               |
 
 ### 2.2 GET /api/share/stats
 
@@ -82,25 +71,6 @@
 | D-02 | 删除自己的链接    | 用户有链接            | DELETE 自己的链接             | 返回成功，链接被删除               |
 | D-03 | 删除他人的链接    | 目标链接属于其他用户  | DELETE 他人的链接             | 链接不会被删除（权限检查）         |
 | D-04 | 删除不存在的链接  | 无                    | DELETE 无效 token             | 返回成功（幂等操作）               |
-
-### 2.5 GET /api/leaderboard/me
-
-| ID    | 用例名称                | 前置条件                    | 测试步骤     | 预期结果                                              |
-| ----- | ----------------------- | --------------------------- | ------------ | ----------------------------------------------------- |
-| LB-01 | 未登录获取排名          | 用户未登录                  | 直接调用 API | 返回 401 Unauthorized                                 |
-| LB-02 | 无贡献数据              | 用户无 contribute_datas     | 调用 API     | 返回 404，提示生成卡片                                |
-| LB-03 | 已隐藏排名              | 用户设置 leaderboardVisible=false | 调用 API | 返回 404，提示在设置中启用                            |
-| LB-04 | 正常获取排名            | 用户有贡献数据且可见        | 调用 API     | 返回 `rank: number, grade: string, updatedAt: string` |
-
-### 2.6 POST /api/github/data
-
-| ID   | 用例名称             | 前置条件               | 测试步骤         | 预期结果                                          |
-| ---- | -------------------- | ---------------------- | ---------------- | ------------------------------------------------- |
-| R-01 | 未登录刷新           | 用户未登录             | POST 请求        | 返回 401 Unauthorized                             |
-| R-02 | Free 用户刷新        | Free 用户              | POST 请求        | 返回 403，提示仅 Pro 用户可用                     |
-| R-03 | Pro 用户首次刷新     | Pro 用户，今日未刷新   | POST 请求        | 返回成功，触发数据刷新 + AI Brief 静默生成        |
-| R-04 | Pro 用户冷却中刷新   | Pro 用户，今日已刷新   | POST 请求        | 返回 429，提示每日限额                            |
-| R-05 | 刷新后 lastUpdated   | 刷新成功               | 检查 settings    | `lastUpdated` 更新为最新时间戳                    |
 
 ### 2.7 GET /api/ai/portrait/history
 
@@ -149,19 +119,6 @@
 | PV-04 | Loading 状态     | 首次加载           | 访问 My Space     | 显示骨架屏                            |
 | PV-05 | 加载失败         | 模拟 API 失败      | 访问 My Space     | 显示错误提示 + Retry 按钮             |
 
-### 3.3 Data Refresh 模块
-
-| ID    | 用例名称               | 前置条件                   | 测试步骤          | 预期结果                                     |
-| ----- | ---------------------- | -------------------------- | ----------------- | -------------------------------------------- |
-| DR-01 | Free 用户无按钮        | Free 用户                  | 访问 My Space     | 不显示 "Refresh now" 按钮                    |
-| DR-02 | Free 用户显示策略      | Free 用户                  | 访问 My Space     | 显示 "Auto-updated every 10 days"            |
-| DR-03 | Pro 用户可刷新         | Pro 用户，今日未刷新       | 访问 My Space     | 显示 "Refresh now" 按钮可点击                |
-| DR-04 | Pro 用户冷却中         | Pro 用户，今日已刷新       | 访问 My Space     | 按钮 disabled + "Next refresh in X hours"    |
-| DR-05 | 刷新中状态             | 点击刷新                   | 观察 UI           | 按钮 loading + 状态变为 "updating"           |
-| DR-06 | 刷新成功               | 刷新完成                   | 观察 UI           | toast "Data refreshed" + 状态变为 "ready"    |
-| DR-07 | 刷新失败               | 模拟刷新失败               | 观察 UI           | toast "Refresh failed"                       |
-| DR-08 | 显示 Last Updated      | 有历史刷新记录             | 访问 My Space     | 显示 "Last updated: X days ago"              |
-
 ### 3.4 Share Links 模块
 
 | ID    | 用例名称             | 前置条件                   | 测试步骤          | 预期结果                                      |
@@ -174,14 +131,6 @@
 | SL-06 | Revoke 二次确认      | 有有效链接                 | 点击 Revoke       | 显示确认弹窗                                  |
 | SL-07 | Revoke 确认          | 点击确认                   | 确认删除          | toast "Link revoked" + 列表刷新               |
 | SL-08 | Revoke 取消          | 点击取消                   | 取消删除          | 弹窗关闭，链接保留                            |
-
-### 3.5 Leaderboard Snapshot 模块
-
-| ID    | 用例名称         | 前置条件               | 测试步骤          | 预期结果                              |
-| ----- | ---------------- | ---------------------- | ----------------- | ------------------------------------- |
-| LB-01 | 显示排名等级     | 有贡献数据             | 访问 My Space     | 显示 rank + grade                     |
-| LB-02 | 无数据状态       | 无贡献数据             | 访问 My Space     | 显示 "Unavailable"                    |
-| LB-03 | 隐藏排名状态     | 用户隐藏了排名         | 访问 My Space     | 显示 "Hidden"                         |
 
 ### 3.6 AI Portrait History 模块
 
@@ -204,15 +153,6 @@
 | PP-02 | 无 Pinned 状态   | 无 pinned          | 访问 My Space     | 显示空状态，引导去 Insights           |
 | PP-03 | Pin 后立即显示   | 在 History 中 Pin  | 观察 Pinned 区块  | 立即显示新 Pin 的 portrait            |
 
-### 3.8 主行动区按钮
-
-| ID    | 用例名称                   | 前置条件           | 测试步骤                | 预期结果                              |
-| ----- | -------------------------- | ------------------ | ----------------------- | ------------------------------------- |
-| MA-01 | Copy latest share link     | 有有效链接         | 点击按钮                | 复制最新链接 + toast                  |
-| MA-02 | Copy 无链接 disabled       | 无链接             | 观察按钮                | 按钮 disabled + "No link available"   |
-| MA-03 | Download portrait          | 有 pinned portrait | 点击按钮                | 触发浏览器下载                        |
-| MA-04 | Download 无图 disabled     | 无 pinned portrait | 观察按钮                | 按钮 disabled                         |
-
 ---
 
 ## 4. 集成测试用例
@@ -222,8 +162,6 @@
 | ID     | 用例名称                | 测试步骤                                         | 预期结果                                        |
 | ------ | ----------------------- | ------------------------------------------------ | ----------------------------------------------- |
 | INT-01 | PRD-01 PV Tracking 衔接 | 访问 Share Link → 返回 My Space → 查看 PV        | PV 数据更新（可能有延迟）                       |
-| INT-02 | PRD-02 Settings 衔接    | 修改 locale → 返回 My Space                      | 页面语言随设置变化                              |
-| INT-03 | PRD-03 Leaderboard 衔接 | 生成卡片 → 返回 My Space                         | Leaderboard Snapshot 显示排名                   |
 | INT-04 | PRD-05 AI Brief 衔接    | 刷新数据 → 等待 → 查看 Portrait History          | AI Brief 静默生成后可生成 Portrait              |
 | INT-05 | PRD-06 Portrait 衔接    | 在 Insights 生成 Portrait → 返回 My Space        | Portrait 出现在 History 列表                    |
 
@@ -260,7 +198,6 @@
 | ID     | 用例名称               | 测试步骤                     | 预期结果                              |
 | ------ | ---------------------- | ---------------------------- | ------------------------------------- |
 | DG-01  | PV 模块失败            | 模拟 /share/stats 失败       | PV 区显示错误，其他模块正常           |
-| DG-02  | Leaderboard 失败       | 模拟 /leaderboard/me 失败    | 排名显示 "Unavailable"，其他正常      |
 | DG-03  | Portrait 模块失败      | 模拟 /portrait/history 失败  | Portrait 区显示错误，其他正常         |
 | DG-04  | 多模块同时失败         | 模拟多个 API 失败            | 各模块独立显示错误，主 CTA 仍可用     |
 
@@ -322,13 +259,10 @@
 
 ### 9.1 后端 API 清单
 
-- [ ] GET /api/settings 返回正确字段
 - [ ] GET /api/share/stats 返回 PV 统计
 - [ ] GET /api/share/links 返回链接列表（含 expiresAt）
 - [ ] GET /api/share/links Pro 用户自动续期（剩余 < 7 天）
 - [ ] DELETE /api/share/:token 正确删除链接
-- [ ] GET /api/leaderboard/me 返回排名
-- [ ] POST /api/github/data Pro 用户刷新 + 频控
 - [ ] GET /api/ai/portrait/history 返回历史列表
 - [ ] GET /api/ai/portrait/pinned 返回 pinned
 - [ ] POST /api/ai/portrait/pin 正确 pin/unpin
@@ -338,8 +272,6 @@
 - [ ] My Space 页面正常加载
 - [ ] 未登录显示登录提示
 - [ ] PV Summary 正确显示
-- [ ] Free 用户不显示 Refresh 按钮
-- [ ] Pro 用户 Refresh 按钮三态正确
 - [ ] Share Links 列表正确显示
 - [ ] 剩余 < 7 天橙色警告
 - [ ] Copy 功能正常
@@ -352,8 +284,6 @@
 ### 9.3 集成清单
 
 - [ ] 与 PRD-01 PV Tracking 衔接正常
-- [ ] 与 PRD-02 Settings 衔接正常
-- [ ] 与 PRD-03 Leaderboard 衔接正常
 - [ ] 与 PRD-05/06 AI Brief & Draw 衔接正常
 - [ ] Cron 任务正常执行
 

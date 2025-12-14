@@ -4,9 +4,11 @@
  * PRD-07: Displays the pinned AI portrait.
  * - Shows pinned portrait image and tagline
  * - Empty state guides user to Insights to generate portraits
+ * - Displays tagline based on user's locale setting
  */
 
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import { Sparkles, Download, Copy, ExternalLink, Image } from "lucide-react";
 import { ModuleSkeleton, ModuleEmpty } from "./ModuleCard";
@@ -23,7 +25,14 @@ export function PinnedSection({
   isLoading,
   error,
 }: PinnedSectionProps) {
+  const { i18n } = useTranslation();
   const icon = <Sparkles className="w-5 h-5" />;
+
+  // Determine which tagline to display based on locale
+  const isZh = i18n.language?.startsWith("zh");
+  const displayTagline = isZh && pinnedPortrait?.taglineZh
+    ? pinnedPortrait.taglineZh
+    : pinnedPortrait?.tagline;
 
   if (isLoading) {
     return (
@@ -116,8 +125,15 @@ export function PinnedSection({
               <div className="w-full md:w-64 aspect-square rounded-xl overflow-hidden shadow-lg">
                 <img
                   src={pinnedPortrait.imageUrl}
-                  alt={pinnedPortrait.tagline}
+                  alt={displayTagline}
+                  crossOrigin="anonymous"
                   className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                  onError={(e) => {
+                    // Hide broken image and show placeholder
+                    const target = e.target as HTMLImageElement;
+                    target.style.display = 'none';
+                    target.parentElement?.classList.add('bg-base-300', 'flex', 'items-center', 'justify-center');
+                  }}
                 />
               </div>
             ) : (
@@ -159,15 +175,10 @@ export function PinnedSection({
           {/* Portrait Info */}
           <div className="flex-1 flex flex-col justify-center">
             <p className="text-lg md:text-xl font-medium leading-relaxed">
-              "{pinnedPortrait.tagline}"
+              "{displayTagline}"
             </p>
-            {pinnedPortrait.taglineZh && (
-              <p className="text-base-content/60 mt-2">
-                {pinnedPortrait.taglineZh}
-              </p>
-            )}
             <div className="mt-4 text-sm text-base-content/50">
-              Created {new Date(pinnedPortrait.createdAt).toLocaleDateString()}
+              {isZh ? "创建于" : "Created"} {new Date(pinnedPortrait.createdAt).toLocaleDateString(isZh ? "zh-CN" : "en-US")}
             </div>
 
             {/* Action buttons for mobile */}

@@ -16,7 +16,7 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 1. 今天能做什么；2) 得到了什么结果；3) 下一步分享什么。
 
-本 PRD 聚焦 My Space 的 v1 信息架构与最小可用闭环：PV summary、数据刷新状态、分享与管理入口。
+本 PRD 聚焦 My Space 的 v1 信息架构与最小可用闭环：PV summary、分享与管理入口。
 
 ---
 
@@ -27,7 +27,6 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 - `My Space` 严格登录态访问（不对外公开）。
 - 提供三大核心能力：
   - **PV Summary**：Total PV + Top 1–3 links PV
-  - **Data Refresh Status**：updating/ready/failed + last updated
   - **Manage**：Share Links（copy/revoke）+ Recent Cards（download/copy/share）
 - AI 相关（v1 必交付，UI 可简化但不能只占位）：
   - **AI Portrait History**：展示历史列表（至少：缩略图、tagline、status、createdAt）
@@ -53,23 +52,11 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 ## 4. Information Architecture（v1）
 
-### 4.1 Today（主行动区）
-
-- **Data Refresh**
-  - Free：无"手动刷新"入口；展示 refresh policy（每 10 天自动更新）与 last updated
-  - Pro：展示"Refresh now"按钮（每天 1 次）+ 状态（updating/ready/failed）
-- **Share**
-  - Copy latest share link
-  - Download latest card
-
-### 4.2 Impact（结果区）
+### 4.1 Impact（结果区）
 
 - **PV Summary**
   - Total PV
   - Top 1–3 links PV（展示 link label + pv）
-- **Leaderboard Snapshot**
-  - rank/grade + last updated（来自 PRD-03 leaderboard/me）
-
 ### 4.3 Manage（管理区）
 
 - **Share Links**
@@ -121,9 +108,7 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 依赖读取（所有接口已实现 ✅）：
 
-- `user_settings`：locale、plan、refresh policy、默认项等（PRD-02 Settings）
 - PV stats：来自 PRD-01 的 `GET /api/share/stats`
-- Leaderboard snapshot：来自 PRD-03 的 `GET /api/leaderboard/me`
 - Share links：来自 `GET /api/share/links`
 - AI Portraits：来自 PRD-06 的 `GET /api/ai/portrait/history`
 - Pinned Portrait：来自 PRD-06 的 `GET /api/ai/portrait/pinned`
@@ -138,12 +123,9 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 
 | 接口                           | 用途                                                       | 状态      |
 | ------------------------------ | ---------------------------------------------------------- | --------- |
-| `GET /api/settings`            | plan、canRefresh、lastUpdated、updateStatus、nextRefreshAt | ✅ 已实现 |
 | `GET /api/share/stats`         | totalPv、topLinks（含 linkToken, pvTotal）                 | ✅ 已实现 |
 | `GET /api/share/links`         | shareLinks 列表（含 expiresAt）                            | ✅ 已实现 |
 | `DELETE /api/share/:token`     | revoke 分享链接                                            | ✅ 已实现 |
-| `GET /api/leaderboard/me`      | rank、grade、updatedAt                                     | ✅ 已实现 |
-| `POST /api/github/data`        | Pro 用户手动刷新数据（触发 AI Brief）                      | ✅ 已实现 |
 | `GET /api/ai/portrait/history` | AI Portrait 历史列表                                       | ✅ 已实现 |
 | `GET /api/ai/portrait/pinned`  | 获取 pinned 的 portrait                                    | ✅ 已实现 |
 | `POST /api/ai/portrait/pin`    | Pin/Unpin 操作                                             | ✅ 已实现 |
@@ -154,79 +136,11 @@ v2 的登录态中枢需要收敛：My Space 成为唯一"管理 + 增长"的驾
 // 前端并行请求示例（使用已有hooks或直接调用）
 const [settings, stats, links, leaderboard, portraits, pinned] =
   await Promise.all([
-    apiGet("/api/settings"),
     apiGet("/api/share/stats"),
     apiGet("/api/share/links"),
-    apiGet("/api/leaderboard/me").catch(() => null), // 可能404
     apiGet("/api/ai/portrait/history"),
     apiGet("/api/ai/portrait/pinned"),
   ]);
-```
-
-### 6.3 已有 Hooks 可复用
-
-- `useSettings()` - 获取设置和刷新状态
-- `useShareStats()` - 获取 PV 统计
-- `usePortrait({ fetchHistory: true })` - 获取 Portrait 历史和 Pinned
-
----
-
-## 7. Frontend States
-
-每个模块必须覆盖：
-
-- `loading`：骨架屏
-- `empty`：无 share links / 无 cards / 无 leaderboard 数据
-- `error`：请求失败但 CTA 可用
-
-关键交互：
-
-- Copy link：成功提示（toast）
-- Download：触发浏览器下载
-- Revoke：二次确认（modal）
-
----
-
-## 8. UI 交互规范
-
-### 8.1 UI 状态矩阵
-
-| 元素名称                        | 可见条件               | 可用条件            | 文案/样式变化                                                     |
-| ------------------------------- | ---------------------- | ------------------- | ----------------------------------------------------------------- |
-| **Refresh now 按钮**            | 仅 Pro 用户            | `canRefresh=true`   | 可用时 "Refresh now"；冷却中 "Next refresh in X hours" + disabled |
-| **Copy latest share link 按钮** | 始终可见               | shareLinks 列表非空 | 无链接时 disabled + "No link available"                           |
-| **Download portrait 按钮**      | pinnedPortrait 存在    | `imageUrl` 存在     | 无图时 disabled                                                   |
-| **Share Links - Copy 按钮**     | 列表项存在             | 链接未过期          | 过期时 disabled                                                   |
-| **Share Links - Revoke 按钮**   | 列表项存在             | 总是可用            | -                                                                 |
-| **AI Portrait - View 按钮**     | portrait 存在          | status=`done`       | generating 时 disabled                                            |
-| **AI Portrait - Copy 按钮**     | portrait 存在          | `imageUrl` 存在     | 无图时 disabled                                                   |
-| **AI Portrait - Download 按钮** | portrait 存在          | `imageUrl` 存在     | 无图时 disabled                                                   |
-| **AI Portrait - Pin 按钮**      | portrait status=`done` | 总是可用            | 已 pinned 时显示 "Unpin"                                          |
-
-### 8.2 状态流转图
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                     Data Refresh 状态流转 (Pro 用户)                 │
-└─────────────────────────────────────────────────────────────────────┘
-
-[ready]
-   │
-   │ Pro 用户点击 "Refresh now"
-   ▼
-[updating] ← 触发数据刷新 + AI Brief 静默生成（PRD-05）
-   │
-   ├──── 成功 ────▶ [ready]
-   │                  └── lastUpdatedAt 更新
-   │                  └── canRefresh=false（进入冷却）
-   │
-   └──── 失败 ────▶ [failed]
-                       │
-                       │ 自动恢复或用户重试
-                       ▼
-                    [ready]
-```
-
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
 │                      Share Link 生命周期                             │
@@ -255,7 +169,6 @@ const [settings, stats, links, leaderboard, portraits, pinned] =
 | 操作              | 加载态表现                            | 成功反馈                                                  | 失败反馈                      |
 | ----------------- | ------------------------------------- | --------------------------------------------------------- | ----------------------------- |
 | **页面加载**      | 各模块骨架屏独立加载                  | 数据展示                                                  | 模块级错误提示，主 CTA 仍可用 |
-| **Refresh now**   | 按钮 loading + status 变为 "updating" | toast "Data refreshed" + status 变为 "ready"              | toast "Refresh failed"        |
 | **Copy link**     | 无                                    | toast "Copied to clipboard"                               | toast "Failed to copy"        |
 | **Download card** | 触发浏览器下载                        | 无额外 toast                                              | toast "Download failed"       |
 | **Revoke link**   | 二次确认弹窗 → 确认后 loading         | toast "Link revoked" + 列表刷新                           | toast "Failed to revoke"      |
@@ -266,7 +179,6 @@ const [settings, stats, links, leaderboard, portraits, pinned] =
 | 模块                     | 加载失败表现                             | 是否阻塞其他模块 |
 | ------------------------ | ---------------------------------------- | ---------------- |
 | **PV Summary**           | 显示 "Failed to load stats" + Retry 按钮 | ❌ 不阻塞        |
-| **Leaderboard Snapshot** | 显示 "Unavailable"                       | ❌ 不阻塞        |
 | **Share Links**          | 显示 "Failed to load" + Retry 按钮       | ❌ 不阻塞        |
 | **Recent Cards**         | 显示 "Failed to load" + Retry 按钮       | ❌ 不阻塞        |
 | **AI Portrait History**  | 显示 "Failed to load" + Retry 按钮       | ❌ 不阻塞        |
@@ -280,15 +192,8 @@ const [settings, stats, links, leaderboard, portraits, pinned] =
 
 | 字段名                   | 类型    | 用途                                  | 来源接口                       |
 | ------------------------ | ------- | ------------------------------------- | ------------------------------ |
-| `plan`                   | string  | 控制 Refresh 按钮可见性、配额展示     | `GET /api/settings`            |
-| `canRefresh`             | boolean | 控制 Refresh 按钮是否可点击           | `GET /api/settings`            |
-| `updateStatus`           | string  | 展示刷新状态（updating/ready/failed） | `GET /api/settings`            |
-| `lastUpdated`            | number  | 显示上次更新时间（毫秒时间戳）        | `GET /api/settings`            |
-| `nextRefreshAt`          | number? | 冷却中显示下次可刷新时间              | `GET /api/settings`            |
 | `totalPv`                | number  | PV 总量展示                           | `GET /api/share/stats`         |
 | `topLinks`               | array   | Top 1-3 链接 PV 展示                  | `GET /api/share/stats`         |
-| `rank`                   | number? | 排行榜排名展示                        | `GET /api/leaderboard/me`      |
-| `grade`                  | string? | 等级展示                              | `GET /api/leaderboard/me`      |
 | `shareLinks`             | array   | Share Links 列表渲染                  | `GET /api/share/links`         |
 | `shareLinks[].expiresAt` | number  | 计算剩余天数、过期状态（毫秒时间戳）  | `GET /api/share/links`         |
 | `aiPortraits`            | array   | AI Portrait History 列表渲染          | `GET /api/ai/portrait/history` |
@@ -323,7 +228,6 @@ const latestShareUrl = latestLink?.shareLink;
 
 - 未登录无法访问 My Space（显示登录提示，不自动 OAuth）。
 - PV Summary 正确展示 total + top 1–3 links。
-- Data Refresh 状态与 policy 展示正确（Free 无按钮，Pro 有按钮且有频控提示）。
 - 模块级失败不阻塞主行动（Share CTA 仍可用）。
 - AI Portrait History 可展示（至少 1 条时渲染正确；0 条时空状态引导清晰）。
 - Pin/Unpin 可在 My Space 操作并立即反映（同一用户最多 1 条 pinned）。
@@ -337,21 +241,16 @@ const latestShareUrl = latestLink?.shareLink;
 
 ### 12.1 后端检查项（全部已实现 ✅）
 
-- [x] 拆分接口均已实现（`settings`、`share/stats`、`share/links`、`leaderboard/me`、`portrait/*`）
+- [x] 拆分接口均已实现（`share/stats`、`share/links`、`portrait/*`）
 - [x] API 响应包含前端所需的全部字段（参见第 9 节字段清单）
 - [x] 权限检查正确：未登录返回 401
-- [x] Free/Pro 用户返回正确的 `canRefresh` 状态
 - [x] Share Links 包含 `expiresAt` 字段，支持过期状态展示
 - [x] **Pro 用户自动续期**：访问 `/api/share/links` 时，剩余 < 7 天的链接自动续期 30 天
 - [x] **Cron 过期清理**：每日删除所有已过期链接
-- [x] `POST /api/github/data` 刷新后触发 AI Brief 生成
 
 ### 12.2 前端检查项（已完成 ✅）
 
 - [x] **MySpace 页面重构**：替换当前占位页面
-- [x] Refresh now 按钮的三态（可见/可用/文案）已正确实现
-- [x] Free 用户不显示 Refresh now 按钮
-- [x] Pro 用户冷却中显示下次可刷新时间（`nextRefreshAt`）
 - [x] Copy 按钮在无数据时 disabled + 提示
 - [x] Share Links 过期状态展示正确（剩余天数、< 7 天橙色）
 - [x] Revoke 操作有二次确认弹窗
@@ -364,8 +263,6 @@ const latestShareUrl = latestLink?.shareLink;
 ### 12.3 集成检查项（已完成 ✅）
 
 - [x] 与 PRD-01 PV Tracking 的衔接：使用 `useShareStats()` hook
-- [x] 与 PRD-02 Settings 的衔接：使用 `useSettings()` hook
-- [x] 与 PRD-03 Leaderboard 的衔接：调用 `/api/leaderboard/me`（新增 `useLeaderboardMe()` hook）
 - [x] 与 PRD-05/06 AI Brief & Draw 的衔接：使用 `usePortrait()` hook（增强了 `fetchPinned` 选项）
 - [x] 数据流完整（API → Hook → 组件 → UI）
 
@@ -374,8 +271,8 @@ const latestShareUrl = latestLink?.shareLink;
 ## 13. Milestones（全部完成 ✅）
 
 - ✅ 后端 API：所有接口已实现
-- ✅ 前端 Hooks：`useShareLinks()`、`useLeaderboardMe()` 新增，`usePortrait()` 增强
-- ✅ 前端组件：`TodaySection`、`ImpactSection`、`ManageSection`、`PinnedSection` 已实现
+- ✅ 前端 Hooks：`useShareLinks()` 新增，`usePortrait()` 增强
+- ✅ 前端组件：`ImpactSection`、`ManageSection`、`PinnedSection` 已实现
 - ✅ 页面重构：`MySpace.tsx` 完整重构，包含所有模块
 - ✅ 状态处理：loading/empty/error 状态、模块级容错已实现
 
@@ -386,8 +283,6 @@ const latestShareUrl = latestLink?.shareLink;
 ### 14.1 Dependencies（全部已就绪 ✅）
 
 - **PRD-01 PV Tracking**：✅ 统计接口已实现 (`/api/share/stats`)
-- **PRD-02 Settings**：✅ plan/refresh policy/locale 已实现 (`/api/settings`)
-- **PRD-03 Public Entry**：✅ `/api/leaderboard/me` 已实现
 - **PRD-05/06 AI Brief & Draw**：✅ Portrait History 与 Pin 功能已实现
 - **PRD-00 Infra**：✅ 错误模型、auth gating 已实现
 

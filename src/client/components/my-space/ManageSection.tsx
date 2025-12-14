@@ -8,6 +8,7 @@
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import {
   Link2,
@@ -283,8 +284,10 @@ function PortraitHistoryCard({
   onPin,
   onRetry,
 }: PortraitHistoryCardProps) {
+  const { i18n } = useTranslation();
   const [pinningId, setPinningId] = useState<string | null>(null);
   const icon = <Image className="w-5 h-5" />;
+  const isZh = i18n.language?.startsWith("zh");
 
   if (isLoading) {
     return <ModuleSkeleton title="AI Portraits" icon={icon} lines={4} />;
@@ -369,7 +372,8 @@ function PortraitHistoryCard({
                 {portrait.imageUrl ? (
                   <img
                     src={portrait.imageUrl}
-                    alt={portrait.tagline}
+                    alt={isZh && portrait.taglineZh ? portrait.taglineZh : portrait.tagline}
+                    crossOrigin="anonymous"
                     className="w-full h-full object-cover"
                     loading="lazy"
                   />
@@ -382,16 +386,18 @@ function PortraitHistoryCard({
 
               {/* Content */}
               <div className="flex-1 min-w-0">
-                <p className="text-sm line-clamp-2">{portrait.tagline}</p>
+                <p className="text-sm line-clamp-2">
+                  {isZh && portrait.taglineZh ? portrait.taglineZh : portrait.tagline}
+                </p>
                 <div className="flex items-center gap-2 mt-1">
                   <span className={`badge badge-xs ${statusDisplay.className}`}>
                     {statusDisplay.text}
                   </span>
                   {portrait.pinned && (
-                    <span className="badge badge-xs badge-primary">Pinned</span>
+                    <span className="badge badge-xs badge-primary">{isZh ? "已置顶" : "Pinned"}</span>
                   )}
                   <span className="text-xs text-base-content/50">
-                    {new Date(portrait.createdAt).toLocaleDateString()}
+                    {new Date(portrait.createdAt).toLocaleDateString(isZh ? "zh-CN" : "en-US")}
                   </span>
                 </div>
               </div>
