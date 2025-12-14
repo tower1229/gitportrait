@@ -421,7 +421,217 @@ Save a custom (user-edited) description.
 
 ---
 
+## AI Brief (PRD-05)
+
+The AI Brief system generates structured profile insights including tagline and image prompt.
+
+### POST /ai/brief/trigger
+
+Trigger AI brief generation.
+
+**Authentication:** Required
+
+**Request Body:**
+
+```json
+{
+  "locale": "en",
+  "reason": "data_refresh"
+}
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "status": "generating",
+  "briefId": "brief_abc123"
+}
+```
+
+### GET /ai/brief/status
+
+Get current AI brief status and data.
+
+**Authentication:** Required
+
+**Response (generating):**
+
+```json
+{
+  "status": "generating",
+  "canRegenerate": false,
+  "nextRegenerateAt": 1702425600000
+}
+```
+
+**Response (ready):**
+
+```json
+{
+  "status": "ready_prompt",
+  "brief": {
+    "tagline": "Code architect building the future",
+    "taglineZh": "代码建筑师，筑梦未来",
+    "why": "Based on your 1.2k commits and focus on TypeScript...",
+    "whyZh": "基于您的1.2k提交和TypeScript专注...",
+    "imagePrompt": "A cinematic movie poster featuring a developer...",
+    "promptVersion": "movie_poster_v1",
+    "locale": "en"
+  },
+  "canRegenerate": true
+}
+```
+
+**Possible status values:**
+
+- `generating` - Brief generation in progress
+- `ready_prompt` - Brief ready (tagline + imagePrompt available)
+- `done` - Brief and AI portrait complete
+- `failed` - Generation failed
+
+### GET /ai/brief/stream
+
+Stream AI brief generation with real-time progress (Pro users only).
+
+**Authentication:** Required (Pro subscription)
+
+**Query Parameters:**
+
+- `userData` - URL-encoded JSON of user GitHub data
+- `scores` - URL-encoded JSON of multi-dimension scores
+
+**Response:** Server-Sent Events (SSE) stream
+
+**Event Structure:**
+
+```json
+{
+  "type": "progress",
+  "sessionId": "session_123",
+  "timestamp": 1702339200000,
+  "data": {
+    "stage": "analyzer",
+    "progress": 33,
+    "message": "Analyzing profile..."
+  }
+}
+```
+
+**Error Response (403 - Not Pro):**
+
+```json
+{
+  "error": "Pro subscription required for streaming regeneration"
+}
+```
+
+**Error Response (429 - Daily limit):**
+
+```json
+{
+  "error": "Daily regeneration limit reached. Next available: 2024-12-13T00:00:00Z"
+}
+```
+
+---
+
+## PV Tracking (PRD-01)
+
+### POST /pv/track
+
+Track page views for share links. Fire-and-forget endpoint.
+
+**Authentication:** Not required (public endpoint)
+
+**Request Body:**
+
+```json
+{
+  "token": "share_link_token"
+}
+```
+
+**Response:**
+
+```json
+{
+  "success": true
+}
+```
+
+**Notes:**
+
+- Silent failure - errors don't affect client
+- Deduplication handled server-side
+- Updates both daily and total PV counters
+
+---
+
 ## Leaderboard
+
+### GET /leaderboard/preview
+
+Get public leaderboard preview for home page (PRD-03).
+
+**Authentication:** Not required (public endpoint)
+
+**Query Parameters:**
+
+- `limit` (optional) - Number of entries (default: 10, max: 50)
+
+**Response:**
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "username": "johndoe",
+        "avatarUrl": "https://...",
+        "rank": 1,
+        "grade": "S",
+        "shareUrl": "https://gitportrait.com/shared/abc123"
+      }
+    ]
+  }
+}
+```
+
+### GET /leaderboard/me
+
+Get current user's rank (PRD-03).
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "data": {
+    "rank": 42,
+    "grade": "A",
+    "updatedAt": "2024-12-12T00:00:00.000Z"
+  }
+}
+```
+
+**Error Response (404 - No data):**
+
+```json
+{
+  "error": "No contribution data found. Generate a card first to appear on the leaderboard."
+}
+```
+
+**Error Response (404 - Opted out):**
+
+```json
+{
+  "error": "You have opted out of the leaderboard. Enable visibility in Settings to see your rank."
+}
+```
 
 ### GET /leaderboard
 
@@ -653,7 +863,7 @@ Get share links for a specific user (own links only).
 
 ### GET /share/stats
 
-Get share link statistics for current user.
+Get share link statistics for current user including PV data (PRD-01).
 
 **Authentication:** Required
 
@@ -662,10 +872,23 @@ Get share link statistics for current user.
 ```json
 {
   "success": true,
-  "stats": {
-    "totalLinks": 5,
-    "activeLinks": 3,
-    "expiredLinks": 2
+  "data": {
+    "totalPv": 1234,
+    "topLinks": [
+      { "linkId": "link_1", "linkToken": "abc123", "pvTotal": 500 },
+      { "linkId": "link_2", "linkToken": "def456", "pvTotal": 300 },
+      { "linkId": "link_3", "linkToken": "ghi789", "pvTotal": 200 }
+    ],
+    "links": [
+      {
+        "linkId": "link_1",
+        "linkToken": "abc123",
+        "templateType": "contribute",
+        "pvTotal": 500,
+        "expiresAt": 1735689600000,
+        "isActive": true
+      }
+    ]
   }
 }
 ```

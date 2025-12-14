@@ -1,6 +1,6 @@
 import { BlurFade } from "@/components/blur-fade";
 import { Footer } from "@/components/footer";
-import { CompleteUserResponse, UserData } from "@/types";
+import { CompleteUserResponse } from "@/types";
 import { useState, useEffect } from "react";
 import { BingImg } from "@/components/bing-img";
 import { HyperText } from "@/components/magicui/hyper-text";
@@ -25,19 +25,9 @@ export function ProfileLinktreePage({
   onDownloadStateChange,
   backgroundId,
 }: ProfileLinktreePageProps) {
-  const [data, setData] = useState<CompleteUserResponse | null>(null);
-  const [loading, setLoading] = useState(!sharedData);
-
-  useEffect(() => {
-    // If sharedData is provided, use it directly
-    if (sharedData) {
-      setData(sharedData);
-      setLoading(false);
-      return;
-    }
-
-    if (!username) return;
-  }, [username, sharedData]);
+  // Initialize state with sharedData if available (avoid effect-based setState)
+  const [data] = useState<CompleteUserResponse | null>(sharedData || null);
+  const [loading] = useState(!sharedData);
 
   const [isDownloading, setIsDownloading] = useState(false);
 

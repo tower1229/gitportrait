@@ -13,6 +13,10 @@ import type {
   ChatResponse,
   StreamChunk,
   LLMProviderType,
+  RawAPIResponse,
+  RawStreamChunk,
+  RawChoice,
+  RawStreamChoice,
 } from "./types";
 import { DEFAULT_CONFIG, LLMClientError } from "./types";
 
@@ -247,9 +251,9 @@ export class AIGatewayClient implements ILLMClient {
   /**
    * Transform response to standard format
    */
-  private transformResponse(response: any): ChatResponse {
+  private transformResponse(response: RawAPIResponse): ChatResponse {
     return {
-      choices: response.choices.map((choice: any) => ({
+      choices: response.choices.map((choice: RawChoice) => ({
         message: {
           content: choice.message.content,
           role: choice.message.role,
@@ -262,16 +266,16 @@ export class AIGatewayClient implements ILLMClient {
         total_tokens: response.usage?.total_tokens || 0,
       },
       model: response.model,
-      created: response.created,
+      created: response.created || 0,
     };
   }
 
   /**
    * Transform stream chunk to standard format
    */
-  private transformStreamChunk(chunk: any): StreamChunk {
+  private transformStreamChunk(chunk: RawStreamChunk): StreamChunk {
     return {
-      choices: chunk.choices.map((choice: any) => ({
+      choices: chunk.choices.map((choice: RawStreamChoice) => ({
         delta: {
           content: choice.delta?.content,
           role: choice.delta?.role,

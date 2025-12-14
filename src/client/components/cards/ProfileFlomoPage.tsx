@@ -1,6 +1,6 @@
 import { BlurFade } from "@/components/blur-fade";
 import { Footer } from "@/components/footer";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ShareButton } from "@/components/share-button";
 import { ProfileContribute } from "@/components/profile-contribute";
 import { BingImg } from "@/components/bing-img";
@@ -27,19 +27,9 @@ export function ProfileFlomoPage({
   onDownloadStateChange,
   backgroundId,
 }: ProfileFlomoPageProps) {
-  const [data, setData] = useState<CompleteUserResponse | null>(null);
-  const [loading, setLoading] = useState(!sharedData);
-
-  useEffect(() => {
-    // If sharedData is provided, use it directly
-    if (sharedData) {
-      setData(sharedData);
-      setLoading(false);
-      return;
-    }
-
-    if (!username) return;
-  }, [sharedData, username]);
+  // Initialize state with sharedData if available (avoid effect-based setState)
+  const [data] = useState<CompleteUserResponse | null>(sharedData || null);
+  const [loading] = useState(!sharedData);
 
   const [isDownloading, setIsDownloading] = useState(false);
 
@@ -48,28 +38,32 @@ export function ProfileFlomoPage({
     onDownloadStateChange?.(isDownloading);
   }, [isDownloading, onDownloadStateChange]);
 
+  // Memoize score calculation to avoid recalculating on every render
+  const multiDimensionScore = useMemo(() => {
+    if (!data) return null;
+    return calculateMultiDimensionScores({
+      commits: data.userData.commits,
+      contributedRepos: data.userData.contributedRepos,
+      pullRequests: data.userData.pullRequests,
+      reviews: data.userData.reviews,
+      issues: data.userData.issues,
+      totalStars: data.userData.totalStars,
+      totalForks: data.userData.totalForks,
+      followers: data.userData.followers,
+      languageDiversity: data.userData.languageStats?.totalLanguages || 0,
+      publicRepos: data.userData.publicRepos,
+      following: data.userData.following,
+      createdAt: data.userData.createdAt || 0, // Use 0 as fallback (stable value)
+    });
+  }, [data]);
+
   if (loading) return <Loading />;
-  if (!data)
+  if (!data || !multiDimensionScore)
     return (
       <div className="bg-gradient-to-b flex min-h-screen from-primary via-primary-focus to-base-300 text-primary-content items-center justify-center">
         User not found
       </div>
     );
-
-  const multiDimensionScore = calculateMultiDimensionScores({
-    commits: data.userData.commits,
-    contributedRepos: data.userData.contributedRepos,
-    pullRequests: data.userData.pullRequests,
-    reviews: data.userData.reviews,
-    issues: data.userData.issues,
-    totalStars: data.userData.totalStars,
-    totalForks: data.userData.totalForks,
-    followers: data.userData.followers,
-    languageDiversity: data.userData.languageStats?.totalLanguages || 0,
-    publicRepos: data.userData.publicRepos,
-    following: data.userData.following,
-    createdAt: data.userData.createdAt || Date.now(),
-  });
 
   return (
     <div className="bg-gradient-to-b flex flex-col min-h-screen from-primary via-primary-focus to-base-300 text-primary-content pt-20 pb-4 px-4 relative justify-center sm:pb-8">

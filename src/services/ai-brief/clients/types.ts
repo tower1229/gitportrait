@@ -173,6 +173,51 @@ export interface AIBindings {
 }
 
 // =================================================================
+// Raw API Response Types (for transforming provider responses)
+// =================================================================
+
+/**
+ * Raw choice from API response (before transformation)
+ */
+export interface RawChoice {
+  message: {
+    content: string;
+    role: string;
+  };
+  finish_reason: string;
+}
+
+/**
+ * Raw stream choice from API response (before transformation)
+ */
+export interface RawStreamChoice {
+  delta?: {
+    content?: string;
+    role?: string;
+  };
+  finish_reason?: string;
+}
+
+/**
+ * Raw API response from LLM providers (OpenRouter, AIGateway)
+ */
+export interface RawAPIResponse {
+  choices: RawChoice[];
+  usage?: TokenUsage;
+  model: string;
+  created?: number;
+}
+
+/**
+ * Raw stream chunk from LLM providers
+ */
+export interface RawStreamChunk {
+  choices: RawStreamChoice[];
+  usage?: TokenUsage;
+  model: string;
+}
+
+// =================================================================
 // Error Types
 // =================================================================
 
