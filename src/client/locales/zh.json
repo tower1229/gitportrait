@@ -321,6 +321,34 @@
       "description": "出了点问题，请重试。"
     }
   },
+  "pvAnalysis": {
+    "title": "PV 分析",
+    "template": "模板",
+    "pv": "PV",
+    "share": "占比",
+    "change": "环比",
+    "actions": "操作",
+    "topLinks": "热门链接",
+    "trend": "趋势",
+    "noLinkData": "该时间范围内暂无数据。",
+    "noShareLinks": "还没有分享链接。创建卡片开始追踪访问量。",
+    "failedToLoad": "加载分析数据失败",
+    "noViewsYet": "暂无访问量。复制分享链接开始推广。",
+    "goToManage": "管理链接",
+    "fastestGrowing": "增长最快",
+    "highPvExpiring": "高访问量链接即将过期",
+    "linkDrilldown": "链接详情",
+    "totalPv": "总访问量",
+    "vsPrevious": "环比",
+    "bestLink": "最佳链接",
+    "activeLinks": "活跃链接",
+    "last7days": "近 7 天",
+    "range": "时间范围",
+    "dailyPv": "每日 PV",
+    "views": "次访问",
+    "copied": "已复制到剪贴板",
+    "copyFailed": "复制失败"
+  },
   "leaderboard": {
     "preview": {
       "badge": "公开",

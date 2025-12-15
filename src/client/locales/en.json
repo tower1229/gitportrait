@@ -321,6 +321,34 @@
       "description": "Something went wrong. Please try again."
     }
   },
+  "pvAnalysis": {
+    "title": "PV Analysis",
+    "template": "Template",
+    "pv": "PV",
+    "share": "Share",
+    "change": "Change",
+    "actions": "Actions",
+    "topLinks": "Top links",
+    "trend": "Trend",
+    "noLinkData": "No link data for this range yet.",
+    "noShareLinks": "No share links yet. Create a card to start tracking views.",
+    "failedToLoad": "Failed to load analytics",
+    "noViewsYet": "No views yet. Copy a share link and start sharing.",
+    "goToManage": "Go to Manage",
+    "fastestGrowing": "Fastest growing",
+    "highPvExpiring": "High PV expiring soon",
+    "linkDrilldown": "Link drilldown",
+    "totalPv": "Total PV",
+    "vsPrevious": "vs previous",
+    "bestLink": "Best link",
+    "activeLinks": "Active links",
+    "last7days": "Last 7 days",
+    "range": "Range",
+    "dailyPv": "Daily PV",
+    "views": "views",
+    "copied": "Copied to clipboard",
+    "copyFailed": "Failed to copy"
+  },
   "leaderboard": {
     "preview": {
       "badge": "Public",

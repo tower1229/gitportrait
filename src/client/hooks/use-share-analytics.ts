@@ -4,7 +4,7 @@
  * PRD-07 v1.1: PV Analysis Panel
  * Fetches analytics for PV trends, breakdown, and link drilldown.
  *
- * Supported range: 7d / 30d / 90d / 365d (no custom range)
+ * Supported range: 7d / 30d (no custom range)
  */
 
 import useSWR from "swr";
@@ -12,7 +12,7 @@ import { useMemo } from "react";
 import { useAuth } from "./use-auth";
 import { apiGet } from "@/lib/api-client";
 
-export type ShareAnalyticsRange = "7d" | "30d" | "90d" | "365d";
+export type ShareAnalyticsRange = "7d" | "30d";
 
 export interface ShareAnalyticsRangeInfo {
   fromUtc: string;

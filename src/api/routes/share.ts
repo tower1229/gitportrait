@@ -102,7 +102,7 @@ const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 // v1.1: PV Analytics helpers
 // =================================================================
 
-type AnalyticsRange = "7d" | "30d" | "90d" | "365d";
+type AnalyticsRange = "7d" | "30d";
 
 function formatUtcDate(date: Date): string {
   // YYYY-MM-DD in UTC
@@ -356,12 +356,12 @@ share.get("/analytics", authMiddleware, async (c) => {
     const rangeRaw = (c.req.query("range") || "30d") as string;
     const linkToken = c.req.query("linkToken");
 
-    const allowedRanges: AnalyticsRange[] = ["7d", "30d", "90d", "365d"];
+    const allowedRanges: AnalyticsRange[] = ["7d", "30d"];
     if (!allowedRanges.includes(rangeRaw as AnalyticsRange)) {
       return errorResponse(
         c,
         HttpStatus.BAD_REQUEST,
-        "Invalid range. Supported: 7d, 30d, 90d, 365d"
+        "Invalid range. Supported: 7d, 30d"
       );
     }
 
