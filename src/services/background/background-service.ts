@@ -32,11 +32,15 @@ import {
 } from "./image-fetchers";
 
 // Default queue configuration
+// maxSize reduced to 20 for more frequent image updates (was 50)
 const DEFAULT_QUEUE_CONFIG: QueueConfig = {
-  maxSize: 50,
+  maxSize: 20,
   ttl: 7 * 24 * 60 * 60 * 1000, // 7 days
   kvKey: "background_image_queue",
 };
+
+// Preload threshold: trigger preload when queue is below this ratio
+const PRELOAD_THRESHOLD = 0.8;
 
 export interface BackgroundServiceConfig {
   kv: KVClient;
@@ -49,6 +53,7 @@ export interface BackgroundService {
   /**
    * Get background image (main entry point)
    * Returns existing image from queue or fetches new one
+   * Optimized for fast response: prioritizes queue over fetching new images
    */
   getBackground(backgroundId?: string): Promise<BackgroundResult>;
 
@@ -85,6 +90,13 @@ export interface BackgroundService {
     totalServed: number;
     version: string;
   }>;
+
+  /**
+   * Preload images if queue is below threshold
+   * Designed to be called with waitUntil for non-blocking background execution
+   * @returns Promise that resolves when preload attempt completes
+   */
+  preloadIfNeeded(): Promise<void>;
 }
 
 class BackgroundServiceImpl implements BackgroundService {
@@ -123,7 +135,7 @@ class BackgroundServiceImpl implements BackgroundService {
 
   async getBackground(backgroundId?: string): Promise<BackgroundResult> {
     try {
-      // If backgroundId provided, try to find it in queue
+      // 1. If specific backgroundId provided, try to find it
       if (backgroundId && !backgroundId.startsWith("refresh-")) {
         const existingImage = await this.queryImage(backgroundId);
         if (existingImage) {
@@ -150,25 +162,11 @@ class BackgroundServiceImpl implements BackgroundService {
         }
       }
 
-      // Try to get random image from queue
-      const isFull = await this.isQueueFull();
-
-      if (!isFull) {
-        // Queue not full, try to add new image
-        const newImage = await this.fetchAndAddNewImage();
-        if (newImage.success && newImage.imageId && newImage.r2Url) {
-          return {
-            success: true,
-            imageId: newImage.imageId,
-            r2Url: newImage.r2Url,
-            source: "new",
-          };
-        }
-      }
-
-      // Get random image from queue
+      // 2. PRIORITY: Try to get random image from existing queue first (fast path)
+      // This ensures quick response times by avoiding synchronous fetching
       const randomImage = await this.getRandomImage();
       if (randomImage) {
+        console.log(`[BackgroundService] Fast path: returning cached image ${randomImage.id}`);
         return {
           success: true,
           imageId: randomImage.id,
@@ -178,7 +176,8 @@ class BackgroundServiceImpl implements BackgroundService {
         };
       }
 
-      // Queue empty, must fetch new image
+      // 3. Queue is empty - must fetch new image synchronously (cold start)
+      console.log("[BackgroundService] Queue empty, fetching new image synchronously");
       const newImage = await this.fetchAndAddNewImage();
       if (newImage.success && newImage.imageId && newImage.r2Url) {
         return {
@@ -225,6 +224,20 @@ class BackgroundServiceImpl implements BackgroundService {
 
   async fetchAndAddNewImage(): Promise<QueueOperationResult> {
     try {
+      // Check if queue is already at capacity
+      // Images are only removed when they expire, so don't add if full
+      const currentQueue = await this.getQueue();
+      if (currentQueue.images.length >= this.config.maxSize) {
+        console.log(
+          `[BackgroundService] Queue is full (${currentQueue.images.length}/${this.config.maxSize}), skipping fetch`
+        );
+        return {
+          success: true,
+          imageId: "",
+          queueSize: currentQueue.images.length,
+        };
+      }
+
       // Select random source
       if (this.sourceManager.getEnabledSourceCount() === 0) {
         return {
@@ -300,16 +313,9 @@ class BackgroundServiceImpl implements BackgroundService {
       queue.lastUpdated = now;
       queue.totalServed++;
 
-      // Remove oldest if over capacity
-      if (queue.images.length > this.config.maxSize) {
-        const removed = queue.images.shift();
-        if (removed) {
-          // Async cleanup of R2 image
-          this.r2.deleteImage(`images/${removed.id}`).catch((err) => {
-            console.error(`Failed to delete old image ${removed.id}:`, err);
-          });
-        }
-      }
+      // Note: We no longer remove oldest images when over capacity.
+      // Images are only removed when they expire (12 hours TTL).
+      // This maximizes cache utilization and reduces server traffic.
 
       await this.saveQueue(queue);
 
@@ -409,6 +415,46 @@ class BackgroundServiceImpl implements BackgroundService {
       totalServed: queue.totalServed,
       version: queue.version,
     };
+  }
+
+  /**
+   * Preload images if queue is below threshold
+   * This method is designed to be called with waitUntil for non-blocking execution
+   * It checks the queue fill ratio and fetches new images in the background
+   */
+  async preloadIfNeeded(): Promise<void> {
+    try {
+      const queue = await this.getQueue();
+      const fillRatio = queue.images.length / this.config.maxSize;
+
+      // Only preload if queue is below threshold
+      if (fillRatio >= PRELOAD_THRESHOLD) {
+        console.log(
+          `[BackgroundService] Queue at ${(fillRatio * 100).toFixed(0)}%, no preload needed`
+        );
+        return;
+      }
+
+      console.log(
+        `[BackgroundService] Queue at ${(fillRatio * 100).toFixed(0)}% (below ${PRELOAD_THRESHOLD * 100}%), triggering background preload`
+      );
+
+      // Fetch and add new image in background
+      const result = await this.fetchAndAddNewImage();
+
+      if (result.success) {
+        console.log(
+          `[BackgroundService] Background preload successful: ${result.imageId}`
+        );
+      } else {
+        console.warn(
+          `[BackgroundService] Background preload failed: ${result.error}`
+        );
+      }
+    } catch (error) {
+      // Silently log errors - preload failures shouldn't affect user experience
+      console.warn("[BackgroundService] Preload error:", error);
+    }
   }
 
   // Private methods

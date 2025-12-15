@@ -24,7 +24,7 @@ import { toCanvas } from "html-to-image";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useBackgroundStore, useShareLinksStore, generateShareLink } from "@/stores";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { TEMPLATES } from "@/constants/templates";
 import { useTranslation } from "react-i18next";
 
@@ -50,14 +50,34 @@ export function ShareButton({
   // Use Zustand stores - per template
   const getShareLink = useShareLinksStore((state) => state.getShareLink);
   const refreshBackground = useBackgroundStore((state) => state.refreshBackground);
-  const getBackgroundId = useBackgroundStore((state) => state.getBackgroundId);
+  // Subscribe directly to the specific template's background to trigger re-render on changes
+  const backgroundId = useBackgroundStore((state) => state.backgrounds[templateType] ?? null);
 
-  // Get share link and background for current template
+  // Get share link for current template
   const shareLink = getShareLink(templateType);
-  const backgroundId = getBackgroundId(templateType);
 
   // Local state
+  const [isMainDrawerOpen, setIsMainDrawerOpen] = useState(false);
   const [isThemePanelOpen, setIsThemePanelOpen] = useState(false);
+  const [isChangingBackground, setIsChangingBackground] = useState(false);
+
+  // Handle change background with loading feedback
+  // Loading state is cleared when backgroundId changes from refresh-xxx to real ID
+  const handleChangeBackground = () => {
+    setIsChangingBackground(true);
+    refreshBackground(templateType);
+  };
+
+  // Watch for background loading completion
+  // When backgroundId changes from refresh-xxx to a real ID, loading is complete
+  useEffect(() => {
+    if (isChangingBackground && backgroundId && !backgroundId.startsWith("refresh-")) {
+      // Background loaded successfully
+      setIsChangingBackground(false);
+      setIsMainDrawerOpen(false); // Close drawer after success
+      toast.success(t("share.backgroundChanged", "Background changed!"));
+    }
+  }, [backgroundId, isChangingBackground, t]);
 
   // Handle template selection
   const handleTemplateSelect = (templateValue: string) => {
@@ -128,7 +148,7 @@ export function ShareButton({
   return (
     <>
       {/* 主功能面板 */}
-      <Drawer>
+      <Drawer open={isMainDrawerOpen} onOpenChange={setIsMainDrawerOpen}>
         <DrawerTrigger asChild>
           <button
             className="p-2 rounded-full bg-white/40 hover:bg-white/10 backdrop-blur-sm transition-all duration-200 hover:scale-105 shadow-lg hover:shadow-xl"
@@ -215,17 +235,21 @@ export function ShareButton({
                 </div>
 
                 <div className="space-y-3">
-                  <DrawerClose asChild>
-                    <button
-                      onClick={() => refreshBackground(templateType)}
-                      className="btn btn-block btn-neutral"
-                    >
-                      <div className="p-1 rounded-md bg-gray-700/30">
-                        <RefreshIcon size={16} />
-                      </div>
-                      <div className="w-36 text-left">{t("share.refreshBackground", "Refresh Background")}</div>
-                    </button>
-                  </DrawerClose>
+                  {/* Change Background - no DrawerClose to keep drawer open during loading */}
+                  <button
+                    onClick={handleChangeBackground}
+                    disabled={isChangingBackground}
+                    className="btn btn-block btn-neutral"
+                  >
+                    <div className="p-1 rounded-md bg-gray-700/30">
+                      <RefreshIcon size={16} className={isChangingBackground ? "animate-spin" : ""} />
+                    </div>
+                    <div className="w-36 text-left">
+                      {isChangingBackground
+                        ? t("share.changingBackground", "Changing...")
+                        : t("share.changeBackground", "Change Background")}
+                    </div>
+                  </button>
 
                   {shareLink && (
                     <DrawerClose asChild>
@@ -236,7 +260,7 @@ export function ShareButton({
                         <div className="p-1 rounded-md bg-gray-700/30">
                           <Check size={16} />
                         </div>
-                        <div className="w-36 text-left">Apply background</div>
+                        <div className="w-36 text-left">{t("share.applyBackground", "Apply background")}</div>
                       </button>
                     </DrawerClose>
                   )}

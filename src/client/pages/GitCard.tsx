@@ -89,12 +89,12 @@ function GitCardContent() {
   const SelectedComponent = templates[templateType];
 
   // Use Zustand stores for background and share links - per template
-  const getBackgroundId = useBackgroundStore((state) => state.getBackgroundId);
+  // Subscribe directly to the specific template's background to trigger re-render on changes
+  const backgroundId = useBackgroundStore((state) => state.backgrounds[templateType] ?? null);
   const getShareLink = useShareLinksStore((state) => state.getShareLink);
   const shareLinkLoading = useShareLinksStore((state) => state.isLoading);
 
-  // Get background and share link for current template
-  const backgroundId = getBackgroundId(templateType);
+  // Get share link for current template
   const shareLink = getShareLink(templateType);
 
   // Ref to track if share link generation was attempted for current template

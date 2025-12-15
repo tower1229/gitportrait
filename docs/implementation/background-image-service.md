@@ -189,11 +189,49 @@ interface QueuedImage {
 
 **配置**:
 
-| 参数      | 默认值                   | 说明         |
-| --------- | ------------------------ | ------------ |
-| `maxSize` | 50                       | 队列最大容量 |
-| `ttl`     | 7 天                     | 图片过期时间 |
-| `kvKey`   | `background_image_queue` | KV 存储键名  |
+| 参数                | 默认值                   | 说明           |
+| ------------------- | ------------------------ | -------------- |
+| `maxSize`           | 20                       | 队列最大容量   |
+| `ttl`               | 7 天                     | 图片过期时间   |
+| `kvKey`             | `background_image_queue` | KV 存储键名    |
+| `PRELOAD_THRESHOLD` | 0.8 (80%)                | 预加载触发阈值 |
+
+### 后台预加载机制
+
+为提升响应速度，实现了基于 `waitUntil` 的非阻塞后台预加载：
+
+```
+请求流程:
+1. GET /api/background
+2. 优先从队列随机返回图片（毫秒级响应）
+3. 返回 302 重定向给用户
+4. waitUntil 触发后台预加载（不阻塞响应）
+   ↓
+   队列填充率 < 80% ? 获取新图片 : 跳过
+```
+
+**核心代码**:
+
+```typescript
+// background route
+c.executionCtx.waitUntil(
+  service.preloadIfNeeded()
+);
+
+// BackgroundService
+async preloadIfNeeded(): Promise<void> {
+  const fillRatio = queue.images.length / maxSize;
+  if (fillRatio < 0.8) {
+    await this.fetchAndAddNewImage();
+  }
+}
+```
+
+**设计目标**:
+
+- 快速响应：优先返回缓存图片，不同步获取新图片
+- 持续更新：每次请求触发后台检查，保持队列新鲜度
+- 多样性：队列容量 20 张，80% 阈值确保约 4 张以上的更新空间
 
 ## R2 存储
 
@@ -226,10 +264,11 @@ REFRESH_CACHE_TOKEN=your-admin-token
 ## 降级策略
 
 ```
-优先级:
-1. 队列中的图片 (最快)
-2. 新获取的图片 (需要 API 调用)
-3. SVG mock 图片 (最终降级)
+优先级（优化后）:
+1. 队列中的图片 (最快，毫秒级响应)
+2. 后台预加载新图片 (waitUntil，不阻塞响应)
+3. 队列空时同步获取 (仅冷启动时)
+4. SVG mock 图片 (最终降级)
 ```
 
 无 API keys 时返回 SVG mock，不影响服务可用性。
@@ -293,8 +332,9 @@ curl -X POST https://domain/api/background/admin \
 
 ### 图片加载慢
 
-1. 增加队列大小
-2. 检查外部 API 响应时间
+1. 检查队列是否为空（冷启动时需同步获取）
+2. 确认后台预加载是否正常工作（查看日志 `[BackgroundService] Background preload`）
+3. 检查外部 API 响应时间
 
 ## 前端组件
 

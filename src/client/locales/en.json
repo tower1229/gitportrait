@@ -64,7 +64,10 @@
     "shareOn": "Share on {{platform}}",
     "expiresIn": "Expires in {{days}} days",
     "saveAsImage": "Save as Image",
-    "refreshBackground": "Refresh Background",
+    "changeBackground": "Change Background",
+    "changingBackground": "Changing...",
+    "backgroundChanged": "Background changed!",
+    "applyBackground": "Apply Background",
     "changeTheme": "Change Theme",
     "openShareLink": "Open Share Link",
     "selectTheme": "Select Theme"

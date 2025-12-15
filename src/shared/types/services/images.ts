@@ -231,12 +231,15 @@ export interface QueueConfig {
 
 /**
  * 队列常量默认值
+ * MAX_QUEUE_SIZE reduced to 20 for more frequent image updates
  */
 export const QUEUE_CONSTANTS = {
   QUEUE_KEY: "background_image_queue",
-  MAX_QUEUE_SIZE: 50,
+  MAX_QUEUE_SIZE: 20,
   QUEUE_TTL: 7 * 24 * 60 * 60 * 1000, // 7 天
   CURRENT_VERSION: "2.0",
+  /** Preload threshold: trigger preload when queue is below this ratio */
+  PRELOAD_THRESHOLD: 0.8,
 } as const;
 
 /**

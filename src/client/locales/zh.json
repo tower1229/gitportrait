@@ -64,7 +64,10 @@
     "shareOn": "分享到 {{platform}}",
     "expiresIn": "{{days}} 天后过期",
     "saveAsImage": "保存为图片",
-    "refreshBackground": "刷新背景",
+    "changeBackground": "切换背景",
+    "changingBackground": "切换中...",
+    "backgroundChanged": "背景已切换！",
+    "applyBackground": "应用背景",
     "changeTheme": "更换主题",
     "openShareLink": "打开分享链接",
     "selectTheme": "选择主题"
