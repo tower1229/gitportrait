@@ -1,23 +1,39 @@
+/**
+ * Background Image API Routes
+ *
+ * Provides background image endpoints with:
+ * - Random image selection from multiple sources
+ * - R2 storage with same-origin URLs (for screenshot compatibility)
+ * - Queue management and cleanup
+ *
+ * @see docs/design/background-image-service.md
+ */
+
 import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { errorResponse, HttpStatus } from "../utils/response";
+import { createKVClient } from "@/services/cloudflare/kv-service";
+import { createR2Client } from "@/services/cloudflare/r2";
+import { createBackgroundService } from "@/services/background";
 
 const background = new Hono<{ Bindings: Bindings }>();
 
-// Development mock gradient colors
+// =============================================================================
+// Development fallback - SVG mock images
+// =============================================================================
+
 const DEV_GRADIENTS = [
-  { start: "#667eea", end: "#764ba2" }, // Blue-purple
-  { start: "#f093fb", end: "#f5576c" }, // Pink-red
-  { start: "#4facfe", end: "#00f2fe" }, // Blue
-  { start: "#a8edea", end: "#fed6e3" }, // Teal-pink
-  { start: "#43e97b", end: "#38f9d7" }, // Green
-  { start: "#6a11cb", end: "#2575fc" }, // Purple-blue
-  { start: "#ff0844", end: "#ffb199" }, // Red-orange
-  { start: "#00c6fb", end: "#005bea" }, // Light-dark blue
+  { start: "#667eea", end: "#764ba2" },
+  { start: "#f093fb", end: "#f5576c" },
+  { start: "#4facfe", end: "#00f2fe" },
+  { start: "#a8edea", end: "#fed6e3" },
+  { start: "#43e97b", end: "#38f9d7" },
+  { start: "#6a11cb", end: "#2575fc" },
+  { start: "#ff0844", end: "#ffb199" },
+  { start: "#00c6fb", end: "#005bea" },
 ];
 
-// Generate SVG mock image
 function generateMockImage(imageId: string): string {
   const hash = imageId.split("").reduce((a, b) => {
     a = ((a << 5) - a + b.charCodeAt(0)) & 0xffffffff;
@@ -27,7 +43,6 @@ function generateMockImage(imageId: string): string {
   const gradientIndex = Math.abs(hash) % DEV_GRADIENTS.length;
   const gradient = DEV_GRADIENTS[gradientIndex];
 
-  // Generate random patterns
   const patterns: string[] = [];
   const count = 5 + (Math.abs(hash) % 3);
   for (let i = 0; i < count; i++) {
@@ -44,12 +59,8 @@ function generateMockImage(imageId: string): string {
     <svg width="1920" height="1080" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="grad1" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" style="stop-color:${
-            gradient.start
-          };stop-opacity:1" />
-          <stop offset="100%" style="stop-color:${
-            gradient.end
-          };stop-opacity:1" />
+          <stop offset="0%" style="stop-color:${gradient.start};stop-opacity:1" />
+          <stop offset="100%" style="stop-color:${gradient.end};stop-opacity:1" />
         </linearGradient>
         <radialGradient id="radial1" cx="50%" cy="50%" r="50%">
           <stop offset="0%" style="stop-color:rgba(255,255,255,0.1);stop-opacity:1" />
@@ -68,72 +79,137 @@ function generateMockImage(imageId: string): string {
       <text x="50%" y="65%" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-family="Arial, sans-serif" font-size="18">
         Image ID: ${imageId.substring(0, 8)}...
       </text>
-      <circle cx="200" cy="200" r="50" fill="rgba(255,255,255,0.1)" />
-      <circle cx="1720" cy="880" r="80" fill="rgba(255,255,255,0.08)" />
-      <circle cx="150" cy="800" r="40" fill="rgba(255,255,255,0.12)" />
     </svg>
   `.trim();
 }
 
-// GET /api/background - Get random or specific background image (public)
+function returnMockImage(imageId: string, cacheSeconds: number = 300) {
+  const svg = generateMockImage(imageId);
+  return new Response(svg, {
+    status: 200,
+    headers: {
+      "Content-Type": "image/svg+xml",
+      "Cache-Control": `public, max-age=${cacheSeconds}`,
+      "Image-Id": imageId,
+    },
+  });
+}
+
+// =============================================================================
+// Public Routes
+// =============================================================================
+
+/**
+ * GET /api/background
+ *
+ * Get a background image. Returns:
+ * - 302 redirect to R2 URL if image available
+ * - SVG mock image if no image sources configured
+ *
+ * Query params:
+ * - backgroundId: Specific image ID to retrieve
+ * - refresh-*: Prefix to force new image selection
+ */
 background.get("/", optionalAuthMiddleware, async (c) => {
   const backgroundIdParam = c.req.query("backgroundId");
-  // If backgroundId starts with 'refresh-', treat as request for new random background
   const isRefreshRequest = backgroundIdParam?.startsWith("refresh-");
   const backgroundId = isRefreshRequest ? undefined : backgroundIdParam;
-  const imageId = backgroundId || crypto.randomUUID().slice(0, 8);
 
   try {
-    // Check if we have R2 access and a stored image (skip for refresh requests)
-    if (backgroundId && !isRefreshRequest && c.env.R2) {
-      const r2Key = `images/${backgroundId}`;
-      const object = await c.env.R2.get(r2Key);
+    // Check if any image API keys are configured
+    const hasApiKeys =
+      c.env.PEXELS_API_KEY || c.env.PIXABAY_API_KEY || c.env.UNSPLASH_ACCESS_KEY;
 
-      if (object) {
-        // Return image from R2 with proper headers
-        const headers = new Headers();
-        headers.set(
-          "Content-Type",
-          object.httpMetadata?.contentType || "image/jpeg"
-        );
-        headers.set(
-          "Cache-Control",
-          "public, max-age=3600, stale-while-revalidate=1800"
-        );
-        headers.set("Image-Id", backgroundId);
-
-        return new Response(object.body, { headers });
-      }
+    // If no API keys and no R2, return mock
+    if (!hasApiKeys && !c.env.R2) {
+      const imageId = backgroundId || crypto.randomUUID().slice(0, 8);
+      console.log("[Background] No API keys or R2 configured, returning mock");
+      return returnMockImage(imageId);
     }
 
-    // For development or when R2 image not found, return SVG mock
-    const svg = generateMockImage(imageId);
+    // Create background service
+    const kvClient = createKVClient(c.env.KV);
+    const r2Client = createR2Client(c.env.R2, {
+      publicUrl: c.env.R2_PUBLIC_URL,
+    });
 
-    return new Response(svg, {
-      status: 200,
+    const service = createBackgroundService({
+      kv: kvClient,
+      r2: r2Client,
+      apiKeys: {
+        pexels: c.env.PEXELS_API_KEY,
+        pixabay: c.env.PIXABAY_API_KEY,
+        unsplash: c.env.UNSPLASH_ACCESS_KEY,
+      },
+    });
+
+    // Get background
+    const result = await service.getBackground(backgroundId);
+
+    if (!result.success || !result.imageId) {
+      console.warn("[Background] Failed to get image:", result.error);
+      const imageId = backgroundId || crypto.randomUUID().slice(0, 8);
+      return returnMockImage(imageId);
+    }
+
+    // Return 302 redirect to same-origin image endpoint
+    // This allows frontend to read Image-Id header (cross-origin redirects block headers)
+    // The /image/:id endpoint returns the image from R2 with proper headers
+    const sameOriginUrl = `/api/background/image/${result.imageId}`;
+    console.log(`[Background] Redirecting to same-origin: ${sameOriginUrl}`);
+
+    return new Response(null, {
+      status: 302,
       headers: {
-        "Content-Type": "image/svg+xml",
-        "Cache-Control": "public, max-age=300",
-        "Image-Id": imageId,
+        Location: sameOriginUrl,
+        "Cache-Control": "public, max-age=3600, stale-while-revalidate=1800",
       },
     });
   } catch (error) {
-    console.error("Error fetching background:", error);
-
-    // Fallback to mock image
-    const svg = generateMockImage(imageId);
-    return new Response(svg, {
-      status: 200,
-      headers: {
-        "Content-Type": "image/svg+xml",
-        "Cache-Control": "public, max-age=60",
-        "Image-Id": imageId,
-      },
-    });
+    console.error("[Background] Error:", error);
+    const imageId = backgroundId || crypto.randomUUID().slice(0, 8);
+    return returnMockImage(imageId, 60);
   }
 });
 
-// GET /api/background/proxy - Development proxy for R2 images
+/**
+ * GET /api/background/image/:id
+ *
+ * Get image directly from R2 (for same-origin access)
+ */
+background.get("/image/:id", async (c) => {
+  const { id } = c.req.param();
+
+  if (!c.env.R2) {
+    return returnMockImage(id);
+  }
+
+  try {
+    const r2Key = `images/${id}`;
+    const object = await c.env.R2.get(r2Key);
+
+    if (!object) {
+      return returnMockImage(id);
+    }
+
+    return new Response(object.body, {
+      headers: {
+        "Content-Type": object.httpMetadata?.contentType || "image/jpeg",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Image-Id": id,
+      },
+    });
+  } catch (error) {
+    console.error(`[Background] Error getting image ${id}:`, error);
+    return returnMockImage(id);
+  }
+});
+
+/**
+ * GET /api/background/proxy
+ *
+ * Proxy for R2 images (development fallback)
+ */
 background.get("/proxy", async (c) => {
   const imageId = c.req.query("imageId");
   const r2Url = c.req.query("r2Url");
@@ -145,14 +221,7 @@ background.get("/proxy", async (c) => {
   try {
     const response = await fetch(decodeURIComponent(r2Url));
     if (!response.ok) {
-      // Return mock if R2 fetch fails
-      const svg = generateMockImage(imageId);
-      return new Response(svg, {
-        headers: {
-          "Content-Type": "image/svg+xml",
-          "Image-Id": imageId,
-        },
-      });
+      return returnMockImage(imageId);
     }
 
     const buffer = await response.arrayBuffer();
@@ -166,65 +235,16 @@ background.get("/proxy", async (c) => {
       },
     });
   } catch (error) {
-    console.error("Error proxying image:", error);
-    const svg = generateMockImage(imageId);
-    return new Response(svg, {
-      headers: {
-        "Content-Type": "image/svg+xml",
-        "Image-Id": imageId,
-      },
-    });
+    console.error("[Background] Proxy error:", error);
+    return returnMockImage(imageId);
   }
 });
 
-// Protected routes for managing backgrounds
-background.use("/upload/*", authMiddleware);
-background.use("/delete/*", authMiddleware);
-
-// GET /api/background/list - List user's background images (requires auth)
-background.get("/list", authMiddleware, async (c) => {
-  const { user } = c.get("auth");
-
-  // TODO: Implement R2 listing when full migration is complete
-  return c.json({
-    success: true,
-    backgrounds: [],
-    message: "Background list - Use presets or default backgrounds",
-  });
-});
-
-// POST /api/background/upload - Upload a new background image
-background.post("/upload", authMiddleware, async (c) => {
-  const { user } = c.get("auth");
-
-  try {
-    const formData = await c.req.formData();
-    const file = formData.get("file") as File;
-
-    if (!file) {
-      return errorResponse(c, HttpStatus.BAD_REQUEST, "No file provided");
-    }
-
-    // TODO: Implement R2 upload when full migration is complete
-    return c.json({
-      success: false,
-      message: "Background upload - Coming soon",
-    });
-  } catch (error) {
-    return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, "Upload failed");
-  }
-});
-
-// DELETE /api/background/:id - Delete a background image
-background.delete("/:id", authMiddleware, async (c) => {
-  const { user } = c.get("auth");
-  const { id } = c.req.param();
-
-  // TODO: Implement R2 delete when full migration is complete
-  return c.json({ success: true, message: "Delete - Coming soon" });
-});
-
-// GET /api/background/presets - Get preset background images
+/**
+ * GET /api/background/presets
+ *
+ * Get preset background options
+ */
 background.get("/presets", async (c) => {
   return c.json({
     presets: [
@@ -234,6 +254,144 @@ background.get("/presets", async (c) => {
       { id: "gradient-4", name: "Royal Purple" },
     ],
   });
+});
+
+// =============================================================================
+// Admin Routes (requires auth token)
+// =============================================================================
+
+/**
+ * POST /api/background/admin
+ *
+ * Admin operations for background service
+ * Requires REFRESH_CACHE_TOKEN for authorization
+ */
+background.post("/admin", async (c) => {
+  try {
+    const body = await c.req.json();
+    const { action, refreshToken } = body as {
+      action: string;
+      refreshToken?: string;
+    };
+
+    // Verify token for protected actions
+    const expectedToken = c.env.REFRESH_CACHE_TOKEN;
+    const isAuthorized = !expectedToken || refreshToken === expectedToken;
+
+    // Health check (no auth required)
+    if (action === "health_check" || action === "stats") {
+      const kvClient = createKVClient(c.env.KV);
+      const r2Client = createR2Client(c.env.R2, {
+        publicUrl: c.env.R2_PUBLIC_URL,
+      });
+
+      const service = createBackgroundService({
+        kv: kvClient,
+        r2: r2Client,
+        apiKeys: {
+          pexels: c.env.PEXELS_API_KEY,
+          pixabay: c.env.PIXABAY_API_KEY,
+          unsplash: c.env.UNSPLASH_ACCESS_KEY,
+        },
+      });
+
+      const stats = await service.getStats();
+      const r2Stats = await r2Client.getStorageStats();
+
+      return c.json({
+        success: true,
+        stats: {
+          queue: stats,
+          r2: r2Stats,
+          apiKeysConfigured: {
+            pexels: !!c.env.PEXELS_API_KEY,
+            pixabay: !!c.env.PIXABAY_API_KEY,
+            unsplash: !!c.env.UNSPLASH_ACCESS_KEY,
+          },
+        },
+        timestamp: Date.now(),
+      });
+    }
+
+    // Protected actions require authorization
+    if (!isAuthorized) {
+      return c.json({ success: false, error: "Unauthorized" }, 401);
+    }
+
+    // Cleanup action
+    if (action === "cleanup") {
+      const kvClient = createKVClient(c.env.KV);
+      const r2Client = createR2Client(c.env.R2, {
+        publicUrl: c.env.R2_PUBLIC_URL,
+      });
+
+      const service = createBackgroundService({
+        kv: kvClient,
+        r2: r2Client,
+        apiKeys: {
+          pexels: c.env.PEXELS_API_KEY,
+          pixabay: c.env.PIXABAY_API_KEY,
+          unsplash: c.env.UNSPLASH_ACCESS_KEY,
+        },
+      });
+
+      const result = await service.cleanup();
+
+      return c.json({
+        success: true,
+        message: "Cleanup completed",
+        result,
+      });
+    }
+
+    return c.json({ success: false, error: "Unknown action" }, 400);
+  } catch (error) {
+    console.error("[Background] Admin error:", error);
+    return c.json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      500
+    );
+  }
+});
+
+// =============================================================================
+// Protected User Routes
+// =============================================================================
+
+background.use("/upload/*", authMiddleware);
+background.use("/delete/*", authMiddleware);
+
+background.get("/list", authMiddleware, async (c) => {
+  return c.json({
+    success: true,
+    backgrounds: [],
+    message: "Background list - Use presets or default backgrounds",
+  });
+});
+
+background.post("/upload", authMiddleware, async (c) => {
+  try {
+    const formData = await c.req.formData();
+    const file = formData.get("file") as File;
+
+    if (!file) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "No file provided");
+    }
+
+    return c.json({
+      success: false,
+      message: "Background upload - Coming soon",
+    });
+  } catch (error) {
+    return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, "Upload failed");
+  }
+});
+
+background.delete("/:id", authMiddleware, async (c) => {
+  return c.json({ success: true, message: "Delete - Coming soon" });
 });
 
 export { background };

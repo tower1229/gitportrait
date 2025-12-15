@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => {
           },
           {
             find: "@/constants",
-            replacement: path.resolve(__dirname, "./src/client/constants"),
+            replacement: path.resolve(__dirname, "./src/shared/constants"),
           },
           {
             find: "@/types",

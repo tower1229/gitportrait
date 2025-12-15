@@ -17,7 +17,7 @@ subscription.get("/plans", async (c) => {
 
     const plans = await subscriptionService.getPlans();
 
-    // If no plans in database, return default plans
+    // If no plans in database, return default plans (prices in cents)
     if (!plans.length) {
       return c.json({
         success: true,
@@ -27,6 +27,7 @@ subscription.get("/plans", async (c) => {
             name: "Free",
             description: "Basic access to GitPortrait",
             price: 0,
+            currency: "USD",
             interval: "month",
             features: [
               "Basic GitHub card",
@@ -36,10 +37,11 @@ subscription.get("/plans", async (c) => {
             isActive: true,
           },
           {
-            id: "pro",
+            id: "pro_month",
             name: "Pro",
             description: "Enhanced features for serious developers",
-            price: 9.99,
+            price: 900, // $9.00 in cents
+            currency: "USD",
             interval: "month",
             features: [
               "All Free features",
@@ -51,17 +53,18 @@ subscription.get("/plans", async (c) => {
             isActive: true,
           },
           {
-            id: "premium",
-            name: "Premium",
-            description: "Everything for power users",
-            price: 19.99,
-            interval: "month",
+            id: "pro_year",
+            name: "Pro",
+            description: "Enhanced features for serious developers",
+            price: 3600, // $36.00 in cents (yearly)
+            currency: "USD",
+            interval: "year",
             features: [
-              "All Pro features",
-              "Custom branding",
-              "API access",
-              "Extended analytics",
-              "Dedicated support",
+              "All Free features",
+              "AI-powered descriptions",
+              "Custom backgrounds",
+              "Advanced templates",
+              "Priority support",
             ],
             isActive: true,
           },

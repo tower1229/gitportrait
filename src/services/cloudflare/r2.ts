@@ -367,13 +367,20 @@ export class R2ImageClient {
 }
 
 /**
+ * Type alias for R2 bucket binding from Cloudflare Workers
+ * Use this when accepting R2 bindings from Hono context
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyR2Bucket = R2Bucket | any;
+
+/**
  * Factory function to create R2ImageClient from Hono context
  *
  * @param r2Binding - R2 bucket from c.env.R2
  * @param config - Configuration including public URL
  */
 export function createR2Client(
-  r2Binding?: R2Bucket,
+  r2Binding?: AnyR2Bucket,
   config?: Partial<R2Config>
 ): R2ImageClient {
   const fullConfig: R2Config = {

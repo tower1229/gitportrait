@@ -2,6 +2,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { Logo } from "@/components/logo";
 import { GithubButton } from "@/components/auth/github-button";
+import { LanguageSwitch } from "@/components/language-switch";
 import { Menu, X } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
@@ -95,6 +96,9 @@ export function Navbar() {
 
         {/* Right Section */}
         <div className="flex items-center gap-2">
+          {/* Language Switch */}
+          <LanguageSwitch />
+
           {/* GitHub Button */}
           <GithubButton />
 

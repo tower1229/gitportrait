@@ -93,6 +93,10 @@ export interface Bindings {
   /** AI Brief Provider (default: openrouter | aigateway) */
   AI_BRIEF_PROVIDER?: string;
 
+  // -------------------- Admin & Cache --------------------
+  /** Token for cache refresh/admin operations */
+  REFRESH_CACHE_TOKEN?: string;
+
   // -------------------- AI Services - Image Generation (PRD-06) --------------------
   /**
    * 图像生成使用 OpenRouter 或 AI Gateway 提供的 Gemini 模型

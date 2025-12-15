@@ -95,7 +95,7 @@ export function ProfileDimensionPage({
   const { userData, multiDimensionScore } = data;
 
   return (
-    <div className="bg-linear-to-b flex flex-col min-h-screen from-orange-600 via-orange-800 to-gray-900 text-white pt-20 pb-4 px-4 relative justify-center sm:pb-8">
+    <div className="bg-gradient-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content pt-20 pb-4 px-4 relative justify-center sm:pb-8">
       {/* 背景图片 */}
       <BingImg
         className={
@@ -118,7 +118,7 @@ export function ProfileDimensionPage({
         )}
 
         {/* 卡片展示区域 */}
-        <div className={"space-y-8 text-white mb-10 mt-2"}>
+        <div className={"space-y-8 text-base-content mb-10 mt-2"}>
           <LiquidGlassBlock isDownloading={isDownloading}>
             {/* Header */}
             <div className="card">

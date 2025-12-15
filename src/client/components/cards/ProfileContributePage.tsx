@@ -67,13 +67,13 @@ export function ProfileContributePage({
   if (loading) return <Loading />;
   if (!data)
     return (
-      <div className="bg-gradient-to-b flex min-h-screen from-primary via-primary-focus to-base-300 text-primary-content items-center justify-center">
+      <div className="bg-gradient-to-b flex min-h-screen from-base-300 via-neutral to-base-100 text-base-content items-center justify-center">
         User not found
       </div>
     );
 
   return (
-    <div className="bg-gradient-to-b min-h-screen from-primary via-primary-focus to-base-300 text-primary-content pt-20 pb-4 px-4 relative sm:pb-8">
+    <div className="bg-gradient-to-b min-h-screen from-base-300 via-neutral to-base-100 text-base-content pt-20 pb-4 px-4 relative sm:pb-8">
       <BingImg
         className="h-full object-cover w-full top-0 left-0 absolute"
         backgroundId={backgroundId}

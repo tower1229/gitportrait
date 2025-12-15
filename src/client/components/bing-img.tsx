@@ -76,6 +76,10 @@ export function BingImg({
       const isRefreshRequest = requestedId?.startsWith("refresh-");
       const queryParam = !isRefreshRequest && requestedId ? `?backgroundId=${requestedId}` : "";
 
+      // Fetch background - API returns either:
+      // 1. 302 redirect to same-origin /api/background/image/:id (production)
+      // 2. 200 with SVG content (development mock)
+      // Both cases set Image-Id header on the final response
       const response = await fetch(`/api/background${queryParam}`, {
         signal: controller.signal,
       });
@@ -84,17 +88,18 @@ export function BingImg({
         throw new Error(`Failed to fetch background: ${response.status}`);
       }
 
-      // Extract imageId from response headers (set by background API)
-      // Fallback to a unique ID if header is not accessible (CORS) or missing
+      // Extract imageId from response headers
+      // The /api/background/image/:id endpoint sets Image-Id header
       const headerImageId = response.headers.get("Image-Id");
       const fetchedImageId = headerImageId || `bg-${Date.now().toString(36)}`;
 
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-
       if (import.meta.env.DEV) {
-        console.log("✅ [BingImg] Background loaded successfully, imageId:", fetchedImageId, "(from header:", !!headerImageId, ")");
+        console.log("📦 [BingImg] Response received, Image-Id:", fetchedImageId, "(from header:", !!headerImageId, ")");
       }
+
+      const imageBlob = await response.blob();
+      const url = URL.createObjectURL(imageBlob);
+
 
       // Only update state if component is still mounted
       if (isMounted.current) {

@@ -103,7 +103,7 @@ export function ProfileMultiDimensionPage({
   // 增强的加载体验
   if (isLoading) {
     return (
-      <div className="bg-gradient-to-b flex flex-col min-h-screen from-primary via-primary-focus to-base-300 text-primary-content py-4 px-4 relative justify-center items-center">
+      <div className="bg-gradient-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content py-4 px-4 relative justify-center items-center">
         {/* 背景图片 */}
         <BingImg
           className="h-full object-cover w-full top-0 left-0 fixed"
@@ -118,12 +118,12 @@ export function ProfileMultiDimensionPage({
 
             {/* 加载阶段显示 */}
             <h2 className="font-semibold text-xl mb-2">正在生成多维度卡片</h2>
-            <p className="text-sm mb-4 text-primary-content/80">
+            <p className="text-sm mb-4 text-base-content/80">
               {loadingStage}
             </p>
 
             {/* 技术提示 */}
-            <div className="space-y-1 text-xs text-primary-content/60">
+            <div className="space-y-1 text-xs text-base-content/60">
               <p>🚀 使用智能缓存技术，大幅提升加载速度</p>
               <p>📊 实时计算四维度评分数据</p>
               <p>✨ 统一数据类型优化版本</p>
@@ -170,7 +170,7 @@ export function ProfileMultiDimensionPage({
     };
 
     return (
-      <div className="bg-gradient-to-b flex flex-col min-h-screen from-primary via-primary-focus to-base-300 text-primary-content py-4 px-4 relative justify-center items-center">
+      <div className="bg-gradient-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content py-4 px-4 relative justify-center items-center">
         {/* 背景图片 */}
         <BingImg
           className="h-full object-cover w-full top-0 left-0 fixed"
@@ -184,7 +184,7 @@ export function ProfileMultiDimensionPage({
             <div className="mb-4 text-red-400 text-4xl">⚠️</div>
 
             <h2 className="font-bold text-xl mb-4">数据加载失败</h2>
-            <p className="text-sm mb-6 leading-relaxed text-primary-content/80">
+            <p className="text-sm mb-6 leading-relaxed text-base-content/80">
               {error || "无法获取用户数据，可能是网络连接问题或服务暂时不可用"}
             </p>
 
@@ -208,7 +208,7 @@ export function ProfileMultiDimensionPage({
             </div>
 
             {/* 帮助提示 */}
-            <div className="space-y-1 mt-6 text-xs text-primary-content/60">
+            <div className="space-y-1 mt-6 text-xs text-base-content/60">
               <p>💡 建议：检查网络连接或稍后再试</p>
               <p>🔧 如果问题持续，请尝试强制刷新缓存</p>
             </div>
@@ -222,7 +222,7 @@ export function ProfileMultiDimensionPage({
   const { userData, multiDimensionScore } = data;
 
   return (
-    <div className="bg-gradient-to-b flex flex-col min-h-screen from-primary via-primary-focus to-base-300 text-primary-content pt-20 pb-4 px-4 relative justify-center sm:pb-8">
+    <div className="bg-gradient-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content pt-20 pb-4 px-4 relative justify-center sm:pb-8">
       {/* 背景图片 */}
       <BingImg
         className={
@@ -256,11 +256,11 @@ export function ProfileMultiDimensionPage({
                   ) : (
                     <span className="text-blue-400">🔄 实时数据</span>
                   )}
-                  <span className="text-primary-content/70">
+                  <span className="text-base-content/70">
                     加载时间: {performanceInfo.responseTime}ms
                   </span>
                 </div>
-                <div className="text-xs text-primary-content/50">
+                <div className="text-xs text-base-content/50">
                   {performanceInfo.version}
                 </div>
               </div>

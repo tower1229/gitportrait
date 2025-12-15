@@ -20,3 +20,6 @@ export * from "./db/schema";
 
 // Share meta service (OG injection)
 export * from "./share-meta";
+
+// Background image service
+export * from "./background";
