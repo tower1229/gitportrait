@@ -142,6 +142,7 @@ export const shareLinks = sqliteTable("share_links", {
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
   templateType: text("template_type").notNull().default("contribute"),
   backgroundId: text("background_image_id"),
+  backgroundUpdatedAt: integer("background_updated_at"),
 });
 
 export const shareLinksRelations = relations(shareLinks, ({ one, many }) => ({

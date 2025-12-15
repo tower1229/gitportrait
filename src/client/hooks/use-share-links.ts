@@ -22,6 +22,7 @@ export interface ShareLinkItem {
   backgroundId?: string;
   expiresAt: number;
   createdAt: number;
+  backgroundUpdatedAt?: number;
   isActive: boolean;
 }
 

@@ -23,6 +23,8 @@ import {
   AlertCircle,
   RefreshCw,
   ExternalLink,
+  Calendar,
+  Palette,
 } from "lucide-react";
 import { ModuleCard, ModuleSkeleton, ModuleError, ModuleEmpty } from "./ModuleCard";
 import { getDaysLeft, isExpiringSoon, type ShareLinkItem } from "../../hooks/use-share-links";
@@ -148,6 +150,16 @@ function ShareLinksCard({
     }
   };
 
+  /**
+   * Format timestamp to locale date string
+   */
+  const formatDate = (timestamp: number) => {
+    return new Date(timestamp).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+    });
+  };
+
   return (
     <ModuleCard title="Share Links" icon={icon}>
       <div className="overflow-x-auto mt-2">
@@ -155,6 +167,7 @@ function ShareLinksCard({
           <thead>
             <tr>
               <th>Template</th>
+              <th>Created</th>
               <th>Expires</th>
               <th className="text-right">Actions</th>
             </tr>
@@ -170,6 +183,20 @@ function ShareLinksCard({
                     <span className="badge badge-ghost badge-sm capitalize">
                       {link.templateType}
                     </span>
+                  </td>
+                  <td>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-sm flex items-center gap-1 text-base-content/70">
+                        <Calendar className="w-3 h-3" />
+                        {formatDate(link.createdAt)}
+                      </span>
+                      {link.backgroundUpdatedAt && (
+                        <span className="text-xs flex items-center gap-1 text-base-content/50" title="Background updated">
+                          <Palette className="w-3 h-3" />
+                          {formatDate(link.backgroundUpdatedAt)}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td>
                     <span

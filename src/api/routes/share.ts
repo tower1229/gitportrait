@@ -50,7 +50,10 @@ async function createShareLink(c: any) {
       if (shouldUpdateBackground) {
         await db
           .update(shareLinks)
-          .set({ backgroundId: body.backgroundId })
+          .set({
+            backgroundId: body.backgroundId,
+            backgroundUpdatedAt: now,
+          })
           .where(eq(shareLinks.id, activeLink.id));
       }
 
@@ -174,7 +177,7 @@ share.get("/links", authMiddleware, async (c) => {
       .select()
       .from(shareLinks)
       .where(eq(shareLinks.userId, user.id))
-      .orderBy(shareLinks.createdAt);
+      .orderBy(desc(shareLinks.createdAt));
 
     // Filter out expired links
     const activeLinks = links.filter((link) => link.expiresAt > now);
@@ -227,21 +230,22 @@ share.get("/links", authMiddleware, async (c) => {
       }
     }
 
-    return c.json({
-      success: true,
-      links: activeLinks.map((link) => ({
-        id: link.id,
-        linkToken: link.linkToken,
-        shareLink: `${c.env.APP_URL}/shared/${link.linkToken}`,
-        templateType: link.templateType,
-        backgroundId: link.backgroundId,
-        expiresAt: link.expiresAt,
-        createdAt: link.createdAt,
-        isActive: link.expiresAt > now,
-      })),
-      totalCount: links.length,
-      activeCount: activeLinks.length,
-    });
+      return c.json({
+        success: true,
+        links: activeLinks.map((link) => ({
+          id: link.id,
+          linkToken: link.linkToken,
+          shareLink: `${c.env.APP_URL}/shared/${link.linkToken}`,
+          templateType: link.templateType,
+          backgroundId: link.backgroundId,
+          expiresAt: link.expiresAt,
+          createdAt: link.createdAt,
+          backgroundUpdatedAt: link.backgroundUpdatedAt,
+          isActive: link.expiresAt > now,
+        })),
+        totalCount: links.length,
+        activeCount: activeLinks.length,
+      });
   } catch (error) {
     return handleError(c, error, "Failed to list share links");
   }
@@ -263,7 +267,7 @@ share.get("/user/:userId", authMiddleware, async (c) => {
       .select()
       .from(shareLinks)
       .where(eq(shareLinks.userId, userId))
-      .orderBy(shareLinks.createdAt);
+      .orderBy(desc(shareLinks.createdAt));
 
     return c.json({
       success: true,
@@ -275,6 +279,7 @@ share.get("/user/:userId", authMiddleware, async (c) => {
         backgroundId: link.backgroundId,
         expiresAt: link.expiresAt,
         createdAt: link.createdAt,
+        backgroundUpdatedAt: link.backgroundUpdatedAt,
         isActive: link.expiresAt > Date.now(),
       })),
     });
