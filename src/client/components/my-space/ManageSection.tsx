@@ -400,7 +400,6 @@ function PortraitHistoryCard({
                   <img
                     src={portrait.imageUrl}
                     alt={isZh && portrait.taglineZh ? portrait.taglineZh : portrait.tagline}
-                    crossOrigin="anonymous"
                     className="w-full h-full object-cover"
                     loading="lazy"
                   />

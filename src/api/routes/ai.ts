@@ -461,11 +461,14 @@ ai.post("/brief/trigger", authMiddleware, async (c) => {
       locale: body.locale || "en",
     };
 
-    console.log("[AI Route] Calling briefService.trigger...");
+    console.log("[AI Route] Calling briefService.trigger with syncMode...");
+    // Use syncMode = true to ensure pipeline completes before returning
+    // This is critical for Cloudflare Workers
     const result = await briefService.trigger(
       user.id,
       input,
-      body.reason || "data_refresh"
+      body.reason || "data_refresh",
+      true // syncMode - run pipeline synchronously
     );
     console.log(
       `[AI Route] Trigger result: status=${result.status}, briefId=${result.briefId}`

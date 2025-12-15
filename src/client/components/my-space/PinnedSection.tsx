@@ -126,7 +126,6 @@ export function PinnedSection({
                 <img
                   src={pinnedPortrait.imageUrl}
                   alt={displayTagline}
-                  crossOrigin="anonymous"
                   className="w-full h-full object-cover transition-transform group-hover:scale-105"
                   onError={(e) => {
                     // Hide broken image and show placeholder
