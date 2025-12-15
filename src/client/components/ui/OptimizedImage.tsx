@@ -69,7 +69,7 @@ export function OptimizedImage({
 
   return (
     <div
-      className={`${fill ? "relative" : ""} ${isLoading ? "animate-pulse bg-gray-200" : ""}`}
+      className={`${fill ? "relative h-full w-full" : ""} ${isLoading ? "animate-pulse bg-gray-200" : ""}`}
       style={fill ? { position: "relative" } : undefined}
     >
       <img
