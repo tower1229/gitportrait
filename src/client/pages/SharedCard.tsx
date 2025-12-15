@@ -267,6 +267,7 @@ export function SharedCard() {
             sharedData={data}
             hideMenu={true}
             backgroundId={data.backgroundId}
+            templateType={templateType}
           />
         </div>
       </Suspense>

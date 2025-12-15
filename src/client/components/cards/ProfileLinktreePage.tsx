@@ -16,6 +16,7 @@ interface ProfileLinktreePageProps {
   sharedData?: CompleteUserResponse;
   onDownloadStateChange?: (downloading: boolean) => void;
   backgroundId?: string;
+  templateType?: string;
 }
 
 export function ProfileLinktreePage({
@@ -24,6 +25,7 @@ export function ProfileLinktreePage({
   sharedData,
   onDownloadStateChange,
   backgroundId,
+  templateType = "linktree",
 }: ProfileLinktreePageProps) {
   // Initialize state with sharedData if available (avoid effect-based setState)
   const [data] = useState<CompleteUserResponse | null>(sharedData || null);
@@ -49,6 +51,7 @@ export function ProfileLinktreePage({
       <BingImg
         className="h-full object-cover w-full top-0 left-0 absolute"
         backgroundId={backgroundId}
+        templateType={templateType}
       />
 
       <div className={`relative z-10 w-content max-w-[100%] mx-auto`}>
@@ -116,7 +119,7 @@ export function ProfileLinktreePage({
         </div>
         {/* Footer */}
         <BlurFade delay={1300}>
-          <Footer showQrcode />
+          <Footer showQrcode templateType={templateType} />
         </BlurFade>
       </div>
     </div>

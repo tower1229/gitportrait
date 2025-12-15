@@ -13,36 +13,47 @@ export interface ShareLinkResponse {
 }
 
 interface ShareLinksState {
-  /** Current share link */
-  shareLink: ShareLinkResponse | null;
+  /** Share links per template type */
+  shareLinks: Record<string, ShareLinkResponse | null>;
   /** Loading state for share link generation */
   isLoading: boolean;
   /** Error message if generation failed */
   error: string | null;
-  /** Set the current share link */
-  setShareLink: (link: ShareLinkResponse | null) => void;
+  /** Get share link for a specific template */
+  getShareLink: (templateType: string) => ShareLinkResponse | null;
+  /** Set share link for a specific template */
+  setShareLink: (templateType: string, link: ShareLinkResponse | null) => void;
   /** Set loading state */
   setLoading: (loading: boolean) => void;
   /** Set error state */
   setError: (error: string | null) => void;
-  /** Clear share link state */
-  clearShareLink: () => void;
+  /** Clear all share links state */
+  clearShareLinks: () => void;
 }
 
 /**
  * Share links state store
  *
- * Manages the current share link generation state.
+ * Manages share links per template type.
+ * Each template has its own independent share link.
  * Not persisted as share links are session-specific.
  */
-export const useShareLinksStore = create<ShareLinksState>((set) => ({
-  shareLink: null,
+export const useShareLinksStore = create<ShareLinksState>((set, get) => ({
+  shareLinks: {},
   isLoading: false,
   error: null,
-  setShareLink: (link) => set({ shareLink: link, error: null }),
+
+  getShareLink: (templateType) => get().shareLinks[templateType] ?? null,
+
+  setShareLink: (templateType, link) =>
+    set((state) => ({
+      shareLinks: { ...state.shareLinks, [templateType]: link },
+      error: null,
+    })),
+
   setLoading: (isLoading) => set({ isLoading }),
-  setError: (error) => set({ error, shareLink: null }),
-  clearShareLink: () => set({ shareLink: null, error: null, isLoading: false }),
+  setError: (error) => set({ error }),
+  clearShareLinks: () => set({ shareLinks: {}, error: null, isLoading: false }),
 }));
 
 /**
@@ -76,7 +87,7 @@ export async function generateShareLink(
       forceUpdate,
     });
     console.log("✅ [ShareLinksStore] Share link generated:", data);
-    setShareLink(data);
+    setShareLink(templateType, data);
     return data;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";

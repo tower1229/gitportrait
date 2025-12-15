@@ -47,10 +47,14 @@ export function ShareButton({
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
 
-  // Use Zustand stores
-  const shareLink = useShareLinksStore((state) => state.shareLink);
+  // Use Zustand stores - per template
+  const getShareLink = useShareLinksStore((state) => state.getShareLink);
   const refreshBackground = useBackgroundStore((state) => state.refreshBackground);
-  const backgroundId = useBackgroundStore((state) => state.backgroundId);
+  const getBackgroundId = useBackgroundStore((state) => state.getBackgroundId);
+
+  // Get share link and background for current template
+  const shareLink = getShareLink(templateType);
+  const backgroundId = getBackgroundId(templateType);
 
   // Local state
   const [isThemePanelOpen, setIsThemePanelOpen] = useState(false);
@@ -213,7 +217,7 @@ export function ShareButton({
                 <div className="space-y-3">
                   <DrawerClose asChild>
                     <button
-                      onClick={() => refreshBackground()}
+                      onClick={() => refreshBackground(templateType)}
                       className="btn btn-block btn-neutral"
                     >
                       <div className="p-1 rounded-md bg-gray-700/30">

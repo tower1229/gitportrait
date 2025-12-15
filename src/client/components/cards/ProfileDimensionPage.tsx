@@ -20,6 +20,7 @@ interface ProfileDimensionPageProps {
   sharedData?: CompleteUserResponse;
   onDownloadStateChange?: (downloading: boolean) => void;
   backgroundId?: string;
+  templateType?: string;
 }
 
 export function ProfileDimensionPage({
@@ -28,6 +29,7 @@ export function ProfileDimensionPage({
   sharedData,
   onDownloadStateChange,
   backgroundId,
+  templateType = "dimension",
 }: ProfileDimensionPageProps) {
   const [isDownloading, setIsDownloading] = useState(false);
   const [data, setData] = useState<CompleteUserResponse | null>(null);
@@ -103,6 +105,7 @@ export function ProfileDimensionPage({
           (isDownloading ? "absolute" : "fixed")
         }
         backgroundId={backgroundId}
+        templateType={templateType}
       />
 
       {/* 主要内容 */}
@@ -140,7 +143,7 @@ export function ProfileDimensionPage({
 
         {/* Footer */}
         <BlurFade delay={1300}>
-          <Footer showQrcode showStyle={2} />
+          <Footer showQrcode showStyle={2} templateType={templateType} />
         </BlurFade>
       </div>
     </div>

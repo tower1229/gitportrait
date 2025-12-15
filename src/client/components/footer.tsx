@@ -11,14 +11,16 @@ import { useShareLinksStore } from "@/stores";
 export interface FooterProps {
   showQrcode?: boolean;
   showStyle?: 1 | 2;
+  templateType?: string;
 }
 
-export function Footer({ showQrcode = false, showStyle = 1 }: FooterProps) {
+export function Footer({ showQrcode = false, showStyle = 1, templateType = "contribute" }: FooterProps) {
   const [qrCodeGenerated, setQrCodeGenerated] = useState(false);
   const [footerStaticLink, setFooterStaticLink] = useState("");
 
-  // Use Zustand store for share link state
-  const shareLink = useShareLinksStore((state) => state.shareLink);
+  // Use Zustand store for share link state - per template
+  const getShareLink = useShareLinksStore((state) => state.getShareLink);
+  const shareLink = getShareLink(templateType);
 
   useEffect(() => {
     // This code runs only on the client side

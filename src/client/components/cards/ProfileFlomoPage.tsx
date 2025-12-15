@@ -18,6 +18,7 @@ interface ProfileFlomoPageProps {
   sharedData?: CompleteUserResponse;
   onDownloadStateChange?: (downloading: boolean) => void;
   backgroundId?: string;
+  templateType?: string;
 }
 
 export function ProfileFlomoPage({
@@ -26,6 +27,7 @@ export function ProfileFlomoPage({
   sharedData,
   onDownloadStateChange,
   backgroundId,
+  templateType = "flomo",
 }: ProfileFlomoPageProps) {
   // Initialize state with sharedData if available (avoid effect-based setState)
   const [data] = useState<CompleteUserResponse | null>(sharedData || null);
@@ -70,6 +72,7 @@ export function ProfileFlomoPage({
       <BingImg
         className="h-full object-cover w-full top-0 left-0 absolute"
         backgroundId={backgroundId}
+        templateType={templateType}
       />
 
       <div
@@ -161,7 +164,7 @@ export function ProfileFlomoPage({
         {/* Footer */}
         {
           <BlurFade delay={1300}>
-            <Footer showQrcode showStyle={2} />
+            <Footer showQrcode showStyle={2} templateType={templateType} />
           </BlurFade>
         }
       </div>

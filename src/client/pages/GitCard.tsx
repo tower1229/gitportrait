@@ -83,18 +83,22 @@ function GitCardContent() {
   const [userData, setUserData] = useState<CompleteUserResponse | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Use Zustand stores for background and share links
-  const backgroundId = useBackgroundStore((state) => state.backgroundId);
-  const shareLink = useShareLinksStore((state) => state.shareLink);
-  const shareLinkLoading = useShareLinksStore((state) => state.isLoading);
-
-  // Ref to track if share link generation was attempted for current template
-  const shareLinkAttemptedRef = useRef<string | null>(null);
-
   // Get template from URL params
   const template = searchParams.get("template") || "contribute";
   const templateType = isValidTemplateType(template) ? template : "contribute";
   const SelectedComponent = templates[templateType];
+
+  // Use Zustand stores for background and share links - per template
+  const getBackgroundId = useBackgroundStore((state) => state.getBackgroundId);
+  const getShareLink = useShareLinksStore((state) => state.getShareLink);
+  const shareLinkLoading = useShareLinksStore((state) => state.isLoading);
+
+  // Get background and share link for current template
+  const backgroundId = getBackgroundId(templateType);
+  const shareLink = getShareLink(templateType);
+
+  // Ref to track if share link generation was attempted for current template
+  const shareLinkAttemptedRef = useRef<string | null>(null);
 
   // Callback for download state change
   const handleDownloadStateChange = useCallback((downloading: boolean) => {
@@ -217,6 +221,7 @@ function GitCardContent() {
           onDownloadStateChange={handleDownloadStateChange}
           sharedData={userData}
           backgroundId={backgroundId}
+          templateType={templateType}
         />
       </Suspense>
     </div>

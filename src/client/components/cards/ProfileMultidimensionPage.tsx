@@ -14,6 +14,7 @@ interface ProfileMultiDimensionPageProps {
   sharedData?: CompleteUserResponse;
   onDownloadStateChange?: (downloading: boolean) => void;
   backgroundId?: string;
+  templateType?: string;
 }
 
 export function ProfileMultiDimensionPage({
@@ -22,6 +23,7 @@ export function ProfileMultiDimensionPage({
   sharedData,
   onDownloadStateChange,
   backgroundId,
+  templateType = "multidimension",
 }: ProfileMultiDimensionPageProps) {
   const [isDownloading, setIsDownloading] = useState(false);
   // CompleteUserResponse
@@ -108,6 +110,7 @@ export function ProfileMultiDimensionPage({
         <BingImg
           className="h-full object-cover w-full top-0 left-0 fixed"
           backgroundId={backgroundId}
+          templateType={templateType}
         />
 
         {/* 增强的加载界面 */}
@@ -175,6 +178,7 @@ export function ProfileMultiDimensionPage({
         <BingImg
           className="h-full object-cover w-full top-0 left-0 fixed"
           backgroundId={backgroundId}
+          templateType={templateType}
         />
 
         {/* 增强的错误界面 */}
@@ -230,6 +234,7 @@ export function ProfileMultiDimensionPage({
           (isDownloading ? "absolute" : "fixed")
         }
         backgroundId={backgroundId}
+        templateType={templateType}
       />
 
       {/* 主要内容 */}
@@ -280,7 +285,7 @@ export function ProfileMultiDimensionPage({
 
         {/* Footer */}
         <BlurFade delay={1300}>
-          <Footer showQrcode showStyle={2} />
+          <Footer showQrcode showStyle={2} templateType={templateType} />
         </BlurFade>
       </div>
     </div>

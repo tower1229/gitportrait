@@ -15,6 +15,7 @@ interface ProfileContributePageProps {
   sharedData?: CompleteUserResponse;
   onDownloadStateChange?: (downloading: boolean) => void;
   backgroundId?: string;
+  templateType?: string;
 }
 
 export function ProfileContributePage({
@@ -23,6 +24,7 @@ export function ProfileContributePage({
   sharedData,
   onDownloadStateChange,
   backgroundId,
+  templateType = "contribute",
 }: ProfileContributePageProps) {
   const [data, setData] = useState<CompleteUserResponse | null>(null);
   const [loading, setLoading] = useState(!sharedData);
@@ -77,6 +79,7 @@ export function ProfileContributePage({
       <BingImg
         className="h-full object-cover w-full top-0 left-0 absolute"
         backgroundId={backgroundId}
+        templateType={templateType}
       />
 
       <div
@@ -106,7 +109,7 @@ export function ProfileContributePage({
         {/* Footer */}
         {
           <BlurFade delay={1300}>
-            <Footer showQrcode />
+            <Footer showQrcode templateType={templateType} />
           </BlurFade>
         }
       </div>
