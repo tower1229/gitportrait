@@ -40,6 +40,7 @@ import {
     isExpiringSoon,
     type ShareLinkItem,
 } from "../../hooks/use-share-links";
+import { getTemplateName } from "@shared/constants/templates";
 
 interface PVAnalysisPanelProps {
     links: ShareLinkItem[];
@@ -236,7 +237,9 @@ export function PVAnalysisPanel({ links, linksLoading, linksError }: PVAnalysisP
                 <div className="rounded-lg bg-base-300/50 p-3">
                     <div className="text-xs text-base-content/60">Best link</div>
                     <div className="text-sm font-medium truncate">
-                        {analytics.summary.bestLink?.linkToken ?? "—"}
+                        {analytics.summary.bestLink
+                            ? getTemplateName(linkMap.get(analytics.summary.bestLink.linkToken)?.templateType ?? "")
+                            : "—"}
                     </div>
                     <div className="text-xs text-base-content/60">
                         {analytics.summary.bestLink ? `${formatNumber(analytics.summary.bestLink.pvTotal)} views` : ""}
@@ -268,7 +271,9 @@ export function PVAnalysisPanel({ links, linksLoading, linksError }: PVAnalysisP
                             <TrendingUp className="w-4 h-4" />
                             <div className="text-sm">
                                 Fastest growing:{" "}
-                                <span className="font-medium">{fastestGrowing.linkToken}</span>{" "}
+                                <span className="font-medium">
+                                    {getTemplateName(linkMap.get(fastestGrowing.linkToken)?.templateType ?? "")}
+                                </span>{" "}
                                 ({formatPct(fastestGrowing.changePct)})
                             </div>
                         </div>
@@ -279,7 +284,9 @@ export function PVAnalysisPanel({ links, linksLoading, linksError }: PVAnalysisP
                             <AlertTriangle className="w-4 h-4" />
                             <div className="text-sm">
                                 High PV expiring soon:{" "}
-                                <span className="font-medium">{expiringHighPv.linkToken}</span>
+                                <span className="font-medium">
+                                    {getTemplateName(linkMap.get(expiringHighPv.linkToken)?.templateType ?? "")}
+                                </span>
                             </div>
                             <button onClick={scrollToManage} className="btn btn-sm btn-ghost ml-auto">
                                 Go to Manage
@@ -329,10 +336,10 @@ export function PVAnalysisPanel({ links, linksLoading, linksError }: PVAnalysisP
                         <table className="table table-sm">
                             <thead>
                                 <tr>
-                                    <th>Link</th>
+                                    <th>Template</th>
                                     <th className="text-right">PV</th>
-                                    <th className="text-right">Share</th>
-                                    <th className="text-right">Change</th>
+                                    <th className="text-right">占比</th>
+                                    <th className="text-right">环比</th>
                                     <th>Status</th>
                                     <th className="text-right">Actions</th>
                                 </tr>
@@ -352,7 +359,9 @@ export function PVAnalysisPanel({ links, linksLoading, linksError }: PVAnalysisP
                                         >
                                             <td className="max-w-44 truncate">
                                                 <div className="flex items-center gap-2">
-                                                    <span className="font-mono text-xs">{l.linkToken}</span>
+                                                    <span className="text-sm font-medium">
+                                                        {meta ? getTemplateName(meta.templateType) : l.linkToken.slice(0, 8)}
+                                                    </span>
                                                     {isSelected ? (
                                                         <ChevronUp className="w-4 h-4 text-base-content/50" />
                                                     ) : (
@@ -450,8 +459,10 @@ function LinkDrilldown({
         <div>
             <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                    <div className="text-sm font-medium">Link drilldown</div>
-                    <div className="text-xs text-base-content/60 font-mono truncate">{token}</div>
+                    <div className="text-sm font-medium">
+                        {link ? getTemplateName(link.templateType) : "Link drilldown"}
+                    </div>
+                    <div className="text-xs text-base-content/60 font-mono truncate">{token.slice(0, 8)}...</div>
                 </div>
                 <div className="flex items-center gap-1">
                     <button
