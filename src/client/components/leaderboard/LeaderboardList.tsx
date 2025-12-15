@@ -1,12 +1,15 @@
-
 import useSWR from "swr";
 import { LeaderboardClient } from "./LeaderboardClient";
 import { LeaderboardErrorBoundary } from "./LeaderboardErrorBoundary";
+import { fetcher, swrConfigs } from "@/lib/swr-config";
+import type { LeaderboardItem, CurrentUser } from "@/types";
 
+/**
+ * Full leaderboard API response
+ */
 interface LeaderboardResponse {
-  success: boolean;
-  leaderboard: any[];
-  currentUser: any;
+  leaderboard: LeaderboardItem[];
+  currentUser?: CurrentUser;
   pagination: {
     page: number;
     limit: number;
@@ -16,17 +19,11 @@ interface LeaderboardResponse {
   lastUpdated: string;
 }
 
-const fetcher = (url: string): Promise<LeaderboardResponse> =>
-  fetch(url).then((res) => res.json());
-
 export default function LeaderboardList() {
   const { data, error, isLoading } = useSWR<LeaderboardResponse>(
     "/api/leaderboard",
     fetcher,
-    {
-      revalidateOnFocus: false,
-      dedupingInterval: 30000,
-    }
+    swrConfigs.default
   );
 
   if (isLoading) {
@@ -38,7 +35,7 @@ export default function LeaderboardList() {
     );
   }
 
-  if (error || !data?.success) {
+  if (error || !data) {
     return (
       <div className="text-center py-16">
         <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-base-100 border border-base-300 flex items-center justify-center">

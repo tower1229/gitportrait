@@ -3,9 +3,12 @@
  *
  * Unified SWR configuration for all hooks to avoid duplicate requests
  * and provide consistent error handling across the application.
+ *
+ * Uses api-client.ts for type-safe fetch operations.
  */
 
 import type { SWRConfiguration } from "swr";
+import { apiGet, apiPost } from "./api-client";
 
 /**
  * Global SWR options shared by all configurations
@@ -32,88 +35,16 @@ export const globalSWROptions: SWRConfiguration = {
 /**
  * Standard fetcher function for SWR hooks
  *
- * Handles:
- * - HTTP error responses
- * - API error responses (success: false)
- * - JSON parsing errors
+ * Reuses apiGet from api-client for type-safe, consistent error handling.
  */
-export async function fetcher<T>(url: string): Promise<T> {
-  const response = await fetch(url);
-
-  if (!response.ok) {
-    let errorMessage = `HTTP error! status: ${response.status}`;
-    try {
-      const errorData = (await response.json()) as {
-        error?: string;
-        message?: string;
-      };
-      if (errorData.error) {
-        errorMessage = errorData.error;
-      } else if (errorData.message) {
-        errorMessage = errorData.message;
-      }
-    } catch {
-      // If parsing fails, use default error message
-    }
-    throw new Error(errorMessage);
-  }
-
-  const data = (await response.json()) as {
-    success?: boolean;
-    error?: string;
-    message?: string;
-    data?: T;
-  };
-
-  // Handle API responses with success flag
-  if (data.success === false) {
-    throw new Error(data.error || data.message || "API request failed");
-  }
-
-  // Return data field if present, otherwise return full response
-  return (data.data !== undefined ? data.data : data) as T;
-}
+export const fetcher = apiGet;
 
 /**
  * POST fetcher for mutations
+ *
+ * Reuses apiPost from api-client for type-safe, consistent error handling.
  */
-export async function postFetcher<T, B = unknown>(
-  url: string,
-  body?: B
-): Promise<T> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-
-  if (!response.ok) {
-    let errorMessage = `HTTP error! status: ${response.status}`;
-    try {
-      const errorData = (await response.json()) as { error?: string };
-      if (errorData.error) {
-        errorMessage = errorData.error;
-      }
-    } catch {
-      // Use default error message
-    }
-    throw new Error(errorMessage);
-  }
-
-  const data = (await response.json()) as {
-    success?: boolean;
-    error?: string;
-    message?: string;
-    data?: T;
-  };
-  if (data.success === false) {
-    throw new Error(data.error || data.message || "API request failed");
-  }
-
-  return (data.data !== undefined ? data.data : data) as T;
-}
+export const postFetcher = apiPost;
 
 /**
  * Specialized SWR configurations for different data types

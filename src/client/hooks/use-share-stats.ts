@@ -7,6 +7,7 @@
 
 import useSWR from "swr";
 import { useAuth } from "./use-auth";
+import { fetcher, swrConfigs } from "@/lib/swr-config";
 
 // PRD-01: Type definitions for share stats response
 export interface ShareLinkPvData {
@@ -27,13 +28,7 @@ export interface ShareStatsData {
   links: ShareLinkWithPv[];
 }
 
-export interface ShareStatsResponse {
-  success: boolean;
-  data: ShareStatsData;
-}
-
 export interface UseShareStatsResult {
-  data: ShareStatsResponse | undefined;
   stats: ShareStatsData | undefined;
   totalPv: number;
   topLinks: ShareLinkPvData[];
@@ -44,29 +39,20 @@ export interface UseShareStatsResult {
   isAuthenticated: boolean;
 }
 
-const fetcher = (url: string): Promise<ShareStatsResponse> =>
-  fetch(url).then((res) => res.json());
-
 export function useShareStats(): UseShareStatsResult {
   const { user, isAuthenticated } = useAuth();
 
-  const { data, error, isLoading, mutate } = useSWR<ShareStatsResponse>(
+  const { data, error, isLoading, mutate } = useSWR<ShareStatsData>(
     isAuthenticated && user?.id ? "/api/share/stats" : null,
     fetcher,
-    {
-      revalidateOnFocus: false,
-      dedupingInterval: 60000,
-    }
+    swrConfigs.shareStats
   );
 
-  const stats = data?.data;
-
   return {
-    data,
-    stats,
-    totalPv: stats?.totalPv ?? 0,
-    topLinks: stats?.topLinks ?? [],
-    links: stats?.links ?? [],
+    stats: data,
+    totalPv: data?.totalPv ?? 0,
+    topLinks: data?.topLinks ?? [],
+    links: data?.links ?? [],
     error,
     isLoading,
     refresh: mutate,

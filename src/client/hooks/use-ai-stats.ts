@@ -1,32 +1,30 @@
 import useSWR from "swr";
 import { useAuth } from "./use-auth";
+import { fetcher, swrConfigs } from "@/lib/swr-config";
 
-interface AIStatsResponse {
-  success: boolean;
-  data: {
-    totalGenerations: number;
-    thisMonthGenerations: number;
-    lastGenerated?: string;
-  } | null;
+/**
+ * AI Stats data structure
+ */
+interface AIStatsData {
+  totalGenerations: number;
+  thisMonthGenerations: number;
+  lastGenerated?: string;
 }
 
-const fetcher = (url: string): Promise<AIStatsResponse> =>
-  fetch(url).then((res) => res.json());
-
+/**
+ * Hook to fetch AI generation statistics
+ */
 export function useAIStats() {
   const { user, isAuthenticated } = useAuth();
 
-  const { data, error, isLoading, mutate } = useSWR<AIStatsResponse>(
+  const { data, error, isLoading, mutate } = useSWR<AIStatsData | null>(
     isAuthenticated && user?.id ? "/api/ai/stats" : null,
     fetcher,
-    {
-      revalidateOnFocus: false,
-      dedupingInterval: 60000,
-    }
+    swrConfigs.aiStats
   );
 
   return {
-    data: data?.data || null,
+    data: data || null,
     error,
     isLoading,
     refresh: mutate,

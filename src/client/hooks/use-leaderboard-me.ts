@@ -43,6 +43,14 @@ interface UseLeaderboardMeResult {
 }
 
 /**
+ * API error response type for type-safe error handling
+ */
+interface APIErrorResponse {
+  error?: string;
+  message?: string;
+}
+
+/**
  * Custom fetcher that handles 404 as a valid state (not an error)
  */
 async function leaderboardMeFetcher(url: string): Promise<LeaderboardMeData | null> {
@@ -50,7 +58,7 @@ async function leaderboardMeFetcher(url: string): Promise<LeaderboardMeData | nu
 
   // 404 means no data or opted out - this is a valid state, not an error
   if (response.status === 404) {
-    const data = await response.json();
+    const data = (await response.json()) as APIErrorResponse;
     // Check error message to determine status
     // "No contribution data found" = no_data
     // "opted out" = hidden

@@ -13,7 +13,6 @@ import {
 } from "../db/schema";
 import Stripe from "stripe";
 import { createStripeClient } from "./client";
-import { subscriptionPlans } from "../db/schema";
 
 /**
  * SubscriptionService class
