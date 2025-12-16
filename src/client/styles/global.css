@@ -1,7 +1,13 @@
 @import "tailwindcss";
 @plugin "daisyui";
 
-/* 主题 */
+/* ========================================
+ * 主题系统
+ * - gitportrait: 前台界面主题（默认）
+ * - admin: 管理界面主题
+ * ======================================== */
+
+/* 前台主题 - 品牌化、视觉冲击力强 */
 @plugin "daisyui/theme" {
   name: "gitportrait";
   default: true;
@@ -22,7 +28,7 @@
   --color-accent-content: hsl(0 0% 98%);
   --color-accent-focus: hsl(160 80% 50%);
 
-  /* 基础色彩 - 深色主题 */
+  /* 基础色彩 - 深色主题（带蓝调） */
   --color-base-100: hsl(220 10% 5%);
   --color-base-200: hsl(220 10% 10%);
   --color-base-300: hsl(220 10% 15%);
@@ -59,6 +65,59 @@
   --animation-duration: 0.3s;
   --animation-duration-slow: 0.5s;
   --animation-duration-slower: 0.7s;
+
+  /* 深度效果 */
+  --depth: 1;
+  --noise: 0;
+}
+
+/* 管理界面主题 - 功能导向、低调克制 */
+/* 适用页面: My Space、Settings、Git Insights、Share Options */
+/* 使用方式: <div data-theme="admin"> */
+@plugin "daisyui/theme" {
+  name: "admin";
+  color-scheme: dark;
+
+  /* 背景层级 - 纯黑灰色调（无蓝调） */
+  --color-base-100: hsl(0 0% 5%);       /* #0d0d0d - 页面背景 */
+  --color-base-200: hsl(0 0% 8%);       /* #141414 - 卡片背景 */
+  --color-base-300: hsl(0 0% 10%);      /* #1a1a1a - 悬浮/高亮 */
+  --color-base-content: hsl(0 0% 100%); /* #ffffff - 主文字 */
+
+  /* 中性色 - 用于边框和次要文字 */
+  --color-neutral: hsl(0 0% 16%);       /* #2a2a2a - 边框 */
+  --color-neutral-content: hsl(0 0% 53%); /* #888888 - 次要文字 */
+
+  /* 主色调 - 橙色（与前台保持一致） */
+  --color-primary: hsl(25 85% 55%);     /* 与 gitportrait 主题一致 */
+  --color-primary-content: hsl(0 0% 98%);
+
+  /* 次要色调 - 保持与前台一致 */
+  --color-secondary: hsl(280 75% 55%);
+  --color-secondary-content: hsl(0 0% 98%);
+
+  /* 强调色调 */
+  --color-accent: hsl(160 70% 55%);
+  --color-accent-content: hsl(0 0% 98%);
+
+  /* 状态色彩 - 与前台保持一致 */
+  --color-success: hsl(142 70% 55%);
+  --color-success-content: hsl(0 0% 98%);
+  --color-warning: hsl(48 90% 55%);
+  --color-warning-content: hsl(0 0% 20%);
+  --color-error: hsl(0 85% 60%);
+  --color-error-content: hsl(0 0% 98%);
+  --color-info: hsl(200 80% 55%);
+  --color-info-content: hsl(0 0% 98%);
+
+  /* 圆角 - 稍小一些，更克制 */
+  --radius-selector: 0.5rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.5rem;
+
+  /* 无深度效果 - 扁平化 */
+  --depth: 0;
+  --noise: 0;
 }
 
 /* Inter Font Family */
@@ -137,7 +196,7 @@
   /* 布局系统 */
   --width-content: 670px;
 
-  /* 现代化设计系统变量 */
+  /* 间距系统 - 用于 container-modern 等 */
   --spacing-xs: 0.25rem;
   --spacing-sm: 0.5rem;
   --spacing-md: 1rem;
@@ -434,4 +493,45 @@ body {
 
 .w-content {
   width: var(--width-content);
+}
+
+/* ========================================
+ * 管理界面补充样式
+ * 仅定义 DaisyUI 无法覆盖的样式
+ * 主要样式通过 data-theme="admin" 和 DaisyUI 组件类实现
+ * ======================================== */
+
+/* 虚线边框 - DaisyUI 没有虚线边框变体 */
+.border-dashed-neutral {
+  @apply border border-dashed border-neutral;
+}
+
+/* 统计大数字 - 细字重变体 */
+.stat-value-light {
+  @apply text-4xl font-light text-base-content;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* 次要数字 - 用于分数显示 (如 "/ 500") */
+.stat-value-muted {
+  @apply text-lg text-base-content/50;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 时间/周期选择器 */
+.period-selector {
+  @apply inline-flex items-center gap-1 bg-base-300/50 rounded-lg p-1;
+}
+
+.period-selector-item {
+  @apply px-3 py-1 text-sm text-neutral-content rounded cursor-pointer transition-colors;
+}
+
+.period-selector-item:hover {
+  @apply text-base-content;
+}
+
+.period-selector-item.active {
+  @apply bg-base-200 text-base-content;
 }

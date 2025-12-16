@@ -159,7 +159,7 @@ export default function GitInsightsPage() {
   // Loading state
   if (authLoading || !isAuthenticated || isLoading) {
     return (
-      <div className="min-h-screen bg-base-100 text-base-content">
+      <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
         <div className="container mx-auto py-16 px-4">
           <div className="flex flex-col items-center justify-center min-h-[60vh]">
             <Loading />
@@ -172,7 +172,7 @@ export default function GitInsightsPage() {
   // Error state
   if (error) {
     return (
-      <div className="min-h-screen bg-base-100 text-base-content">
+      <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
         <div className="container mx-auto py-16 px-4">
           <div className="flex flex-col items-center justify-center min-h-[60vh]">
             <div className="text-center">
@@ -196,7 +196,7 @@ export default function GitInsightsPage() {
   // No data state
   if (!data) {
     return (
-      <div className="min-h-screen bg-base-100 text-base-content">
+      <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
         <div className="container mx-auto py-16 px-4">
           <div className="flex flex-col items-center justify-center min-h-[60vh]">
             <div className="text-center">
@@ -222,22 +222,19 @@ export default function GitInsightsPage() {
   );
 
   return (
-    <div className="min-h-screen bg-base-100 text-base-content">
+    <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
       <Navbar />
-      <div className="container mx-auto py-16 px-4">
+      <div className="container mx-auto pt-10 pb-8 px-4">
         <div className="flex flex-col items-center justify-center">
           {/* Page title and description */}
-          <div className="text-center mb-4 py-10">
-            <h1 className="text-4xl font-bold mb-4">Git Insights</h1>
-            <p className="text-lg text-base-content/70 max-w-2xl">
-              Multi-dimensional analysis Sankey diagram shows how your GitHub
-              contribution data transforms into four dimension scores:
-              <span className="font-semibold text-primary"> Code Architect</span>、
-              <span className="font-semibold text-warning"> Community Builder</span>、
-              <span className="font-semibold text-secondary"> Open Source Pioneer</span>、
-              <span className="font-semibold text-accent"> Innovation Explorer</span>.
-              Hover over the connections to see detailed calculation formulas
-              and weights.
+          <div className="text-center">
+            <h1 className="text-2xl font-bold mb-4">Git Insights</h1>
+            <p className="text-xs text-base-content/50 max-w-xl">
+              Hover over connections to see how your GitHub data transforms into
+              <span className="text-primary/70"> Code</span>,
+              <span className="text-warning/70"> Community</span>,
+              <span className="text-secondary/70"> Pioneer</span>,
+              <span className="text-accent/70"> Explorer</span> scores.
             </p>
           </div>
 
@@ -274,7 +271,7 @@ export default function GitInsightsPage() {
           />
 
           {/* AI Brief Section */}
-          <div className="mt-8 w-full max-w-xl">
+          <div className="mt-8 w-full max-w-4xl">
             <AIBriefSection
               status={aiBrief.status}
               brief={aiBrief.brief}
@@ -289,7 +286,7 @@ export default function GitInsightsPage() {
           </div>
 
           {/* AI Portrait Draw Section (PRD-06) */}
-          <div className="mt-4 w-full max-w-xl">
+          <div className="mt-4 w-full max-w-4xl">
             <AIDrawSection
               isBriefReady={aiBrief.isReady}
               isPro={isPro}
@@ -312,25 +309,25 @@ export default function GitInsightsPage() {
               Key Metrics Overview
             </h3>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="stat bg-base-200 rounded-lg">
+              <div className="stat bg-base-200 border-dashed-neutral rounded-lg">
                 <div className="stat-title">Total Commits</div>
                 <div className="stat-value text-primary">
                   {data.userData.commits.toLocaleString()}
                 </div>
               </div>
-              <div className="stat bg-base-200 rounded-lg">
+              <div className="stat bg-base-200 border-dashed-neutral rounded-lg">
                 <div className="stat-title">Contributed Repos</div>
                 <div className="stat-value text-warning">
                   {data.userData.contributedRepos}
                 </div>
               </div>
-              <div className="stat bg-base-200 rounded-lg">
+              <div className="stat bg-base-200 border-dashed-neutral rounded-lg">
                 <div className="stat-title">Pull Requests</div>
                 <div className="stat-value text-secondary">
                   {data.userData.pullRequests}
                 </div>
               </div>
-              <div className="stat bg-base-200 rounded-lg">
+              <div className="stat bg-base-200 border-dashed-neutral rounded-lg">
                 <div className="stat-title">Total Stars</div>
                 <div className="stat-value text-accent">
                   {data.userData.totalStars.toLocaleString()}

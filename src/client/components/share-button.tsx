@@ -72,10 +72,12 @@ export function ShareButton({
   // When backgroundId changes from refresh-xxx to a real ID, loading is complete
   useEffect(() => {
     if (isChangingBackground && backgroundId && !backgroundId.startsWith("refresh-")) {
-      // Background loaded successfully
-      setIsChangingBackground(false);
-      setIsMainDrawerOpen(false); // Close drawer after success
-      toast.success(t("share.backgroundChanged", "Background changed!"));
+      // Use queueMicrotask to avoid synchronous setState in effect
+      queueMicrotask(() => {
+        setIsChangingBackground(false);
+        setIsMainDrawerOpen(false);
+        toast.success(t("share.backgroundChanged", "Background changed!"));
+      });
     }
   }, [backgroundId, isChangingBackground, t]);
 
@@ -158,10 +160,10 @@ export function ShareButton({
           </button>
         </DrawerTrigger>
 
-        <DrawerContent className="bg-base-200">
+        <DrawerContent data-theme="admin" className="bg-base-200">
           <div className="mx-auto w-full max-w-sm">
             <DrawerHeader className="relative overflow-hidden">
-              <DrawerTitle className="text-center relative z-10 text-xl font-semibold bg-gradient-to-r from-white via-gray-100 to-white bg-clip-text text-transparent">
+              <DrawerTitle className="text-center relative z-10 text-xl font-semibold text-base-content">
                 {t("share.title", "Share Options")}
               </DrawerTitle>
               <div className="absolute top-0 left-[50%] h-1 w-20 bg-base-300 -ml-10"></div>
@@ -284,7 +286,7 @@ export function ShareButton({
 
       {/* Theme 独立界面 */}
       <Drawer open={isThemePanelOpen} onOpenChange={setIsThemePanelOpen}>
-        <DrawerContent className="bg-base-200">
+        <DrawerContent data-theme="admin" className="bg-base-200">
           <div className="mx-auto w-full max-w-sm h-full flex flex-col max-h-[90vh] bg-base-100">
             <DrawerHeader className="relative overflow-hidden flex-shrink-0">
               <div className="flex items-center gap-3 relative z-10">
@@ -294,7 +296,7 @@ export function ShareButton({
                 >
                   <ArrowLeft size={20} />
                 </button>
-                <DrawerTitle className="text-xl font-bold bg-gradient-to-r from-white via-gray-100 to-white bg-clip-text text-transparent">
+                <DrawerTitle className="text-xl font-bold text-base-content">
                   {t("share.selectTheme", "Select Theme")}
                 </DrawerTitle>
               </div>

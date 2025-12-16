@@ -127,13 +127,22 @@ export function useShareLinks(): UseShareLinksResult {
     [data, mutate]
   );
 
+  // Sort links by update time (backgroundUpdatedAt or createdAt) descending
+  const sortedLinks = data?.links?.length
+    ? [...data.links].sort((a, b) => {
+        const aTime = a.backgroundUpdatedAt ?? a.createdAt;
+        const bTime = b.backgroundUpdatedAt ?? b.createdAt;
+        return bTime - aTime;
+      })
+    : [];
+
   // Compute latest link (most recently created)
-  const latestLink = data?.links?.length
-    ? [...data.links].sort((a, b) => b.createdAt - a.createdAt)[0]
+  const latestLink = sortedLinks.length
+    ? [...sortedLinks].sort((a, b) => b.createdAt - a.createdAt)[0]
     : null;
 
   return {
-    links: data?.links ?? [],
+    links: sortedLinks,
     totalCount: data?.totalCount ?? 0,
     activeCount: data?.activeCount ?? 0,
     isLoading,

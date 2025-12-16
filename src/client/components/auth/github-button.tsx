@@ -71,18 +71,18 @@ export function GithubButton({ className = "" }: GithubButtonProps) {
             <DropdownMenuItem asChild>
               <Link
                 to="/my-space"
-                className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content"
+                className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content [&>svg]:text-primary [&:hover>svg]:text-primary-content [&:focus>svg]:text-primary-content"
               >
-                <LayoutDashboard className="h-4 w-4 text-info" />
+                <LayoutDashboard className="h-4 w-4" />
                 <span>{t("nav.mySpace", "My Space")}</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link
                 to="/setting"
-                className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content"
+                className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content [&>svg]:text-primary [&:hover>svg]:text-primary-content [&:focus>svg]:text-primary-content"
               >
-                <Settings className="h-4 w-4 text-info" />
+                <Settings className="h-4 w-4" />
                 <span>{t("nav.settings", "Settings")}</span>
               </Link>
             </DropdownMenuItem>

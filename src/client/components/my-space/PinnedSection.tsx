@@ -36,7 +36,7 @@ export function PinnedSection({
 
   if (isLoading) {
     return (
-      <div className="card bg-gradient-to-br from-primary/10 to-secondary/10 border border-primary/20">
+      <div className="card bg-base-200 border-dashed-neutral">
         <div className="card-body animate-pulse">
           <h2 className="card-title text-lg gap-2">
             {icon}
@@ -56,7 +56,7 @@ export function PinnedSection({
 
   if (!pinnedPortrait) {
     return (
-      <div className="card bg-gradient-to-br from-primary/5 to-secondary/5 border border-primary/10">
+      <div className="card bg-base-200 border-dashed-neutral">
         <div className="card-body">
           <h2 className="card-title text-lg gap-2">
             {icon}
@@ -111,7 +111,7 @@ export function PinnedSection({
   };
 
   return (
-    <div className="card bg-gradient-to-br from-primary/10 to-secondary/10 border border-primary/20 overflow-hidden">
+    <div className="card bg-base-200 border-dashed-neutral overflow-hidden">
       <div className="card-body">
         <h2 className="card-title text-lg gap-2">
           {icon}

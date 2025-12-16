@@ -111,213 +111,217 @@ export function Settings() {
   // Loading state
   if (isLoading) {
     return (
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
-        <h1 className="text-3xl font-bold mb-6">{t("settings.title")}</h1>
-        <div className="space-y-6">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="card bg-base-200 border border-base-300">
-              <div className="card-body">
-                <div className="skeleton h-6 w-32 mb-4"></div>
-                <div className="skeleton h-4 w-full mb-2"></div>
-                <div className="skeleton h-4 w-3/4"></div>
+      <div data-theme="admin" className="min-h-screen bg-base-100">
+        <div className="container mx-auto px-4 py-8 max-w-4xl">
+          <h1 className="text-3xl font-bold mb-6">{t("settings.title")}</h1>
+          <div className="space-y-6">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="card bg-base-200 border-dashed-neutral">
+                <div className="card-body">
+                  <div className="skeleton h-6 w-32 mb-4"></div>
+                  <div className="skeleton h-4 w-full mb-2"></div>
+                  <div className="skeleton h-4 w-3/4"></div>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-4xl">
-      <h1 className="text-3xl font-bold mb-6">{t("settings.title")}</h1>
+    <div data-theme="admin" className="min-h-screen bg-base-100">
+      <div className="container mx-auto px-4 py-8 max-w-4xl">
+        <h1 className="text-3xl font-bold mb-6">{t("settings.title")}</h1>
 
-      <div className="space-y-6">
-        {/* Account Section */}
-        <div className="card bg-base-200 border border-base-300">
-          <div className="card-body">
-            <div className="flex items-center gap-2 mb-4">
-              <User className="w-5 h-5 text-primary" />
-              <h2 className="card-title">{t("settings.account.title")}</h2>
-            </div>
-
-            <div className="space-y-4">
-              {/* Profile Info */}
-              <div className="flex items-center gap-4">
-                {user?.image && (
-                  <img
-                    src={user.image}
-                    alt={user.name || "User"}
-                    className="w-12 h-12 rounded-full"
-                  />
-                )}
-                <div>
-                  <p className="font-medium">{user?.name}</p>
-                  <p className="text-base-content/70 text-sm">{user?.email}</p>
-                </div>
+        <div className="space-y-6">
+          {/* Account Section */}
+          <div className="card bg-base-200 border-dashed-neutral">
+            <div className="card-body">
+              <div className="flex items-center gap-2 mb-4">
+                <User className="w-5 h-5 text-primary" />
+                <h2 className="card-title">{t("settings.account.title")}</h2>
               </div>
 
-              <div className="divider my-2"></div>
-
-              {/* Plan Info */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                  <p className="font-medium flex items-center gap-2">
-                    {isPro && <Crown className="w-4 h-4 text-warning" />}
-                    {t("settings.account.currentPlan")}
-                  </p>
-                  <p className="text-base-content/70 text-sm">
-                    {isPro
-                      ? t("settings.account.proPlan")
-                      : t("settings.account.freePlan")}
-                  </p>
-                </div>
-                {!isPro ? (
-                  <Link to="/subscription" className="btn btn-primary btn-sm gap-2">
-                    <Crown className="w-4 h-4" />
-                    {t("cta.upgradePro")}
-                    <ChevronRight className="w-4 h-4" />
-                  </Link>
-                ) : (
-                  <button
-                    onClick={handleManageSubscription}
-                    className="btn btn-outline btn-sm gap-2"
-                    disabled={isOpeningBilling}
-                  >
-                    <Crown className="w-4 h-4" />
-                    {isOpeningBilling
-                      ? t("subscription.redirecting")
-                      : t("cta.manageSubscription")}
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Privacy Section */}
-        <div className="card bg-base-200 border border-base-300">
-          <div className="card-body">
-            <div className="flex items-center gap-2 mb-4">
-              <Shield className="w-5 h-5 text-primary" />
-              <h2 className="card-title">{t("settings.privacy.title")}</h2>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="flex-1">
-                <p className="font-medium flex items-center gap-2">
-                  {settings?.leaderboardVisible ? (
-                    <Eye className="w-4 h-4" />
-                  ) : (
-                    <EyeOff className="w-4 h-4" />
-                  )}
-                  {t("settings.privacy.leaderboardVisibility")}
-                </p>
-                <p className="text-base-content/70 text-sm mt-1">
-                  {t("settings.privacy.leaderboardDescription")}
-                </p>
-              </div>
-              <label className="label cursor-pointer gap-2">
-                <span className="label-text">
-                  {settings?.leaderboardVisible
-                    ? t("settings.privacy.visible")
-                    : t("settings.privacy.hidden")}
-                </span>
-                <input
-                  type="checkbox"
-                  className="toggle toggle-primary"
-                  checked={settings?.leaderboardVisible ?? true}
-                  onChange={(e) =>
-                    handleToggle("leaderboardVisible", e.target.checked)
-                  }
-                  disabled={isSaving}
-                />
-              </label>
-            </div>
-          </div>
-        </div>
-
-        {/* Data Section */}
-        <div className="card bg-base-200 border border-base-300">
-          <div className="card-body">
-            <div className="flex items-center gap-2 mb-4">
-              <Database className="w-5 h-5 text-primary" />
-              <h2 className="card-title">{t("settings.data.title")}</h2>
-            </div>
-
-            <div className="space-y-4">
-              {/* Refresh Policy & Button */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                  <p className="font-medium">{t("settings.data.refreshPolicy")}</p>
-                  <p className="text-base-content/70 text-sm">
-                    {isPro
-                      ? t("settings.data.proPolicy")
-                      : t("settings.data.freePolicy")}
-                  </p>
-                </div>
-                <div
-                  className="tooltip tooltip-left"
-                  data-tip={
-                    !isPro
-                      ? t("settings.data.proOnly")
-                      : !canRefresh && settings?.nextRefreshAt
-                        ? formatNextRefresh(settings.nextRefreshAt)
-                        : ""
-                  }
-                >
-                  <button
-                    onClick={handleRefresh}
-                    className="btn btn-outline btn-sm gap-2"
-                    disabled={!isPro || !canRefresh || isRefreshing}
-                  >
-                    <RefreshCw
-                      className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`}
+              <div className="space-y-4">
+                {/* Profile Info */}
+                <div className="flex items-center gap-4">
+                  {user?.image && (
+                    <img
+                      src={user.image}
+                      alt={user.name || "User"}
+                      className="w-12 h-12 rounded-full"
                     />
-                    {isRefreshing
-                      ? t("settings.data.refreshing")
-                      : canRefresh
-                        ? t("settings.data.refresh")
-                        : formatNextRefresh(settings?.nextRefreshAt ?? null) ||
-                        t("settings.data.refresh")}
-                  </button>
+                  )}
+                  <div>
+                    <p className="font-medium">{user?.name}</p>
+                    <p className="text-base-content/70 text-sm">{user?.email}</p>
+                  </div>
+                </div>
+
+                <div className="divider my-2"></div>
+
+                {/* Plan Info */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <p className="font-medium flex items-center gap-2">
+                      {isPro && <Crown className="w-4 h-4 text-warning" />}
+                      {t("settings.account.currentPlan")}
+                    </p>
+                    <p className="text-base-content/70 text-sm">
+                      {isPro
+                        ? t("settings.account.proPlan")
+                        : t("settings.account.freePlan")}
+                    </p>
+                  </div>
+                  {!isPro ? (
+                    <Link to="/subscription" className="btn btn-primary btn-sm gap-2">
+                      <Crown className="w-4 h-4" />
+                      {t("cta.upgradePro")}
+                      <ChevronRight className="w-4 h-4" />
+                    </Link>
+                  ) : (
+                    <button
+                      onClick={handleManageSubscription}
+                      className="btn btn-ghost border border-base-content/20 btn-sm gap-2"
+                      disabled={isOpeningBilling}
+                    >
+                      <Crown className="w-4 h-4" />
+                      {isOpeningBilling
+                        ? t("subscription.redirecting")
+                        : t("cta.manageSubscription")}
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
-
-              {/* Last Updated */}
-              <div className="divider my-2"></div>
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <p className="text-sm text-base-content/70">
-                  {t("settings.data.lastUpdated")}
-                </p>
-                <p className="text-sm font-medium">
-                  {formatLastUpdated(settings?.lastUpdated ?? null)}
-                </p>
-              </div>
-
-              {/* Update Status */}
-              {settings?.updateStatus && settings.updateStatus !== "completed" && (
-                <div className="flex items-center gap-2">
-                  <span className="loading loading-spinner loading-xs"></span>
-                  <span className="text-sm text-base-content/70">
-                    {t("settings.data.updating")}
-                  </span>
-                </div>
-              )}
             </div>
           </div>
-        </div>
 
-        {/* Sign Out Section */}
-        <div className="flex justify-end">
-          <button
-            onClick={() => signOut()}
-            className="btn btn-error btn-outline btn-sm gap-2"
-          >
-            <LogOut className="w-4 h-4" />
-            {t("nav.signOut")}
-          </button>
+          {/* Privacy Section */}
+          <div className="card bg-base-200 border-dashed-neutral">
+            <div className="card-body">
+              <div className="flex items-center gap-2 mb-4">
+                <Shield className="w-5 h-5 text-primary" />
+                <h2 className="card-title">{t("settings.privacy.title")}</h2>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex-1">
+                  <p className="font-medium flex items-center gap-2">
+                    {settings?.leaderboardVisible ? (
+                      <Eye className="w-4 h-4" />
+                    ) : (
+                      <EyeOff className="w-4 h-4" />
+                    )}
+                    {t("settings.privacy.leaderboardVisibility")}
+                  </p>
+                  <p className="text-base-content/70 text-sm mt-1">
+                    {t("settings.privacy.leaderboardDescription")}
+                  </p>
+                </div>
+                <label className="label cursor-pointer gap-2">
+                  <span className="label-text">
+                    {settings?.leaderboardVisible
+                      ? t("settings.privacy.visible")
+                      : t("settings.privacy.hidden")}
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="toggle toggle-primary"
+                    checked={settings?.leaderboardVisible ?? true}
+                    onChange={(e) =>
+                      handleToggle("leaderboardVisible", e.target.checked)
+                    }
+                    disabled={isSaving}
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Data Section */}
+          <div className="card bg-base-200 border-dashed-neutral">
+            <div className="card-body">
+              <div className="flex items-center gap-2 mb-4">
+                <Database className="w-5 h-5 text-primary" />
+                <h2 className="card-title">{t("settings.data.title")}</h2>
+              </div>
+
+              <div className="space-y-4">
+                {/* Refresh Policy & Button */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <p className="font-medium">{t("settings.data.refreshPolicy")}</p>
+                    <p className="text-base-content/70 text-sm">
+                      {isPro
+                        ? t("settings.data.proPolicy")
+                        : t("settings.data.freePolicy")}
+                    </p>
+                  </div>
+                  <div
+                    className="tooltip tooltip-left"
+                    data-tip={
+                      !isPro
+                        ? t("settings.data.proOnly")
+                        : !canRefresh && settings?.nextRefreshAt
+                          ? formatNextRefresh(settings.nextRefreshAt)
+                          : ""
+                    }
+                  >
+                    <button
+                      onClick={handleRefresh}
+                      className="btn btn-outline btn-sm gap-2"
+                      disabled={!isPro || !canRefresh || isRefreshing}
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`}
+                      />
+                      {isRefreshing
+                        ? t("settings.data.refreshing")
+                        : canRefresh
+                          ? t("settings.data.refresh")
+                          : formatNextRefresh(settings?.nextRefreshAt ?? null) ||
+                          t("settings.data.refresh")}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Last Updated */}
+                <div className="divider my-2"></div>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <p className="text-sm text-base-content/70">
+                    {t("settings.data.lastUpdated")}
+                  </p>
+                  <p className="text-sm font-medium">
+                    {formatLastUpdated(settings?.lastUpdated ?? null)}
+                  </p>
+                </div>
+
+                {/* Update Status */}
+                {settings?.updateStatus && settings.updateStatus !== "completed" && (
+                  <div className="flex items-center gap-2">
+                    <span className="loading loading-spinner loading-xs"></span>
+                    <span className="text-sm text-base-content/70">
+                      {t("settings.data.updating")}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Sign Out Section */}
+          <div className="flex justify-end">
+            <button
+              onClick={() => signOut()}
+              className="btn btn-error btn-outline btn-sm gap-2"
+            >
+              <LogOut className="w-4 h-4" />
+              {t("nav.signOut")}
+            </button>
+          </div>
         </div>
       </div>
 

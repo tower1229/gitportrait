@@ -25,7 +25,7 @@ export function ModuleCard({
 }: ModuleCardProps) {
   return (
     <div
-      className={`card bg-base-200 border border-base-300 ${className}`}
+      className={`card bg-base-200 border-dashed-neutral ${className}`}
     >
       <div className="card-body">
         <h2 className="card-title text-lg gap-2">
@@ -56,7 +56,7 @@ export function ModuleSkeleton({
 }: ModuleSkeletonProps) {
   return (
     <div
-      className={`card bg-base-200 border border-base-300 animate-pulse ${className}`}
+      className={`card bg-base-200 border-dashed-neutral animate-pulse ${className}`}
     >
       <div className="card-body">
         <h2 className="card-title text-lg gap-2">
@@ -97,7 +97,7 @@ export function ModuleError({
 }: ModuleErrorProps) {
   return (
     <div
-      className={`card bg-base-200 border border-error/30 ${className}`}
+      className={`card bg-base-200 border border-dashed border-error/30 ${className}`}
     >
       <div className="card-body">
         <h2 className="card-title text-lg gap-2">
@@ -146,7 +146,7 @@ export function ModuleEmpty({
 }: ModuleEmptyProps) {
   return (
     <div
-      className={`card bg-base-200 border border-base-300 ${className}`}
+      className={`card bg-base-200 border-dashed-neutral ${className}`}
     >
       <div className="card-body">
         <h2 className="card-title text-lg gap-2">
