@@ -64,14 +64,6 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
 
   return (
     <div className="bg-base-200 rounded-lg p-4">
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-base-content/50 mb-3 flex items-center gap-2">
-        <ChartIcon />
-        {t("portrait.analyzer.label", "Multi-Item Analysis")}
-        <span className="badge badge-ghost badge-xs">
-          {items.length} items
-        </span>
-      </h4>
-
       <div className="space-y-4">
         {/* 算法分析项 */}
         {algorithmItems.length > 0 && (
@@ -127,25 +119,6 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
 }
 
 // Icons
-function ChartIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      className="h-4 w-4"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={2}
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-      />
-    </svg>
-  );
-}
-
 function SparklesIcon() {
   return (
     <svg
