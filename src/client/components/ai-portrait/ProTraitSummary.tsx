@@ -26,24 +26,17 @@ export function ProTraitSummary({
   };
 
   return (
-    <div className="bg-gradient-to-br from-primary/10 to-secondary/10 rounded-lg p-4 border border-primary/20">
+    <div className="bg-base-200 rounded-lg p-4">
       <div className="flex items-start justify-between mb-3">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-primary">
-          {t("portrait.summary.label", "AI Analysis")}
-        </h4>
-        <div className="flex items-center gap-2">
-          <span className="badge badge-ghost badge-xs">
-            {pipelineVersion}
-          </span>
-          <span className="text-xs text-base-content/50">
-            {formatTime(processingTime)}
-          </span>
+        <div className="flex items-center gap-2 text-xs text-base-content/50">
+          <span className="badge badge-ghost badge-xs">{pipelineVersion}</span>
+          <span>{formatTime(processingTime)}</span>
         </div>
       </div>
 
-      <blockquote className="text-base font-medium text-base-content leading-relaxed border-l-4 border-primary pl-4">
+      <p className="text-sm text-base-content/80 leading-relaxed whitespace-pre-wrap">
         {finalText}
-      </blockquote>
+      </p>
 
       {/* 四阶段完成标记 */}
       <div className="flex items-center gap-1 mt-4 text-xs text-base-content/40">
