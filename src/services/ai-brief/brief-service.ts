@@ -216,7 +216,8 @@ export class BriefService {
     userId: string,
     input: PipelineInput,
     reason: "data_refresh" | "manual" = "data_refresh",
-    syncMode: boolean = false
+    syncMode: boolean = false,
+    waitUntil?: (promise: Promise<unknown>) => void
   ): Promise<{ status: BriefStatus; briefId: string }> {
     console.log(
       `[BriefService] trigger called for userId: ${userId}, reason: ${reason}, syncMode: ${syncMode}`
@@ -330,9 +331,12 @@ export class BriefService {
     } else {
       // Run pipeline in background (non-blocking)
       console.log(`[BriefService] Running pipeline in ASYNC mode...`);
-      this.runPipeline(briefId, input).catch((error) => {
+      const task = this.runPipeline(briefId, input).catch((error) => {
         console.error("Pipeline execution failed:", error);
       });
+      if (waitUntil) {
+        waitUntil(task);
+      }
     }
 
     return {

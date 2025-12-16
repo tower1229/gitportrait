@@ -463,14 +463,15 @@ ai.post("/brief/trigger", authMiddleware, async (c) => {
       locale: body.locale || "en",
     };
 
-    console.log("[AI Route] Calling briefService.trigger with syncMode...");
-    // Use syncMode = true to ensure pipeline completes before returning
-    // This is critical for Cloudflare Workers
+    console.log("[AI Route] Calling briefService.trigger with waitUntil...");
+    // NOTE: We must attach long-running async work to the request lifecycle via waitUntil
+    // to reduce the risk of the Worker being terminated before the pipeline finishes.
     const result = await briefService.trigger(
       user.id,
       input,
       body.reason || "data_refresh",
-      true // syncMode - run pipeline synchronously
+      false, // syncMode - do NOT block the request
+      c.executionCtx.waitUntil.bind(c.executionCtx)
     );
     console.log(
       `[AI Route] Trigger result: status=${result.status}, briefId=${result.briefId}`
@@ -968,13 +969,14 @@ ai.post("/portrait/trigger", authMiddleware, async (c) => {
       locale: body.locale || "en",
     };
 
-    console.log("[AI Route] Calling portraitService.trigger with syncMode...");
-    // 同步模式执行 Pipeline
+    console.log("[AI Route] Calling portraitService.trigger with waitUntil...");
+    // NOTE: 使用 waitUntil 将长任务挂载到请求生命周期，避免后台被提前终止
     const result = await portraitService.trigger(
       user.id,
       input,
       body.reason || "data_refresh",
-      true // syncMode
+      false, // syncMode - do NOT block the request
+      c.executionCtx.waitUntil.bind(c.executionCtx)
     );
     console.log(
       `[AI Route] Trigger result: status=${result.status}, portraitId=${result.portraitId}`

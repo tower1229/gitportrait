@@ -223,12 +223,18 @@ github.post("/data", authMiddleware, async (c) => {
         const briefService = new BriefService(c.env.DB, c.env);
         const pipelineInput: PipelineInput = { userData, scores, locale: "en" };
 
-        // Use waitUntil to ensure pipeline completes in background
+        // Use waitUntil to ensure pipeline completes in background.
         // This is critical for Cloudflare Workers - without waitUntil,
-        // the Worker may terminate before the async pipeline finishes
+        // the Worker may terminate before the async pipeline finishes.
         c.executionCtx.waitUntil(
           briefService
-            .trigger(user.id, pipelineInput, "data_refresh", true) // syncMode = true
+            .trigger(
+              user.id,
+              pipelineInput,
+              "data_refresh",
+              false, // syncMode = false (do not block request)
+              c.executionCtx.waitUntil.bind(c.executionCtx)
+            )
             .then((result) => {
               console.log(
                 `[GitHub Data Refresh] AI Brief completed: status=${result.status}, briefId=${result.briefId}`

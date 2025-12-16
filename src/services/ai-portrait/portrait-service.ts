@@ -245,7 +245,8 @@ export class ProTraitService {
     userId: string,
     input: ProTraitPipelineInput,
     reason: "data_refresh" | "manual" = "data_refresh",
-    syncMode: boolean = false
+    syncMode: boolean = false,
+    waitUntil?: (promise: Promise<unknown>) => void
   ): Promise<{ status: ProTraitStatus; portraitId: string }> {
     console.log(
       `[ProTraitService] trigger called for userId: ${userId}, reason: ${reason}, syncMode: ${syncMode}`
@@ -356,9 +357,12 @@ export class ProTraitService {
       console.log(`[ProTraitService] Pipeline completed in SYNC mode`);
     } else {
       console.log(`[ProTraitService] Running pipeline in ASYNC mode...`);
-      this.runPipeline(portraitId, input).catch((error) => {
+      const task = this.runPipeline(portraitId, input).catch((error) => {
         console.error("[ProTraitService] Pipeline execution failed:", error);
       });
+      if (waitUntil) {
+        waitUntil(task);
+      }
     }
 
     return {
