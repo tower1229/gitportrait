@@ -715,8 +715,24 @@ export const aiPortraits = sqliteTable("ai_portraits", {
   promptVersion: text("prompt_version").notNull().default("movie_poster_v1"),
   locale: text("locale").notNull().default("en"), // user's preferred locale at generation time
   pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
-  status: text("status").notNull().default("ready_prompt"), // ready_prompt|generating_image|uploading|done|failed
+  status: text("status").notNull().default("ready_prompt"), // generating|ready_prompt|generating_image|uploading|done|failed
   errorMessage: text("error_message"),
+  // ==================== ProTrait Pipeline (AI Portrait) 新增字段 ====================
+  /** 12项结构化分析结果 (JSON) */
+  analyzerOutput: text("analyzer_output"),
+  /** 洞见分析文本 */
+  insightText: text("insight_text"),
+  /** 凝视画像文本 */
+  portraitText: text("portrait_text"),
+  /** Writer 生成的原始文案 */
+  writerText: text("writer_text"),
+  /** Critic 优化后的最终文案 */
+  finalText: text("final_text"),
+  /** Pipeline 版本标识 */
+  pipelineVersion: text("pipeline_version"),
+  /** 总处理时间(ms) */
+  processingTime: integer("processing_time"),
+  // ====================================================================
   createdAt: integer("created_at")
     .notNull()
     .default(sql`(unixepoch('now', 'subsec') * 1000)`),

@@ -12,6 +12,8 @@ import {
 } from "../../services/ai-brief";
 import { BriefService } from "../../services/ai-brief/brief-service";
 import { StreamingService } from "../../services/ai-brief/streaming";
+import { ProTraitService } from "../../services/ai-portrait/portrait-service";
+import type { ProTraitPipelineInput } from "../../services/ai-portrait";
 import { SubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, HttpStatus } from "../utils/response";
 import { drizzle } from "drizzle-orm/d1";
@@ -912,6 +914,226 @@ ai.get("/test-llm", async (c) => {
         stack: error instanceof Error ? error.stack : undefined,
       },
       500
+    );
+  }
+});
+
+// =================================================================
+// AI ProTrait Endpoints (四阶段流水线)
+// =================================================================
+
+/**
+ * POST /api/ai/portrait/trigger - 触发 ProTrait 生成
+ *
+ * 触发四阶段 AI 分析流水线：
+ * 1. Analyzer - 12项结构化分析
+ * 2. DeepAnalysis - 洞见 + 凝视
+ * 3. Writer - 机灵鬼文案生成
+ * 4. Critic - 文案优化
+ */
+ai.post("/portrait/trigger", authMiddleware, async (c) => {
+  console.log("[AI Route] POST /portrait/trigger - Request received");
+  try {
+    const { user } = c.get("auth");
+    console.log(`[AI Route] User authenticated: ${user.id}`);
+
+    const body = await c.req.json<{
+      userData: any;
+      extendedData: any;
+      reason?: "data_refresh" | "manual";
+      locale?: "en" | "zh";
+    }>();
+    console.log(
+      `[AI Route] Request body parsed: reason=${body.reason}, locale=${body.locale}`
+    );
+
+    // 验证必需字段
+    if (!body.userData || !body.extendedData) {
+      console.log(
+        "[AI Route] Validation failed: Missing userData or extendedData"
+      );
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Missing userData or extendedData"
+      );
+    }
+
+    console.log("[AI Route] Creating ProTraitService...");
+    const portraitService = new ProTraitService(c.env.DB, c.env);
+
+    const input: ProTraitPipelineInput = {
+      userData: body.userData,
+      extendedData: body.extendedData,
+      locale: body.locale || "en",
+    };
+
+    console.log("[AI Route] Calling portraitService.trigger with syncMode...");
+    // 同步模式执行 Pipeline
+    const result = await portraitService.trigger(
+      user.id,
+      input,
+      body.reason || "data_refresh",
+      true // syncMode
+    );
+    console.log(
+      `[AI Route] Trigger result: status=${result.status}, portraitId=${result.portraitId}`
+    );
+
+    return c.json({
+      success: true,
+      status: result.status,
+      portraitId: result.portraitId,
+    });
+  } catch (error) {
+    console.error("[AI Route] ProTrait trigger failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error
+        ? error.message
+        : "Failed to trigger ProTrait generation"
+    );
+  }
+});
+
+/**
+ * GET /api/ai/portrait/status - 获取 ProTrait 状态
+ *
+ * 返回当前 ProTrait 状态和最终文案（如果已完成）
+ */
+ai.get("/portrait/status", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+
+    // 检查 Pro 订阅状态
+    const isPro = await checkProStatus(c.env.DB, user.id);
+
+    const portraitService = new ProTraitService(c.env.DB, c.env);
+    const status = await portraitService.getStatus(user.id, isPro);
+
+    return c.json({
+      success: true,
+      ...status,
+    });
+  } catch (error) {
+    console.error("[AI Route] ProTrait status check failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to get ProTrait status"
+    );
+  }
+});
+
+/**
+ * GET /api/ai/portrait/detail - 获取 ProTrait 详情
+ *
+ * 返回完整的分析结果，包括：
+ * - Analyzer 12项分析
+ * - 洞见文本
+ * - 画像文本
+ * - Writer 原始文案
+ * - Critic 优化文案
+ */
+ai.get("/portrait/detail", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+
+    const portraitService = new ProTraitService(c.env.DB, c.env);
+    const detail = await portraitService.getDetail(user.id);
+
+    if (!detail) {
+      return errorResponse(c, HttpStatus.NOT_FOUND, "No ProTrait record found");
+    }
+
+    return c.json({
+      success: true,
+      ...detail,
+    });
+  } catch (error) {
+    console.error("[AI Route] ProTrait detail fetch failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to get ProTrait detail"
+    );
+  }
+});
+
+/**
+ * POST /api/ai/portrait/reset - 重置 ProTrait（调试用）
+ *
+ * 将卡住的 generating 状态重置为 failed
+ */
+ai.post("/portrait/reset", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const resetAll = c.req.query("all") === "true";
+
+    console.log(
+      `[AI ProTrait Debug] Resetting portrait for user ${user.id}, resetAll=${resetAll}`
+    );
+
+    const db = drizzle(c.env.DB);
+    const now = Date.now();
+
+    // 获取现有记录
+    const existingPortraits = await db
+      .select()
+      .from(aiPortraits)
+      .where(eq(aiPortraits.userId, user.id));
+
+    console.log(
+      `[AI ProTrait Debug] Found ${existingPortraits.length} portrait record(s) for user ${user.id}`
+    );
+
+    if (existingPortraits.length === 0) {
+      return c.json({
+        success: true,
+        message: "No portrait records found to reset.",
+      });
+    }
+
+    // 构建 where 条件
+    const whereCondition = resetAll
+      ? eq(aiPortraits.userId, user.id)
+      : and(
+          eq(aiPortraits.userId, user.id),
+          eq(aiPortraits.status, "generating")
+        );
+
+    // 更新记录
+    await db
+      .update(aiPortraits)
+      .set({
+        status: "failed",
+        errorMessage: resetAll
+          ? "Manually reset for debugging (all records)"
+          : "Manually reset for debugging (stuck generating)",
+        updatedAt: now,
+      })
+      .where(whereCondition);
+
+    const affectedCount = existingPortraits.filter((p) =>
+      resetAll ? true : p.status === "generating"
+    ).length;
+
+    console.log(
+      `[AI ProTrait Debug] Portrait reset completed for user ${user.id}, affected ${affectedCount} record(s)`
+    );
+
+    return c.json({
+      success: true,
+      message: `ProTrait reset completed. ${affectedCount} record(s) marked as failed.`,
+      affectedCount,
+    });
+  } catch (error) {
+    console.error("[AI ProTrait Debug] Portrait reset failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to reset portrait"
     );
   }
 });

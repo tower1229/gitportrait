@@ -44,8 +44,52 @@ export * from "./ai";
 
 // ============================================================================
 // Debug and Development Types
+// 注意：debug 模块中的 AnalysisItemName 和 AnalysisItemConfig 与 ai/portrait 重复
+// AI 类型优先，debug 模块的重复类型重命名后导出
 // ============================================================================
-export * from "./debug";
+export {
+  // 模块输出类型（从 ai 重新导出）
+  type AnalyzerOutput,
+  type WriterOutput,
+  type CriticOutput,
+  type AnalysisItem,
+  type AnalyzerInput,
+  // 调试平台特有类型
+  type DebugDeepAnalysisOutput,
+  type AnalyzerConfig,
+  type AnalyzerMapConfig,
+  // 分析项值类型
+  type CommitDensityValue,
+  type CommitConsistencyValue,
+  type CommitLengthValue,
+  type CommitSentimentValue,
+  type RepoNamingStyleValue,
+  type ActiveHoursValue,
+  type WeekendDevValue,
+  type LongPauseGapsValue,
+  type LanguageDiversityValue,
+  type FrameworkFocusValue,
+  type ExperimentalRatioValue,
+  type OpenSourceContributionValue,
+  type StarToFollowerRatioValue,
+  type ProjectTypeValue,
+  type AnalysisItemValue,
+  // 统一调试请求类型
+  type UnifiedExecutionOptions,
+  type UnifiedExecutionContext,
+  type UnifiedDebugRequest,
+  type UnifiedDebugResponse,
+  // 常量
+  LLM_REQUIRED_ITEMS,
+  ALGORITHM_ITEMS,
+  DEFAULT_ANALYZER_CONFIG,
+  DEFAULT_ANALYZER_CONFIG_TEMPLATE,
+  // 函数类型
+  type AnalysisItemValidator,
+  type AnalyzerFunction,
+} from "./debug/modules";
+export * from "./debug/logging";
+export * from "./debug/requests";
 
 // ============================================================================
 // Platform Specific Types

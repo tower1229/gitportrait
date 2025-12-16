@@ -67,14 +67,16 @@ export function useExtendedData(): UseExtendedDataReturn {
   const [isUpdating, setIsUpdating] = useState(false);
 
   // 使用 SWR 获取扩展数据内容
+  // 注意：apiGet 会自动解包 API 响应中的 data 字段，
+  // 所以这里直接返回 GitHubExtendedData 类型
   const {
-    data,
+    data: extendedData,
     error: swrError,
     isLoading: swrLoading,
     mutate,
-  } = useSWR<ExtendedDataResponse>(
+  } = useSWR<GitHubExtendedData | null>(
     isAuthenticated && user?.id ? "/api/github/extended" : null,
-    (url: string) => apiGet<ExtendedDataResponse>(url),
+    (url: string) => apiGet<GitHubExtendedData>(url),
     {
       revalidateOnFocus: false,
       refreshInterval: 0,
@@ -111,9 +113,9 @@ export function useExtendedData(): UseExtendedDataReturn {
 
   // 当 SWR 数据变化时，更新状态
   useEffect(() => {
-    const newStatus = extractStatusFromData(data?.data || null);
+    const newStatus = extractStatusFromData(extendedData || null);
     setStatus(newStatus);
-  }, [data, extractStatusFromData]);
+  }, [extendedData, extractStatusFromData]);
 
   // 检查扩展数据状态
   const checkStatus = useCallback(async () => {
@@ -191,7 +193,7 @@ export function useExtendedData(): UseExtendedDataReturn {
     error: error || swrError?.message || null,
     triggerUpdate,
     checkStatus,
-    data: data?.data || null,
+    data: extendedData || null,
     refresh: mutate,
     isAuthenticated: isAuthenticated && !!user?.id,
     isUpdating,

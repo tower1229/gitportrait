@@ -1,21 +1,24 @@
 /**
- * AIBriefSection Component
+ * ProTraitSection Component
  *
- * Three-state UI component for AI Brief display:
- * 1. Generating - Shows loading animation with progress
- * 2. Ready - Displays tagline and imagePrompt
- * 3. Failed - Shows error with retry button
+ * 主容器组件，展示四阶段 AI 分析结果
+ * 支持三种状态：生成中、已完成、失败
  */
 
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AIBriefStatus } from "../../hooks/use-ai-brief";
+import { ProTraitSummary } from "./ProTraitSummary";
+import { AnalyzerResults } from "./AnalyzerResults";
+import { InsightDisplay } from "./InsightDisplay";
+import { PortraitDisplay } from "./PortraitDisplay";
+import type { ProTraitResult, ProTraitStatusResponse } from "@/shared/types/ai/portrait";
 
 /**
  * Component Props
  */
-interface AIBriefSectionProps {
-  status: AIBriefStatus["status"] | null;
-  brief: AIBriefStatus["brief"] | null;
+interface ProTraitSectionProps {
+  status: ProTraitStatusResponse["status"];
+  result: ProTraitResult | null;
   error: string | null;
   canRegenerate: boolean;
   nextRegenerateAt?: number;
@@ -26,7 +29,7 @@ interface AIBriefSectionProps {
 }
 
 /**
- * Generating State Component
+ * 生成中状态组件
  */
 function GeneratingState() {
   const { t } = useTranslation();
@@ -36,20 +39,40 @@ function GeneratingState() {
       <span className="loading loading-spinner loading-lg text-primary"></span>
       <div className="text-center">
         <p className="font-semibold text-base-content">
-          {t("aibrief.generating.title", "Generating AI Brief...")}
+          {t("portrait.generating.title", "Generating AI ProTrait...")}
         </p>
         <p className="text-sm text-base-content/60 mt-1">
-          {t("aibrief.generating.description", "Analyzing your GitHub profile")}
+          {t(
+            "portrait.generating.description",
+            "Four-stage analysis in progress"
+          )}
         </p>
+      </div>
+      {/* 阶段进度指示器 */}
+      <div className="flex items-center gap-2 text-xs text-base-content/50">
+        <span className="badge badge-primary badge-xs">1</span>
+        <span>Analyzer</span>
+        <span>→</span>
+        <span className="badge badge-ghost badge-xs">2</span>
+        <span>Deep</span>
+        <span>→</span>
+        <span className="badge badge-ghost badge-xs">3</span>
+        <span>Writer</span>
+        <span>→</span>
+        <span className="badge badge-ghost badge-xs">4</span>
+        <span>Critic</span>
       </div>
     </div>
   );
 }
 
 /**
- * Format next available time
+ * 格式化下次可用时间
  */
-function formatNextTime(timestamp: number | undefined, locale: string): string {
+function formatNextTime(
+  timestamp: number | undefined,
+  locale: string
+): string {
   if (!timestamp) return "";
   const date = new Date(timestamp);
   const now = new Date();
@@ -58,7 +81,9 @@ function formatNextTime(timestamp: number | undefined, locale: string): string {
 
   if (diffHours <= 0) return "";
   if (diffHours < 24) {
-    return locale.startsWith("zh") ? `${diffHours}小时后可用` : `Available in ${diffHours}h`;
+    return locale.startsWith("zh")
+      ? `${diffHours}小时后可用`
+      : `Available in ${diffHours}h`;
   }
   return date.toLocaleDateString(locale.startsWith("zh") ? "zh-CN" : "en-US", {
     month: "short",
@@ -69,17 +94,17 @@ function formatNextTime(timestamp: number | undefined, locale: string): string {
 }
 
 /**
- * Ready State Component
+ * 已完成状态组件
  */
 function ReadyState({
-  brief,
+  result,
   canRegenerate,
   nextRegenerateAt,
   isPro,
   isTriggering,
   onRegenerate,
 }: {
-  brief: AIBriefStatus["brief"];
+  result: ProTraitResult;
   canRegenerate: boolean;
   nextRegenerateAt?: number;
   isPro?: boolean;
@@ -87,49 +112,70 @@ function ReadyState({
   onRegenerate?: () => void;
 }) {
   const { t, i18n } = useTranslation();
-
-  if (!brief) return null;
-
-  // Select language based on current locale
-  const isZh = i18n.language?.startsWith("zh");
-  const displayTagline = isZh && brief.taglineZh ? brief.taglineZh : brief.tagline;
-  const displayWhy = isZh && brief.whyZh ? brief.whyZh : brief.why;
+  const [showDetails, setShowDetails] = useState(false);
 
   return (
     <div className="space-y-4">
-      {/* Tagline */}
-      <div className="bg-base-200 rounded-lg p-4">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-base-content/50 mb-2">
-          {t("aibrief.tagline.label", "AI Tagline")}
-        </h4>
-        <p className="text-lg font-medium text-base-content leading-relaxed">
-          "{displayTagline}"
-        </p>
-        {displayWhy && (
-          <p className="text-sm text-base-content/60 mt-2 italic">
-            {displayWhy}
-          </p>
+      {/* 摘要卡片 - 显示最终文案 */}
+      <ProTraitSummary
+        finalText={result.finalText}
+        processingTime={result.processingTime}
+        pipelineVersion={result.pipelineVersion}
+      />
+
+      {/* 详情展开按钮 */}
+      <button
+        className="btn btn-ghost btn-sm w-full"
+        onClick={() => setShowDetails(!showDetails)}
+      >
+        {showDetails ? (
+          <>
+            <ChevronUpIcon />
+            {t("portrait.hideDetails", "Hide Details")}
+          </>
+        ) : (
+          <>
+            <ChevronDownIcon />
+            {t("portrait.showDetails", "Show Details")}
+          </>
         )}
-      </div>
+      </button>
 
-      {/* Image Prompt (collapsed by default) */}
-      <details className="collapse collapse-arrow bg-base-200">
-        <summary className="collapse-title text-sm font-medium">
-          {t("aibrief.imagePrompt.label", "Image Prompt")}
-        </summary>
-        <div className="collapse-content">
-          <p className="text-sm text-base-content/70 whitespace-pre-wrap">
-            {brief.imagePrompt}
-          </p>
-          <div className="flex items-center gap-2 mt-2 text-xs text-base-content/50">
-            <span className="badge badge-ghost badge-sm">
-              {brief.promptVersion}
-            </span>
-          </div>
+      {/* 详细分析结果 */}
+      {showDetails && (
+        <div className="space-y-4 animate-in fade-in duration-200">
+          {/* 12项分析结果 */}
+          {result.analyzerOutput && result.analyzerOutput.length > 0 && (
+            <AnalyzerResults items={result.analyzerOutput} />
+          )}
+
+          {/* 洞见文本 */}
+          {result.insightText && (
+            <InsightDisplay text={result.insightText} />
+          )}
+
+          {/* 画像文本 */}
+          {result.portraitText && (
+            <PortraitDisplay text={result.portraitText} />
+          )}
+
+          {/* Writer 原始文案 */}
+          {result.writerText && (
+            <details className="collapse collapse-arrow bg-base-200">
+              <summary className="collapse-title text-sm font-medium">
+                {t("portrait.writerText.label", "Original Writer Output")}
+              </summary>
+              <div className="collapse-content">
+                <p className="text-sm text-base-content/70 whitespace-pre-wrap">
+                  {result.writerText}
+                </p>
+              </div>
+            </details>
+          )}
         </div>
-      </details>
+      )}
 
-      {/* Regenerate Button (Pro only) */}
+      {/* 重新生成按钮 (Pro only) */}
       {isPro && onRegenerate && (
         <button
           className="btn btn-outline btn-sm w-full"
@@ -139,17 +185,18 @@ function ReadyState({
           {isTriggering ? (
             <>
               <span className="loading loading-spinner loading-xs"></span>
-              {t("aibrief.regenerating", "Regenerating...")}
+              {t("portrait.regenerating", "Regenerating...")}
             </>
           ) : canRegenerate ? (
             <>
               <RefreshIcon />
-              {t("aibrief.regenerate", "Regenerate AI Brief")}
+              {t("portrait.regenerate", "Regenerate ProTrait")}
             </>
           ) : (
             <>
               <ClockIcon />
-              {formatNextTime(nextRegenerateAt, i18n.language) || t("aibrief.limitReached", "Daily limit reached")}
+              {formatNextTime(nextRegenerateAt, i18n.language) ||
+                t("portrait.limitReached", "Daily limit reached")}
             </>
           )}
         </button>
@@ -159,18 +206,14 @@ function ReadyState({
 }
 
 /**
- * Failed State Component
+ * 失败状态组件
  */
 function FailedState({
   error,
-  canRegenerate,
-  isPro,
   isTriggering,
   onRegenerate,
 }: {
   error: string | null;
-  canRegenerate: boolean;
-  isPro?: boolean;
   isTriggering: boolean;
   onRegenerate?: () => void;
 }) {
@@ -183,13 +226,18 @@ function FailedState({
       </div>
       <div className="text-center">
         <p className="font-semibold text-error">
-          {t("aibrief.failed.title", "Generation Failed")}
+          {t("portrait.failed.title", "Generation Failed")}
         </p>
         <p className="text-sm text-base-content/60 mt-1 max-w-xs">
-          {error || t("aibrief.failed.description", "Something went wrong. Please try again.")}
+          {error ||
+            t(
+              "portrait.failed.description",
+              "Something went wrong. Please try again."
+            )}
         </p>
       </div>
-      {isPro && canRegenerate && onRegenerate && (
+      {/* 失败状态始终显示重试按钮，不限制 Pro 或冷却时间 */}
+      {onRegenerate && (
         <button
           className="btn btn-error btn-outline btn-sm"
           onClick={onRegenerate}
@@ -198,12 +246,12 @@ function FailedState({
           {isTriggering ? (
             <>
               <span className="loading loading-spinner loading-xs"></span>
-              {t("aibrief.retrying", "Retrying...")}
+              {t("portrait.retrying", "Retrying...")}
             </>
           ) : (
             <>
               <RefreshIcon />
-              {t("aibrief.retry", "Retry")}
+              {t("portrait.retry", "Retry")}
             </>
           )}
         </button>
@@ -213,7 +261,7 @@ function FailedState({
 }
 
 /**
- * Empty State Component
+ * 空状态组件
  */
 function EmptyState() {
   const { t } = useTranslation();
@@ -224,18 +272,21 @@ function EmptyState() {
         <SparklesIcon />
       </div>
       <p className="text-sm text-base-content/50">
-        {t("aibrief.empty", "AI Brief will be generated when your data refreshes")}
+        {t(
+          "portrait.empty",
+          "AI ProTrait will be generated when your data refreshes"
+        )}
       </p>
     </div>
   );
 }
 
 /**
- * AIBriefSection - Main Component
+ * ProTraitSection - 主组件
  */
-export function AIBriefSection({
+export function ProTraitSection({
   status,
-  brief,
+  result,
   error,
   canRegenerate,
   nextRegenerateAt,
@@ -243,7 +294,7 @@ export function AIBriefSection({
   isGenerating,
   isTriggering,
   onRegenerate,
-}: AIBriefSectionProps) {
+}: ProTraitSectionProps) {
   const { t } = useTranslation();
 
   return (
@@ -251,15 +302,16 @@ export function AIBriefSection({
       <div className="card-body">
         <h3 className="card-title text-lg flex items-center gap-2">
           <SparklesIcon />
-          {t("aibrief.title", "AI Brief")}
+          {t("portrait.title", "AI ProTrait")}
+          <span className="badge badge-primary badge-xs">4-Stage</span>
         </h3>
 
-        {/* State-based rendering */}
+        {/* 状态渲染 */}
         {status === null && <EmptyState />}
         {isGenerating && <GeneratingState />}
-        {(status === "ready_prompt" || status === "done") && brief && (
+        {status === "done" && result && (
           <ReadyState
-            brief={brief}
+            result={result}
             canRegenerate={canRegenerate}
             nextRegenerateAt={nextRegenerateAt}
             isPro={isPro}
@@ -270,8 +322,6 @@ export function AIBriefSection({
         {status === "failed" && (
           <FailedState
             error={error}
-            canRegenerate={canRegenerate}
-            isPro={isPro}
             isTriggering={isTriggering}
             onRegenerate={onRegenerate}
           />
@@ -342,6 +392,36 @@ function ClockIcon() {
   );
 }
 
+function ChevronDownIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-4 w-4"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+    </svg>
+  );
+}
+
+function ChevronUpIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-4 w-4"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+    </svg>
+  );
+}
+
 function ErrorIcon() {
   return (
     <svg
@@ -361,5 +441,5 @@ function ErrorIcon() {
   );
 }
 
-export default AIBriefSection;
+export default ProTraitSection;
 

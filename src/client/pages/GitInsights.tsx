@@ -3,12 +3,13 @@ import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
-import { useAIBrief } from "../hooks/use-ai-brief";
+import { useAIProTrait } from "../hooks/use-ai-portrait";
+import { useExtendedData } from "../hooks/use-extended-data";
 import { usePortrait } from "../hooks/use-portrait";
 import { useSubscription } from "../hooks/use-subscription";
 import { Navbar } from "../components/layout/Navbar";
 import { SankeyChart } from "../components/charts";
-import { AIBriefSection } from "../components/ai-brief";
+import { ProTraitSection } from "../components/ai-portrait";
 import { AIDrawSection } from "../components/ai-draw";
 import {
   generateSankeyDataFromUserData,
@@ -16,7 +17,6 @@ import {
 } from "../lib/utils/sankey-data-generator";
 import Loading from "../components/loading";
 import type { CompleteUserResponse } from "@/types";
-import type { GitHubUserInput, MultiDimensionScoreInput } from "../../services/ai-brief/pipeline/types";
 
 export default function GitInsightsPage() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
@@ -26,8 +26,11 @@ export default function GitInsightsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // AI Brief hook
-  const aiBrief = useAIBrief({ enabled: isAuthenticated });
+  // Extended data hook (for ProTrait)
+  const extendedData = useExtendedData();
+
+  // AI ProTrait hook (four-stage pipeline)
+  const proTrait = useAIProTrait(isAuthenticated && !!extendedData.data);
 
   // AI Portrait Draw hook (PRD-06)
   const portrait = usePortrait({ fetchQuota: isAuthenticated });
@@ -51,63 +54,33 @@ export default function GitInsightsPage() {
     fetchData();
   }, [isAuthenticated]);
 
-  // Convert data to pipeline input format
-  const getPipelineInput = useCallback((): { userData: GitHubUserInput; scores: MultiDimensionScoreInput } | null => {
-    if (!data) return null;
-
-    const userData: GitHubUserInput = {
-      login: data.userData.login,
-      name: data.userData.name || undefined,
-      bio: data.userData.bio || undefined,
-      location: data.userData.location || undefined,
-      blog: data.userData.blog || undefined,
-      publicRepos: data.userData.publicRepos,
-      followers: data.userData.followers,
-      following: data.userData.following,
-      totalStars: data.userData.totalStars,
-      totalForks: data.userData.totalForks,
-      commits: data.userData.commits,
-      pullRequests: data.userData.pullRequests,
-      issues: data.userData.issues,
-      reviews: data.userData.reviews,
-      contributedRepos: data.userData.contributedRepos,
-      // Convert LanguageStatsSummary to Record<string, number> (language -> percentage)
-      languageStats: data.userData.languageStats
-        ? data.userData.languageStats.languages.reduce((acc, lang) => {
-          const pct = Math.round((lang.totalBytes / data.userData.languageStats!.totalBytes) * 100);
-          return { ...acc, [lang.language]: pct };
-        }, {} as Record<string, number>)
-        : undefined,
-      userCreatedAt: data.userData.createdAt,
-    };
-
-    const scores: MultiDimensionScoreInput = {
-      commitScore: data.multiDimensionScore.commitScore,
-      collaborationScore: data.multiDimensionScore.collaborationScore,
-      influenceScore: data.multiDimensionScore.influenceScore,
-      explorationScore: data.multiDimensionScore.explorationScore,
-      overallGrade: data.multiDimensionScore.overallGrade,
-      totalScore: data.multiDimensionScore.totalScore,
-    };
-
-    return { userData, scores };
-  }, [data]);
-
-  // Handle regenerate AI Brief
+  // Handle regenerate ProTrait
   const handleRegenerate = useCallback(async () => {
-    const input = getPipelineInput();
-    if (!input) {
+    if (!data || !extendedData.data) {
       toast.error("No data available for regeneration");
       return;
     }
 
     try {
-      await aiBrief.trigger(input.userData, input.scores, "manual");
-      toast.success("AI Brief regeneration started");
+      // Convert userData to ProTrait format
+      const userData = {
+        ...data.userData,
+        languageStats: data.userData.languageStats
+          ? data.userData.languageStats.languages.reduce((acc, lang) => {
+              const pct = Math.round(
+                (lang.totalBytes / data.userData.languageStats!.totalBytes) * 100
+              );
+              return { ...acc, [lang.language]: pct };
+            }, {} as Record<string, number>)
+          : undefined,
+      };
+
+      await proTrait.trigger(userData, extendedData.data, "manual");
+      toast.success("AI ProTrait regeneration started");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to regenerate");
     }
-  }, [getPipelineInput, aiBrief]);
+  }, [data, extendedData.data, proTrait]);
 
   // Handle generate portrait image (PRD-06)
   const handleGenerateImage = useCallback(async () => {
@@ -124,8 +97,7 @@ export default function GitInsightsPage() {
   // Handle regenerate portrait image
   const handleRegenerateImage = useCallback(async () => {
     try {
-      // Use existing portraitId if available, otherwise use brief source
-      const portraitId = portrait.currentPortraitId ?? aiBrief.portraitId;
+      const portraitId = portrait.currentPortraitId ?? proTrait.status?.portraitId;
       const result = await portrait.generateImage(
         portraitId
           ? { source: "portraitId", portraitId }
@@ -137,7 +109,7 @@ export default function GitInsightsPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to regenerate image");
     }
-  }, [portrait, aiBrief.portraitId]);
+  }, [portrait, proTrait.status?.portraitId]);
 
   // Handle pin portrait
   const handlePinPortrait = useCallback(async (pinned: boolean) => {
@@ -221,6 +193,9 @@ export default function GitInsightsPage() {
     data.multiDimensionScore
   );
 
+  // Determine if ProTrait is ready for image generation
+  const isProTraitReady = proTrait.status?.status === "done" && !!proTrait.result?.finalText;
+
   return (
     <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
       <Navbar />
@@ -270,17 +245,17 @@ export default function GitInsightsPage() {
             }}
           />
 
-          {/* AI Brief Section */}
+          {/* AI ProTrait Section (Four-stage Pipeline) */}
           <div className="mt-8 w-full max-w-4xl">
-            <AIBriefSection
-              status={aiBrief.status}
-              brief={aiBrief.brief}
-              error={aiBrief.error}
-              canRegenerate={aiBrief.canRegenerate}
-              nextRegenerateAt={aiBrief.nextRegenerateAt}
+            <ProTraitSection
+              status={proTrait.status?.status ?? null}
+              result={proTrait.result}
+              error={proTrait.error}
+              canRegenerate={proTrait.status?.canRegenerate ?? false}
+              nextRegenerateAt={proTrait.status?.nextRegenerateAt}
               isPro={isPro}
-              isGenerating={aiBrief.isGenerating}
-              isTriggering={aiBrief.isTriggering}
+              isGenerating={proTrait.isGenerating}
+              isTriggering={proTrait.isTriggering}
               onRegenerate={handleRegenerate}
             />
           </div>
@@ -288,17 +263,17 @@ export default function GitInsightsPage() {
           {/* AI Portrait Draw Section (PRD-06) */}
           <div className="mt-4 w-full max-w-4xl">
             <AIDrawSection
-              isBriefReady={aiBrief.isReady}
+              isBriefReady={isProTraitReady}
               isPro={isPro}
               quota={portrait.quota}
               isGenerating={portrait.isGenerating}
-              currentStatus={portrait.currentStatus ?? (aiBrief.isDone ? "done" : null)}
-              currentImageUrl={portrait.currentImageUrl ?? aiBrief.imageUrl}
+              currentStatus={portrait.currentStatus ?? (isProTraitReady ? "done" : null)}
+              currentImageUrl={portrait.currentImageUrl}
               generationError={portrait.generationError}
               onGenerate={handleGenerateImage}
               onRegenerate={handleRegenerateImage}
               onPin={handlePinPortrait}
-              currentPortraitId={portrait.currentPortraitId ?? aiBrief.portraitId}
+              currentPortraitId={portrait.currentPortraitId ?? proTrait.status?.portraitId}
               quotaLoading={portrait.quotaLoading}
             />
           </div>
