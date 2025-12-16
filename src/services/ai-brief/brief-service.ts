@@ -17,16 +17,21 @@ import { AIConfigFactory } from "./config";
 import type { AIBindings } from "./clients/types";
 
 /**
- * Brief status types matching database
+ * Actual brief status values stored in database
  */
-export type BriefStatus =
+export type BriefStatusValue =
   | "generating"
   | "ready_prompt"
   | "generating_image"
   | "uploading"
   | "done"
-  | "failed"
-  | null; // null means no record exists
+  | "failed";
+
+/**
+ * Brief status types matching database
+ * null means no record exists (for API responses)
+ */
+export type BriefStatus = BriefStatusValue | null;
 
 /**
  * Brief data from database (bilingual)
@@ -443,7 +448,7 @@ export class BriefService {
    */
   private async updateBriefStatus(
     briefId: string,
-    status: BriefStatus,
+    status: BriefStatusValue,
     errorMessage: string | null,
     briefData?: {
       tagline: string;
