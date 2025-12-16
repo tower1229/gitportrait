@@ -1,10 +1,10 @@
 # AI ProTrait 系统设计文档
 
-| 字段    | 值                |
-| ------- | ----------------- |
-| Version | 1.0               |
-| Date    | 2025-12-16        |
-| Status  | Implemented       |
+| 字段    | 值          |
+| ------- | ----------- |
+| Version | 1.0         |
+| Date    | 2025-12-16  |
+| Status  | Implemented |
 
 ---
 
@@ -15,7 +15,7 @@ AI ProTrait 是 GitPortrait v2 的核心功能，通过四阶段 AI 流水线分
 ### 1.1 核心特性
 
 - **四阶段流水线**：Analyzer → DeepAnalysis → Writer → Critic
-- **12项结构化分析**：10项算法分析 + 2项LLM分析
+- **12 项结构化分析**：10 项算法分析 + 2 项 LLM 分析
 - **双语支持**：中文/英文输出
 - **渐进式展示**：摘要 → 详情展开
 
@@ -60,11 +60,19 @@ type ProTraitPipelineStage = "analyzer" | "deepAnalysis" | "writer" | "critic";
 
 // 分析项名称（12项）
 type AnalysisItemName =
-  | "commit_density" | "commit_consistency" | "commit_activity_type"
-  | "active_hours" | "weekend_dev" | "long_pause_gaps"
-  | "language_diversity" | "experimental_ratio" | "star_to_follower_ratio"
-  | "project_type" | "open_source_contribution"
-  | "commit_sentiment" | "tech_stack_list";
+  | "commit_density"
+  | "commit_consistency"
+  | "commit_activity_type"
+  | "active_hours"
+  | "weekend_dev"
+  | "long_pause_gaps"
+  | "language_diversity"
+  | "experimental_ratio"
+  | "star_to_follower_ratio"
+  | "project_type"
+  | "open_source_contribution"
+  | "commit_sentiment"
+  | "tech_stack_list";
 
 // 分析项结果
 interface AnalysisItem {
@@ -111,15 +119,15 @@ interface ProTraitPipelineOutput {
 
 **表名**：`ai_portraits`
 
-| 字段            | 类型    | 说明                     |
-| --------------- | ------- | ------------------------ |
-| analyzerOutput  | TEXT    | 12项分析结果 (JSON)      |
-| insightText     | TEXT    | 洞见分析文本             |
-| portraitText    | TEXT    | 凝视画像文本             |
-| writerText      | TEXT    | Writer 原始文案          |
-| finalText       | TEXT    | Critic 优化后文案        |
-| pipelineVersion | TEXT    | 流水线版本（portrait_v1）|
-| processingTime  | INTEGER | 总处理时间（毫秒）       |
+| 字段            | 类型    | 说明                      |
+| --------------- | ------- | ------------------------- |
+| analyzerOutput  | TEXT    | 12 项分析结果 (JSON)      |
+| insightText     | TEXT    | 洞见分析文本              |
+| portraitText    | TEXT    | 凝视画像文本              |
+| writerText      | TEXT    | Writer 原始文案           |
+| finalText       | TEXT    | Critic 优化后文案         |
+| pipelineVersion | TEXT    | 流水线版本（portrait_v1） |
+| processingTime  | INTEGER | 总处理时间（毫秒）        |
 
 ### 3.2 迁移文件
 
@@ -158,58 +166,95 @@ src/services/ai-portrait/
 
 **功能**：执行 12 项结构化分析
 
-**算法分析项（10项）**：
+**算法分析项（10 项）**：
 
-| 分析项               | 数据来源                    | 输出格式                           |
-| -------------------- | --------------------------- | ---------------------------------- |
-| commit_density       | events, repos.commits       | `{n} PerDay/PerWeek/PerMonth`      |
-| commit_consistency   | events.timestamp            | `random/streak/seasonal`           |
-| commit_activity_type | extendedData.commits        | `steady_output/burst_active/...`   |
-| active_hours         | events.timestamp            | `peak: HH:MM-HH:MM, active: Xhrs`  |
-| weekend_dev          | events.date                 | `yes/no/only_weekends`             |
-| long_pause_gaps      | events.timestamp            | `no_gap/occasional/huge_gap`       |
-| language_diversity   | repos.language              | `mono/multi:N/chaotic`             |
-| experimental_ratio   | repo name/desc              | `low/moderate/high`                |
-| star_to_follower     | user.followers + stars      | `stealthy/popular/asymmetrical`    |
-| project_type         | projectTypeAnalysis         | 项目类型枚举值                     |
+| 分析项                   | 数据来源                | 输出格式                          |
+| ------------------------ | ----------------------- | --------------------------------- |
+| commit_density           | events, repos.commits   | `{n} PerDay/PerWeek/PerMonth`     |
+| commit_consistency       | events.timestamp        | `random/streak/seasonal`          |
+| commit_activity_type     | extendedData.commits    | `steady_output/burst_active/...`  |
+| active_hours             | events.timestamp        | `peak: HH:MM-HH:MM, active: Xhrs` |
+| weekend_dev              | events.date             | `yes/no/only_weekends`            |
+| long_pause_gaps          | events.timestamp        | `no_gap/occasional/huge_gap`      |
+| language_diversity       | repos.language          | `mono/multi:N/chaotic`            |
+| experimental_ratio       | repo name/desc          | `low/moderate/high`               |
+| star_to_follower         | user.followers + stars  | `stealthy/popular/asymmetrical`   |
+| project_type             | projectTypeAnalysis     | 项目类型枚举值                    |
 | open_source_contribution | userData + extendedData | `{stars}★ {repos}repos {prs}PRs`  |
 
-**LLM 分析项（2项）**：
+**LLM 分析项（2 项）**：
 
-| 分析项          | 数据来源                 | 输出格式                     |
-| --------------- | ------------------------ | ---------------------------- |
-| commit_sentiment | commits.message          | 情感风格描述                 |
-| tech_stack_list  | techStackAnalysis        | 技术栈数组 JSON              |
+| 分析项           | 数据来源          | 输出格式        |
+| ---------------- | ----------------- | --------------- |
+| commit_sentiment | commits.message   | 情感风格描述    |
+| tech_stack_list  | techStackAnalysis | 技术栈数组 JSON |
 
 ### 4.3 DeepAnalysis 模块
 
 **功能**：双步骤深度分析
 
 1. **洞见分析（Insight）**
-   - 输入：12项分析结果
+
+   - 输入：12 项分析结果
    - 角色：模式识别者
-   - 输出：洞见文本（500-2000字符）
+   - 输出：洞见文本（500-2000 字符）
 
 2. **凝视分析（Gaze）**
    - 输入：洞见文本
    - 角色：行为解码者
-   - 输出：人物画像（500-2000字符）
+   - 输出：人物画像（500-2000 字符）
 
 ### 4.4 Writer 模块
 
 **功能**：机灵鬼角色文案生成
 
 - 输入：凝视画像文本
-- 角色：Lisp风格机灵鬼
-- 输出：无主语复杂长句（100-500字符）
+- 角色：Lisp 风格机灵鬼
+- 输出：无主语复杂长句（100-500 字符）
 
 ### 4.5 Critic 模块
 
 **功能**：文案优化润色
 
-- 输入：Writer原始文案
+- 输入：Writer 原始文案
 - 角色：文案优化专家
 - 输出：优化后文案（保持原意）
+
+---
+
+## 4.6 状态机与阶段映射（重要）
+
+本系统有两套“状态概念”，需要区分：
+
+1. **数据库内部状态（`ai_portraits.status`）**：用于记录真实执行阶段，便于 UI 展示与排障
+2. **对外 API 状态（`GET /api/ai/portrait/status` 的 `status` 字段）**：为保持兼容性，对外仍使用简化的 `generating/done/failed/null`
+
+### 4.6.1 数据库内部状态（`ai_portraits.status`）
+
+目前实际可能出现的值（与代码一致）：
+
+- **生成阶段**：`analyzer` → `deepAnalysis` → `writer` → `critic`
+- **生成中兜底**：`generating`（历史/兼容/兜底）
+- **完成/失败**：`done` / `failed`
+- **图像生成链路（PRD-06）**：`ready_prompt` / `generating_prompt` / `generating_image` / `uploading`
+
+> 说明：本次 ProTrait 文案生成会在创建记录时将 `status` 置为 `analyzer`，并在阶段切换时更新为 `deepAnalysis/writer/critic`，最终成功写入 `done`。
+
+### 4.6.2 对外 API 状态与 `stage` 字段
+
+`GET /api/ai/portrait/status` 的对外口径：
+
+- `status: null`：无记录
+- `status: done`：已完成（可返回 `finalText` 等）
+- `status: failed`：失败（可返回 `error`）
+- `status: generating`：生成中（包含两种情况）
+  - 内部处于 `analyzer/deepAnalysis/writer/critic/generating/ready_prompt/generating_image/...`
+
+当且仅当内部状态是 ProTrait 四阶段之一时，对外会额外返回：
+
+- `stage?: "analyzer" | "deepAnalysis" | "writer" | "critic"`
+
+用于前端在生成中高亮真实阶段（避免 UI 长时间停留在第 1 阶段）。
 
 ---
 
@@ -219,7 +264,7 @@ src/services/ai-portrait/
 
 | 阶段                  | Model  | Temperature | Max Tokens |
 | --------------------- | ------ | ----------- | ---------- |
-| Analyzer (LLM分析项)  | GPT-4o | 0.3         | 512        |
+| Analyzer (LLM 分析项) | GPT-4o | 0.3         | 512        |
 | DeepAnalysis (洞见)   | GPT-4o | 0.5         | 1024       |
 | DeepAnalysis (凝视)   | GPT-4o | 0.5         | 1024       |
 | Writer                | GPT-4o | 0.5         | 1024       |
@@ -229,7 +274,7 @@ src/services/ai-portrait/
 
 - **Primary**：OpenRouter
 - **Fallback**：AI Gateway
-- **Timeout**：60秒
+- **Timeout**：60 秒
 
 ---
 
@@ -237,12 +282,12 @@ src/services/ai-portrait/
 
 ### 6.1 端点列表
 
-| 端点                        | 方法 | 说明                  |
-| --------------------------- | ---- | --------------------- |
-| `/api/ai/portrait/trigger`  | POST | 触发 ProTrait 生成    |
-| `/api/ai/portrait/status`   | GET  | 获取生成状态          |
-| `/api/ai/portrait/detail`   | GET  | 获取完整分析结果      |
-| `/api/ai/portrait/reset`    | POST | 重置卡住的记录（调试）|
+| 端点                       | 方法 | 说明                   |
+| -------------------------- | ---- | ---------------------- |
+| `/api/ai/portrait/trigger` | POST | 触发 ProTrait 生成     |
+| `/api/ai/portrait/status`  | GET  | 获取生成状态           |
+| `/api/ai/portrait/detail`  | GET  | 获取完整分析结果       |
+| `/api/ai/portrait/reset`   | POST | 重置卡住的记录（调试） |
 
 ### 6.2 请求/响应格式
 
@@ -265,6 +310,17 @@ src/services/ai-portrait/
 }
 ```
 
+### 6.3 触发执行模型（waitUntil 异步执行）
+
+为了降低 Cloudflare Workers 请求时长限制带来的超时风险，`/api/ai/portrait/trigger` 采用：
+
+- **快速返回**：接口不在请求内同步等待 pipeline 完成
+- **后台执行**：通过 `ExecutionContext.waitUntil()` 挂载 pipeline Promise，尽量避免响应后被提前终止
+
+更详细的触发改造与注意事项参见：
+
+- `docs/implementation/ai-waituntil-async-trigger.md`
+
 **GET /api/ai/portrait/status**
 
 ```typescript
@@ -272,6 +328,11 @@ src/services/ai-portrait/
 {
   success: true;
   status: "generating" | "done" | "failed" | null;
+  /**
+   * 当前生成阶段（仅当 status="generating" 且阶段可识别时返回）
+   * analyzer → deepAnalysis → writer → critic
+   */
+  stage?: "analyzer" | "deepAnalysis" | "writer" | "critic";
   portraitId?: string;
   finalText?: string;
   error?: string;
@@ -325,19 +386,22 @@ src/client/components/ai-portrait/
 ```typescript
 function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
   return {
-    status,      // 状态数据
-    detail,      // 详情数据
-    result,      // 结果数据
-    error,       // 错误信息
-    isLoading,   // 加载中
-    isGenerating,// 生成中
-    isTriggering,// 触发中
-    trigger,     // 触发方法
-    refetch,     // 刷新方法
+    status, // 状态数据
+    // status.stage?: "analyzer" | "deepAnalysis" | "writer" | "critic"（生成中时用于 UI 展示真实阶段）
+    detail, // 详情数据
+    result, // 结果数据
+    error, // 错误信息
+    isLoading, // 加载中
+    isGenerating, // 生成中
+    isTriggering, // 触发中
+    trigger, // 触发方法
+    refetch, // 刷新方法
     fetchDetail, // 获取详情
   };
 }
 ```
+
+> 轮询间隔：生成中默认 **5s** 轮询一次 `/api/ai/portrait/status`（可通过 `pollingInterval` 覆盖）。
 
 ---
 
@@ -370,7 +434,7 @@ function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
 
 ### 8.3 机灵鬼 Prompt
 
-**角色设定**（Lisp风格）：
+**角色设定**（Lisp 风格）：
 
 ```lisp
 (defun 机灵鬼 ()
@@ -403,11 +467,11 @@ function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
 
 - **权限**：仅 Pro 用户
 - **频率**：每日一次
-- **检查**：24小时冷却期
+- **检查**：24 小时冷却期
 
 ### 9.3 超时处理
 
-- **超时时间**：5分钟
+- **超时时间**：5 分钟
 - **处理**：自动标记为 failed
 - **恢复**：允许重新触发
 
@@ -417,18 +481,18 @@ function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
 
 ### 10.1 错误类型
 
-| 类型                   | 说明                |
-| ---------------------- | ------------------- |
-| analyzer_failed        | Analyzer 阶段失败   |
-| deep_analysis_failed   | DeepAnalysis 失败   |
-| insight_failed         | 洞见分析失败        |
-| gaze_failed            | 凝视分析失败        |
-| writer_failed          | Writer 阶段失败     |
-| critic_failed          | Critic 阶段失败     |
-| validation_failed      | 验证失败            |
-| timeout                | 超时                |
-| api_error              | API 错误            |
-| data_incomplete        | 数据不完整          |
+| 类型                 | 说明              |
+| -------------------- | ----------------- |
+| analyzer_failed      | Analyzer 阶段失败 |
+| deep_analysis_failed | DeepAnalysis 失败 |
+| insight_failed       | 洞见分析失败      |
+| gaze_failed          | 凝视分析失败      |
+| writer_failed        | Writer 阶段失败   |
+| critic_failed        | Critic 阶段失败   |
+| validation_failed    | 验证失败          |
+| timeout              | 超时              |
+| api_error            | API 错误          |
+| data_incomplete      | 数据不完整        |
 
 ### 10.2 容错策略
 
@@ -442,22 +506,22 @@ function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
 
 ### 11.1 预期性能
 
-| 指标             | 目标值        |
-| ---------------- | ------------- |
-| 总处理时间       | 30-90秒       |
-| LLM 调用次数     | 5次           |
-| Analyzer 处理    | 1-3秒         |
-| DeepAnalysis     | 10-20秒       |
-| Writer           | 5-10秒        |
-| Critic           | 5-10秒        |
+| 指标          | 目标值   |
+| ------------- | -------- |
+| 总处理时间    | 30-90 秒 |
+| LLM 调用次数  | 5 次     |
+| Analyzer 处理 | 1-3 秒   |
+| DeepAnalysis  | 10-20 秒 |
+| Writer        | 5-10 秒  |
+| Critic        | 5-10 秒  |
 
 ### 11.2 资源消耗
 
-| 资源          | 估算值              |
-| ------------- | ------------------- |
-| Input Tokens  | ~3000-5000          |
-| Output Tokens | ~2000-3000          |
-| API 成本      | ~$0.01-0.02/次      |
+| 资源          | 估算值         |
+| ------------- | -------------- |
+| Input Tokens  | ~3000-5000     |
+| Output Tokens | ~2000-3000     |
+| API 成本      | ~$0.01-0.02/次 |
 
 ---
 
@@ -497,6 +561,7 @@ flowchart TB
 **文件位置**：`src/services/portrait/prompt-generator.ts`
 
 **功能**：
+
 - 输入：AI 分析数据（`finalText`, `portraitText`, `insightText`, `analyzerOutput`）
 - 输出：符合高质量模板结构的生图 Prompt
 - 使用快速响应模型（GPT-4o-mini）
@@ -530,27 +595,27 @@ done (AI分析完成) → generating_prompt → generating_image → uploading �
 
 ### 12.4 LLM 配置
 
-| 用途             | 模型           | Temperature | Max Tokens | 预估耗时  |
-| ---------------- | -------------- | ----------- | ---------- | --------- |
-| Prompt Generator | GPT-4o-mini    | 0.7         | 1024       | 1-3秒     |
-| Image Generation | Gemini 2.5 Flash | -         | -          | 5-15秒    |
+| 用途             | 模型             | Temperature | Max Tokens | 预估耗时 |
+| ---------------- | ---------------- | ----------- | ---------- | -------- |
+| Prompt Generator | GPT-4o-mini      | 0.7         | 1024       | 1-3 秒   |
+| Image Generation | Gemini 2.5 Flash | -           | -          | 5-15 秒  |
 
 ### 12.5 API 接口
 
-| 端点                              | 方法 | 说明                |
-| --------------------------------- | ---- | ------------------- |
-| `/api/ai/portrait/generate-image` | POST | 触发生图            |
-| `/api/ai/portrait/history`        | GET  | 获取生图历史        |
-| `/api/ai/portrait/pin`            | POST | Pin/Unpin 画像      |
-| `/api/ai/portrait/quota`          | GET  | 获取配额信息        |
+| 端点                              | 方法 | 说明           |
+| --------------------------------- | ---- | -------------- |
+| `/api/ai/portrait/generate-image` | POST | 触发生图       |
+| `/api/ai/portrait/history`        | GET  | 获取生图历史   |
+| `/api/ai/portrait/pin`            | POST | Pin/Unpin 画像 |
+| `/api/ai/portrait/quota`          | GET  | 获取配额信息   |
 
 ---
 
 ## 13. 版本历史
 
-| 版本        | 日期       | 变更内容                  |
-| ----------- | ---------- | ------------------------- |
-| portrait_v1 | 2025-12-16 | 初始版本，四阶段流水线    |
+| 版本        | 日期       | 变更内容                                |
+| ----------- | ---------- | --------------------------------------- |
+| portrait_v1 | 2025-12-16 | 初始版本，四阶段流水线                  |
 | portrait_v2 | 2025-12-16 | 新增 AI 生图功能，Prompt Generator 模块 |
 
 ---
@@ -564,6 +629,8 @@ done (AI分析完成) → generating_prompt → generating_image → uploading �
 
 ### B. 测试用例
 
-完整测试用例文档：
-`docs/test-cases/ai-portrait-test-cases.md`
+本项目测试用例文档以 `docs/test-cases/` 目录为准（可能会随功能拆分/重组）。
 
+建议结合以下文档进行回归与排障：
+
+- `docs/implementation/ai-waituntil-async-trigger.md`（触发与异步执行模型）

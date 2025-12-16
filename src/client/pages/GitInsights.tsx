@@ -262,7 +262,7 @@ export default function GitInsightsPage() {
           </div>
 
           {/* Data statistics panel */}
-          <div className="mt-8 w-full max-w-6xl">
+          <div className="mt-8 w-full max-w-4xl">
             <h3 className="text-xl font-semibold mb-6 text-center">
               Key Metrics Overview
             </h3>
