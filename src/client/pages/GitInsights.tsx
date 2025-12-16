@@ -66,11 +66,11 @@ export default function GitInsightsPage() {
         ...data.userData,
         languageStats: data.userData.languageStats
           ? data.userData.languageStats.languages.reduce((acc, lang) => {
-              const pct = Math.round(
-                (lang.totalBytes / data.userData.languageStats!.totalBytes) * 100
-              );
-              return { ...acc, [lang.language]: pct };
-            }, {} as Record<string, number>)
+            const pct = Math.round(
+              (lang.totalBytes / data.userData.languageStats!.totalBytes) * 100
+            );
+            return { ...acc, [lang.language]: pct };
+          }, {} as Record<string, number>)
           : undefined,
       };
 
@@ -236,7 +236,7 @@ export default function GitInsightsPage() {
           />
 
           {/* AI ProTrait Section (Four-stage Pipeline + AI Portrait) */}
-          <div className="mt-8 w-full max-w-4xl">
+          <div className="w-full max-w-4xl">
             <ProTraitSection
               status={proTrait.status?.status ?? null}
               result={proTrait.result}

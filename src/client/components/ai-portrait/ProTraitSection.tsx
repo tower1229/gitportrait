@@ -602,6 +602,58 @@ function EmptyState() {
 }
 
 /**
+ * 需要升级/重新生成状态组件
+ * 用于已完成但没有 4-Stage 分析结果的老记录
+ */
+function NeedsRegenerationState({
+  isTriggering,
+  onRegenerate,
+}: {
+  isTriggering: boolean;
+  onRegenerate?: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex flex-col items-center justify-center py-6 gap-4">
+      <div className="text-warning">
+        <SparklesIcon />
+      </div>
+      <div className="text-center">
+        <p className="font-semibold text-base-content">
+          {t("portrait.needsRegeneration.title", "New Analysis Available")}
+        </p>
+        <p className="text-sm text-base-content/60 mt-1 max-w-xs">
+          {t(
+            "portrait.needsRegeneration.description",
+            "Your profile now supports our enhanced 4-Stage AI analysis. Regenerate to unlock detailed insights."
+          )}
+        </p>
+      </div>
+      {onRegenerate && (
+        <button
+          className="btn btn-primary btn-sm"
+          onClick={onRegenerate}
+          disabled={isTriggering}
+        >
+          {isTriggering ? (
+            <>
+              <span className="loading loading-spinner loading-xs"></span>
+              {t("portrait.regenerating", "Regenerating...")}
+            </>
+          ) : (
+            <>
+              <RefreshIcon />
+              {t("portrait.generateNew", "Generate ProTrait")}
+            </>
+          )}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
  * ProTraitSection - 主组件
  */
 export function ProTraitSection({
@@ -630,10 +682,9 @@ export function ProTraitSection({
   return (
     <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
-        <h3 className="card-title text-lg flex items-center gap-2">
+        <h3 className="card-title text-lg flex items-center justify-center gap-2">
           <SparklesIcon />
           {t("portrait.title", "AI ProTrait")}
-          <span className="badge badge-primary badge-xs">4-Stage</span>
         </h3>
 
         {/* 状态渲染 */}
@@ -657,6 +708,13 @@ export function ProTraitSection({
             onGenerateImage={onGenerateImage}
             onRegenerateImage={onRegenerateImage}
             currentPortraitId={currentPortraitId}
+          />
+        )}
+        {/* 老版本记录：status === done 但没有 4-Stage result */}
+        {status === "done" && !result && (
+          <NeedsRegenerationState
+            isTriggering={isTriggering}
+            onRegenerate={onRegenerate}
           />
         )}
         {status === "failed" && (
