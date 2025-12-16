@@ -158,20 +158,6 @@ function ReadyState({
           {result.portraitText && (
             <PortraitDisplay text={result.portraitText} />
           )}
-
-          {/* Writer 原始文案 */}
-          {result.writerText && (
-            <details className="collapse collapse-arrow bg-base-200">
-              <summary className="collapse-title text-sm font-medium">
-                {t("portrait.writerText.label", "Original Writer Output")}
-              </summary>
-              <div className="collapse-content">
-                <p className="text-sm text-base-content/70 whitespace-pre-wrap">
-                  {result.writerText}
-                </p>
-              </div>
-            </details>
-          )}
         </div>
       )}
 
