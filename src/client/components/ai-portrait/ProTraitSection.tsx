@@ -94,7 +94,12 @@ function formatNextTime(
 }
 
 /**
- * 已完成状态组件
+ * Tab 类型定义
+ */
+type TabType = "summary" | "analyzer" | "insight" | "portrait";
+
+/**
+ * 已完成状态组件 - Tabs 展示
  */
 function ReadyState({
   result,
@@ -112,54 +117,56 @@ function ReadyState({
   onRegenerate?: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [showDetails, setShowDetails] = useState(false);
+  const [activeTab, setActiveTab] = useState<TabType>("summary");
+
+  // 计算可用的 tabs
+  const tabs: { id: TabType; label: string; available: boolean }[] = [
+    { id: "summary", label: t("portrait.tabs.summary", "AI Analysis"), available: !!result.finalText },
+    { id: "analyzer", label: t("portrait.tabs.analyzer", "Multi-Item"), available: (result.analyzerOutput?.length ?? 0) > 0 },
+    { id: "insight", label: t("portrait.tabs.insight", "Insight"), available: !!result.insightText },
+    { id: "portrait", label: t("portrait.tabs.portrait", "Portrait"), available: !!result.portraitText },
+  ];
+
+  const availableTabs = tabs.filter(tab => tab.available);
 
   return (
     <div className="space-y-4">
-      {/* 摘要卡片 - 显示最终文案 */}
-      <ProTraitSummary
-        finalText={result.finalText}
-        processingTime={result.processingTime}
-        pipelineVersion={result.pipelineVersion}
-      />
+      {/* Tabs 导航 */}
+      <div role="tablist" className="tabs tabs-boxed bg-base-200/50">
+        {availableTabs.map((tab) => (
+          <button
+            key={tab.id}
+            role="tab"
+            className={`tab tab-sm ${activeTab === tab.id ? "tab-active" : ""}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
-      {/* 详情展开按钮 */}
-      <button
-        className="btn btn-ghost btn-sm w-full"
-        onClick={() => setShowDetails(!showDetails)}
-      >
-        {showDetails ? (
-          <>
-            <ChevronUpIcon />
-            {t("portrait.hideDetails", "Hide Details")}
-          </>
-        ) : (
-          <>
-            <ChevronDownIcon />
-            {t("portrait.showDetails", "Show Details")}
-          </>
+      {/* Tab 内容 */}
+      <div className="min-h-[200px] animate-in fade-in duration-200">
+        {activeTab === "summary" && result.finalText && (
+          <ProTraitSummary
+            finalText={result.finalText}
+            processingTime={result.processingTime}
+            pipelineVersion={result.pipelineVersion}
+          />
         )}
-      </button>
 
-      {/* 详细分析结果 */}
-      {showDetails && (
-        <div className="space-y-4 animate-in fade-in duration-200">
-          {/* 12项分析结果 */}
-          {result.analyzerOutput && result.analyzerOutput.length > 0 && (
-            <AnalyzerResults items={result.analyzerOutput} />
-          )}
+        {activeTab === "analyzer" && result.analyzerOutput && result.analyzerOutput.length > 0 && (
+          <AnalyzerResults items={result.analyzerOutput} />
+        )}
 
-          {/* 洞见文本 */}
-          {result.insightText && (
-            <InsightDisplay text={result.insightText} />
-          )}
+        {activeTab === "insight" && result.insightText && (
+          <InsightDisplay text={result.insightText} />
+        )}
 
-          {/* 画像文本 */}
-          {result.portraitText && (
-            <PortraitDisplay text={result.portraitText} />
-          )}
-        </div>
-      )}
+        {activeTab === "portrait" && result.portraitText && (
+          <PortraitDisplay text={result.portraitText} />
+        )}
+      </div>
 
       {/* 重新生成按钮 (Pro only) */}
       {isPro && onRegenerate && (
@@ -374,36 +381,6 @@ function ClockIcon() {
         strokeLinejoin="round"
         d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
       />
-    </svg>
-  );
-}
-
-function ChevronDownIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      className="h-4 w-4"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={2}
-    >
-      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-    </svg>
-  );
-}
-
-function ChevronUpIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      className="h-4 w-4"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={2}
-    >
-      <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
     </svg>
   );
 }
