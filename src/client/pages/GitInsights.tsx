@@ -10,7 +10,6 @@ import { useSubscription } from "../hooks/use-subscription";
 import { Navbar } from "../components/layout/Navbar";
 import { SankeyChart } from "../components/charts";
 import { ProTraitSection } from "../components/ai-portrait";
-import { AIDrawSection } from "../components/ai-draw";
 import {
   generateSankeyDataFromUserData,
   generateSankeyNodeConfigs,
@@ -110,15 +109,6 @@ export default function GitInsightsPage() {
       toast.error(err instanceof Error ? err.message : "Failed to regenerate image");
     }
   }, [portrait, proTrait.status?.portraitId]);
-
-  // Handle pin portrait
-  const handlePinPortrait = useCallback(async (pinned: boolean) => {
-    if (!portrait.currentPortraitId) return;
-    const success = await portrait.pinPortrait(portrait.currentPortraitId, pinned);
-    if (!success) {
-      throw new Error("Failed to pin portrait");
-    }
-  }, [portrait]);
 
   // Handle unauthenticated state
   useEffect(() => {
@@ -245,7 +235,7 @@ export default function GitInsightsPage() {
             }}
           />
 
-          {/* AI ProTrait Section (Four-stage Pipeline) */}
+          {/* AI ProTrait Section (Four-stage Pipeline + AI Portrait) */}
           <div className="mt-8 w-full max-w-4xl">
             <ProTraitSection
               status={proTrait.status?.status ?? null}
@@ -257,24 +247,16 @@ export default function GitInsightsPage() {
               isGenerating={proTrait.isGenerating}
               isTriggering={proTrait.isTriggering}
               onRegenerate={handleRegenerate}
-            />
-          </div>
-
-          {/* AI Portrait Draw Section (PRD-06) */}
-          <div className="mt-4 w-full max-w-4xl">
-            <AIDrawSection
+              // AI Portrait props
               isBriefReady={isProTraitReady}
-              isPro={isPro}
-              quota={portrait.quota}
-              isGenerating={portrait.isGenerating}
-              currentStatus={portrait.currentStatus ?? (isProTraitReady ? "done" : null)}
-              currentImageUrl={portrait.currentImageUrl}
-              generationError={portrait.generationError}
-              onGenerate={handleGenerateImage}
-              onRegenerate={handleRegenerateImage}
-              onPin={handlePinPortrait}
+              portraitQuota={portrait.quota}
+              isPortraitGenerating={portrait.isGenerating}
+              portraitStatus={portrait.currentStatus}
+              portraitImageUrl={portrait.currentImageUrl}
+              portraitError={portrait.generationError}
+              onGenerateImage={handleGenerateImage}
+              onRegenerateImage={handleRegenerateImage}
               currentPortraitId={portrait.currentPortraitId ?? proTrait.status?.portraitId}
-              quotaLoading={portrait.quotaLoading}
             />
           </div>
 

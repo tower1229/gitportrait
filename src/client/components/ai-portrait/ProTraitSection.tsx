@@ -3,15 +3,18 @@
  *
  * 主容器组件，展示四阶段 AI 分析结果
  * 支持三种状态：生成中、已完成、失败
+ * 包含五个 Tab：AI Analysis、Multi-Item Analysis、Insight Analysis、Gaze Analysis、AI Portrait
  */
 
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import toast from "react-hot-toast";
 import { ProTraitSummary } from "./ProTraitSummary";
 import { AnalyzerResults } from "./AnalyzerResults";
 import { InsightDisplay } from "./InsightDisplay";
 import { PortraitDisplay } from "./PortraitDisplay";
 import type { ProTraitResult, ProTraitStatusResponse } from "@/shared/types/ai/portrait";
+import type { PortraitStatus, QuotaInfo } from "../../hooks/use-portrait";
 
 /**
  * Component Props
@@ -26,6 +29,16 @@ interface ProTraitSectionProps {
   isGenerating: boolean;
   isTriggering: boolean;
   onRegenerate?: () => void;
+  // AI Portrait props
+  isBriefReady?: boolean;
+  portraitQuota?: QuotaInfo | null;
+  isPortraitGenerating?: boolean;
+  portraitStatus?: PortraitStatus | null;
+  portraitImageUrl?: string | null;
+  portraitError?: string | null;
+  onGenerateImage?: () => Promise<void>;
+  onRegenerateImage?: () => Promise<void>;
+  currentPortraitId?: string | null;
 }
 
 /**
@@ -96,7 +109,7 @@ function formatNextTime(
 /**
  * Tab 类型定义
  */
-type TabType = "summary" | "analyzer" | "insight" | "portrait";
+type TabType = "summary" | "analyzer" | "insight" | "gaze" | "portrait";
 
 /**
  * 已完成状态组件 - Tabs 展示
@@ -108,6 +121,16 @@ function ReadyState({
   isPro,
   isTriggering,
   onRegenerate,
+  // AI Portrait props
+  isBriefReady,
+  portraitQuota,
+  isPortraitGenerating,
+  portraitStatus,
+  portraitImageUrl,
+  portraitError,
+  onGenerateImage,
+  onRegenerateImage,
+  currentPortraitId,
 }: {
   result: ProTraitResult;
   canRegenerate: boolean;
@@ -115,6 +138,16 @@ function ReadyState({
   isPro?: boolean;
   isTriggering: boolean;
   onRegenerate?: () => void;
+  // AI Portrait props
+  isBriefReady?: boolean;
+  portraitQuota?: QuotaInfo | null;
+  isPortraitGenerating?: boolean;
+  portraitStatus?: PortraitStatus | null;
+  portraitImageUrl?: string | null;
+  portraitError?: string | null;
+  onGenerateImage?: () => Promise<void>;
+  onRegenerateImage?: () => Promise<void>;
+  currentPortraitId?: string | null;
 }) {
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabType>("summary");
@@ -122,9 +155,10 @@ function ReadyState({
   // 计算可用的 tabs
   const tabs: { id: TabType; label: string; available: boolean }[] = [
     { id: "summary", label: t("portrait.tabs.summary", "AI Analysis"), available: !!result.finalText },
-    { id: "analyzer", label: t("portrait.tabs.analyzer", "Multi-Item"), available: (result.analyzerOutput?.length ?? 0) > 0 },
-    { id: "insight", label: t("portrait.tabs.insight", "Insight"), available: !!result.insightText },
-    { id: "portrait", label: t("portrait.tabs.portrait", "Portrait"), available: !!result.portraitText },
+    { id: "analyzer", label: t("portrait.tabs.analyzer", "Multi-Item Analysis"), available: (result.analyzerOutput?.length ?? 0) > 0 },
+    { id: "insight", label: t("portrait.tabs.insight", "Insight Analysis"), available: !!result.insightText },
+    { id: "gaze", label: t("portrait.tabs.gaze", "Gaze Analysis"), available: !!result.portraitText },
+    { id: "portrait", label: t("portrait.tabs.portrait", "AI Portrait"), available: true },
   ];
 
   const availableTabs = tabs.filter(tab => tab.available);
@@ -163,13 +197,28 @@ function ReadyState({
           <InsightDisplay text={result.insightText} />
         )}
 
-        {activeTab === "portrait" && result.portraitText && (
+        {activeTab === "gaze" && result.portraitText && (
           <PortraitDisplay text={result.portraitText} />
+        )}
+
+        {activeTab === "portrait" && (
+          <AIPortraitTab
+            isBriefReady={isBriefReady ?? true}
+            isPro={isPro}
+            quota={portraitQuota ?? null}
+            isGenerating={isPortraitGenerating ?? false}
+            currentStatus={portraitStatus ?? null}
+            currentImageUrl={portraitImageUrl ?? null}
+            generationError={portraitError ?? null}
+            onGenerate={onGenerateImage}
+            onRegenerate={onRegenerateImage}
+            currentPortraitId={currentPortraitId}
+          />
         )}
       </div>
 
       {/* 重新生成按钮 (Pro only) */}
-      {isPro && onRegenerate && (
+      {isPro && onRegenerate && activeTab !== "portrait" && (
         <button
           className="btn btn-outline btn-sm w-full"
           onClick={onRegenerate}
@@ -193,6 +242,284 @@ function ReadyState({
             </>
           )}
         </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * AI Portrait Tab 内容
+ */
+function AIPortraitTab({
+  isBriefReady,
+  isPro,
+  quota,
+  isGenerating,
+  currentStatus,
+  currentImageUrl,
+  generationError,
+  onGenerate,
+  onRegenerate,
+  currentPortraitId,
+}: {
+  isBriefReady: boolean;
+  isPro?: boolean;
+  quota: QuotaInfo | null;
+  isGenerating: boolean;
+  currentStatus: PortraitStatus | null;
+  currentImageUrl: string | null;
+  generationError: string | null;
+  onGenerate?: () => Promise<void>;
+  onRegenerate?: () => Promise<void>;
+  currentPortraitId?: string | null;
+}) {
+  const { t } = useTranslation();
+  const [isActionLoading, setIsActionLoading] = useState(false);
+
+  // Determine current state
+  const isDone = currentStatus === "done" && currentImageUrl;
+  const isFailed = currentStatus === "failed";
+  const isInProgress = isGenerating || currentStatus === "generating_image" || currentStatus === "uploading";
+
+  // Handle generate
+  const handleGenerate = useCallback(async () => {
+    if (!onGenerate) return;
+    setIsActionLoading(true);
+    try {
+      await onGenerate();
+    } finally {
+      setIsActionLoading(false);
+    }
+  }, [onGenerate]);
+
+  // Handle regenerate
+  const handleRegenerate = useCallback(async () => {
+    if (!onRegenerate) return;
+    setIsActionLoading(true);
+    try {
+      await onRegenerate();
+    } finally {
+      setIsActionLoading(false);
+    }
+  }, [onRegenerate]);
+
+  // Handle copy
+  const handleCopy = useCallback(async () => {
+    if (!currentImageUrl) return;
+    try {
+      await navigator.clipboard.writeText(currentImageUrl);
+      toast.success(t("aidraw.copied", "Copied to clipboard"));
+    } catch {
+      toast.error(t("aidraw.copyFailed", "Failed to copy"));
+    }
+  }, [currentImageUrl, t]);
+
+  // Handle download
+  const handleDownload = useCallback(() => {
+    if (!currentImageUrl) return;
+    const link = document.createElement("a");
+    link.href = currentImageUrl;
+    link.download = `gitportrait-${currentPortraitId || Date.now()}.png`;
+    link.click();
+  }, [currentImageUrl, currentPortraitId]);
+
+  const canGenerate = quota?.canGenerate ?? false;
+
+  // Not ready state
+  if (!isBriefReady) {
+    return (
+      <div className="flex flex-col items-center gap-2 py-6 text-center">
+        <div className="text-base-content/30">
+          <ImageIcon />
+        </div>
+        <p className="text-sm text-base-content/50">
+          {t("aidraw.notReady", "Complete AI Brief first to generate images")}
+        </p>
+      </div>
+    );
+  }
+
+  // Generating state
+  if (isInProgress) {
+    const statusText: Record<string, string> = {
+      generating_image: t("aidraw.status.generating", "Generating image..."),
+      uploading: t("aidraw.status.uploading", "Uploading..."),
+    };
+
+    return (
+      <div className="flex flex-col items-center gap-4 py-6">
+        <div className="relative">
+          <span className="loading loading-spinner loading-lg text-primary"></span>
+        </div>
+        <div className="text-center">
+          <p className="font-medium text-base-content">
+            {statusText[currentStatus as string] || t("aidraw.status.processing", "Processing...")}
+          </p>
+          <p className="text-sm text-base-content/60 mt-1">
+            {t("aidraw.pleaseWait", "This may take up to 30 seconds")}
+          </p>
+        </div>
+        <div className="w-full max-w-xs">
+          <progress
+            className="progress progress-primary w-full"
+            value={currentStatus === "uploading" ? 80 : 40}
+            max="100"
+          ></progress>
+        </div>
+      </div>
+    );
+  }
+
+  // Failed state
+  if (isFailed) {
+    return (
+      <div className="flex flex-col items-center gap-4 py-6">
+        <div className="text-error">
+          <ErrorIcon />
+        </div>
+        <div className="text-center">
+          <p className="font-semibold text-error">
+            {t("aidraw.failed.title", "Generation Failed")}
+          </p>
+          <p className="text-sm text-base-content/60 mt-1 max-w-xs">
+            {generationError || t("aidraw.failed.description", "Something went wrong. Please try again.")}
+          </p>
+        </div>
+        <button
+          className="btn btn-outline btn-error btn-sm"
+          onClick={handleGenerate}
+          disabled={isActionLoading}
+        >
+          {isActionLoading ? (
+            <>
+              <span className="loading loading-spinner loading-xs"></span>
+              {t("aidraw.retrying", "Retrying...")}
+            </>
+          ) : (
+            <>
+              <RefreshIcon />
+              {t("aidraw.retry", "Retry")}
+            </>
+          )}
+        </button>
+      </div>
+    );
+  }
+
+  // Done state
+  if (isDone && currentImageUrl) {
+    return (
+      <div className="flex flex-col items-center gap-4">
+        {/* Generated Image */}
+        <div className="relative w-full max-w-sm aspect-square rounded-lg overflow-hidden shadow-lg">
+          <img
+            src={currentImageUrl}
+            alt="AI Generated Portrait"
+            className="w-full h-full object-cover"
+            loading="lazy"
+          />
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex flex-wrap justify-center gap-2">
+          <button
+            className="btn btn-sm btn-ghost"
+            onClick={handleCopy}
+            title={t("aidraw.copy", "Copy")}
+          >
+            <CopyIcon />
+            {t("aidraw.copy", "Copy")}
+          </button>
+
+          <button
+            className="btn btn-sm btn-ghost"
+            onClick={handleDownload}
+            title={t("aidraw.download", "Download")}
+          >
+            <DownloadIcon />
+            {t("aidraw.download", "Download")}
+          </button>
+
+          <button
+            className="btn btn-sm btn-outline btn-primary"
+            onClick={handleRegenerate}
+            disabled={!canGenerate || isActionLoading}
+          >
+            {isActionLoading ? (
+              <>
+                <span className="loading loading-spinner loading-xs"></span>
+                {t("aidraw.regenerating", "Regenerating...")}
+              </>
+            ) : (
+              <>
+                <RefreshIcon />
+                {t("aidraw.regenerate", "Regenerate")}
+              </>
+            )}
+          </button>
+        </div>
+
+        <QuotaDisplay quota={quota} isPro={isPro} />
+      </div>
+    );
+  }
+
+  // Ready state (default)
+  return (
+    <div className="flex flex-col items-center gap-3 py-4">
+      <button
+        className="btn btn-primary btn-wide"
+        onClick={handleGenerate}
+        disabled={!canGenerate || isActionLoading}
+      >
+        {isActionLoading ? (
+          <>
+            <span className="loading loading-spinner loading-sm"></span>
+            {t("aidraw.generating", "Generating...")}
+          </>
+        ) : canGenerate ? (
+          <>
+            <ImageIcon />
+            {t("aidraw.generateImage", "Generate Image")}
+          </>
+        ) : (
+          <>
+            <LockIcon />
+            {t("aidraw.quotaExceeded", "Quota Exceeded")}
+          </>
+        )}
+      </button>
+      <QuotaDisplay quota={quota} isPro={isPro} />
+    </div>
+  );
+}
+
+/**
+ * Quota Display
+ */
+function QuotaDisplay({
+  quota,
+  isPro,
+}: {
+  quota: QuotaInfo | null;
+  isPro?: boolean;
+}) {
+  const { t } = useTranslation();
+
+  if (!quota) {
+    return null;
+  }
+
+  return (
+    <div className="text-xs text-base-content/60 text-center">
+      {quota.displayText}
+      {quota.showUpgrade && !isPro && (
+        <a
+          href="/subscription"
+          className="ml-1 link link-primary font-medium"
+        >
+          {t("aidraw.upgrade", "Upgrade")}
+        </a>
       )}
     </div>
   );
@@ -287,6 +614,16 @@ export function ProTraitSection({
   isGenerating,
   isTriggering,
   onRegenerate,
+  // AI Portrait props
+  isBriefReady,
+  portraitQuota,
+  isPortraitGenerating,
+  portraitStatus,
+  portraitImageUrl,
+  portraitError,
+  onGenerateImage,
+  onRegenerateImage,
+  currentPortraitId,
 }: ProTraitSectionProps) {
   const { t } = useTranslation();
 
@@ -310,6 +647,16 @@ export function ProTraitSection({
             isPro={isPro}
             isTriggering={isTriggering}
             onRegenerate={onRegenerate}
+            // AI Portrait props
+            isBriefReady={isBriefReady}
+            portraitQuota={portraitQuota}
+            isPortraitGenerating={isPortraitGenerating}
+            portraitStatus={portraitStatus}
+            portraitImageUrl={portraitImageUrl}
+            portraitError={portraitError}
+            onGenerateImage={onGenerateImage}
+            onRegenerateImage={onRegenerateImage}
+            currentPortraitId={currentPortraitId}
           />
         )}
         {status === "failed" && (
@@ -404,5 +751,80 @@ function ErrorIcon() {
   );
 }
 
-export default ProTraitSection;
+function ImageIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-5 w-5"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+      />
+    </svg>
+  );
+}
 
+function LockIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-5 w-5"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+      />
+    </svg>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-4 w-4"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+      />
+    </svg>
+  );
+}
+
+function DownloadIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-4 w-4"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+      />
+    </svg>
+  );
+}
+
+export default ProTraitSection;
