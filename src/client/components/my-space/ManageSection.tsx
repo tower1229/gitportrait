@@ -61,8 +61,8 @@ export function ManageSection({
   onRefreshPortraits,
 }: ManageSectionProps) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      {/* Share Links */}
+    <div className="space-y-4">
+      {/* Share Links - Full Width */}
       <ShareLinksCard
         links={links}
         isLoading={linksLoading}
@@ -153,8 +153,20 @@ function ShareLinksCard({
   /**
    * Format timestamp to locale date string
    */
-  const formatDate = (timestamp: number) => {
-    return new Date(timestamp).toLocaleDateString("en-US", {
+  const formatDate = (timestamp: number | null | undefined): string => {
+    // Validate input
+    if (timestamp == null || typeof timestamp !== "number") {
+      return "-";
+    }
+    // Check if timestamp is valid (must be positive and reasonable)
+    if (timestamp <= 0 || timestamp > Date.now() + 365 * 24 * 60 * 60 * 1000) {
+      return "-";
+    }
+    const date = new Date(timestamp);
+    if (isNaN(date.getTime())) {
+      return "-";
+    }
+    return date.toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
     });
@@ -168,6 +180,7 @@ function ShareLinksCard({
             <tr>
               <th>Template</th>
               <th>Created</th>
+              <th>Updated</th>
               <th>Expires</th>
               <th className="text-right">Actions</th>
             </tr>
@@ -185,18 +198,26 @@ function ShareLinksCard({
                     </span>
                   </td>
                   <td>
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-sm flex items-center gap-1 text-base-content/70">
-                        <Calendar className="w-3 h-3" />
-                        {formatDate(link.createdAt)}
-                      </span>
-                      {link.backgroundUpdatedAt && (
-                        <span className="text-xs flex items-center gap-1 text-base-content/50" title="Background updated">
-                          <Palette className="w-3 h-3" />
-                          {formatDate(link.backgroundUpdatedAt)}
-                        </span>
-                      )}
-                    </div>
+                    <span className="text-sm flex items-center gap-1 text-base-content/70">
+                      <Calendar className="w-3 h-3" />
+                      {formatDate(link.createdAt)}
+                    </span>
+                  </td>
+                  <td>
+                    {(() => {
+                      const updatedAt = link.backgroundUpdatedAt;
+                      const formatted = formatDate(updatedAt);
+
+                      if (formatted !== "-" && updatedAt != null) {
+                        return (
+                          <span className="text-sm flex items-center gap-1 text-base-content/70" title="Background updated">
+                            <Palette className="w-3 h-3" />
+                            {formatted}
+                          </span>
+                        );
+                      }
+                      return <span className="text-sm text-base-content/30">-</span>;
+                    })()}
                   </td>
                   <td>
                     <span
