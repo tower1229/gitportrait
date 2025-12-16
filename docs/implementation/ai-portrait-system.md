@@ -461,11 +461,97 @@ function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
 
 ---
 
-## 12. 版本历史
+## 12. AI 生图功能
+
+### 12.1 架构概述
+
+AI 生图功能基于 ProTrait 分析结果，动态生成高质量生图 Prompt，然后调用 Gemini 生图模型生成开发者画像图片。
+
+```mermaid
+flowchart TB
+    subgraph ProTraitPipeline["AI ProTrait Pipeline"]
+        A[Analyzer] --> B[DeepAnalysis]
+        B --> C[Writer]
+        C --> D[Critic]
+    end
+    
+    subgraph PortraitData["Portrait 数据"]
+        E1[finalText]
+        E2[portraitText]
+        E3[insightText]
+        E4[analyzerOutput]
+    end
+    
+    subgraph ImageGeneration["生图流程"]
+        F1[Prompt Generator] -->|"GPT-4o-mini"| F2[生图 Prompt]
+        F2 --> F3[Gemini Image Model]
+        F3 --> F4[R2 Upload]
+    end
+    
+    ProTraitPipeline --> PortraitData
+    PortraitData --> F1
+```
+
+### 12.2 Prompt Generator 模块
+
+**文件位置**：`src/services/portrait/prompt-generator.ts`
+
+**功能**：
+- 输入：AI 分析数据（`finalText`, `portraitText`, `insightText`, `analyzerOutput`）
+- 输出：符合高质量模板结构的生图 Prompt
+- 使用快速响应模型（GPT-4o-mini）
+
+**生成的 Prompt 结构**：
+
+1. **主题描述**：为开发者设计高品质 3D 微缩场景海报
+2. **场景构思**：根据开发者特质构思代表性场景
+3. **视觉风格**：轴侧视角 3D 微缩模型，梦工厂动画风格
+4. **背景处理**：水墨晕染 + 流动光雾，有呼吸感和纵深感
+5. **底部排版**：开发者 ID + 特征描述/座右铭
+
+### 12.3 生图流程
+
+**状态流转**：
+
+```
+done (AI分析完成) → generating_prompt → generating_image → uploading → done (含图片)
+```
+
+**处理步骤**：
+
+1. 检查配额 + 获取分布式锁
+2. 获取 AI 分析数据（finalText, portraitText 等）
+3. 调用 Prompt Generator 生成生图 Prompt
+4. 更新状态为 `generating_image`
+5. 调用 Gemini 生图 API（通过 OpenRouter/AI Gateway）
+6. 更新状态为 `uploading`
+7. 上传图片到 R2 存储
+8. 消耗配额，更新状态为 `done`
+
+### 12.4 LLM 配置
+
+| 用途             | 模型           | Temperature | Max Tokens | 预估耗时  |
+| ---------------- | -------------- | ----------- | ---------- | --------- |
+| Prompt Generator | GPT-4o-mini    | 0.7         | 1024       | 1-3秒     |
+| Image Generation | Gemini 2.5 Flash | -         | -          | 5-15秒    |
+
+### 12.5 API 接口
+
+| 端点                              | 方法 | 说明                |
+| --------------------------------- | ---- | ------------------- |
+| `/api/ai/portrait/generate-image` | POST | 触发生图            |
+| `/api/ai/portrait/history`        | GET  | 获取生图历史        |
+| `/api/ai/portrait/pin`            | POST | Pin/Unpin 画像      |
+| `/api/ai/portrait/quota`          | GET  | 获取配额信息        |
+
+---
+
+## 13. 版本历史
 
 | 版本        | 日期       | 变更内容                  |
 | ----------- | ---------- | ------------------------- |
 | portrait_v1 | 2025-12-16 | 初始版本，四阶段流水线    |
+| portrait_v2 | 2025-12-16 | 新增 AI 生图功能，Prompt Generator 模块 |
 
 ---
 

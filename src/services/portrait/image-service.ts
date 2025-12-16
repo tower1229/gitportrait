@@ -6,11 +6,13 @@
  *
  * Flow:
  * 1. Check quota + acquire distributed lock
- * 2. Update status to generating_image
- * 3. Call Image API (via OpenRouter or AI Gateway)
- * 4. Update status to uploading
- * 5. Decode base64 and write to R2
- * 6. Update status to done with imageUrl
+ * 2. Get AI analysis data (finalText, portraitText, etc.)
+ * 3. Generate image prompt via LLM (Prompt Generator)
+ * 4. Update status to generating_image
+ * 5. Call Image API (via OpenRouter or AI Gateway)
+ * 6. Update status to uploading
+ * 7. Decode base64 and write to R2
+ * 8. Update status to done with imageUrl
  */
 
 import { drizzle } from "drizzle-orm/d1";
@@ -18,11 +20,18 @@ import { eq, desc, and } from "drizzle-orm";
 import { aiPortraits } from "../db/schema";
 import { QuotaService } from "./quota-service";
 import {
+  PortraitPromptGenerator,
+  type PortraitAnalysisData,
+} from "./prompt-generator";
+import {
   ImageClientFactory,
   ImageConfigFactory,
   ImageClientError,
+  LLMClientError,
   type AIImageConfig,
+  type AIBriefConfig,
 } from "../ai-brief/clients";
+import { AIConfigFactory } from "../ai-brief/config";
 import type {
   D1DatabaseLike,
   KVNamespaceLike,
@@ -35,9 +44,16 @@ import type {
 
 /**
  * Portrait status types
+ *
+ * 状态流转：
+ * - done (AI分析完成) → generating_prompt → generating_image → uploading → done (含图片)
+ * - 任何阶段失败 → failed
+ *
+ * 注意：ready_prompt 为遗留状态，保留以保持向后兼容
  */
 export type PortraitStatus =
-  | "ready_prompt"
+  | "ready_prompt"       // Legacy: kept for backward compatibility
+  | "generating_prompt"  // New: LLM generating image prompt
   | "generating_image"
   | "uploading"
   | "done"
@@ -133,12 +149,25 @@ export interface PortraitServiceConfig {
   IMAGE_GENERATION_TIMEOUT?: string;
 }
 
+/**
+ * Portrait data for image generation
+ */
+interface PortraitDataForGeneration {
+  id: string;
+  username: string;
+  finalText: string;
+  portraitText: string | null;
+  insightText: string | null;
+  analyzerOutput: string | null;
+  imagePrompt: string | null;
+}
+
 // =================================================================
 // Constants
 // =================================================================
 
 /** Lock TTL in seconds */
-const LOCK_TTL_SECONDS = 60;
+const LOCK_TTL_SECONDS = 120; // Increased for prompt generation + image generation
 
 /** Lock key prefix */
 const LOCK_KEY_PREFIX = "portrait:generating:";
@@ -153,6 +182,7 @@ const LOCK_KEY_PREFIX = "portrait:generating:";
  * Coordinates image generation workflow including:
  * - Quota management
  * - Distributed locking
+ * - Prompt generation (via LLM)
  * - Image API calls (via OpenRouter or AI Gateway)
  * - R2 storage
  * - Status updates
@@ -166,6 +196,8 @@ export class PortraitImageService {
   private readonly r2PublicUrl: string;
   private readonly quotaService: QuotaService;
   private readonly imageConfig: AIImageConfig;
+  private readonly llmConfig: AIBriefConfig;
+  private readonly promptGenerator: PortraitPromptGenerator;
 
   constructor(config: PortraitServiceConfig) {
     this.db = drizzle(config.DB);
@@ -173,11 +205,27 @@ export class PortraitImageService {
     this.r2 = config.R2;
     this.r2PublicUrl = config.R2_PUBLIC_URL;
     this.quotaService = new QuotaService(config.DB);
+    
+    // Image client config
     this.imageConfig = ImageConfigFactory.createConfig({
       OPENROUTER_API_KEY: config.OPENROUTER_API_KEY,
       AI_GATEWAY_API_KEY: config.AI_GATEWAY_API_KEY,
       IMAGE_MODEL: config.IMAGE_MODEL,
       IMAGE_GENERATION_TIMEOUT: config.IMAGE_GENERATION_TIMEOUT,
+    });
+
+    // LLM config for Prompt Generator
+    this.llmConfig = AIConfigFactory.createConfig({
+      OPENROUTER_API_KEY: config.OPENROUTER_API_KEY,
+      AI_GATEWAY_API_KEY: config.AI_GATEWAY_API_KEY,
+    });
+
+    // Initialize Prompt Generator
+    this.promptGenerator = new PortraitPromptGenerator({
+      llmConfig: this.llmConfig,
+      model: "gpt-4o-mini",
+      temperature: 0.7,
+      maxTokens: 1024,
     });
   }
 
@@ -219,8 +267,8 @@ export class PortraitImageService {
     }
 
     try {
-      // Step 3: Get portrait with ready prompt
-      const portrait = await this.getPortraitForGeneration(userId, request);
+      // Step 3: Get portrait with AI analysis data
+      const portrait = await this.getPortraitDataForGeneration(userId, request);
       if (!portrait) {
         throw new PortraitServiceError(
           "No ready portrait found for image generation",
@@ -229,17 +277,59 @@ export class PortraitImageService {
         );
       }
 
-      // Step 4: Update status to generating_image
+      // Step 4: Generate image prompt (if not cached)
+      let imagePrompt = portrait.imagePrompt;
+      
+      if (!imagePrompt) {
+        console.log(`[PortraitImageService] Generating prompt for portrait: ${portrait.id}`);
+        await this.updatePortraitStatus(portrait.id, "generating_prompt");
+
+        try {
+          const analysisData: PortraitAnalysisData = {
+            username: portrait.username,
+            finalText: portrait.finalText,
+            portraitText: portrait.portraitText || undefined,
+            insightText: portrait.insightText || undefined,
+            analyzerOutput: portrait.analyzerOutput || undefined,
+          };
+
+          const promptResult = await this.promptGenerator.generate(analysisData);
+          imagePrompt = promptResult.prompt;
+
+          // Cache the generated prompt
+          await this.db
+            .update(aiPortraits)
+            .set({
+              imagePrompt,
+              updatedAt: Date.now(),
+            })
+            .where(eq(aiPortraits.id, portrait.id));
+
+          console.log(
+            `[PortraitImageService] Prompt generated in ${promptResult.processingTime}ms`
+          );
+        } catch (error) {
+          const errorMessage =
+            error instanceof LLMClientError
+              ? error.message
+              : "Prompt generation failed";
+
+          await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
+          throw new PortraitServiceError(errorMessage, "prompt_generation_error", 500);
+        }
+      }
+
+      // Step 5: Update status to generating_image
       await this.updatePortraitStatus(portrait.id, "generating_image");
 
-      // Step 5: Generate image via OpenRouter/AI Gateway with fallback support
+      // Step 6: Generate image via OpenRouter/AI Gateway with fallback support
       let imageResult;
       try {
         imageResult = await ImageClientFactory.executeWithFallback(
           this.imageConfig,
           (client) =>
             client.generateImage({
-              prompt: portrait.imagePrompt,
+              prompt: imagePrompt!,
               aspectRatio: "1:1",
             })
         );
@@ -254,10 +344,10 @@ export class PortraitImageService {
         throw new PortraitServiceError(errorMessage, "upstream_error", 502);
       }
 
-      // Step 6: Update status to uploading
+      // Step 7: Update status to uploading
       await this.updatePortraitStatus(portrait.id, "uploading");
 
-      // Step 7: Upload to R2
+      // Step 8: Upload to R2
       let imageUrl;
       try {
         imageUrl = await this.uploadToR2(
@@ -273,10 +363,10 @@ export class PortraitImageService {
         throw new PortraitServiceError(errorMessage, "r2_upload_error", 500);
       }
 
-      // Step 8: Consume quota
+      // Step 9: Consume quota
       await this.quotaService.consumeQuota(userId, isPro);
 
-      // Step 9: Update status to done with imageUrl
+      // Step 10: Update status to done with imageUrl
       await this.db
         .update(aiPortraits)
         .set({
@@ -523,16 +613,31 @@ export class PortraitImageService {
   }
 
   /**
-   * Get portrait for image generation
+   * Get portrait data for image generation
+   *
+   * 获取 AI 分析完成的 portrait 数据，包含生成图片所需的所有分析结果。
+   * 从 status="done" 的记录中获取，因为这表示 AI 分析已完成。
    */
-  private async getPortraitForGeneration(
+  private async getPortraitDataForGeneration(
     userId: string,
     request: GenerateImageRequest
-  ): Promise<{ id: string; imagePrompt: string } | null> {
+  ): Promise<PortraitDataForGeneration | null> {
+    // 获取用户名（从任意一条记录或单独查询）
+    // 这里简化处理，假设用户名在 auth 中可获取
+    // 实际使用时需要从 users 表或 auth context 获取
+    
     if (request.source === "portraitId" && request.portraitId) {
       // Get specific portrait
       const result = await this.db
-        .select({ id: aiPortraits.id, imagePrompt: aiPortraits.imagePrompt })
+        .select({
+          id: aiPortraits.id,
+          userId: aiPortraits.userId,
+          finalText: aiPortraits.finalText,
+          portraitText: aiPortraits.portraitText,
+          insightText: aiPortraits.insightText,
+          analyzerOutput: aiPortraits.analyzerOutput,
+          imagePrompt: aiPortraits.imagePrompt,
+        })
         .from(aiPortraits)
         .where(
           and(
@@ -542,23 +647,83 @@ export class PortraitImageService {
         )
         .limit(1);
 
-      return result[0] || null;
+      if (result.length === 0 || !result[0].finalText) {
+        return null;
+      }
+
+      const p = result[0];
+      return {
+        id: p.id,
+        username: await this.getUsernameById(userId),
+        finalText: p.finalText,
+        portraitText: p.portraitText,
+        insightText: p.insightText,
+        analyzerOutput: p.analyzerOutput,
+        imagePrompt: p.imagePrompt,
+      };
     }
 
-    // Get latest ready_prompt portrait
+    // Get latest "done" portrait with AI analysis complete
     const result = await this.db
-      .select({ id: aiPortraits.id, imagePrompt: aiPortraits.imagePrompt })
+      .select({
+        id: aiPortraits.id,
+        userId: aiPortraits.userId,
+        finalText: aiPortraits.finalText,
+        portraitText: aiPortraits.portraitText,
+        insightText: aiPortraits.insightText,
+        analyzerOutput: aiPortraits.analyzerOutput,
+        imagePrompt: aiPortraits.imagePrompt,
+      })
       .from(aiPortraits)
       .where(
         and(
           eq(aiPortraits.userId, userId),
-          eq(aiPortraits.status, "ready_prompt")
+          eq(aiPortraits.status, "done")
         )
       )
       .orderBy(desc(aiPortraits.createdAt))
       .limit(1);
 
-    return result[0] || null;
+    if (result.length === 0 || !result[0].finalText) {
+      return null;
+    }
+
+    const p = result[0];
+    return {
+      id: p.id,
+      username: await this.getUsernameById(userId),
+      finalText: p.finalText,
+      portraitText: p.portraitText,
+      insightText: p.insightText,
+      analyzerOutput: p.analyzerOutput,
+      imagePrompt: p.imagePrompt,
+    };
+  }
+
+  /**
+   * Get username by user ID
+   */
+  private async getUsernameById(userId: string): Promise<string> {
+    // Try to get username from users table
+    try {
+      const result = await this.db.run(
+        // @ts-ignore - using raw SQL for cross-table query
+        `SELECT github_login FROM users WHERE id = ? LIMIT 1`,
+        [userId] as unknown as never[]
+      );
+      
+      if (result.results && result.results.length > 0) {
+        const row = result.results[0] as { github_login?: string };
+        if (row.github_login) {
+          return row.github_login;
+        }
+      }
+    } catch (error) {
+      console.warn(`[PortraitImageService] Failed to get username for user ${userId}:`, error);
+    }
+    
+    // Fallback to user ID if username not found
+    return userId.slice(0, 8);
   }
 
   /**

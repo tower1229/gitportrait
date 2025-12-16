@@ -20,7 +20,8 @@ import { apiGet, apiPost } from "../lib/api-client";
  * Portrait status
  */
 export type PortraitStatus =
-  | "ready_prompt"
+  | "ready_prompt"       // Legacy: kept for backward compatibility
+  | "generating_prompt"  // New: LLM generating image prompt
   | "generating_image"
   | "uploading"
   | "done"

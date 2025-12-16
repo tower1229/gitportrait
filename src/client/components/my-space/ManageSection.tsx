@@ -312,6 +312,8 @@ function getStatusDisplay(status: PortraitStatus) {
   switch (status) {
     case "done":
       return { text: "Ready", className: "badge-success" };
+    case "generating_prompt":
+      return { text: "Preparing...", className: "badge-info" };
     case "generating_image":
       return { text: "Generating...", className: "badge-info" };
     case "uploading":
