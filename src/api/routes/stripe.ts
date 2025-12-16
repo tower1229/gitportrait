@@ -139,11 +139,20 @@ stripe.post("/create-portal-session", async (c) => {
       session.user.id
     );
 
-    if (!userSubscription || !userSubscription.stripeCustomerId) {
+    if (!userSubscription) {
       return errorResponse(
         c,
         HttpStatus.BAD_REQUEST,
         "No active subscription found"
+      );
+    }
+
+    // Check for dev/test subscriptions without real Stripe data
+    if (!userSubscription.stripeCustomerId || userSubscription.stripeCustomerId === "null") {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "This subscription was created in development mode and cannot be managed through Stripe"
       );
     }
 

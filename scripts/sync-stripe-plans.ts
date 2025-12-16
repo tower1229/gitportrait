@@ -136,28 +136,48 @@ function choosePrice(
   plan: PlanId,
   interval: Interval
 ): Stripe.Price | null {
-  const matches = prices.filter((p) => {
+  // Filter by interval first
+  const intervalMatches = prices.filter((p) => {
     if (!p.active) return false;
     if (!p.recurring || p.type !== "recurring") return false;
     if (p.recurring.interval !== interval) return false;
+    return true;
+  });
 
+  if (!intervalMatches.length) return null;
+
+  // Try matching by metadata first (highest priority)
+  for (const p of intervalMatches) {
     const metaPlan =
       (p.metadata?.planId ||
         p.metadata?.plan_id ||
         p.metadata?.plan ||
         "")?.toLowerCase() || "";
-    if (metaPlan && metaPlan === plan) return true;
+    if (metaPlan && metaPlan === plan) return p;
+  }
 
+  // Try matching by lookup_key
+  for (const p of intervalMatches) {
     const lk = (p.lookup_key || "").toLowerCase();
-    if (lk && lk.includes(plan) && lk.includes(interval)) return true;
+    if (lk && lk.includes(plan) && lk.includes(interval)) return p;
+  }
 
-    return false;
-  });
+  // Try matching by product name (e.g., "Github Card Pro" contains "pro")
+  for (const p of intervalMatches) {
+    const product = p.product;
+    if (typeof product === "object" && product !== null) {
+      const productName = ((product as Stripe.Product).name || "").toLowerCase();
+      if (productName.includes(plan)) return p;
+    }
+  }
 
-  if (!matches.length) return null;
+  // Fallback: if only one price matches the interval, use it
+  if (intervalMatches.length === 1) {
+    log(`Auto-selecting the only ${interval}ly price available`, "info");
+    return intervalMatches[0];
+  }
 
-  // Pick most recently created (best guess if multiple)
-  return matches.sort((a, b) => (b.created || 0) - (a.created || 0))[0];
+  return null;
 }
 
 async function main(): Promise<void> {

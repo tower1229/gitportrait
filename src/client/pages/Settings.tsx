@@ -1,7 +1,7 @@
 /**
  * Settings Page
  *
- * PRD-02: Settings page with Privacy, Data, Language, and Account sections.
+ * PRD-02: Settings page with Account, Privacy, and Data sections.
  */
 
 import { useAuth } from "../hooks/use-auth";
@@ -21,7 +21,6 @@ import {
   RefreshCw,
   Crown,
   LogOut,
-  Globe,
   Eye,
   EyeOff,
 } from "lucide-react";
@@ -69,11 +68,6 @@ export function Settings() {
   // Handle toggle changes
   const handleToggle = async (field: "leaderboardVisible", value: boolean) => {
     await updateSettings({ [field]: value });
-  };
-
-  // Handle locale change
-  const handleLocaleChange = async (locale: "en" | "zh") => {
-    await updateSettings({ locale });
   };
 
   // Format last updated timestamp
@@ -139,6 +133,69 @@ export function Settings() {
       <h1 className="text-3xl font-bold mb-6">{t("settings.title")}</h1>
 
       <div className="space-y-6">
+        {/* Account Section */}
+        <div className="card bg-base-200 border border-base-300">
+          <div className="card-body">
+            <div className="flex items-center gap-2 mb-4">
+              <User className="w-5 h-5 text-primary" />
+              <h2 className="card-title">{t("settings.account.title")}</h2>
+            </div>
+
+            <div className="space-y-4">
+              {/* Profile Info */}
+              <div className="flex items-center gap-4">
+                {user?.image && (
+                  <img
+                    src={user.image}
+                    alt={user.name || "User"}
+                    className="w-12 h-12 rounded-full"
+                  />
+                )}
+                <div>
+                  <p className="font-medium">{user?.name}</p>
+                  <p className="text-base-content/70 text-sm">{user?.email}</p>
+                </div>
+              </div>
+
+              <div className="divider my-2"></div>
+
+              {/* Plan Info */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                  <p className="font-medium flex items-center gap-2">
+                    {isPro && <Crown className="w-4 h-4 text-warning" />}
+                    {t("settings.account.currentPlan")}
+                  </p>
+                  <p className="text-base-content/70 text-sm">
+                    {isPro
+                      ? t("settings.account.proPlan")
+                      : t("settings.account.freePlan")}
+                  </p>
+                </div>
+                {!isPro ? (
+                  <Link to="/subscription" className="btn btn-primary btn-sm gap-2">
+                    <Crown className="w-4 h-4" />
+                    {t("cta.upgradePro")}
+                    <ChevronRight className="w-4 h-4" />
+                  </Link>
+                ) : (
+                  <button
+                    onClick={handleManageSubscription}
+                    className="btn btn-outline btn-sm gap-2"
+                    disabled={isOpeningBilling}
+                  >
+                    <Crown className="w-4 h-4" />
+                    {isOpeningBilling
+                      ? t("subscription.redirecting")
+                      : t("cta.manageSubscription")}
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Privacy Section */}
         <div className="card bg-base-200 border border-base-300">
           <div className="card-body">
@@ -252,109 +309,15 @@ export function Settings() {
           </div>
         </div>
 
-        {/* Language Section */}
-        <div className="card bg-base-200 border border-base-300">
-          <div className="card-body">
-            <div className="flex items-center gap-2 mb-4">
-              <Globe className="w-5 h-5 text-primary" />
-              <h2 className="card-title">{t("settings.language.title")}</h2>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <button
-                className={`btn btn-sm ${i18n.language === "en" ? "btn-primary" : "btn-ghost"
-                  }`}
-                onClick={() => handleLocaleChange("en")}
-                disabled={isSaving}
-              >
-                English
-              </button>
-              <button
-                className={`btn btn-sm ${i18n.language === "zh" || i18n.language.startsWith("zh") ? "btn-primary" : "btn-ghost"
-                  }`}
-                onClick={() => handleLocaleChange("zh")}
-                disabled={isSaving}
-              >
-                中文
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Account Section */}
-        <div className="card bg-base-200 border border-base-300">
-          <div className="card-body">
-            <div className="flex items-center gap-2 mb-4">
-              <User className="w-5 h-5 text-primary" />
-              <h2 className="card-title">{t("settings.account.title")}</h2>
-            </div>
-
-            <div className="space-y-4">
-              {/* Profile Info */}
-              <div className="flex items-center gap-4">
-                {user?.image && (
-                  <img
-                    src={user.image}
-                    alt={user.name || "User"}
-                    className="w-12 h-12 rounded-full"
-                  />
-                )}
-                <div>
-                  <p className="font-medium">{user?.name}</p>
-                  <p className="text-base-content/70 text-sm">{user?.email}</p>
-                </div>
-              </div>
-
-              <div className="divider my-2"></div>
-
-              {/* Plan Info */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                  <p className="font-medium flex items-center gap-2">
-                    {isPro && <Crown className="w-4 h-4 text-warning" />}
-                    {t("settings.account.currentPlan")}
-                  </p>
-                  <p className="text-base-content/70 text-sm">
-                    {isPro
-                      ? t("settings.account.proPlan")
-                      : t("settings.account.freePlan")}
-                  </p>
-                </div>
-                {!isPro ? (
-                  <Link to="/subscription" className="btn btn-primary btn-sm gap-2">
-                    <Crown className="w-4 h-4" />
-                    {t("cta.upgradePro")}
-                    <ChevronRight className="w-4 h-4" />
-                  </Link>
-                ) : (
-                  <button
-                    onClick={handleManageSubscription}
-                    className="btn btn-outline btn-sm gap-2"
-                    disabled={isOpeningBilling}
-                  >
-                    <Crown className="w-4 h-4" />
-                    {isOpeningBilling
-                      ? t("subscription.redirecting")
-                      : t("cta.manageSubscription")}
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-
-              <div className="divider my-2"></div>
-
-              {/* Sign Out */}
-              <div className="flex justify-end">
-                <button
-                  onClick={() => signOut()}
-                  className="btn btn-error btn-outline btn-sm gap-2"
-                >
-                  <LogOut className="w-4 h-4" />
-                  {t("nav.signOut")}
-                </button>
-              </div>
-            </div>
-          </div>
+        {/* Sign Out Section */}
+        <div className="flex justify-end">
+          <button
+            onClick={() => signOut()}
+            className="btn btn-error btn-outline btn-sm gap-2"
+          >
+            <LogOut className="w-4 h-4" />
+            {t("nav.signOut")}
+          </button>
         </div>
       </div>
 
