@@ -26,6 +26,10 @@ import type { AIBindings } from "../ai-brief/clients/types";
  */
 export type ProTraitStatusValue =
   | "generating"
+  | "analyzer"
+  | "deepAnalysis"
+  | "writer"
+  | "critic"
   | "ready_prompt"
   | "generating_image"
   | "uploading"
@@ -68,6 +72,14 @@ export interface ProTraitData {
  * Pipeline 执行超时时间（5分钟）
  */
 const GENERATING_TIMEOUT_MS = 5 * 60 * 1000;
+
+const IN_PROGRESS_STATUSES = new Set<ProTraitStatusValue>([
+  "generating",
+  "analyzer",
+  "deepAnalysis",
+  "writer",
+  "critic",
+]);
 
 /**
  * ProTrait Service
@@ -128,7 +140,7 @@ export class ProTraitService {
     const now = Date.now();
     const age = now - portrait.createdAt;
 
-    if (portrait.status === "generating" && age > GENERATING_TIMEOUT_MS) {
+    if (IN_PROGRESS_STATUSES.has(portrait.status as ProTraitStatusValue) && age > GENERATING_TIMEOUT_MS) {
       console.log(
         `[ProTraitService] Detected stuck "generating" status (age=${age}ms), auto-marking as failed`
       );
@@ -151,12 +163,20 @@ export class ProTraitService {
     }
 
     // 将内部状态映射为 API 响应状态
-    // ready_prompt 和 generating_image 对外都视为 generating
-    const apiStatus =
-      portrait.status === "ready_prompt" ||
-      portrait.status === "generating_image"
+    // - 内部阶段（analyzer/deepAnalysis/writer/critic）对外仍视为 generating，但额外返回 stage
+    // - ready_prompt / generating_image 对外也视为 generating（兼容旧状态）
+    const rawStatus = portrait.status as ProTraitStatusValue;
+    const isStage =
+      rawStatus === "analyzer" ||
+      rawStatus === "deepAnalysis" ||
+      rawStatus === "writer" ||
+      rawStatus === "critic";
+    const apiStatus: ProTraitStatusResponse["status"] =
+      rawStatus === "ready_prompt" ||
+      rawStatus === "generating_image" ||
+      IN_PROGRESS_STATUSES.has(rawStatus)
         ? "generating"
-        : (portrait.status as ProTraitStatusResponse["status"]);
+        : (rawStatus as ProTraitStatusResponse["status"]);
 
     const response: ProTraitStatusResponse = {
       status: apiStatus,
@@ -164,6 +184,10 @@ export class ProTraitService {
       canRegenerate,
       nextRegenerateAt,
     };
+
+    if (apiStatus === "generating" && isStage) {
+      response.stage = rawStatus;
+    }
 
     // 如果有最终文案，添加到响应
     if (portrait.finalText) {
@@ -201,9 +225,12 @@ export class ProTraitService {
       return null;
     }
 
+    const rawStatus = portrait.status as ProTraitStatusValue;
+    const detailStatus: ProTraitDetailResponse["status"] =
+      rawStatus === "done" || rawStatus === "failed" ? rawStatus : "generating";
     const response: ProTraitDetailResponse = {
       portraitId: portrait.id,
-      status: portrait.status as "generating" | "done" | "failed",
+      status: detailStatus,
       createdAt: portrait.createdAt,
       updatedAt: portrait.updatedAt,
     };
@@ -273,7 +300,7 @@ export class ProTraitService {
       );
 
       // Case 1: 已在生成中
-      if (latestPortrait.status === "generating") {
+      if (IN_PROGRESS_STATUSES.has(latestPortrait.status as ProTraitStatusValue)) {
         const age = now - latestPortrait.createdAt;
 
         if (age < GENERATING_TIMEOUT_MS) {
@@ -338,7 +365,7 @@ export class ProTraitService {
       userId,
       tagline: "", // Placeholder
       imagePrompt: "", // Placeholder
-      status: "generating",
+      status: "analyzer",
       promptVersion: "portrait_v1",
       pipelineVersion: "portrait_v1",
       locale: input.locale || "en",
@@ -411,6 +438,29 @@ export class ProTraitService {
       console.log(`[ProTraitService] Starting pipeline execution...`);
       try {
         const orchestrator = new ProTraitOrchestrator(client);
+        // Persist stage changes to DB so frontend can reflect real stage during generation.
+        // Keep writes minimal: only update when stage changes.
+        let lastStage: ProTraitStatusValue | null = null;
+        orchestrator.setProgressCallback((progress) => {
+          const stage = progress.stage as ProTraitStatusValue;
+          if (
+            stage === "analyzer" ||
+            stage === "deepAnalysis" ||
+            stage === "writer" ||
+            stage === "critic"
+          ) {
+            if (lastStage !== stage) {
+              lastStage = stage;
+              // fire-and-forget; DB update is best-effort and should not break pipeline
+              this.updatePortraitStatus(portraitId, stage, null).catch((e) => {
+                console.warn(
+                  `[ProTraitService] Failed to persist stage=${stage} for portraitId=${portraitId}`,
+                  e
+                );
+              });
+            }
+          }
+        });
         const result = await orchestrator.execute(input);
         console.log(
           `[ProTraitService] Pipeline completed with status: ${result.status}`

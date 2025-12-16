@@ -239,6 +239,7 @@ export default function GitInsightsPage() {
           <div className="w-full max-w-4xl">
             <ProTraitSection
               status={proTrait.status?.status ?? null}
+              stage={proTrait.status?.stage}
               result={proTrait.result}
               error={proTrait.error}
               canRegenerate={proTrait.status?.canRegenerate ?? false}

@@ -19,6 +19,7 @@ import type {
  */
 export interface ProTraitStatus {
   status: ProTraitStatusResponse["status"];
+  stage?: ProTraitStatusResponse["stage"];
   portraitId?: string;
   finalText?: string;
   imageUrl?: string;
@@ -66,7 +67,7 @@ export interface UseAIProTraitReturn {
  */
 export function useAIProTrait(
   enabled: boolean = true,
-  pollingInterval: number = 2000
+  pollingInterval: number = 5000
 ): UseAIProTraitReturn {
   const [isTriggering, setIsTriggering] = useState(false);
   const [detail, setDetail] = useState<ProTraitDetail | null>(null);
@@ -84,6 +85,7 @@ export function useAIProTrait(
       const response = await apiGet<ProTraitStatusResponse>(url);
       const status: ProTraitStatus = {
         status: response.status,
+        stage: response.stage,
         portraitId: response.portraitId,
         finalText: response.finalText,
         imageUrl: response.imageUrl,
@@ -99,7 +101,8 @@ export function useAIProTrait(
       // 生成中时启用轮询
       refreshInterval: isGeneratingState ? pollingInterval : 0,
       revalidateOnFocus: true,
-      dedupingInterval: 1000,
+      // Avoid extra duplicate requests during polling window
+      dedupingInterval: pollingInterval,
     }
   );
 

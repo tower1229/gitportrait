@@ -13,7 +13,11 @@ import { ProTraitSummary } from "./ProTraitSummary";
 import { AnalyzerResults } from "./AnalyzerResults";
 import { InsightDisplay } from "./InsightDisplay";
 import { PortraitDisplay } from "./PortraitDisplay";
-import type { ProTraitResult, ProTraitStatusResponse } from "@/shared/types/ai/portrait";
+import type {
+  ProTraitResult,
+  ProTraitStatusResponse,
+  ProTraitPipelineStage,
+} from "@/shared/types/ai/portrait";
 import type { PortraitStatus, QuotaInfo } from "../../hooks/use-portrait";
 
 /**
@@ -21,6 +25,7 @@ import type { PortraitStatus, QuotaInfo } from "../../hooks/use-portrait";
  */
 interface ProTraitSectionProps {
   status: ProTraitStatusResponse["status"];
+  stage?: ProTraitPipelineStage;
   result: ProTraitResult | null;
   error: string | null;
   canRegenerate: boolean;
@@ -44,8 +49,22 @@ interface ProTraitSectionProps {
 /**
  * 生成中状态组件
  */
-function GeneratingState() {
+function GeneratingState({ stage }: { stage?: ProTraitPipelineStage }) {
   const { t } = useTranslation();
+  const active: ProTraitPipelineStage = stage || "analyzer";
+  const activeIndex =
+    active === "analyzer"
+      ? 1
+      : active === "deepAnalysis"
+        ? 2
+        : active === "writer"
+          ? 3
+          : 4;
+
+  const badgeClass = (idx: number) =>
+    idx === activeIndex
+      ? "badge badge-primary badge-xs"
+      : "badge badge-ghost badge-xs";
 
   return (
     <div className="flex flex-col items-center justify-center py-8 gap-4">
@@ -57,22 +76,22 @@ function GeneratingState() {
         <p className="text-sm text-base-content/60 mt-1">
           {t(
             "portrait.generating.description",
-            "Four-stage analysis in progress"
+            `Stage: ${active}`
           )}
         </p>
       </div>
       {/* 阶段进度指示器 */}
       <div className="flex items-center gap-2 text-xs text-base-content/50">
-        <span className="badge badge-primary badge-xs">1</span>
+        <span className={badgeClass(1)}>1</span>
         <span>Analyzer</span>
         <span>→</span>
-        <span className="badge badge-ghost badge-xs">2</span>
+        <span className={badgeClass(2)}>2</span>
         <span>Deep</span>
         <span>→</span>
-        <span className="badge badge-ghost badge-xs">3</span>
+        <span className={badgeClass(3)}>3</span>
         <span>Writer</span>
         <span>→</span>
-        <span className="badge badge-ghost badge-xs">4</span>
+        <span className={badgeClass(4)}>4</span>
         <span>Critic</span>
       </div>
     </div>
@@ -685,6 +704,7 @@ function NeedsRegenerationState({
  */
 export function ProTraitSection({
   status,
+  stage,
   result,
   error,
   canRegenerate,
@@ -721,7 +741,7 @@ export function ProTraitSection({
             onRegenerate={onRegenerate}
           />
         )}
-        {isGenerating && <GeneratingState />}
+        {isGenerating && <GeneratingState stage={stage} />}
         {status === "done" && result && (
           <ReadyState
             result={result}

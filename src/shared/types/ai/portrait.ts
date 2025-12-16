@@ -452,6 +452,8 @@ export interface ProTraitResult {
 export interface ProTraitStatusResponse {
   /** 当前状态 */
   status: "generating" | "done" | "failed" | null;
+  /** 当前生成阶段（仅在 generating 时返回） */
+  stage?: ProTraitPipelineStage;
   /** Portrait ID */
   portraitId?: string;
   /** 最终文案 */
