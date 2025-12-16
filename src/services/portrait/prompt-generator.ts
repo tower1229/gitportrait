@@ -174,11 +174,11 @@ export class PortraitPromptGenerator {
       };
     } catch (error) {
       console.error("[PromptGenerator] Failed to generate prompt:", error);
-      
+
       if (error instanceof LLMClientError) {
         throw error;
       }
-      
+
       throw new LLMClientError(
         `Prompt generation failed: ${error instanceof Error ? error.message : "Unknown error"}`,
         "unknown",
@@ -237,7 +237,7 @@ export class PortraitPromptGenerator {
     }
 
     let items: AnalysisItem[];
-    
+
     if (typeof analyzerOutput === "string") {
       try {
         items = JSON.parse(analyzerOutput);

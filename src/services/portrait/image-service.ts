@@ -205,7 +205,7 @@ export class PortraitImageService {
     this.r2 = config.R2;
     this.r2PublicUrl = config.R2_PUBLIC_URL;
     this.quotaService = new QuotaService(config.DB);
-    
+
     // Image client config
     this.imageConfig = ImageConfigFactory.createConfig({
       OPENROUTER_API_KEY: config.OPENROUTER_API_KEY,
@@ -279,7 +279,7 @@ export class PortraitImageService {
 
       // Step 4: Generate image prompt (if not cached)
       let imagePrompt = portrait.imagePrompt;
-      
+
       if (!imagePrompt) {
         console.log(`[PortraitImageService] Generating prompt for portrait: ${portrait.id}`);
         await this.updatePortraitStatus(portrait.id, "generating_prompt");
@@ -625,7 +625,7 @@ export class PortraitImageService {
     // 获取用户名（从任意一条记录或单独查询）
     // 这里简化处理，假设用户名在 auth 中可获取
     // 实际使用时需要从 users 表或 auth context 获取
-    
+
     if (request.source === "portraitId" && request.portraitId) {
       // Get specific portrait
       const result = await this.db
@@ -711,7 +711,7 @@ export class PortraitImageService {
         `SELECT github_login FROM users WHERE id = ? LIMIT 1`,
         [userId] as unknown as never[]
       );
-      
+
       if (result.results && result.results.length > 0) {
         const row = result.results[0] as { github_login?: string };
         if (row.github_login) {
@@ -721,7 +721,7 @@ export class PortraitImageService {
     } catch (error) {
       console.warn(`[PortraitImageService] Failed to get username for user ${userId}:`, error);
     }
-    
+
     // Fallback to user ID if username not found
     return userId.slice(0, 8);
   }

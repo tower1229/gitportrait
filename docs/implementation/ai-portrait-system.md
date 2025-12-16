@@ -474,20 +474,20 @@ flowchart TB
         B --> C[Writer]
         C --> D[Critic]
     end
-    
+
     subgraph PortraitData["Portrait 数据"]
         E1[finalText]
         E2[portraitText]
         E3[insightText]
         E4[analyzerOutput]
     end
-    
+
     subgraph ImageGeneration["生图流程"]
         F1[Prompt Generator] -->|"GPT-4o-mini"| F2[生图 Prompt]
         F2 --> F3[Gemini Image Model]
         F3 --> F4[R2 Upload]
     end
-    
+
     ProTraitPipeline --> PortraitData
     PortraitData --> F1
 ```
