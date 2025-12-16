@@ -37,18 +37,6 @@ export function ProTraitSummary({
       <p className="text-sm text-base-content/80 leading-relaxed whitespace-pre-wrap">
         {finalText}
       </p>
-
-      {/* 四阶段完成标记 */}
-      <div className="flex items-center gap-1 mt-4 text-xs text-base-content/40">
-        <span className="badge badge-success badge-xs">✓</span>
-        <span>Analyzer</span>
-        <span className="badge badge-success badge-xs">✓</span>
-        <span>Deep</span>
-        <span className="badge badge-success badge-xs">✓</span>
-        <span>Writer</span>
-        <span className="badge badge-success badge-xs">✓</span>
-        <span>Critic</span>
-      </div>
     </div>
   );
 }
