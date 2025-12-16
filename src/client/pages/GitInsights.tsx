@@ -252,7 +252,7 @@ export default function GitInsightsPage() {
               portraitQuota={portrait.quota}
               isPortraitGenerating={portrait.isGenerating}
               portraitStatus={portrait.currentStatus}
-              portraitImageUrl={portrait.currentImageUrl}
+              portraitImageUrl={portrait.currentImageUrl || proTrait.status?.imageUrl}
               portraitError={portrait.generationError}
               onGenerateImage={handleGenerateImage}
               onRegenerateImage={handleRegenerateImage}

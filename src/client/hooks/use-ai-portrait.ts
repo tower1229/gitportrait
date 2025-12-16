@@ -21,6 +21,7 @@ export interface ProTraitStatus {
   status: ProTraitStatusResponse["status"];
   portraitId?: string;
   finalText?: string;
+  imageUrl?: string;
   error?: string;
   canRegenerate: boolean;
   nextRegenerateAt?: number;
@@ -85,6 +86,7 @@ export function useAIProTrait(
         status: response.status,
         portraitId: response.portraitId,
         finalText: response.finalText,
+        imageUrl: response.imageUrl,
         error: response.error,
         canRegenerate: response.canRegenerate ?? false,
         nextRegenerateAt: response.nextRegenerateAt,

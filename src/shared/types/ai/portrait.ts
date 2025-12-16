@@ -456,6 +456,8 @@ export interface ProTraitStatusResponse {
   portraitId?: string;
   /** 最终文案 */
   finalText?: string;
+  /** 已生成的图片 URL */
+  imageUrl?: string;
   /** 错误信息 */
   error?: string;
   /** 是否可以重新生成 */

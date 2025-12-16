@@ -277,8 +277,10 @@ function AIPortraitTab({
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   // Determine current state
-  const isDone = currentStatus === "done" && currentImageUrl;
-  const isFailed = currentStatus === "failed";
+  // If we have an image URL, show it regardless of currentStatus (for page refresh scenarios)
+  const hasImage = !!currentImageUrl;
+  const isDone = hasImage || (currentStatus === "done" && currentImageUrl);
+  const isFailed = currentStatus === "failed" && !hasImage;
   const isInProgress = isGenerating || currentStatus === "generating_image" || currentStatus === "uploading";
 
   // Handle generate
@@ -583,20 +585,45 @@ function FailedState({
 /**
  * 空状态组件
  */
-function EmptyState() {
+function EmptyState({
+  isTriggering,
+  onRegenerate,
+}: {
+  isTriggering: boolean;
+  onRegenerate?: () => void;
+}) {
   const { t } = useTranslation();
 
   return (
-    <div className="flex flex-col items-center justify-center py-6 text-center">
-      <div className="text-base-content/30 mb-2">
+    <div className="flex flex-col items-center justify-center py-6 gap-4 text-center">
+      <div className="text-base-content/30">
         <SparklesIcon />
       </div>
       <p className="text-sm text-base-content/50">
         {t(
           "portrait.empty",
-          "AI ProTrait will be generated when your data refreshes"
+          "Generate your personalized AI analysis"
         )}
       </p>
+      {onRegenerate && (
+        <button
+          className="btn btn-primary btn-sm"
+          onClick={onRegenerate}
+          disabled={isTriggering}
+        >
+          {isTriggering ? (
+            <>
+              <span className="loading loading-spinner loading-xs"></span>
+              {t("portrait.generating", "Generating...")}
+            </>
+          ) : (
+            <>
+              <SparklesIcon />
+              {t("portrait.generate", "Generate ProTrait")}
+            </>
+          )}
+        </button>
+      )}
     </div>
   );
 }
@@ -688,7 +715,12 @@ export function ProTraitSection({
         </h3>
 
         {/* 状态渲染 */}
-        {status === null && <EmptyState />}
+        {status === null && (
+          <EmptyState
+            isTriggering={isTriggering}
+            onRegenerate={onRegenerate}
+          />
+        )}
         {isGenerating && <GeneratingState />}
         {status === "done" && result && (
           <ReadyState

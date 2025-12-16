@@ -170,6 +170,11 @@ export class ProTraitService {
       response.finalText = portrait.finalText;
     }
 
+    // 如果有已生成的图片，添加到响应
+    if (portrait.imageUrl) {
+      response.imageUrl = portrait.imageUrl;
+    }
+
     if (portrait.status === "failed" && portrait.errorMessage) {
       response.error = portrait.errorMessage;
     }
