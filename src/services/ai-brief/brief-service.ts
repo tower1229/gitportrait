@@ -25,7 +25,8 @@ export type BriefStatus =
   | "generating_image"
   | "uploading"
   | "done"
-  | "failed";
+  | "failed"
+  | null; // null means no record exists
 
 /**
  * Brief data from database (bilingual)
@@ -70,6 +71,11 @@ export interface BriefStatusResponse {
 }
 
 /**
+ * Timeout for stuck "generating" briefs (5 minutes)
+ */
+const GENERATING_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
  * Brief Service
  *
  * Handles:
@@ -88,6 +94,10 @@ export class BriefService {
 
   /**
    * Get current brief status for a user
+   *
+   * Features:
+   * - Auto-detects and fixes stuck "generating" status (>5min timeout)
+   * - Returns null status when no record exists (instead of "generating")
    */
   async getStatus(
     userId: string,
@@ -115,13 +125,41 @@ export class BriefService {
       await this.checkRegenerateEligibility(userId, isPro);
 
     if (!brief) {
-      // 注意: 没有记录时返回 "generating" 是为了让前端显示等待状态
-      // 但这需要配合 GitHub 数据刷新触发 AI Brief 生成
+      // No record exists - return null status instead of "generating"
+      // This allows frontend to show "not started" state instead of infinite "generating"
       console.log(
-        `[BriefService] No brief record found, returning 'generating' status (需要触发数据刷新)`
+        `[BriefService] No brief record found, returning null status`
       );
       return {
-        status: "generating",
+        status: null,
+        canRegenerate,
+        nextRegenerateAt,
+      };
+    }
+
+    // Check for stuck "generating" status
+    const now = Date.now();
+    const age = now - brief.createdAt;
+
+    if (brief.status === "generating" && age > GENERATING_TIMEOUT_MS) {
+      // Auto-fix stuck generating status
+      console.log(
+        `[BriefService] Detected stuck "generating" status (age=${age}ms), auto-marking as failed`
+      );
+      await this.db
+        .update(aiPortraits)
+        .set({
+          status: "failed",
+          errorMessage: "Generation timed out (auto-detected)",
+          updatedAt: now,
+        })
+        .where(eq(aiPortraits.id, brief.id));
+
+      // Return failed status
+      return {
+        status: "failed",
+        portraitId: brief.id,
+        error: "Generation timed out (auto-detected)",
         canRegenerate,
         nextRegenerateAt,
       };
@@ -189,9 +227,6 @@ export class BriefService {
 
     const latestBrief = briefs[0];
     const now = Date.now();
-
-    // Timeout for stuck "generating" briefs (5 minutes)
-    const GENERATING_TIMEOUT_MS = 5 * 60 * 1000;
 
     if (latestBrief) {
       console.log(
@@ -303,6 +338,8 @@ export class BriefService {
 
   /**
    * Run pipeline and update database
+   *
+   * Enhanced error handling ensures all exception paths update status correctly.
    */
   private async runPipeline(
     briefId: string,
@@ -310,64 +347,143 @@ export class BriefService {
   ): Promise<void> {
     console.log(`[BriefService] Starting pipeline for briefId: ${briefId}`);
 
+    let client: ILLMClient | null = null;
+
     try {
-      // Create LLM client
+      // Step 1: Create LLM client
       console.log(
         `[BriefService] Creating LLM client with provider: ${this.config.llm.provider}`
       );
-      const client = LLMClientFactory.createPrimary(this.config);
-      console.log(`[BriefService] LLM client created successfully`);
+      try {
+        client = LLMClientFactory.createPrimary(this.config);
+        console.log(`[BriefService] LLM client created successfully`);
+      } catch (clientError) {
+        console.error(
+          `[BriefService] Failed to create LLM client for briefId: ${briefId}`,
+          clientError
+        );
+        await this.updateBriefStatus(
+          briefId,
+          "failed",
+          `Failed to create LLM client: ${
+            clientError instanceof Error ? clientError.message : "Unknown error"
+          }`
+        );
+        return;
+      }
 
-      // Run pipeline
+      // Step 2: Run pipeline
       console.log(`[BriefService] Starting pipeline execution...`);
-      const orchestrator = new PipelineOrchestrator(client);
-      const result = await orchestrator.execute(input);
-      console.log(
-        `[BriefService] Pipeline completed with status: ${result.status}`
-      );
+      try {
+        const orchestrator = new PipelineOrchestrator(client);
+        const result = await orchestrator.execute(input);
+        console.log(
+          `[BriefService] Pipeline completed with status: ${result.status}`
+        );
 
-      if (result.status === "success" && result.writer) {
-        // Update brief with bilingual results
-        await this.db
-          .update(aiPortraits)
-          .set({
+        if (result.status === "success" && result.writer) {
+          // Update brief with bilingual results
+          await this.updateBriefStatus(briefId, "ready_prompt", null, {
             tagline: result.writer.tagline.en,
             taglineZh: result.writer.tagline.zh,
             why: result.writer.why.en,
             whyZh: result.writer.why.zh,
             imagePrompt: result.writer.imagePrompt,
             promptVersion: result.writer.promptVersion,
-            status: "ready_prompt",
-            updatedAt: Date.now(),
-          })
-          .where(eq(aiPortraits.id, briefId));
-      } else {
-        // Mark as failed
-        await this.db
-          .update(aiPortraits)
-          .set({
-            status: "failed",
-            errorMessage: result.error || "Unknown error",
-            updatedAt: Date.now(),
-          })
-          .where(eq(aiPortraits.id, briefId));
+          });
+        } else {
+          // Mark as failed with error message
+          await this.updateBriefStatus(
+            briefId,
+            "failed",
+            result.error || "Pipeline execution failed with unknown error"
+          );
+        }
+      } catch (pipelineError) {
+        console.error(
+          `[BriefService] Pipeline execution failed for briefId: ${briefId}`,
+          pipelineError
+        );
+        await this.updateBriefStatus(
+          briefId,
+          "failed",
+          `Pipeline execution error: ${
+            pipelineError instanceof Error
+              ? pipelineError.message
+              : "Unknown error"
+          }`
+        );
       }
     } catch (error) {
+      // Catch-all for any unexpected errors
       console.error(
-        `[BriefService] Pipeline failed for briefId: ${briefId}`,
+        `[BriefService] Unexpected error in runPipeline for briefId: ${briefId}`,
         error
       );
-      // Mark as failed
-      await this.db
-        .update(aiPortraits)
-        .set({
-          status: "failed",
-          errorMessage:
-            error instanceof Error ? error.message : "Unknown error",
-          updatedAt: Date.now(),
-        })
-        .where(eq(aiPortraits.id, briefId));
+      try {
+        await this.updateBriefStatus(
+          briefId,
+          "failed",
+          `Unexpected error: ${
+            error instanceof Error ? error.message : "Unknown error"
+          }`
+        );
+      } catch (updateError) {
+        // Last resort: log but don't throw
+        console.error(
+          `[BriefService] CRITICAL: Failed to update status for briefId: ${briefId}`,
+          updateError
+        );
+      }
     }
+  }
+
+  /**
+   * Helper method to update brief status safely
+   */
+  private async updateBriefStatus(
+    briefId: string,
+    status: BriefStatus,
+    errorMessage: string | null,
+    briefData?: {
+      tagline: string;
+      taglineZh?: string;
+      why?: string;
+      whyZh?: string;
+      imagePrompt: string;
+      promptVersion: string;
+    }
+  ): Promise<void> {
+    // Build update object with proper typing
+    const baseUpdate = {
+      status,
+      updatedAt: Date.now(),
+      ...(errorMessage !== null && { errorMessage }),
+    };
+
+    // Merge brief data if provided
+    const updateData = briefData
+      ? {
+          ...baseUpdate,
+          tagline: briefData.tagline,
+          taglineZh: briefData.taglineZh || null,
+          why: briefData.why || null,
+          whyZh: briefData.whyZh || null,
+          imagePrompt: briefData.imagePrompt,
+          promptVersion: briefData.promptVersion,
+        }
+      : baseUpdate;
+
+    await this.db
+      .update(aiPortraits)
+      .set(updateData)
+      .where(eq(aiPortraits.id, briefId));
+
+    console.log(
+      `[BriefService] Updated brief ${briefId} status to ${status}${
+        errorMessage ? ` with error: ${errorMessage}` : ""
+      }`
+    );
   }
 
   /**

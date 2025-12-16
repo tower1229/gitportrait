@@ -15,7 +15,7 @@ import { StreamingService } from "../../services/ai-brief/streaming";
 import { SubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, HttpStatus } from "../utils/response";
 import { drizzle } from "drizzle-orm/d1";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { aiPortraits } from "../../services/db/schema";
 
 // =================================================================
@@ -494,35 +494,77 @@ ai.post("/brief/trigger", authMiddleware, async (c) => {
 /**
  * POST /api/ai/brief/reset - Reset stuck brief (DEBUG only)
  *
- * Resets a stuck "generating" brief to "failed" so a new one can be created.
+ * Resets stuck or problematic brief records to "failed" so a new one can be created.
+ *
+ * Query parameters:
+ * - `all` (optional): If "true", resets all brief records regardless of status.
+ *                     Otherwise, only resets "generating" status records.
+ *
  * For local debugging only.
  */
 ai.post("/brief/reset", authMiddleware, async (c) => {
   try {
     const { user } = c.get("auth");
+    const resetAll = c.req.query("all") === "true";
 
-    console.log(`[AI Brief Debug] Resetting stuck brief for user ${user.id}`);
+    console.log(
+      `[AI Brief Debug] Resetting brief for user ${user.id}, resetAll=${resetAll}`
+    );
 
     const db = drizzle(c.env.DB);
+    const now = Date.now();
 
-    // Update any "generating" briefs to "failed"
-    await db
+    // Get current brief records
+    const existingBriefs = await db
+      .select()
+      .from(aiPortraits)
+      .where(eq(aiPortraits.userId, user.id));
+
+    console.log(
+      `[AI Brief Debug] Found ${existingBriefs.length} brief record(s) for user ${user.id}`
+    );
+
+    if (existingBriefs.length === 0) {
+      return c.json({
+        success: true,
+        message: "No brief records found to reset.",
+      });
+    }
+
+    // Build where condition based on resetAll flag
+    const whereCondition = resetAll
+      ? eq(aiPortraits.userId, user.id)
+      : and(
+          eq(aiPortraits.userId, user.id),
+          eq(aiPortraits.status, "generating")
+        );
+
+    // Update records based on condition
+    const result = await db
       .update(aiPortraits)
       .set({
         status: "failed",
-        errorMessage: "Manually reset for debugging",
-        updatedAt: Date.now(),
+        errorMessage: resetAll
+          ? "Manually reset for debugging (all records)"
+          : "Manually reset for debugging (stuck generating)",
+        updatedAt: now,
       })
-      .where(eq(aiPortraits.userId, user.id));
+      .where(whereCondition);
+    const affectedCount = existingBriefs.filter((b) =>
+      resetAll ? true : b.status === "generating"
+    ).length;
 
-    console.log(`[AI Brief Debug] Brief reset completed for user ${user.id}`);
+    console.log(
+      `[AI Brief Debug] Brief reset completed for user ${user.id}, affected ${affectedCount} record(s)`
+    );
 
     return c.json({
       success: true,
-      message: "Brief reset completed. You can now trigger a new generation.",
+      message: `Brief reset completed. ${affectedCount} record(s) marked as failed. You can now trigger a new generation.`,
+      affectedCount,
     });
   } catch (error) {
-    console.error("Brief reset failed:", error);
+    console.error("[AI Brief Debug] Brief reset failed:", error);
     return errorResponse(
       c,
       HttpStatus.INTERNAL_SERVER_ERROR,
