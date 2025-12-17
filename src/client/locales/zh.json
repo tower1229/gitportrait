@@ -270,28 +270,6 @@
     "freePlan": "免费版",
     "proPlan": "专业版"
   },
-  "aibrief": {
-    "title": "AI 简报",
-    "generating": {
-      "title": "正在生成 AI 简报...",
-      "description": "正在分析您的 GitHub 档案"
-    },
-    "tagline": {
-      "label": "AI 标语"
-    },
-    "imagePrompt": {
-      "label": "图像提示词"
-    },
-    "failed": {
-      "title": "生成失败",
-      "description": "出了点问题，请重试。"
-    },
-    "empty": "AI 简报将在您的数据刷新时生成",
-    "regenerate": "重新生成 AI 简报",
-    "regenerating": "正在重新生成...",
-    "retry": "重试",
-    "retrying": "正在重试..."
-  },
   "aidraw": {
     "title": "AI 画像",
     "generateImage": "生成图片",

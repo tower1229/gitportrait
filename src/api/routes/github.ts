@@ -11,12 +11,8 @@ import {
   createGitHubService,
   createGitHubExtendedService,
 } from "../../services/github";
-import { BriefService } from "../../services/ai-brief/brief-service";
-import type {
-  GitHubUserInput,
-  MultiDimensionScoreInput,
-  PipelineInput,
-} from "../../services/ai-brief/pipeline/types";
+import { ProTraitService } from "../../services/ai-portrait/portrait-service";
+import type { ProTraitPipelineInput } from "@/shared/types/ai/portrait";
 import {
   errorResponse,
   errorWithSuccess,
@@ -174,83 +170,61 @@ github.post("/data", authMiddleware, async (c) => {
       );
     }
 
-    // Trigger AI brief generation silently after data refresh
+    // Trigger AI ProTrait generation silently after data refresh
     // This runs in the background and doesn't block the response
-    console.log(`[GitHub Refresh] Checking if AI Brief should be triggered...`);
-    console.log(
-      `[GitHub Refresh] userData exists: ${!!result.data
-        ?.userData}, scores exists: ${!!result.data?.multiDimensionScore}`
-    );
-    if (result.data?.userData && result.data?.multiDimensionScore) {
-      console.log(
-        `[GitHub Refresh] Preparing to trigger AI Brief for user: ${user.id}`
-      );
+    if (result.data?.userData) {
       try {
-        const userData: GitHubUserInput = {
-          login: result.data.userData.login,
-          name: result.data.userData.name || undefined,
-          bio: result.data.userData.bio || undefined,
-          location: result.data.userData.location || undefined,
-          blog: result.data.userData.blog || undefined,
-          publicRepos: result.data.userData.publicRepos,
-          followers: result.data.userData.followers,
-          following: result.data.userData.following,
-          totalStars: result.data.userData.totalStars,
-          totalForks: result.data.userData.totalForks,
-          commits: result.data.userData.commits,
-          pullRequests: result.data.userData.pullRequests,
-          issues: result.data.userData.issues,
-          reviews: result.data.userData.reviews,
-          contributedRepos: result.data.userData.contributedRepos,
-          languageStats: result.data.userData.languageStats
-            ? typeof result.data.userData.languageStats === "string"
-              ? JSON.parse(result.data.userData.languageStats)
-              : result.data.userData.languageStats
-            : undefined,
-          userCreatedAt: result.data.userData.createdAt,
-        };
-
-        const scores: MultiDimensionScoreInput = {
-          commitScore: result.data.multiDimensionScore.commitScore,
-          collaborationScore:
-            result.data.multiDimensionScore.collaborationScore,
-          influenceScore: result.data.multiDimensionScore.influenceScore,
-          explorationScore: result.data.multiDimensionScore.explorationScore,
-          overallGrade: result.data.multiDimensionScore.overallGrade,
-          totalScore: result.data.multiDimensionScore.totalScore,
-        };
-
-        const briefService = new BriefService(c.env.DB, c.env);
-        const pipelineInput: PipelineInput = { userData, scores, locale: "en" };
-
-        // Use waitUntil to ensure pipeline completes in background.
-        // This is critical for Cloudflare Workers - without waitUntil,
-        // the Worker may terminate before the async pipeline finishes.
-        c.executionCtx.waitUntil(
-          briefService
-            .trigger(
-              user.id,
-              pipelineInput,
-              "data_refresh",
-              false, // syncMode = false (do not block request)
-              c.executionCtx.waitUntil.bind(c.executionCtx)
-            )
-            .then((result) => {
-              console.log(
-                `[GitHub Data Refresh] AI Brief completed: status=${result.status}, briefId=${result.briefId}`
-              );
-            })
-            .catch((err) => {
-              console.error("AI Brief trigger failed:", err);
-            })
-        );
-
         console.log(
-          `[GitHub Data Refresh] AI Brief triggered for user ${user.id}`
+          `[GitHub Refresh] Preparing to trigger AI ProTrait for user: ${user.id}`
         );
-      } catch (briefError) {
+        const extendedService = createGitHubExtendedService(
+          c.env.DB,
+          c.env.KV,
+          c.env.GITHUB_TOKENS
+        );
+        const extendedData = await extendedService.getExtendedData(user.id);
+
+        if (extendedData) {
+          const portraitService = new ProTraitService(c.env.DB, c.env);
+          const portraitInput: ProTraitPipelineInput = {
+            userData: result.data.userData,
+            extendedData,
+            locale: "en",
+          };
+
+          // Use waitUntil to ensure pipeline completes in background.
+          // This is critical for Cloudflare Workers - without waitUntil,
+          // the Worker may terminate before the async pipeline finishes.
+          c.executionCtx.waitUntil(
+            portraitService
+              .trigger(
+                user.id,
+                portraitInput,
+                "data_refresh",
+                false, // syncMode = false (do not block request)
+                c.executionCtx.waitUntil.bind(c.executionCtx)
+              )
+              .then((portraitResult) => {
+                console.log(
+                  `[GitHub Data Refresh] AI ProTrait completed: status=${portraitResult.status}, portraitId=${portraitResult.portraitId}`
+                );
+              })
+              .catch((err) => {
+                console.error("AI ProTrait trigger failed:", err);
+              })
+          );
+
+          console.log(
+            `[GitHub Data Refresh] AI ProTrait triggered for user ${user.id}`
+          );
+        } else {
+          console.log(
+            `[GitHub Refresh] No extendedData available, skipping ProTrait trigger for user: ${user.id}`
+          );
+        }
+      } catch (portraitError) {
         // Log but don't fail the data refresh
-        console.error("AI Brief trigger setup failed:", briefError);
+        console.error("AI ProTrait trigger setup failed:", portraitError);
       }
     }
 

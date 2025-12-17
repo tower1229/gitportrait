@@ -323,19 +323,10 @@ export class ProTraitService {
         }
       }
 
-      // Case 2: 已完成
+      // Case 2: 已完成 - 仍然允许重新生成（数据刷新或手动触发）
       if (latestPortrait.status === "done" && latestPortrait.finalText) {
-        if (reason === "data_refresh") {
-          console.log(
-            `[ProTraitService] Valid portrait exists, skipping auto-refresh`
-          );
-          return {
-            status: latestPortrait.status as ProTraitStatus,
-            portraitId: latestPortrait.id,
-          };
-        }
         console.log(
-          `[ProTraitService] Manual regeneration requested, proceeding...`
+          `[ProTraitService] Previous portrait exists (${reason}), proceeding with new generation...`
         );
       }
 
