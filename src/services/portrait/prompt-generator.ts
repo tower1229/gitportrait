@@ -9,8 +9,8 @@
  * 3. 输出符合 Gemini 生图模型要求的 prompt
  */
 
-import type { ILLMClient, ChatMessage, AIBriefConfig } from "../ai-brief/clients";
-import { LLMClientFactory, LLMClientError } from "../ai-brief/clients";
+import type { ILLMClient, ChatMessage, AIBriefConfig } from "../llm-clients/clients";
+import { LLMClientFactory, LLMClientError } from "../llm-clients/clients";
 
 // =================================================================
 // Types
@@ -181,7 +181,7 @@ export class PortraitPromptGenerator {
 
       throw new LLMClientError(
         `Prompt generation failed: ${error instanceof Error ? error.message : "Unknown error"}`,
-        "unknown",
+        this.config.llmConfig.llm.provider,
         "prompt_generation_error",
         false
       );

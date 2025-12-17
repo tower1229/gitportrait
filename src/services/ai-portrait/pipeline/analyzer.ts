@@ -6,7 +6,7 @@
  * - 2 项 LLM 分析
  */
 
-import type { ILLMClient } from "../../ai-brief/clients/types";
+import type { ILLMClient } from "../../llm-clients/clients/types";
 import { ProTraitBaseModule } from "./base-module";
 import type {
   ProTraitPipelineInput,

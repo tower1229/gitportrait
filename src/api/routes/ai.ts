@@ -4,7 +4,7 @@ import type { Bindings } from "../../worker/index";
 import {
   AIConfigFactory,
   LLMClientFactory,
-} from "../../services/ai-brief";
+} from "../../services/llm-clients";
 import { ProTraitService } from "../../services/ai-portrait/portrait-service";
 import type { ProTraitPipelineInput } from "../../services/ai-portrait";
 import { SubscriptionService } from "../../services/stripe/subscription";

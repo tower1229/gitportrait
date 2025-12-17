@@ -11,8 +11,8 @@
  * - Progress reporting: callback-based progress updates
  */
 
-import type { ILLMClient, ChatOptions, ChatResponse } from "../../ai-brief/clients/types";
-import { LLMClientError } from "../../ai-brief/clients/types";
+import type { ILLMClient, ChatOptions, ChatResponse } from "../../llm-clients/clients/types";
+import { LLMClientError } from "../../llm-clients/clients/types";
 import type {
   ProTraitPipelineStage,
   ProTraitProgressCallback,

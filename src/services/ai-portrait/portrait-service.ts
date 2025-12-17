@@ -9,7 +9,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, desc } from "drizzle-orm";
 import { aiPortraits, userQuotas } from "../db/schema";
-import type { AIBriefConfig, ILLMClient } from "../ai-brief/clients/types";
+import type { AIBriefConfig, ILLMClient } from "../llm-clients/clients/types";
 import type {
   ProTraitPipelineInput,
   ProTraitResult,
@@ -17,9 +17,9 @@ import type {
   ProTraitDetailResponse,
 } from "@/shared/types/ai/portrait";
 import { ProTraitOrchestrator } from "./pipeline/orchestrator";
-import { LLMClientFactory } from "../ai-brief/clients/factory";
-import { AIConfigFactory } from "../ai-brief/config";
-import type { AIBindings } from "../ai-brief/clients/types";
+import { LLMClientFactory } from "../llm-clients/clients/factory";
+import { AIConfigFactory } from "../llm-clients/config";
+import type { AIBindings } from "../llm-clients/clients/types";
 
 /**
  * ProTrait 状态值

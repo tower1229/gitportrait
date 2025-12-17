@@ -3,7 +3,11 @@ import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, desc, sql } from "drizzle-orm";
-import { shareLinks, shareLinkPvDaily, shareLinkPvTotal } from "../../services/db/schema";
+import {
+  shareLinks,
+  shareLinkPvDaily,
+  shareLinkPvTotal,
+} from "../../services/db/schema";
 import { createUserDataService } from "../../services/user-data-service";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 import { normalizePlanId } from "../../shared/constants/subscription";
@@ -128,10 +132,6 @@ function parseRangeDays(range: AnalyticsRange): number {
       return 7;
     case "30d":
       return 30;
-    case "90d":
-      return 90;
-    case "365d":
-      return 365;
   }
 }
 
@@ -230,22 +230,22 @@ share.get("/links", authMiddleware, async (c) => {
       }
     }
 
-      return c.json({
-        success: true,
-        links: activeLinks.map((link) => ({
-          id: link.id,
-          linkToken: link.linkToken,
-          shareLink: `${c.env.APP_URL}/shared/${link.linkToken}`,
-          templateType: link.templateType,
-          backgroundId: link.backgroundId,
-          expiresAt: link.expiresAt,
-          createdAt: link.createdAt,
-          backgroundUpdatedAt: link.backgroundUpdatedAt,
-          isActive: link.expiresAt > now,
-        })),
-        totalCount: links.length,
-        activeCount: activeLinks.length,
-      });
+    return c.json({
+      success: true,
+      links: activeLinks.map((link) => ({
+        id: link.id,
+        linkToken: link.linkToken,
+        shareLink: `${c.env.APP_URL}/shared/${link.linkToken}`,
+        templateType: link.templateType,
+        backgroundId: link.backgroundId,
+        expiresAt: link.expiresAt,
+        createdAt: link.createdAt,
+        backgroundUpdatedAt: link.backgroundUpdatedAt,
+        isActive: link.expiresAt > now,
+      })),
+      totalCount: links.length,
+      activeCount: activeLinks.length,
+    });
   } catch (error) {
     return handleError(c, error, "Failed to list share links");
   }
@@ -388,18 +388,25 @@ share.get("/analytics", authMiddleware, async (c) => {
         count: sql<number>`count(*)`.mapWith(Number),
       })
       .from(shareLinks)
-      .where(and(eq(shareLinks.userId, user.id), sql`${shareLinks.expiresAt} > ${now}`))
+      .where(
+        and(
+          eq(shareLinks.userId, user.id),
+          sql`${shareLinks.expiresAt} > ${now}`
+        )
+      )
       .get();
 
     const activeLinksCount = activeLinksCountRow?.count ?? 0;
 
     // Overall totals (current vs previous period) from pv_daily
-    const curTotalExpr = sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${fromUtc} and ${shareLinkPvDaily.dateUtc} <= ${toUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
-      Number
-    );
-    const prevTotalExpr = sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${prevFromUtc} and ${shareLinkPvDaily.dateUtc} <= ${prevToUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
-      Number
-    );
+    const curTotalExpr =
+      sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${fromUtc} and ${shareLinkPvDaily.dateUtc} <= ${toUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
+        Number
+      );
+    const prevTotalExpr =
+      sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${prevFromUtc} and ${shareLinkPvDaily.dateUtc} <= ${prevToUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
+        Number
+      );
 
     const totalsRow = await db
       .select({
@@ -422,7 +429,9 @@ share.get("/analytics", authMiddleware, async (c) => {
     const seriesRows = await db
       .select({
         dateUtc: shareLinkPvDaily.dateUtc,
-        pv: sql<number>`coalesce(sum(${shareLinkPvDaily.pvCount}), 0)`.mapWith(Number),
+        pv: sql<number>`coalesce(sum(${shareLinkPvDaily.pvCount}), 0)`.mapWith(
+          Number
+        ),
       })
       .from(shareLinkPvDaily)
       .where(
@@ -437,12 +446,14 @@ share.get("/analytics", authMiddleware, async (c) => {
     const series = buildDateSeriesFilled(fromUtc, toUtc, seriesRows);
 
     // Top links (pvTotal + prevPvTotal) based on pv_daily
-    const curPvExpr = sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${fromUtc} and ${shareLinkPvDaily.dateUtc} <= ${toUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
-      Number
-    );
-    const prevPvExpr = sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${prevFromUtc} and ${shareLinkPvDaily.dateUtc} <= ${prevToUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
-      Number
-    );
+    const curPvExpr =
+      sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${fromUtc} and ${shareLinkPvDaily.dateUtc} <= ${toUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
+        Number
+      );
+    const prevPvExpr =
+      sql<number>`coalesce(sum(case when ${shareLinkPvDaily.dateUtc} >= ${prevFromUtc} and ${shareLinkPvDaily.dateUtc} <= ${prevToUtc} then ${shareLinkPvDaily.pvCount} else 0 end), 0)`.mapWith(
+        Number
+      );
 
     const topLinkRows = await db
       .select({
@@ -495,7 +506,12 @@ share.get("/analytics", authMiddleware, async (c) => {
       const link = await db
         .select({ id: shareLinks.id })
         .from(shareLinks)
-        .where(and(eq(shareLinks.userId, user.id), eq(shareLinks.linkToken, linkToken)))
+        .where(
+          and(
+            eq(shareLinks.userId, user.id),
+            eq(shareLinks.linkToken, linkToken)
+          )
+        )
         .get();
 
       if (!link) {
@@ -505,7 +521,9 @@ share.get("/analytics", authMiddleware, async (c) => {
       const linkSeriesRows = await db
         .select({
           dateUtc: shareLinkPvDaily.dateUtc,
-          pv: sql<number>`coalesce(sum(${shareLinkPvDaily.pvCount}), 0)`.mapWith(Number),
+          pv: sql<number>`coalesce(sum(${shareLinkPvDaily.pvCount}), 0)`.mapWith(
+            Number
+          ),
         })
         .from(shareLinkPvDaily)
         .where(
@@ -539,7 +557,8 @@ share.get("/analytics", authMiddleware, async (c) => {
       const linkPrevTotalPv = linkTotalsRow?.prevTotalPv ?? 0;
 
       const last7FromCandidate = addDaysUtc(toUtc, -6);
-      const last7From = last7FromCandidate < fromUtc ? fromUtc : last7FromCandidate;
+      const last7From =
+        last7FromCandidate < fromUtc ? fromUtc : last7FromCandidate;
       const last7dPv = linkSeries
         .filter((p) => p.dateUtc >= last7From)
         .reduce((sum, p) => sum + p.pv, 0);
@@ -564,7 +583,11 @@ share.get("/:token", optionalAuthMiddleware, async (c) => {
   const { token } = c.req.param();
 
   // Skip if token matches reserved paths (fallback safety check)
-  if (["links", "stats", "analytics", "validate", "create", "user"].includes(token)) {
+  if (
+    ["links", "stats", "analytics", "validate", "create", "user"].includes(
+      token
+    )
+  ) {
     return c.notFound();
   }
 

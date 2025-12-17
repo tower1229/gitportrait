@@ -7,7 +7,7 @@
  * 3. Writer -> 机灵鬼角色文案生成
  */
 
-import type { ILLMClient } from "../../ai-brief/clients/types";
+import type { ILLMClient } from "../../llm-clients/clients/types";
 import type {
   ProTraitPipelineInput,
   ProTraitPipelineOutput,

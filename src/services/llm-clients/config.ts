@@ -1,5 +1,5 @@
 /**
- * AI Brief - Configuration Factory
+ * LLM Clients - Configuration Factory
  *
  * Converts Cloudflare Worker bindings (c.env) to LLM configuration.
  * All configuration is injected via dependency injection - NO process.env.

@@ -5,7 +5,7 @@
  * 机灵鬼角色，生成独特视角的开发者描述
  */
 
-import type { ILLMClient } from "../../ai-brief/clients/types";
+import type { ILLMClient } from "../../llm-clients/clients/types";
 import { ProTraitBaseModule } from "./base-module";
 import type {
   ProTraitWriterOutput,

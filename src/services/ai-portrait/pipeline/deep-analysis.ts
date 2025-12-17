@@ -6,7 +6,7 @@
  * - 凝视分析（Gaze）：基于洞见生成人物画像
  */
 
-import type { ILLMClient } from "../../ai-brief/clients/types";
+import type { ILLMClient } from "../../llm-clients/clients/types";
 import { ProTraitBaseModule } from "./base-module";
 import type {
   ProTraitDeepAnalysisOutput,

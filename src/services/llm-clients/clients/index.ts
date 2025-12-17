@@ -1,5 +1,5 @@
 /**
- * AI Brief - LLM & Image Clients Module
+ * LLM Clients - LLM & Image Clients Module
  *
  * Exports all LLM and Image client types and implementations.
  */

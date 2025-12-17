@@ -30,8 +30,8 @@ import {
   LLMClientError,
   type AIImageConfig,
   type AIBriefConfig,
-} from "../ai-brief/clients";
-import { AIConfigFactory } from "../ai-brief/config";
+} from "../llm-clients/clients";
+import { AIConfigFactory } from "../llm-clients/config";
 import type {
   D1DatabaseLike,
   KVNamespaceLike,

@@ -5,14 +5,14 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
-import { LLMClientFactory } from "@/services/ai-brief/clients/factory";
-import { OpenRouterClient } from "@/services/ai-brief/clients/openrouter";
-import { AIGatewayClient } from "@/services/ai-brief/clients/aigateway";
-import { LLMClientError } from "@/services/ai-brief/clients/types";
+import { LLMClientFactory } from "@/services/llm-clients/clients/factory";
+import { OpenRouterClient } from "@/services/llm-clients/clients/openrouter";
+import { AIGatewayClient } from "@/services/llm-clients/clients/aigateway";
+import { LLMClientError } from "@/services/llm-clients/clients/types";
 import type {
   LLMConfig,
   AIBriefConfig,
-} from "@/services/ai-brief/clients/types";
+} from "@/services/llm-clients/clients/types";
 
 describe("LLMClientFactory", () => {
   const openRouterConfig: LLMConfig = {

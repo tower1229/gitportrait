@@ -24,6 +24,7 @@ import {
   ChevronRight,
   Check,
   Loader2,
+  AlertTriangle,
 } from "lucide-react";
 import { usePortraitManagerStore } from "../../stores/portrait-manager-store";
 import { usePortrait, type PortraitDetailItem } from "../../hooks/use-portrait";
@@ -100,7 +101,7 @@ export function PortraitDetailDrawer() {
         type="checkbox"
         className="drawer-toggle"
         checked={isDrawerOpen}
-        onChange={() => {}}
+        onChange={() => { }}
       />
       <div className="drawer-side">
         <label

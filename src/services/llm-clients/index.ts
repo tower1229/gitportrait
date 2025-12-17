@@ -1,8 +1,8 @@
 /**
- * AI Brief Service
+ * LLM Clients Service
  *
- * Shared AI infrastructure including LLM clients and configuration.
- * Pipeline modules have been moved to ai-portrait service.
+ * Shared AI infrastructure including LLM clients, image generation clients,
+ * and configuration management.
  */
 
 // Configuration

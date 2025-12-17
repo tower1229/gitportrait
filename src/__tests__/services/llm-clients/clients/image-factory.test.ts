@@ -8,14 +8,14 @@ import { describe, it, expect, vi } from "vitest";
 import {
   ImageClientFactory,
   ImageConfigFactory,
-} from "@/services/ai-brief/clients/image-factory";
-import { OpenRouterImageClient } from "@/services/ai-brief/clients/openrouter-image";
-import { AIGatewayImageClient } from "@/services/ai-brief/clients/aigateway-image";
-import { ImageClientError } from "@/services/ai-brief/clients/image-types";
+} from "@/services/llm-clients/clients/image-factory";
+import { OpenRouterImageClient } from "@/services/llm-clients/clients/openrouter-image";
+import { AIGatewayImageClient } from "@/services/llm-clients/clients/aigateway-image";
+import { ImageClientError } from "@/services/llm-clients/clients/image-types";
 import type {
   ImageConfig,
   AIImageConfig,
-} from "@/services/ai-brief/clients/image-types";
+} from "@/services/llm-clients/clients/image-types";
 
 describe("ImageClientFactory", () => {
   const openRouterConfig: ImageConfig = {
