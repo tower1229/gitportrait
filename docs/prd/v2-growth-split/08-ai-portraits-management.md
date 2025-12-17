@@ -12,12 +12,12 @@
 
 ## 1. Background（现状与问题）
 
-当前 `My Space` 的 **AI Portraits** 模块仅提供“缩略图 + tagline + 状态 + 置顶 + 下载/复制 URL”的**轻量历史列表**，无法满足用户对 **AI 分析（ProTrait）** 与 **AI 生图（Draw）** 的管理需求，具体问题：
+当前 `My Space` 的 **AI Portraits** 模块仅提供“缩略图 + tagline + 状态 + 置顶 + 下载/复制 URL”的**轻量历史列表**，无法满足用户对 **AI 分析（Portrait）** 与 **AI 生图（Draw）** 的管理需求，具体问题：
 
 - **闭环断裂**：用户在 `Git Insights` 完成分析/生图，但在 `My Space` 无法回溯“这张图来自哪次分析、用的什么版本/参数、是否可复用/再生、失败原因是什么”。
-- **信息不对称**：后端已将 ProTrait 四阶段结果（`analyzerOutput/insightText/portraitText/finalText/...`）落库在 `ai_portraits`，但前端管理视图几乎不展示。
+- **信息不对称**：后端已将 Portrait 四阶段结果（`analyzerOutput/insightText/portraitText/finalText/...`）落库在 `ai_portraits`，但前端管理视图几乎不展示。
 - **缺少资产化管理**：缺少“收藏/筛选/批量操作/归档/删除策略/导出/发布（Pinned）/回滚”等能力。
-- **状态表达不足**：ProTrait 与 Draw 共用 `ai_portraits.status`，但管理侧没有统一状态机与“阶段/进度/错误”的一致展示。
+- **状态表达不足**：Portrait 与 Draw 共用 `ai_portraits.status`，但管理侧没有统一状态机与“阶段/进度/错误”的一致展示。
 - **配额与成本不可感知**：用户看不到“本月/终生剩余次数、并发限制、上次消耗、失败是否扣费、下次可用时间”等关键信息。
 
 > 约束：遵循 **Convention over Configuration**，优先复用现有表结构/接口能力，新增能力以“最小字段 + 最少新接口”实现。
@@ -31,7 +31,7 @@
 - 在 `My Space` 提供一个 **AI Portraits 管理中心**，实现从 **分析 → 生图 → 管理 → 发布/分享 → 复用** 的完整闭环。
 - 用户可在管理中心完成：
   - **查看**：清晰看到每条记录的“分析完成度 + 生图完成度 + 版本信息 + 关键摘要 + 失败原因”
-  - **复用/再生**：从任意一次 ProTrait 结果再次生图（已支持 `source=portraitId`）
+  - **复用/再生**：从任意一次 Portrait 结果再次生图（已支持 `source=portraitId`）
   - **发布**：Pin/Unpin（同一用户最多 1 条 pinned）
   - **下载/复制**：下载图片、复制图片 URL（已支持）
   - **筛选/搜索**：按状态/是否有图/是否 pinned/时间范围筛选；支持关键词搜索（tagline）
@@ -53,14 +53,14 @@
 
 ### 3.1 统一记录：`AI Portrait Record`
 
-系统现状已把 **ProTrait 分析结果** 与 **Draw 生图结果** 存在同一张表 `ai_portraits`。本 PRD 将其明确产品化：
+系统现状已把 **Portrait 分析结果** 与 **Draw 生图结果** 存在同一张表 `ai_portraits`。本 PRD 将其明确产品化：
 
-- 一条 `ai_portraits` 记录 = 一次 ProTrait 分析（可能完成/失败） + 可选的生图结果（可能完成/失败）。
+- 一条 `ai_portraits` 记录 = 一次 Portrait 分析（可能完成/失败） + 可选的生图结果（可能完成/失败）。
 - 管理中心要“同时管理分析资产与图片资产”，而不是只管“图片历史”。
 
 ### 3.2 两套状态需要统一呈现
 
-- **ProTrait 分析状态**（内部：`analyzer/deepAnalysis/writer/critic/done/failed`；对外：`generating/done/failed` + `stage`）
+- **Portrait 分析状态**（内部：`analyzer/deepAnalysis/writer/critic/done/failed`；对外：`generating/done/failed` + `stage`）
 - **Draw 生图状态**（`ready_prompt/generating_prompt/generating_image/uploading/done/failed`）
 
 > v1 管理视图采用“**双进度**”呈现：Analysis Progress + Image Progress。

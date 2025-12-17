@@ -1,5 +1,5 @@
 /**
- * AI ProTrait 三阶段流水线类型定义
+ * AI Portrait 三阶段流水线类型定义
  *
  * 基于三阶段 LLM 分析架构：
  * 1. Analyzer - 12项结构化分析（10项算法 + 2项LLM）
@@ -11,7 +11,7 @@
  * - 约定大于配置：提供合理的默认值
  * - 兼容性优先：与现有 ModuleOutput 接口兼容
  *
- * 版本：V1.1 - ProTrait 类型系统（移除 Critic 环节）
+ * 版本：V1.1 - Portrait 类型系统（移除 Critic 环节）
  */
 
 import type { ModuleOutput, AnalysisItem } from "./core";
@@ -22,17 +22,14 @@ import type { UserData, GitHubExtendedData } from "../core";
 // =================================================================
 
 /**
- * ProTrait Pipeline 阶段枚举
+ * Portrait Pipeline 阶段枚举
  */
-export type ProTraitPipelineStage =
-  | "analyzer"
-  | "deepAnalysis"
-  | "writer";
+export type PortraitPipelineStage = "analyzer" | "deepAnalysis" | "writer";
 
 /**
- * ProTrait Pipeline 状态
+ * Portrait Pipeline 状态
  */
-export type ProTraitPipelineStatus =
+export type PortraitPipelineStatus =
   | "idle"
   | "running"
   | "completed"
@@ -88,9 +85,9 @@ export type AnalyzerConfigMap = Record<AnalysisItemName, AnalysisItemConfig>;
 // =================================================================
 
 /**
- * ProTrait Analyzer 配置
+ * Portrait Analyzer 配置
  */
-export interface ProTraitAnalyzerConfig {
+export interface PortraitAnalyzerConfig {
   /** 包含的分析项 */
   includeItems?: AnalysisItemName[];
   /** 排除的分析项 */
@@ -102,9 +99,9 @@ export interface ProTraitAnalyzerConfig {
 }
 
 /**
- * ProTrait Analyzer 元数据
+ * Portrait Analyzer 元数据
  */
-export interface ProTraitAnalyzerMetadata {
+export interface PortraitAnalyzerMetadata {
   /** 总处理时间（毫秒） */
   totalProcessingTime: number;
   /** 数据版本 */
@@ -129,14 +126,14 @@ export interface ProTraitAnalyzerMetadata {
 }
 
 /**
- * ProTrait Analyzer 输出
+ * Portrait Analyzer 输出
  */
-export interface ProTraitAnalyzerOutput extends ModuleOutput {
+export interface PortraitAnalyzerOutput extends ModuleOutput {
   status: "success" | "error" | "partial";
   /** 12项分析结果 */
   content: AnalysisItem[];
   /** 元数据 */
-  metadata: ProTraitAnalyzerMetadata;
+  metadata: PortraitAnalyzerMetadata;
 }
 
 // =================================================================
@@ -168,9 +165,9 @@ export interface PortraitResult {
 }
 
 /**
- * ProTrait DeepAnalysis 元数据
+ * Portrait DeepAnalysis 元数据
  */
-export interface ProTraitDeepAnalysisMetadata {
+export interface PortraitDeepAnalysisMetadata {
   /** 洞见处理时间（毫秒） */
   insightProcessingTime: number;
   /** 画像处理时间（毫秒） */
@@ -195,9 +192,9 @@ export interface ProTraitDeepAnalysisMetadata {
 }
 
 /**
- * ProTrait DeepAnalysis 内容
+ * Portrait DeepAnalysis 内容
  */
-export interface ProTraitDeepAnalysisContent {
+export interface PortraitDeepAnalysisContent {
   /** 洞见分析文本 */
   insight: string;
   /** 凝视画像文本 */
@@ -205,16 +202,16 @@ export interface ProTraitDeepAnalysisContent {
 }
 
 /**
- * ProTrait DeepAnalysis 输出
+ * Portrait DeepAnalysis 输出
  */
-export interface ProTraitDeepAnalysisOutput extends ModuleOutput {
+export interface PortraitDeepAnalysisOutput extends ModuleOutput {
   status: "success" | "error";
   /** 洞见 + 凝视内容 */
-  content: ProTraitDeepAnalysisContent;
+  content: PortraitDeepAnalysisContent;
   /** 整体置信度 */
   confidence: number;
   /** 元数据 */
-  metadata: ProTraitDeepAnalysisMetadata;
+  metadata: PortraitDeepAnalysisMetadata;
 }
 
 // =================================================================
@@ -222,9 +219,9 @@ export interface ProTraitDeepAnalysisOutput extends ModuleOutput {
 // =================================================================
 
 /**
- * ProTrait Writer 元数据
+ * Portrait Writer 元数据
  */
-export interface ProTraitWriterMetadata {
+export interface PortraitWriterMetadata {
   /** 总处理时间（毫秒） */
   totalProcessingTime: number;
   /** 数据版本 */
@@ -244,9 +241,9 @@ export interface ProTraitWriterMetadata {
 }
 
 /**
- * ProTrait Writer 内容
+ * Portrait Writer 内容
  */
-export interface ProTraitWriterContent {
+export interface PortraitWriterContent {
   /** 生成的文案 */
   generatedText: string;
   /** 使用的模板名称 */
@@ -256,14 +253,14 @@ export interface ProTraitWriterContent {
 }
 
 /**
- * ProTrait Writer 输出
+ * Portrait Writer 输出
  */
-export interface ProTraitWriterOutput extends ModuleOutput {
+export interface PortraitWriterOutput extends ModuleOutput {
   status: "success" | "error";
   /** 文案内容 */
-  content: ProTraitWriterContent;
+  content: PortraitWriterContent;
   /** 元数据 */
-  metadata: ProTraitWriterMetadata;
+  metadata: PortraitWriterMetadata;
 }
 
 // =================================================================
@@ -271,10 +268,10 @@ export interface ProTraitWriterOutput extends ModuleOutput {
 // =================================================================
 
 /**
- * ProTrait Critic 元数据
+ * Portrait Critic 元数据
  * @deprecated Critic 模块已移除，保留用于向后兼容
  */
-export interface ProTraitCriticMetadata {
+export interface PortraitCriticMetadata {
   /** 总处理时间（毫秒） */
   totalProcessingTime: number;
   /** 数据版本 */
@@ -292,24 +289,24 @@ export interface ProTraitCriticMetadata {
 }
 
 /**
- * ProTrait Critic 内容
+ * Portrait Critic 内容
  * @deprecated Critic 模块已移除，保留用于向后兼容
  */
-export interface ProTraitCriticContent {
+export interface PortraitCriticContent {
   /** 优化后的文案 */
   optimizedText: string;
 }
 
 /**
- * ProTrait Critic 输出
+ * Portrait Critic 输出
  * @deprecated Critic 模块已移除，保留用于向后兼容
  */
-export interface ProTraitCriticOutput extends ModuleOutput {
+export interface PortraitCriticOutput extends ModuleOutput {
   status: "success" | "error";
   /** 优化后内容 */
-  content: ProTraitCriticContent;
+  content: PortraitCriticContent;
   /** 元数据 */
-  metadata: ProTraitCriticMetadata;
+  metadata: PortraitCriticMetadata;
 }
 
 // =================================================================
@@ -317,11 +314,11 @@ export interface ProTraitCriticOutput extends ModuleOutput {
 // =================================================================
 
 /**
- * ProTrait Pipeline 配置
+ * Portrait Pipeline 配置
  */
-export interface ProTraitConfig {
+export interface PortraitConfig {
   /** Analyzer 配置 */
-  analyzer?: ProTraitAnalyzerConfig;
+  analyzer?: PortraitAnalyzerConfig;
   /** LLM 配置覆盖 */
   llmOverrides?: {
     model?: string;
@@ -335,9 +332,9 @@ export interface ProTraitConfig {
 }
 
 /**
- * ProTrait Pipeline 输入
+ * Portrait Pipeline 输入
  */
-export interface ProTraitPipelineInput {
+export interface PortraitPipelineInput {
   /** GitHub 用户基础数据 */
   userData: UserData;
   /** GitHub 扩展数据 */
@@ -345,27 +342,27 @@ export interface ProTraitPipelineInput {
   /** 用户语言偏好 */
   locale?: "en" | "zh";
   /** Pipeline 配置 */
-  config?: ProTraitConfig;
+  config?: PortraitConfig;
 }
 
 /**
- * ProTrait Pipeline 输出
+ * Portrait Pipeline 输出
  */
-export interface ProTraitPipelineOutput {
+export interface PortraitPipelineOutput {
   /** 执行状态 */
   status: "success" | "failed";
   /** Analyzer 阶段输出 */
-  analyzer?: ProTraitAnalyzerOutput;
+  analyzer?: PortraitAnalyzerOutput;
   /** DeepAnalysis 阶段输出 */
-  deepAnalysis?: ProTraitDeepAnalysisOutput;
+  deepAnalysis?: PortraitDeepAnalysisOutput;
   /** Writer 阶段输出 */
-  writer?: ProTraitWriterOutput;
+  writer?: PortraitWriterOutput;
   /** 总处理时间（毫秒） */
   processingTime: number;
   /** 错误信息 */
   error?: string;
   /** 失败的阶段 */
-  failedStage?: ProTraitPipelineStage;
+  failedStage?: PortraitPipelineStage;
 }
 
 // =================================================================
@@ -373,11 +370,11 @@ export interface ProTraitPipelineOutput {
 // =================================================================
 
 /**
- * ProTrait 阶段进度
+ * Portrait 阶段进度
  */
-export interface ProTraitStageProgress {
+export interface PortraitStageProgress {
   /** 当前阶段 */
-  stage: ProTraitPipelineStage;
+  stage: PortraitPipelineStage;
   /** 进度百分比 (0-100) */
   progress: number;
   /** 进度消息 */
@@ -387,10 +384,10 @@ export interface ProTraitStageProgress {
 }
 
 /**
- * ProTrait 进度回调
+ * Portrait 进度回调
  */
-export type ProTraitProgressCallback = (
-  progress: ProTraitStageProgress
+export type PortraitProgressCallback = (
+  progress: PortraitStageProgress
 ) => void;
 
 // =================================================================
@@ -398,10 +395,10 @@ export type ProTraitProgressCallback = (
 // =================================================================
 
 /**
- * ProTrait 数据库记录
+ * Portrait 数据库记录
  * 用于扩展 aiPortraits 表
  */
-export interface ProTraitDBRecord {
+export interface PortraitDBRecord {
   /** Analyzer 输出 (JSON) */
   analyzerOutput?: string;
   /** 洞见文本 */
@@ -419,10 +416,10 @@ export interface ProTraitDBRecord {
 }
 
 /**
- * ProTrait 完整结果
+ * Portrait 完整结果
  * 用于 API 响应
  */
-export interface ProTraitResult {
+export interface PortraitAPIResult {
   /** 最终文案 */
   finalText: string;
   /** Analyzer 分析结果 */
@@ -446,13 +443,13 @@ export interface ProTraitResult {
 // =================================================================
 
 /**
- * ProTrait 状态响应
+ * Portrait 状态响应
  */
-export interface ProTraitStatusResponse {
+export interface PortraitStatusResponse {
   /** 当前状态 */
   status: "generating" | "done" | "failed" | null;
   /** 当前生成阶段（仅在 generating 时返回） */
-  stage?: ProTraitPipelineStage;
+  stage?: PortraitPipelineStage;
   /** Portrait ID */
   portraitId?: string;
   /** 最终文案 */
@@ -468,15 +465,15 @@ export interface ProTraitStatusResponse {
 }
 
 /**
- * ProTrait 详情响应
+ * Portrait 详情响应
  */
-export interface ProTraitDetailResponse {
+export interface PortraitDetailResponse {
   /** Portrait ID */
   portraitId: string;
   /** 状态 */
   status: "generating" | "done" | "failed";
   /** 完整结果 */
-  result?: ProTraitResult;
+  result?: PortraitAPIResult;
   /** 错误信息 */
   error?: string;
   /** 创建时间 */
@@ -490,9 +487,9 @@ export interface ProTraitDetailResponse {
 // =================================================================
 
 /**
- * ProTrait LLM 配置
+ * Portrait LLM 配置
  */
-export interface ProTraitLLMConfig {
+export interface PortraitLLMConfig {
   /** Analyzer LLM 分析项配置 */
   analyzer: {
     model: string;
@@ -522,7 +519,7 @@ export interface ProTraitLLMConfig {
 /**
  * 默认 LLM 配置
  */
-export const DEFAULT_PORTRAIT_LLM_CONFIG: ProTraitLLMConfig = {
+export const DEFAULT_PORTRAIT_LLM_CONFIG: PortraitLLMConfig = {
   analyzer: {
     model: "gpt-4o",
     temperature: 0.3,
@@ -550,9 +547,9 @@ export const DEFAULT_PORTRAIT_LLM_CONFIG: ProTraitLLMConfig = {
 // =================================================================
 
 /**
- * ProTrait 错误类型
+ * Portrait 错误类型
  */
-export type ProTraitErrorType =
+export type PortraitErrorType =
   | "analyzer_failed"
   | "deep_analysis_failed"
   | "insight_failed"
@@ -565,22 +562,22 @@ export type ProTraitErrorType =
   | "unknown";
 
 /**
- * ProTrait 错误接口
+ * Portrait 错误接口
  */
-export interface ProTraitError {
-  type: ProTraitErrorType;
+export interface PortraitError {
+  type: PortraitErrorType;
   message: string;
-  stage: ProTraitPipelineStage;
+  stage: PortraitPipelineStage;
   timestamp: number;
   details?: unknown;
 }
 
 /**
- * 创建 ProTrait 错误的工具函数类型
+ * 创建 Portrait 错误的工具函数类型
  */
-export type CreateProTraitError = (
-  type: ProTraitErrorType,
+export type CreatePortraitError = (
+  type: PortraitErrorType,
   message: string,
-  stage: ProTraitPipelineStage,
+  stage: PortraitPipelineStage,
   details?: unknown
-) => ProTraitError;
+) => PortraitError;

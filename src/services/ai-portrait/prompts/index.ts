@@ -1,5 +1,5 @@
 /**
- * AI ProTrait Prompts
+ * AI Portrait Prompts
  *
  * Export all prompt templates and builders
  */

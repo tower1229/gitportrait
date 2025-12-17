@@ -5,9 +5,9 @@
  * - 核心类型（生成请求、进度回调、通用接口）
  * - 深度分析类型（分析结果、分析器接口、配置）
  * - 流式系统类型（事件系统、执行器、元数据）
- * - ProTrait Pipeline 类型（四阶段流水线）
+ * - Portrait Pipeline 类型（四阶段流水线）
  *
- * 版本：V1.1 - 添加 ProTrait Pipeline 类型
+ * 版本：V1.1 - 添加 Portrait Pipeline 类型
  * 状态：统一导出入口
  */
 
@@ -32,7 +32,7 @@ export * from "./deep-analysis";
 export * from "./streaming";
 
 // ============================================================================
-// ProTrait Pipeline Types
+// Portrait Pipeline Types
 // ============================================================================
 export * from "./portrait";
 

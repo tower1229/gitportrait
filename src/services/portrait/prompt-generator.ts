@@ -1,7 +1,7 @@
 /**
  * Portrait Prompt Generator
  *
- * 基于 AI ProTrait 分析数据动态生成高质量生图 Prompt。
+ * 基于 AI Portrait 分析数据动态生成高质量生图 Prompt。
  *
  * Flow:
  * 1. 输入 AI 分析数据（finalText, portraitText, insightText, analyzerOutput）
@@ -112,7 +112,7 @@ const SYSTEM_PROMPT = `你是一位专业的 AI 绘图 Prompt 工程师，擅长
 /**
  * Portrait Prompt Generator
  *
- * 根据 AI ProTrait 分析数据生成高质量生图 Prompt
+ * 根据 AI Portrait 分析数据生成高质量生图 Prompt
  */
 export class PortraitPromptGenerator {
   private readonly config: PromptGeneratorConfig;

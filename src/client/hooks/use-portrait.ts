@@ -36,7 +36,7 @@ export type PortraitStatus =
 export type AnalysisStatus = "generating" | "done" | "failed" | "unknown";
 
 /**
- * Analysis stage (ProTrait pipeline stages)
+ * Analysis stage (Portrait pipeline stages)
  */
 export type AnalysisStage = "analyzer" | "deepAnalysis" | "writer";
 

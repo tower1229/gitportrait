@@ -1,7 +1,7 @@
 /**
- * ProTrait Service
+ * Portrait Service
  *
- * Main service for AI ProTrait generation.
+ * Main service for AI Portrait generation.
  * Handles database operations and coordinates pipeline execution.
  */
 
@@ -11,20 +11,20 @@ import { eq, desc } from "drizzle-orm";
 import { aiPortraits, userQuotas } from "../db/schema";
 import type { AIBriefConfig, ILLMClient } from "../llm-clients/clients/types";
 import type {
-  ProTraitPipelineInput,
-  ProTraitResult,
-  ProTraitStatusResponse,
-  ProTraitDetailResponse,
+  PortraitPipelineInput,
+  PortraitAPIResult,
+  PortraitStatusResponse,
+  PortraitDetailResponse,
 } from "@/shared/types/ai/portrait";
-import { ProTraitOrchestrator } from "./pipeline/orchestrator";
+import { PortraitOrchestrator } from "./pipeline/orchestrator";
 import { LLMClientFactory } from "../llm-clients/clients/factory";
 import { AIConfigFactory } from "../llm-clients/config";
 import type { AIBindings } from "../llm-clients/clients/types";
 
 /**
- * ProTrait 状态值
+ * Portrait 状态值
  */
-export type ProTraitStatusValue =
+export type PortraitStatusValue =
   | "generating"
   | "analyzer"
   | "deepAnalysis"
@@ -36,14 +36,14 @@ export type ProTraitStatusValue =
   | "failed";
 
 /**
- * ProTrait 状态类型
+ * Portrait 状态类型
  */
-export type ProTraitStatus = ProTraitStatusValue | null;
+export type PortraitStatus = PortraitStatusValue | null;
 
 /**
- * ProTrait 数据库数据
+ * Portrait 数据库数据
  */
-export interface ProTraitData {
+export interface PortraitData {
   id: string;
   userId: string;
   tagline: string;
@@ -53,9 +53,9 @@ export interface ProTraitData {
   imagePrompt: string;
   promptVersion: string;
   locale: string;
-  status: ProTraitStatus;
+  status: PortraitStatus;
   errorMessage: string | null;
-  // ProTrait 特有字段
+  // Portrait 特有字段
   analyzerOutput: string | null;
   insightText: string | null;
   portraitText: string | null;
@@ -72,7 +72,7 @@ export interface ProTraitData {
  */
 const GENERATING_TIMEOUT_MS = 5 * 60 * 1000;
 
-const IN_PROGRESS_STATUSES = new Set<ProTraitStatusValue>([
+const IN_PROGRESS_STATUSES = new Set<PortraitStatusValue>([
   "generating",
   "analyzer",
   "deepAnalysis",
@@ -80,14 +80,14 @@ const IN_PROGRESS_STATUSES = new Set<ProTraitStatusValue>([
 ]);
 
 /**
- * ProTrait Service
+ * Portrait Service
  *
  * Handles:
- * - ProTrait generation via three-stage pipeline
+ * - Portrait generation via three-stage pipeline
  * - Database operations
  * - Rate limiting for Pro users
  */
-export class ProTraitService {
+export class PortraitService {
   private readonly db: ReturnType<typeof drizzle>;
   private readonly config: AIBriefConfig;
 
@@ -97,13 +97,13 @@ export class ProTraitService {
   }
 
   /**
-   * 获取当前 ProTrait 状态
+   * 获取当前 Portrait 状态
    */
   async getStatus(
     userId: string,
     isPro: boolean
-  ): Promise<ProTraitStatusResponse> {
-    console.log(`[ProTraitService] getStatus called for user: ${userId}`);
+  ): Promise<PortraitStatusResponse> {
+    console.log(`[PortraitService] getStatus called for user: ${userId}`);
 
     // 获取最新记录
     const portraits = await this.db
@@ -115,7 +115,7 @@ export class ProTraitService {
 
     const portrait = portraits[0];
     console.log(
-      `[ProTraitService] Found portrait: ${
+      `[PortraitService] Found portrait: ${
         portrait
           ? `id=${portrait.id}, status=${portrait.status}`
           : "null (no record)"
@@ -138,9 +138,9 @@ export class ProTraitService {
     const now = Date.now();
     const age = now - portrait.createdAt;
 
-    if (IN_PROGRESS_STATUSES.has(portrait.status as ProTraitStatusValue) && age > GENERATING_TIMEOUT_MS) {
+    if (IN_PROGRESS_STATUSES.has(portrait.status as PortraitStatusValue) && age > GENERATING_TIMEOUT_MS) {
       console.log(
-        `[ProTraitService] Detected stuck "generating" status (age=${age}ms), auto-marking as failed`
+        `[PortraitService] Detected stuck "generating" status (age=${age}ms), auto-marking as failed`
       );
       await this.db
         .update(aiPortraits)
@@ -163,19 +163,19 @@ export class ProTraitService {
     // 将内部状态映射为 API 响应状态
     // - 内部阶段（analyzer/deepAnalysis/writer/critic）对外仍视为 generating，但额外返回 stage
     // - ready_prompt / generating_image 对外也视为 generating（兼容旧状态）
-    const rawStatus = portrait.status as ProTraitStatusValue;
+    const rawStatus = portrait.status as PortraitStatusValue;
     const isStage =
       rawStatus === "analyzer" ||
       rawStatus === "deepAnalysis" ||
       rawStatus === "writer";
-    const apiStatus: ProTraitStatusResponse["status"] =
+    const apiStatus: PortraitStatusResponse["status"] =
       rawStatus === "ready_prompt" ||
       rawStatus === "generating_image" ||
       IN_PROGRESS_STATUSES.has(rawStatus)
         ? "generating"
-        : (rawStatus as ProTraitStatusResponse["status"]);
+        : (rawStatus as PortraitStatusResponse["status"]);
 
-    const response: ProTraitStatusResponse = {
+    const response: PortraitStatusResponse = {
       status: apiStatus,
       portraitId: portrait.id,
       canRegenerate,
@@ -204,10 +204,10 @@ export class ProTraitService {
   }
 
   /**
-   * 获取 ProTrait 详情
+   * 获取 Portrait 详情
    */
-  async getDetail(userId: string): Promise<ProTraitDetailResponse | null> {
-    console.log(`[ProTraitService] getDetail called for user: ${userId}`);
+  async getDetail(userId: string): Promise<PortraitDetailResponse | null> {
+    console.log(`[PortraitService] getDetail called for user: ${userId}`);
 
     const portraits = await this.db
       .select()
@@ -222,10 +222,10 @@ export class ProTraitService {
       return null;
     }
 
-    const rawStatus = portrait.status as ProTraitStatusValue;
-    const detailStatus: ProTraitDetailResponse["status"] =
+    const rawStatus = portrait.status as PortraitStatusValue;
+    const detailStatus: PortraitDetailResponse["status"] =
       rawStatus === "done" || rawStatus === "failed" ? rawStatus : "generating";
-    const response: ProTraitDetailResponse = {
+    const response: PortraitDetailResponse = {
       portraitId: portrait.id,
       status: detailStatus,
       createdAt: portrait.createdAt,
@@ -263,17 +263,17 @@ export class ProTraitService {
   }
 
   /**
-   * 触发 ProTrait 生成
+   * 触发 Portrait 生成
    */
   async trigger(
     userId: string,
-    input: ProTraitPipelineInput,
+    input: PortraitPipelineInput,
     reason: "data_refresh" | "manual" = "data_refresh",
     syncMode: boolean = false,
     waitUntil?: (promise: Promise<unknown>) => void
-  ): Promise<{ status: ProTraitStatus; portraitId: string }> {
+  ): Promise<{ status: PortraitStatus; portraitId: string }> {
     console.log(
-      `[ProTraitService] trigger called for userId: ${userId}, reason: ${reason}, syncMode: ${syncMode}`
+      `[PortraitService] trigger called for userId: ${userId}, reason: ${reason}, syncMode: ${syncMode}`
     );
 
     // 获取最新记录
@@ -289,7 +289,7 @@ export class ProTraitService {
 
     if (latestPortrait) {
       console.log(
-        `[ProTraitService] Found existing portrait: id=${
+        `[PortraitService] Found existing portrait: id=${
           latestPortrait.id
         }, status=${latestPortrait.status}, age=${
           now - latestPortrait.createdAt
@@ -297,12 +297,12 @@ export class ProTraitService {
       );
 
       // Case 1: 已在生成中
-      if (IN_PROGRESS_STATUSES.has(latestPortrait.status as ProTraitStatusValue)) {
+      if (IN_PROGRESS_STATUSES.has(latestPortrait.status as PortraitStatusValue)) {
         const age = now - latestPortrait.createdAt;
 
         if (age < GENERATING_TIMEOUT_MS) {
           console.log(
-            `[ProTraitService] Portrait is still generating (age=${age}ms), reusing existing`
+            `[PortraitService] Portrait is still generating (age=${age}ms), reusing existing`
           );
           return {
             status: "generating",
@@ -310,7 +310,7 @@ export class ProTraitService {
           };
         } else {
           console.log(
-            `[ProTraitService] Portrait timed out (age=${age}ms), marking as failed`
+            `[PortraitService] Portrait timed out (age=${age}ms), marking as failed`
           );
           await this.db
             .update(aiPortraits)
@@ -326,26 +326,26 @@ export class ProTraitService {
       // Case 2: 已完成 - 仍然允许重新生成（数据刷新或手动触发）
       if (latestPortrait.status === "done" && latestPortrait.finalText) {
         console.log(
-          `[ProTraitService] Previous portrait exists (${reason}), proceeding with new generation...`
+          `[PortraitService] Previous portrait exists (${reason}), proceeding with new generation...`
         );
       }
 
       // Case 3: 失败 - 允许重新生成
       if (latestPortrait.status === "failed") {
         console.log(
-          `[ProTraitService] Previous portrait failed, allowing new generation`
+          `[PortraitService] Previous portrait failed, allowing new generation`
         );
       }
     } else {
       console.log(
-        `[ProTraitService] No existing portrait found, creating new one`
+        `[PortraitService] No existing portrait found, creating new one`
       );
     }
 
     // 创建新记录
     const portraitId = crypto.randomUUID();
     console.log(
-      `[ProTraitService] Creating new portrait with id: ${portraitId}`
+      `[PortraitService] Creating new portrait with id: ${portraitId}`
     );
 
     await this.db.insert(aiPortraits).values({
@@ -363,17 +363,17 @@ export class ProTraitService {
 
     // 更新配额（如果是手动触发）
     if (reason === "manual") {
-      await this.updateProTraitGenLastAt(userId);
+      await this.updatePortraitGenLastAt(userId);
     }
 
     if (syncMode) {
-      console.log(`[ProTraitService] Running pipeline in SYNC mode...`);
+      console.log(`[PortraitService] Running pipeline in SYNC mode...`);
       await this.runPipeline(portraitId, input);
-      console.log(`[ProTraitService] Pipeline completed in SYNC mode`);
+      console.log(`[PortraitService] Pipeline completed in SYNC mode`);
     } else {
-      console.log(`[ProTraitService] Running pipeline in ASYNC mode...`);
+      console.log(`[PortraitService] Running pipeline in ASYNC mode...`);
       const task = this.runPipeline(portraitId, input).catch((error) => {
-        console.error("[ProTraitService] Pipeline execution failed:", error);
+        console.error("[PortraitService] Pipeline execution failed:", error);
       });
       if (waitUntil) {
         waitUntil(task);
@@ -391,10 +391,10 @@ export class ProTraitService {
    */
   private async runPipeline(
     portraitId: string,
-    input: ProTraitPipelineInput
+    input: PortraitPipelineInput
   ): Promise<void> {
     console.log(
-      `[ProTraitService] Starting pipeline for portraitId: ${portraitId}`
+      `[PortraitService] Starting pipeline for portraitId: ${portraitId}`
     );
 
     let client: ILLMClient | null = null;
@@ -402,14 +402,14 @@ export class ProTraitService {
     try {
       // 创建 LLM client
       console.log(
-        `[ProTraitService] Creating LLM client with provider: ${this.config.llm.provider}`
+        `[PortraitService] Creating LLM client with provider: ${this.config.llm.provider}`
       );
       try {
         client = LLMClientFactory.createPrimary(this.config);
-        console.log(`[ProTraitService] LLM client created successfully`);
+        console.log(`[PortraitService] LLM client created successfully`);
       } catch (clientError) {
         console.error(
-          `[ProTraitService] Failed to create LLM client for portraitId: ${portraitId}`,
+          `[PortraitService] Failed to create LLM client for portraitId: ${portraitId}`,
           clientError
         );
         await this.updatePortraitStatus(
@@ -423,14 +423,14 @@ export class ProTraitService {
       }
 
       // 运行 Pipeline
-      console.log(`[ProTraitService] Starting pipeline execution...`);
+      console.log(`[PortraitService] Starting pipeline execution...`);
       try {
-        const orchestrator = new ProTraitOrchestrator(client);
+        const orchestrator = new PortraitOrchestrator(client);
         // Persist stage changes to DB so frontend can reflect real stage during generation.
         // Keep writes minimal: only update when stage changes.
-        let lastStage: ProTraitStatusValue | null = null;
+        let lastStage: PortraitStatusValue | null = null;
         orchestrator.setProgressCallback((progress) => {
-          const stage = progress.stage as ProTraitStatusValue;
+          const stage = progress.stage as PortraitStatusValue;
           if (
             stage === "analyzer" ||
             stage === "deepAnalysis" ||
@@ -441,7 +441,7 @@ export class ProTraitService {
               // fire-and-forget; DB update is best-effort and should not break pipeline
               this.updatePortraitStatus(portraitId, stage, null).catch((e) => {
                 console.warn(
-                  `[ProTraitService] Failed to persist stage=${stage} for portraitId=${portraitId}`,
+                  `[PortraitService] Failed to persist stage=${stage} for portraitId=${portraitId}`,
                   e
                 );
               });
@@ -450,7 +450,7 @@ export class ProTraitService {
         });
         const result = await orchestrator.execute(input);
         console.log(
-          `[ProTraitService] Pipeline completed with status: ${result.status}`
+          `[PortraitService] Pipeline completed with status: ${result.status}`
         );
 
         if (
@@ -468,7 +468,7 @@ export class ProTraitService {
         }
       } catch (pipelineError) {
         console.error(
-          `[ProTraitService] Pipeline execution failed for portraitId: ${portraitId}`,
+          `[PortraitService] Pipeline execution failed for portraitId: ${portraitId}`,
           pipelineError
         );
         await this.updatePortraitStatus(
@@ -483,7 +483,7 @@ export class ProTraitService {
       }
     } catch (error) {
       console.error(
-        `[ProTraitService] Unexpected error in runPipeline for portraitId: ${portraitId}`,
+        `[PortraitService] Unexpected error in runPipeline for portraitId: ${portraitId}`,
         error
       );
       try {
@@ -496,7 +496,7 @@ export class ProTraitService {
         );
       } catch (updateError) {
         console.error(
-          `[ProTraitService] CRITICAL: Failed to update status for portraitId: ${portraitId}`,
+          `[PortraitService] CRITICAL: Failed to update status for portraitId: ${portraitId}`,
           updateError
         );
       }
@@ -508,7 +508,7 @@ export class ProTraitService {
    */
   private async updatePortraitStatus(
     portraitId: string,
-    status: ProTraitStatusValue,
+    status: PortraitStatusValue,
     errorMessage: string | null
   ): Promise<void> {
     const updateData: any = {
@@ -526,7 +526,7 @@ export class ProTraitService {
       .where(eq(aiPortraits.id, portraitId));
 
     console.log(
-      `[ProTraitService] Updated portrait ${portraitId} status to ${status}${
+      `[PortraitService] Updated portrait ${portraitId} status to ${status}${
         errorMessage ? ` with error: ${errorMessage}` : ""
       }`
     );
@@ -547,7 +547,7 @@ export class ProTraitService {
     const updateData: any = {
       status: "done",
       updatedAt: now,
-      // ProTrait 特有字段
+      // Portrait 特有字段
       analyzerOutput: result.analyzer?.content
         ? JSON.stringify(result.analyzer.content)
         : null,
@@ -570,7 +570,7 @@ export class ProTraitService {
       .where(eq(aiPortraits.id, portraitId));
 
     console.log(
-      `[ProTraitService] Updated portrait ${portraitId} with pipeline result`
+      `[PortraitService] Updated portrait ${portraitId} with pipeline result`
     );
   }
 
@@ -608,9 +608,9 @@ export class ProTraitService {
   }
 
   /**
-   * 更新 ProTrait 生成时间戳
+   * 更新 Portrait 生成时间戳
    */
-  private async updateProTraitGenLastAt(userId: string): Promise<void> {
+  private async updatePortraitGenLastAt(userId: string): Promise<void> {
     const now = Date.now();
 
     const existing = await this.db

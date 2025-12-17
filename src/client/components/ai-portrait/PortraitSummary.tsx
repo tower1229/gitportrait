@@ -1,5 +1,5 @@
 /**
- * ProTraitSummary Component
+ * PortraitSummary Component
  *
  * 摘要卡片组件，显示最终优化后的文案
  */
@@ -7,17 +7,17 @@
 import { useTranslation } from "react-i18next";
 import { AlertCircle } from "lucide-react";
 
-interface ProTraitSummaryProps {
+interface PortraitSummaryProps {
   finalText?: string | null;
   processingTime?: number | null;
   pipelineVersion?: string | null;
 }
 
-export function ProTraitSummary({
+export function PortraitSummary({
   finalText,
   processingTime,
   pipelineVersion,
-}: ProTraitSummaryProps) {
+}: PortraitSummaryProps) {
   const { t, i18n } = useTranslation();
   const isZh = i18n.language?.startsWith("zh");
 

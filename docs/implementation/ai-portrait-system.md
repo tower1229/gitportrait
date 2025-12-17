@@ -1,4 +1,4 @@
-# AI ProTrait 系统设计文档
+# AI Portrait 系统设计文档
 
 | 字段    | 值          |
 | ------- | ----------- |
@@ -10,7 +10,7 @@
 
 ## 1. 系统概述
 
-AI ProTrait 是 GitPortrait v2 的核心功能，通过三阶段 AI 流水线分析 GitHub 开发者画像，生成个性化的开发者描述文案。
+AI Portrait 是 GitPortrait v2 的核心功能，通过三阶段 AI 流水线分析 GitHub 开发者画像，生成个性化的开发者描述文案。
 
 ### 1.1 核心特性
 
@@ -54,7 +54,7 @@ flowchart TB
 
 ```typescript
 // Pipeline 阶段
-type ProTraitPipelineStage = "analyzer" | "deepAnalysis" | "writer";
+type PortraitPipelineStage = "analyzer" | "deepAnalysis" | "writer";
 
 // 分析项名称（12项）
 type AnalysisItemName =
@@ -86,19 +86,19 @@ interface AnalysisItem {
 }
 
 // Pipeline 输入
-interface ProTraitPipelineInput {
+interface PortraitPipelineInput {
   userData: UserData;
   extendedData: GitHubExtendedData;
   locale?: "en" | "zh";
-  config?: ProTraitConfig;
+  config?: PortraitConfig;
 }
 
 // Pipeline 输出
-interface ProTraitPipelineOutput {
+interface PortraitPipelineOutput {
   status: "success" | "failed";
-  analyzer?: ProTraitAnalyzerOutput;
-  deepAnalysis?: ProTraitDeepAnalysisOutput;
-  writer?: ProTraitWriterOutput;
+  analyzer?: PortraitAnalyzerOutput;
+  deepAnalysis?: PortraitDeepAnalysisOutput;
+  writer?: PortraitWriterOutput;
   processingTime: number;
   error?: string;
 }
@@ -106,7 +106,7 @@ interface ProTraitPipelineOutput {
 
 ### 2.2 类型导出
 
-从 `@/shared/types/ai` 统一导出所有 ProTrait 类型。
+从 `@/shared/types/ai` 统一导出所有 Portrait 类型。
 
 ---
 
@@ -226,7 +226,7 @@ src/services/ai-portrait/
 - **完成/失败**：`done` / `failed`
 - **图像生成链路（PRD-06）**：`ready_prompt` / `generating_prompt` / `generating_image` / `uploading`
 
-> 说明：本次 ProTrait 文案生成会在创建记录时将 `status` 置为 `analyzer`，并在阶段切换时更新为 `deepAnalysis/writer`，最终成功写入 `done`。
+> 说明：本次 Portrait 文案生成会在创建记录时将 `status` 置为 `analyzer`，并在阶段切换时更新为 `deepAnalysis/writer`，最终成功写入 `done`。
 
 ### 4.5.2 对外 API 状态与 `stage` 字段
 
@@ -238,7 +238,7 @@ src/services/ai-portrait/
 - `status: generating`：生成中（包含两种情况）
   - 内部处于 `analyzer/deepAnalysis/writer/generating/ready_prompt/generating_image/...`
 
-当且仅当内部状态是 ProTrait 三阶段之一时，对外会额外返回：
+当且仅当内部状态是 Portrait 三阶段之一时，对外会额外返回：
 
 - `stage?: "analyzer" | "deepAnalysis" | "writer"`
 
@@ -271,7 +271,7 @@ src/services/ai-portrait/
 
 | 端点                       | 方法 | 说明                   |
 | -------------------------- | ---- | ---------------------- |
-| `/api/ai/portrait/trigger` | POST | 触发 ProTrait 生成     |
+| `/api/ai/portrait/trigger` | POST | 触发 Portrait 生成     |
 | `/api/ai/portrait/status`  | GET  | 获取生成状态           |
 | `/api/ai/portrait/detail`  | GET  | 获取完整分析结果       |
 | `/api/ai/portrait/reset`   | POST | 重置卡住的记录（调试） |
@@ -359,8 +359,8 @@ src/services/ai-portrait/
 ```
 src/client/components/ai-portrait/
 ├── index.ts
-├── ProTraitSection.tsx       # 主容器组件
-├── ProTraitSummary.tsx       # 摘要卡片
+├── PortraitSection.tsx       # 主容器组件
+├── PortraitSummary.tsx       # 摘要卡片
 ├── AnalyzerResults.tsx       # 12项分析展示
 ├── InsightDisplay.tsx        # 洞见展示
 └── PortraitDisplay.tsx       # 画像展示
@@ -371,7 +371,7 @@ src/client/components/ai-portrait/
 **Hook**：`src/client/hooks/use-ai-portrait.ts`
 
 ```typescript
-function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
+function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
   return {
     status, // 状态数据
     // status.stage?: "analyzer" | "deepAnalysis" | "writer"（生成中时用于 UI 展示真实阶段）
@@ -505,11 +505,11 @@ function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
 
 ### 12.1 架构概述
 
-AI 生图功能基于 ProTrait 分析结果，动态生成高质量生图 Prompt，然后调用 Gemini 生图模型生成开发者画像图片。
+AI 生图功能基于 Portrait 分析结果，动态生成高质量生图 Prompt，然后调用 Gemini 生图模型生成开发者画像图片。
 
 ```mermaid
 flowchart TB
-    subgraph ProTraitPipeline["AI ProTrait Pipeline"]
+    subgraph PortraitPipeline["AI Portrait Pipeline"]
         A[Analyzer] --> B[DeepAnalysis]
         B --> C[Writer]
     end
@@ -527,7 +527,7 @@ flowchart TB
         F3 --> F4[R2 Upload]
     end
 
-    ProTraitPipeline --> PortraitData
+    PortraitPipeline --> PortraitData
     PortraitData --> F1
 ```
 

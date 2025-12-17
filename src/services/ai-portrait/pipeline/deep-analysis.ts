@@ -1,5 +1,5 @@
 /**
- * ProTrait DeepAnalysis Module
+ * Portrait DeepAnalysis Module
  *
  * 第二阶段：深度分析
  * - 洞见分析（Insight）：基于 12 项分析结果识别模式
@@ -7,10 +7,10 @@
  */
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
-import { ProTraitBaseModule } from "./base-module";
+import { PortraitBaseModule } from "./base-module";
 import type {
-  ProTraitDeepAnalysisOutput,
-  ProTraitDeepAnalysisMetadata,
+  PortraitDeepAnalysisOutput,
+  PortraitDeepAnalysisMetadata,
   DeepAnalysisInput,
 } from "./types";
 import {
@@ -21,23 +21,23 @@ import {
 } from "../prompts";
 
 /**
- * ProTrait DeepAnalysis Module
+ * Portrait DeepAnalysis Module
  *
  * 执行双步骤深度分析：
  * 1. 洞见分析 - 从 12 项分析数据中发现模式和特征
  * 2. 凝视分析 - 基于洞见生成深度人物画像
  */
-export class ProTraitDeepAnalysisModule extends ProTraitBaseModule<
+export class PortraitDeepAnalysisModule extends PortraitBaseModule<
   DeepAnalysisInput,
-  ProTraitDeepAnalysisOutput
+  PortraitDeepAnalysisOutput
 > {
   constructor(client: ILLMClient) {
-    super("ProTrait DeepAnalysis", "deepAnalysis", client);
+    super("Portrait DeepAnalysis", "deepAnalysis", client);
   }
 
   protected async process(
     input: DeepAnalysisInput
-  ): Promise<ProTraitDeepAnalysisOutput> {
+  ): Promise<PortraitDeepAnalysisOutput> {
     const startTime = Date.now();
     const { analyzerOutput } = input;
 
@@ -67,7 +67,7 @@ export class ProTraitDeepAnalysisModule extends ProTraitBaseModule<
     const portraitConfidence = this.calculateConfidence(portraitText);
     const overallConfidence = (insightConfidence + portraitConfidence) / 2;
 
-    const metadata: ProTraitDeepAnalysisMetadata = {
+    const metadata: PortraitDeepAnalysisMetadata = {
       insightProcessingTime,
       portraitProcessingTime: gazeProcessingTime,
       totalProcessingTime: Date.now() - startTime,

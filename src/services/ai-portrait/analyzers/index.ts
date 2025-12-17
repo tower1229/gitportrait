@@ -1,5 +1,5 @@
 /**
- * AI ProTrait Analyzers
+ * AI Portrait Analyzers
  *
  * Export analyzer configurations and implementations
  */

@@ -1,4 +1,4 @@
--- ProTrait Pipeline (AI Portrait) 新增字段迁移
+-- Portrait Pipeline (AI Portrait) 新增字段迁移
 -- 为 ai_portraits 表添加四阶段流水线分析结果存储字段
 
 -- 12项结构化分析结果 (JSON)

@@ -85,7 +85,7 @@ export interface GenerateImageResult {
 export type AnalysisStatus = "generating" | "done" | "failed" | "unknown";
 
 /**
- * Analysis stage (ProTrait pipeline stages)
+ * Analysis stage (Portrait pipeline stages)
  */
 export type AnalysisStage = "analyzer" | "deepAnalysis" | "writer";
 
@@ -736,7 +736,7 @@ export class PortraitImageService {
     analysisStage?: AnalysisStage;
     imageStatus: ImageStatus;
   } {
-    // Analysis stages (ProTrait pipeline)
+    // Analysis stages (Portrait pipeline)
     const analysisStages: AnalysisStage[] = ["analyzer", "deepAnalysis", "writer"];
     // Image generation stages
     const imageGenStages = ["generating_prompt", "generating_image", "uploading"];

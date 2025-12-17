@@ -1,7 +1,7 @@
 /**
- * useAIProTrait Hook
+ * useAIPortrait Hook
  *
- * Hook for managing AI ProTrait state and operations.
+ * Hook for managing AI Portrait state and operations.
  * Handles status fetching, triggering generation, and polling.
  */
 
@@ -9,17 +9,17 @@ import useSWR from "swr";
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { apiGet, apiPost } from "../lib/api-client";
 import type {
-  ProTraitStatusResponse,
-  ProTraitDetailResponse,
-  ProTraitResult,
+  PortraitStatusResponse,
+  PortraitDetailResponse,
+  PortraitAPIResult,
 } from "@/shared/types/ai/portrait";
 
 /**
- * ProTrait 状态类型
+ * Portrait 状态类型
  */
-export interface ProTraitStatus {
-  status: ProTraitStatusResponse["status"];
-  stage?: ProTraitStatusResponse["stage"];
+export interface PortraitStatus {
+  status: PortraitStatusResponse["status"];
+  stage?: PortraitStatusResponse["stage"];
   portraitId?: string;
   finalText?: string;
   imageUrl?: string;
@@ -29,18 +29,18 @@ export interface ProTraitStatus {
 }
 
 /**
- * ProTrait 详情类型
+ * Portrait 详情类型
  */
-export interface ProTraitDetail extends ProTraitDetailResponse {}
+export interface PortraitDetail extends PortraitDetailResponse {}
 
 /**
  * Hook 返回类型
  */
-export interface UseAIProTraitReturn {
+export interface UseAIPortraitReturn {
   // 状态数据
-  status: ProTraitStatus | null;
-  detail: ProTraitDetail | null;
-  result: ProTraitResult | null;
+  status: PortraitStatus | null;
+  detail: PortraitDetail | null;
+  result: PortraitAPIResult | null;
   error: string | null;
 
   // 状态标识
@@ -60,17 +60,17 @@ export interface UseAIProTraitReturn {
 }
 
 /**
- * useAIProTrait Hook
+ * useAIPortrait Hook
  *
  * @param enabled - 是否启用自动获取
  * @param pollingInterval - 生成中时的轮询间隔（毫秒）
  */
-export function useAIProTrait(
+export function useAIPortrait(
   enabled: boolean = true,
   pollingInterval: number = 5000
-): UseAIProTraitReturn {
+): UseAIPortraitReturn {
   const [isTriggering, setIsTriggering] = useState(false);
-  const [detail, setDetail] = useState<ProTraitDetail | null>(null);
+  const [detail, setDetail] = useState<PortraitDetail | null>(null);
   const [isGeneratingState, setIsGeneratingState] = useState(false);
   // 跟踪已获取详情的 portraitId，避免重复获取
   const [fetchedPortraitId, setFetchedPortraitId] = useState<string | null>(null);
@@ -81,11 +81,11 @@ export function useAIProTrait(
     error: statusError,
     mutate: refetch,
     isLoading,
-  } = useSWR<ProTraitStatus>(
+  } = useSWR<PortraitStatus>(
     enabled ? "/api/ai/portrait/status" : null,
     async (url: string) => {
-      const response = await apiGet<ProTraitStatusResponse>(url);
-      const status: ProTraitStatus = {
+      const response = await apiGet<PortraitStatusResponse>(url);
+      const status: PortraitStatus = {
         status: response.status,
         stage: response.stage,
         portraitId: response.portraitId,
@@ -134,7 +134,7 @@ export function useAIProTrait(
         // 触发后立即刷新状态
         await refetch();
       } catch (error) {
-        console.error("[useAIProTrait] Trigger failed:", error);
+        console.error("[useAIPortrait] Trigger failed:", error);
         throw error;
       } finally {
         setIsTriggering(false);
@@ -146,7 +146,7 @@ export function useAIProTrait(
   // 获取详情
   const fetchDetail = useCallback(async (portraitId?: string) => {
     try {
-      const response = await apiGet<ProTraitDetailResponse>(
+      const response = await apiGet<PortraitDetailResponse>(
         "/api/ai/portrait/detail"
       );
       setDetail(response);
@@ -155,7 +155,7 @@ export function useAIProTrait(
         setFetchedPortraitId(portraitId);
       }
     } catch (error) {
-      console.error("[useAIProTrait] Fetch detail failed:", error);
+      console.error("[useAIPortrait] Fetch detail failed:", error);
     }
   }, []);
 
@@ -168,14 +168,14 @@ export function useAIProTrait(
       currentPortraitId !== fetchedPortraitId
     ) {
       console.log(
-        `[useAIProTrait] Status changed to done, fetching detail for portrait: ${currentPortraitId}`
+        `[useAIPortrait] Status changed to done, fetching detail for portrait: ${currentPortraitId}`
       );
       fetchDetail(currentPortraitId);
     }
   }, [statusData?.status, statusData?.portraitId, fetchedPortraitId, fetchDetail]);
 
   // 从状态或详情中提取结果
-  const result: ProTraitResult | null = detail?.result || null;
+  const result: PortraitAPIResult | null = detail?.result || null;
 
   // 计算派生状态
   const isGenerating = useMemo(
@@ -198,5 +198,5 @@ export function useAIProTrait(
   };
 }
 
-export default useAIProTrait;
+export default useAIPortrait;
 

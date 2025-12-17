@@ -66,7 +66,7 @@
 sequenceDiagram
   participant FE as Frontend
   participant API as Worker API Route
-  participant SVC as Brief/ProTrait Service
+  participant SVC as Brief/Portrait Service
   participant DB as D1
   participant LLM as LLM Provider
 
@@ -82,7 +82,7 @@ sequenceDiagram
   API-->>FE: status done/failed + result
 ```
 
-> **ProTrait 阶段展示**：ProTrait 在生成过程中会额外返回 `stage`（`analyzer/deepAnalysis/writer/critic`），前端可用它高亮真实阶段；对外 `status` 仍保持为 `generating` 以兼容旧逻辑。
+> **Portrait 阶段展示**：Portrait 在生成过程中会额外返回 `stage`（`analyzer/deepAnalysis/writer/critic`），前端可用它高亮真实阶段；对外 `status` 仍保持为 `generating` 以兼容旧逻辑。
 
 ### 4.2 关键原则
 
@@ -111,7 +111,7 @@ sequenceDiagram
 涉及 Service：
 
 - `BriefService.trigger(...)`
-- `ProTraitService.trigger(...)`
+- `PortraitService.trigger(...)`
 
 改动要点：
 

@@ -1,7 +1,7 @@
 /**
- * AI ProTrait Service
+ * AI Portrait Service
  *
- * Main entry point for AI ProTrait functionality.
+ * Main entry point for AI Portrait functionality.
  * Provides AI-powered three-stage analysis pipeline for GitHub profiles.
  *
  * Pipeline Stages:
@@ -12,27 +12,27 @@
 
 // Types
 export type {
-  ProTraitPipelineInput,
-  ProTraitPipelineOutput,
-  ProTraitAnalyzerOutput,
-  ProTraitDeepAnalysisOutput,
-  ProTraitWriterOutput,
-  ProTraitConfig,
-  ProTraitStageProgress,
-  ProTraitProgressCallback,
-  ProTraitResult,
-  ProTraitStatusResponse,
-  ProTraitDetailResponse,
+  PortraitPipelineInput,
+  PortraitPipelineOutput,
+  PortraitAnalyzerOutput,
+  PortraitDeepAnalysisOutput,
+  PortraitWriterOutput,
+  PortraitConfig,
+  PortraitStageProgress,
+  PortraitProgressCallback,
+  PortraitAPIResult,
+  PortraitStatusResponse,
+  PortraitDetailResponse,
   AnalysisItemName,
 } from "@/shared/types/ai/portrait";
 
 // Pipeline
-export { ProTraitOrchestrator } from "./pipeline/orchestrator";
-export { ProTraitAnalyzerModule } from "./pipeline/analyzer";
-export { ProTraitDeepAnalysisModule } from "./pipeline/deep-analysis";
-export { ProTraitWriterModule } from "./pipeline/writer";
+export { PortraitOrchestrator } from "./pipeline/orchestrator";
+export { PortraitAnalyzerModule } from "./pipeline/analyzer";
+export { PortraitDeepAnalysisModule } from "./pipeline/deep-analysis";
+export { PortraitWriterModule } from "./pipeline/writer";
 
 // Service
-export { ProTraitService } from "./portrait-service";
-export type { ProTraitStatus, ProTraitData } from "./portrait-service";
+export { PortraitService } from "./portrait-service";
+export type { PortraitStatus, PortraitData } from "./portrait-service";
 

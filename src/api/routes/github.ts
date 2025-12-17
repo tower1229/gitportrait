@@ -11,8 +11,8 @@ import {
   createGitHubService,
   createGitHubExtendedService,
 } from "../../services/github";
-import { ProTraitService } from "../../services/ai-portrait/portrait-service";
-import type { ProTraitPipelineInput } from "@/shared/types/ai/portrait";
+import { PortraitService } from "../../services/ai-portrait/portrait-service";
+import type { PortraitPipelineInput } from "@/shared/types/ai/portrait";
 import {
   errorResponse,
   errorWithSuccess,
@@ -170,12 +170,12 @@ github.post("/data", authMiddleware, async (c) => {
       );
     }
 
-    // Trigger AI ProTrait generation silently after data refresh
+    // Trigger AI Portrait generation silently after data refresh
     // This runs in the background and doesn't block the response
     if (result.data?.userData) {
       try {
         console.log(
-          `[GitHub Refresh] Preparing to trigger AI ProTrait for user: ${user.id}`
+          `[GitHub Refresh] Preparing to trigger AI Portrait for user: ${user.id}`
         );
         const extendedService = createGitHubExtendedService(
           c.env.DB,
@@ -185,8 +185,8 @@ github.post("/data", authMiddleware, async (c) => {
         const extendedData = await extendedService.getExtendedData(user.id);
 
         if (extendedData) {
-          const portraitService = new ProTraitService(c.env.DB, c.env);
-          const portraitInput: ProTraitPipelineInput = {
+          const portraitService = new PortraitService(c.env.DB, c.env);
+          const portraitInput: PortraitPipelineInput = {
             userData: result.data.userData,
             extendedData,
             locale: "en",
@@ -206,25 +206,25 @@ github.post("/data", authMiddleware, async (c) => {
               )
               .then((portraitResult) => {
                 console.log(
-                  `[GitHub Data Refresh] AI ProTrait completed: status=${portraitResult.status}, portraitId=${portraitResult.portraitId}`
+                  `[GitHub Data Refresh] AI Portrait completed: status=${portraitResult.status}, portraitId=${portraitResult.portraitId}`
                 );
               })
               .catch((err) => {
-                console.error("AI ProTrait trigger failed:", err);
+                console.error("AI Portrait trigger failed:", err);
               })
           );
 
           console.log(
-            `[GitHub Data Refresh] AI ProTrait triggered for user ${user.id}`
+            `[GitHub Data Refresh] AI Portrait triggered for user ${user.id}`
           );
         } else {
           console.log(
-            `[GitHub Refresh] No extendedData available, skipping ProTrait trigger for user: ${user.id}`
+            `[GitHub Refresh] No extendedData available, skipping Portrait trigger for user: ${user.id}`
           );
         }
       } catch (portraitError) {
         // Log but don't fail the data refresh
-        console.error("AI ProTrait trigger setup failed:", portraitError);
+        console.error("AI Portrait trigger setup failed:", portraitError);
       }
     }
 

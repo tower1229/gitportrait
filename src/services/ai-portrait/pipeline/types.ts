@@ -1,5 +1,5 @@
 /**
- * AI ProTrait Pipeline - Internal Type Definitions
+ * AI Portrait Pipeline - Internal Type Definitions
  *
  * Types specific to the pipeline implementation.
  * Re-exports shared types and defines internal types.
@@ -7,29 +7,29 @@
 
 // Import types for local use
 import type {
-  ProTraitPipelineStage,
-  ProTraitPipelineStatus,
-  ProTraitPipelineInput,
-  ProTraitPipelineOutput,
-  ProTraitAnalyzerOutput,
-  ProTraitAnalyzerMetadata,
-  ProTraitDeepAnalysisOutput,
-  ProTraitDeepAnalysisContent,
-  ProTraitDeepAnalysisMetadata,
-  ProTraitWriterOutput,
-  ProTraitWriterContent,
-  ProTraitWriterMetadata,
-  ProTraitCriticOutput,
-  ProTraitCriticContent,
-  ProTraitCriticMetadata,
-  ProTraitConfig,
-  ProTraitAnalyzerConfig,
-  ProTraitStageProgress,
-  ProTraitProgressCallback,
+  PortraitPipelineStage,
+  PortraitPipelineStatus,
+  PortraitPipelineInput,
+  PortraitPipelineOutput,
+  PortraitAnalyzerOutput,
+  PortraitAnalyzerMetadata,
+  PortraitDeepAnalysisOutput,
+  PortraitDeepAnalysisContent,
+  PortraitDeepAnalysisMetadata,
+  PortraitWriterOutput,
+  PortraitWriterContent,
+  PortraitWriterMetadata,
+  PortraitCriticOutput,
+  PortraitCriticContent,
+  PortraitCriticMetadata,
+  PortraitConfig,
+  PortraitAnalyzerConfig,
+  PortraitStageProgress,
+  PortraitProgressCallback,
   AnalysisItemName,
   AnalysisItemConfig,
   AnalyzerConfigMap,
-  ProTraitLLMConfig,
+  PortraitLLMConfig,
   DEFAULT_PORTRAIT_LLM_CONFIG,
 } from "@/shared/types/ai/portrait";
 
@@ -37,29 +37,29 @@ import type { AnalysisItem } from "@/shared/types/ai/core";
 
 // Re-export for external use
 export type {
-  ProTraitPipelineStage,
-  ProTraitPipelineStatus,
-  ProTraitPipelineInput,
-  ProTraitPipelineOutput,
-  ProTraitAnalyzerOutput,
-  ProTraitAnalyzerMetadata,
-  ProTraitDeepAnalysisOutput,
-  ProTraitDeepAnalysisContent,
-  ProTraitDeepAnalysisMetadata,
-  ProTraitWriterOutput,
-  ProTraitWriterContent,
-  ProTraitWriterMetadata,
-  ProTraitCriticOutput,
-  ProTraitCriticContent,
-  ProTraitCriticMetadata,
-  ProTraitConfig,
-  ProTraitAnalyzerConfig,
-  ProTraitStageProgress,
-  ProTraitProgressCallback,
+  PortraitPipelineStage,
+  PortraitPipelineStatus,
+  PortraitPipelineInput,
+  PortraitPipelineOutput,
+  PortraitAnalyzerOutput,
+  PortraitAnalyzerMetadata,
+  PortraitDeepAnalysisOutput,
+  PortraitDeepAnalysisContent,
+  PortraitDeepAnalysisMetadata,
+  PortraitWriterOutput,
+  PortraitWriterContent,
+  PortraitWriterMetadata,
+  PortraitCriticOutput,
+  PortraitCriticContent,
+  PortraitCriticMetadata,
+  PortraitConfig,
+  PortraitAnalyzerConfig,
+  PortraitStageProgress,
+  PortraitProgressCallback,
   AnalysisItemName,
   AnalysisItemConfig,
   AnalyzerConfigMap,
-  ProTraitLLMConfig,
+  PortraitLLMConfig,
   AnalysisItem,
 };
 export { DEFAULT_PORTRAIT_LLM_CONFIG };
@@ -107,8 +107,8 @@ export type LLMAnalyzer = (
  * DeepAnalysis module input
  */
 export interface DeepAnalysisInput {
-  pipelineInput: ProTraitPipelineInput;
-  analyzerOutput: ProTraitAnalyzerOutput;
+  pipelineInput: PortraitPipelineInput;
+  analyzerOutput: PortraitAnalyzerOutput;
 }
 
 // =================================================================
@@ -119,8 +119,8 @@ export interface DeepAnalysisInput {
  * Writer module input
  */
 export interface WriterInput {
-  pipelineInput: ProTraitPipelineInput;
-  deepAnalysisOutput: ProTraitDeepAnalysisOutput;
+  pipelineInput: PortraitPipelineInput;
+  deepAnalysisOutput: PortraitDeepAnalysisOutput;
 }
 
 // =================================================================
@@ -131,8 +131,8 @@ export interface WriterInput {
  * Critic module input
  */
 export interface CriticInput {
-  pipelineInput: ProTraitPipelineInput;
-  writerOutput: ProTraitWriterOutput;
-  deepAnalysisOutput?: ProTraitDeepAnalysisOutput;
+  pipelineInput: PortraitPipelineInput;
+  writerOutput: PortraitWriterOutput;
+  deepAnalysisOutput?: PortraitDeepAnalysisOutput;
 }
 

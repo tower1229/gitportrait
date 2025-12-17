@@ -1,34 +1,34 @@
 /**
- * ProTrait Writer Module
+ * Portrait Writer Module
  *
  * 第三阶段：文案生成
  * 机灵鬼角色，生成独特视角的开发者描述
  */
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
-import { ProTraitBaseModule } from "./base-module";
+import { PortraitBaseModule } from "./base-module";
 import type {
-  ProTraitWriterOutput,
-  ProTraitWriterMetadata,
+  PortraitWriterOutput,
+  PortraitWriterMetadata,
   WriterInput,
 } from "./types";
 import { WRITER_SYSTEM_PROMPT, buildWriterUserPrompt } from "../prompts";
 
 /**
- * ProTrait Writer Module
+ * Portrait Writer Module
  *
  * 基于凝视画像生成吸引人的开发者描述文案
  * 使用机灵鬼角色，输出无主语的复杂长句
  */
-export class ProTraitWriterModule extends ProTraitBaseModule<
+export class PortraitWriterModule extends PortraitBaseModule<
   WriterInput,
-  ProTraitWriterOutput
+  PortraitWriterOutput
 > {
   constructor(client: ILLMClient) {
-    super("ProTrait Writer", "writer", client);
+    super("Portrait Writer", "writer", client);
   }
 
-  protected async process(input: WriterInput): Promise<ProTraitWriterOutput> {
+  protected async process(input: WriterInput): Promise<PortraitWriterOutput> {
     const startTime = Date.now();
     const { deepAnalysisOutput } = input;
 
@@ -57,7 +57,7 @@ export class ProTraitWriterModule extends ProTraitBaseModule<
 
     // 调试日志：打印 LLM 返回的原始内容
     console.log(
-      `[ProTrait Writer] Raw LLM output (${generatedText.length} chars): "${generatedText.slice(0, 200)}${generatedText.length > 200 ? "..." : ""}"`
+      `[Portrait Writer] Raw LLM output (${generatedText.length} chars): "${generatedText.slice(0, 200)}${generatedText.length > 200 ? "..." : ""}"`
     );
 
     this.reportProgress(80, "Validating output...");
@@ -65,7 +65,7 @@ export class ProTraitWriterModule extends ProTraitBaseModule<
     // 验证输出
     this.validateOutput(generatedText);
 
-    const metadata: ProTraitWriterMetadata = {
+    const metadata: PortraitWriterMetadata = {
       totalProcessingTime: Date.now() - startTime,
       dataVersion: "portrait_v1",
       llmCallCount: 1,
@@ -98,7 +98,7 @@ export class ProTraitWriterModule extends ProTraitBaseModule<
 
     if (text.length > 1000) {
       console.warn(
-        `[ProTrait Writer] Output exceeds recommended length: ${text.length} chars`
+        `[Portrait Writer] Output exceeds recommended length: ${text.length} chars`
       );
     }
 
@@ -116,7 +116,7 @@ export class ProTraitWriterModule extends ProTraitBaseModule<
     for (const pattern of subjectPatterns) {
       if (pattern.test(text.trim())) {
         console.warn(
-          `[ProTrait Writer] Output starts with subject pattern: ${pattern}`
+          `[Portrait Writer] Output starts with subject pattern: ${pattern}`
         );
         // 不抛错，只是警告
         break;

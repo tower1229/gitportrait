@@ -3,13 +3,13 @@ import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
-import { useAIProTrait } from "../hooks/use-ai-portrait";
+import { useAIPortrait } from "../hooks/use-ai-portrait";
 import { useExtendedData } from "../hooks/use-extended-data";
 import { usePortrait } from "../hooks/use-portrait";
 import { useSubscription } from "../hooks/use-subscription";
 import { Navbar } from "../components/layout/Navbar";
 import { SankeyChart } from "../components/charts";
-import { ProTraitSection } from "../components/ai-portrait";
+import { PortraitSection } from "../components/ai-portrait";
 import {
   generateSankeyDataFromUserData,
   generateSankeyNodeConfigs,
@@ -25,11 +25,11 @@ export default function GitInsightsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Extended data hook (for ProTrait)
+  // Extended data hook (for Portrait)
   const extendedData = useExtendedData();
 
-  // AI ProTrait hook (four-stage pipeline)
-  const proTrait = useAIProTrait(isAuthenticated && !!extendedData.data);
+  // AI Portrait hook (four-stage pipeline)
+  const aiPortrait = useAIPortrait(isAuthenticated && !!extendedData.data);
 
   // AI Portrait Draw hook (PRD-06)
   const portrait = usePortrait({ fetchQuota: isAuthenticated });
@@ -53,7 +53,7 @@ export default function GitInsightsPage() {
     fetchData();
   }, [isAuthenticated]);
 
-  // Handle regenerate ProTrait
+  // Handle regenerate Portrait
   const handleRegenerate = useCallback(async () => {
     if (!data || !extendedData.data) {
       toast.error("No data available for regeneration");
@@ -61,7 +61,7 @@ export default function GitInsightsPage() {
     }
 
     try {
-      // Convert userData to ProTrait format
+      // Convert userData to Portrait format
       const userData = {
         ...data.userData,
         languageStats: data.userData.languageStats
@@ -74,12 +74,12 @@ export default function GitInsightsPage() {
           : undefined,
       };
 
-      await proTrait.trigger(userData, extendedData.data, "manual");
-      toast.success("AI ProTrait regeneration started");
+      await aiPortrait.trigger(userData, extendedData.data, "manual");
+      toast.success("AI Portrait regeneration started");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to regenerate");
     }
-  }, [data, extendedData.data, proTrait]);
+  }, [data, extendedData.data, aiPortrait]);
 
   // Handle generate portrait image (PRD-06)
   const handleGenerateImage = useCallback(async () => {
@@ -91,12 +91,12 @@ export default function GitInsightsPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to generate image");
     }
-  }, [portrait]);
+  }, [aiPortrait]);
 
   // Handle regenerate portrait image
   const handleRegenerateImage = useCallback(async () => {
     try {
-      const portraitId = portrait.currentPortraitId ?? proTrait.status?.portraitId;
+      const portraitId = portrait.currentPortraitId ?? aiPortrait.status?.portraitId;
       const result = await portrait.generateImage(
         portraitId
           ? { source: "portraitId", portraitId }
@@ -108,7 +108,7 @@ export default function GitInsightsPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to regenerate image");
     }
-  }, [portrait, proTrait.status?.portraitId]);
+  }, [portrait, aiPortrait.status?.portraitId]);
 
   // Handle unauthenticated state
   useEffect(() => {
@@ -183,8 +183,8 @@ export default function GitInsightsPage() {
     data.multiDimensionScore
   );
 
-  // Determine if ProTrait is ready for image generation
-  const isProTraitReady = proTrait.status?.status === "done" && !!proTrait.result?.finalText;
+  // Determine if Portrait is ready for image generation
+  const isPortraitReady = aiPortrait.status?.status === "done" && !!aiPortrait.result?.finalText;
 
   return (
     <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
@@ -235,29 +235,29 @@ export default function GitInsightsPage() {
             }}
           />
 
-          {/* AI ProTrait Section (Four-stage Pipeline + AI Portrait) */}
+          {/* AI Portrait Section (Four-stage Pipeline + AI Portrait) */}
           <div className="w-full max-w-4xl">
-            <ProTraitSection
-              status={proTrait.status?.status ?? null}
-              stage={proTrait.status?.stage}
-              result={proTrait.result}
-              error={proTrait.error}
-              canRegenerate={proTrait.status?.canRegenerate ?? false}
-              nextRegenerateAt={proTrait.status?.nextRegenerateAt}
+            <PortraitSection
+              status={aiPortrait.status?.status ?? null}
+              stage={aiPortrait.status?.stage}
+              result={aiPortrait.result}
+              error={aiPortrait.error}
+              canRegenerate={aiPortrait.status?.canRegenerate ?? false}
+              nextRegenerateAt={aiPortrait.status?.nextRegenerateAt}
               isPro={isPro}
-              isGenerating={proTrait.isGenerating}
-              isTriggering={proTrait.isTriggering}
+              isGenerating={aiPortrait.isGenerating}
+              isTriggering={aiPortrait.isTriggering}
               onRegenerate={handleRegenerate}
               // AI Portrait props
-              isBriefReady={isProTraitReady}
+              isBriefReady={isPortraitReady}
               portraitQuota={portrait.quota}
-              isPortraitGenerating={portrait.isGenerating}
+              isPortraitGenerating={aiPortrait.isGenerating}
               portraitStatus={portrait.currentStatus}
-              portraitImageUrl={portrait.currentImageUrl || proTrait.status?.imageUrl}
+              portraitImageUrl={portrait.currentImageUrl || aiPortrait.status?.imageUrl}
               portraitError={portrait.generationError}
               onGenerateImage={handleGenerateImage}
               onRegenerateImage={handleRegenerateImage}
-              currentPortraitId={portrait.currentPortraitId ?? proTrait.status?.portraitId}
+              currentPortraitId={portrait.currentPortraitId ?? aiPortrait.status?.portraitId}
             />
           </div>
 

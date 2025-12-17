@@ -1,5 +1,5 @@
 /**
- * ProTrait Analyzer Module
+ * Portrait Analyzer Module
  *
  * 第一阶段：12 项结构化分析
  * - 10 项算法分析
@@ -7,11 +7,11 @@
  */
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
-import { ProTraitBaseModule } from "./base-module";
+import { PortraitBaseModule } from "./base-module";
 import type {
-  ProTraitPipelineInput,
-  ProTraitAnalyzerOutput,
-  ProTraitAnalyzerMetadata,
+  PortraitPipelineInput,
+  PortraitAnalyzerOutput,
+  PortraitAnalyzerMetadata,
   AnalysisItem,
   AnalysisItemName,
 } from "./types";
@@ -28,23 +28,23 @@ import {
 } from "../analyzers/llm-analyzers";
 
 /**
- * ProTrait Analyzer Module
+ * Portrait Analyzer Module
  *
  * 执行 12 项结构化分析：
  * - 10 项算法分析（不需要 LLM）
  * - 2 项 LLM 分析（commit_sentiment, tech_stack_list）
  */
-export class ProTraitAnalyzerModule extends ProTraitBaseModule<
-  ProTraitPipelineInput,
-  ProTraitAnalyzerOutput
+export class PortraitAnalyzerModule extends PortraitBaseModule<
+  PortraitPipelineInput,
+  PortraitAnalyzerOutput
 > {
   constructor(client: ILLMClient) {
-    super("ProTrait Analyzer", "analyzer", client);
+    super("Portrait Analyzer", "analyzer", client);
   }
 
   protected async process(
-    input: ProTraitPipelineInput
-  ): Promise<ProTraitAnalyzerOutput> {
+    input: PortraitPipelineInput
+  ): Promise<PortraitAnalyzerOutput> {
     const startTime = Date.now();
     const { userData, extendedData, config } = input;
     const analyzerConfig = config?.analyzer;
@@ -179,7 +179,7 @@ export class ProTraitAnalyzerModule extends ProTraitBaseModule<
     ).length;
     const dataQuality = this.calculateDataQuality(successCount, results.length);
 
-    const metadata: ProTraitAnalyzerMetadata = {
+    const metadata: PortraitAnalyzerMetadata = {
       totalProcessingTime: Date.now() - startTime,
       dataVersion: "portrait_v1",
       llmCallCount,

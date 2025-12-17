@@ -1,7 +1,7 @@
 /**
- * AI ProTrait Pipeline - Base Module
+ * AI Portrait Pipeline - Base Module
  *
- * Base class for all ProTrait pipeline modules.
+ * Base class for all Portrait pipeline modules.
  * Provides common functionality for LLM calls, progress reporting, and error handling.
  *
  * Design Principles:
@@ -14,14 +14,14 @@
 import type { ILLMClient, ChatOptions, ChatResponse } from "../../llm-clients/clients/types";
 import { LLMClientError } from "../../llm-clients/clients/types";
 import type {
-  ProTraitPipelineStage,
-  ProTraitProgressCallback,
-  ProTraitStageProgress,
+  PortraitPipelineStage,
+  PortraitProgressCallback,
+  PortraitStageProgress,
   ModuleResult,
 } from "./types";
 
 /**
- * Base Module for ProTrait Pipeline Stages
+ * Base Module for Portrait Pipeline Stages
  *
  * Provides common functionality:
  * - LLM client access
@@ -29,13 +29,13 @@ import type {
  * - Error handling
  * - Timing tracking
  */
-export abstract class ProTraitBaseModule<TInput, TOutput> {
+export abstract class PortraitBaseModule<TInput, TOutput> {
   protected readonly name: string;
-  protected readonly stage: ProTraitPipelineStage;
+  protected readonly stage: PortraitPipelineStage;
   protected readonly client: ILLMClient;
-  protected onProgress?: ProTraitProgressCallback;
+  protected onProgress?: PortraitProgressCallback;
 
-  constructor(name: string, stage: ProTraitPipelineStage, client: ILLMClient) {
+  constructor(name: string, stage: PortraitPipelineStage, client: ILLMClient) {
     this.name = name;
     this.stage = stage;
     this.client = client;
@@ -44,7 +44,7 @@ export abstract class ProTraitBaseModule<TInput, TOutput> {
   /**
    * Set progress callback
    */
-  setProgressCallback(callback: ProTraitProgressCallback): void {
+  setProgressCallback(callback: PortraitProgressCallback): void {
     this.onProgress = callback;
   }
 
@@ -72,7 +72,7 @@ export abstract class ProTraitBaseModule<TInput, TOutput> {
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : "Unknown error";
-      console.error(`[ProTrait ${this.name}] Failed:`, error);
+      console.error(`[Portrait ${this.name}] Failed:`, error);
 
       return {
         success: false,
@@ -96,16 +96,16 @@ export abstract class ProTraitBaseModule<TInput, TOutput> {
     let lastError: Error | undefined;
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      console.log(`[ProTrait ${this.name}] Calling LLM (attempt ${attempt}/${maxRetries})...`);
+      console.log(`[Portrait ${this.name}] Calling LLM (attempt ${attempt}/${maxRetries})...`);
       try {
         const response = await this.client.chat(options);
         console.log(
-          `[ProTrait ${this.name}] LLM call successful, tokens used: ${response.usage?.total_tokens || "N/A"}`
+          `[Portrait ${this.name}] LLM call successful, tokens used: ${response.usage?.total_tokens || "N/A"}`
         );
         return response;
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
-        console.error(`[ProTrait ${this.name}] LLM call failed (attempt ${attempt}):`, lastError.message);
+        console.error(`[Portrait ${this.name}] LLM call failed (attempt ${attempt}):`, lastError.message);
 
         // Check if error is retryable
         const isRetryable = error instanceof LLMClientError
@@ -118,7 +118,7 @@ export abstract class ProTraitBaseModule<TInput, TOutput> {
 
         // Wait before retry with exponential backoff
         const delay = retryDelay * Math.pow(2, attempt - 1);
-        console.log(`[ProTrait ${this.name}] Retrying in ${delay}ms...`);
+        console.log(`[Portrait ${this.name}] Retrying in ${delay}ms...`);
         await new Promise(resolve => setTimeout(resolve, delay));
       }
     }
@@ -200,7 +200,7 @@ export abstract class ProTraitBaseModule<TInput, TOutput> {
   /**
    * Get module stage
    */
-  getStage(): ProTraitPipelineStage {
+  getStage(): PortraitPipelineStage {
     return this.stage;
   }
 }

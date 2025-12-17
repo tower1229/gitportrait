@@ -717,7 +717,7 @@ export const aiPortraits = sqliteTable("ai_portraits", {
   pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
   status: text("status").notNull().default("ready_prompt"), // generating|ready_prompt|generating_image|uploading|done|failed
   errorMessage: text("error_message"),
-  // ==================== ProTrait Pipeline (AI Portrait) 新增字段 ====================
+  // ==================== Portrait Pipeline (AI Portrait) 新增字段 ====================
   /** 12项结构化分析结果 (JSON) */
   analyzerOutput: text("analyzer_output"),
   /** 洞见分析文本 */

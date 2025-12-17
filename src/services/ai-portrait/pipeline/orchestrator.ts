@@ -1,7 +1,7 @@
 /**
- * ProTrait Pipeline Orchestrator
+ * Portrait Pipeline Orchestrator
  *
- * 协调三阶段 AI ProTrait 生成流水线：
+ * 协调三阶段 AI Portrait 生成流水线：
  * 1. Analyzer -> 12项结构化分析
  * 2. DeepAnalysis -> 洞见 + 凝视双步骤
  * 3. Writer -> 机灵鬼角色文案生成
@@ -9,26 +9,26 @@
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
 import type {
-  ProTraitPipelineInput,
-  ProTraitPipelineOutput,
-  ProTraitProgressCallback,
-  ProTraitAnalyzerOutput,
-  ProTraitDeepAnalysisOutput,
-  ProTraitWriterOutput,
+  PortraitPipelineInput,
+  PortraitPipelineOutput,
+  PortraitProgressCallback,
+  PortraitAnalyzerOutput,
+  PortraitDeepAnalysisOutput,
+  PortraitWriterOutput,
 } from "./types";
-import { ProTraitAnalyzerModule } from "./analyzer";
-import { ProTraitDeepAnalysisModule } from "./deep-analysis";
-import { ProTraitWriterModule } from "./writer";
+import { PortraitAnalyzerModule } from "./analyzer";
+import { PortraitDeepAnalysisModule } from "./deep-analysis";
+import { PortraitWriterModule } from "./writer";
 
 /**
- * ProTrait Pipeline Orchestrator
+ * Portrait Pipeline Orchestrator
  *
  * 执行三阶段流水线，按顺序传递数据，
  * 报告进度，处理错误。
  */
-export class ProTraitOrchestrator {
+export class PortraitOrchestrator {
   private readonly client: ILLMClient;
-  private onProgress?: ProTraitProgressCallback;
+  private onProgress?: PortraitProgressCallback;
 
   constructor(client: ILLMClient) {
     this.client = client;
@@ -37,24 +37,24 @@ export class ProTraitOrchestrator {
   /**
    * 设置进度回调
    */
-  setProgressCallback(callback: ProTraitProgressCallback): void {
+  setProgressCallback(callback: PortraitProgressCallback): void {
     this.onProgress = callback;
   }
 
   /**
    * 执行完整 Pipeline
    */
-  async execute(input: ProTraitPipelineInput): Promise<ProTraitPipelineOutput> {
+  async execute(input: PortraitPipelineInput): Promise<PortraitPipelineOutput> {
     const startTime = Date.now();
-    console.log(`[ProTraitOrchestrator] Starting pipeline execution...`);
+    console.log(`[PortraitOrchestrator] Starting pipeline execution...`);
 
     try {
       // Stage 1: Analyzer
-      console.log(`[ProTraitOrchestrator] Stage 1: Starting Analyzer...`);
+      console.log(`[PortraitOrchestrator] Stage 1: Starting Analyzer...`);
       this.reportProgress("analyzer", 0, "Starting analysis...");
       const analyzerResult = await this.runAnalyzer(input);
       console.log(
-        `[ProTraitOrchestrator] Stage 1: Analyzer completed`,
+        `[PortraitOrchestrator] Stage 1: Analyzer completed`,
         analyzerResult ? "success" : "failed"
       );
 
@@ -63,11 +63,11 @@ export class ProTraitOrchestrator {
       }
 
       // Stage 2: DeepAnalysis
-      console.log(`[ProTraitOrchestrator] Stage 2: Starting DeepAnalysis...`);
+      console.log(`[PortraitOrchestrator] Stage 2: Starting DeepAnalysis...`);
       this.reportProgress("deepAnalysis", 0, "Starting deep analysis...");
       const deepAnalysisResult = await this.runDeepAnalysis(input, analyzerResult);
       console.log(
-        `[ProTraitOrchestrator] Stage 2: DeepAnalysis completed`,
+        `[PortraitOrchestrator] Stage 2: DeepAnalysis completed`,
         deepAnalysisResult ? "success" : "failed"
       );
 
@@ -78,11 +78,11 @@ export class ProTraitOrchestrator {
       }
 
       // Stage 3: Writer
-      console.log(`[ProTraitOrchestrator] Stage 3: Starting Writer...`);
+      console.log(`[PortraitOrchestrator] Stage 3: Starting Writer...`);
       this.reportProgress("writer", 0, "Starting creative writing...");
       const writerResult = await this.runWriter(input, deepAnalysisResult);
       console.log(
-        `[ProTraitOrchestrator] Stage 3: Writer completed`,
+        `[PortraitOrchestrator] Stage 3: Writer completed`,
         writerResult ? "success" : "failed"
       );
 
@@ -104,7 +104,7 @@ export class ProTraitOrchestrator {
         processingTime: Date.now() - startTime,
       };
     } catch (error) {
-      console.error("[ProTraitOrchestrator] Pipeline execution failed:", error);
+      console.error("[PortraitOrchestrator] Pipeline execution failed:", error);
       return this.createFailedOutput(
         error instanceof Error ? error.message : "Unknown error",
         startTime
@@ -116,9 +116,9 @@ export class ProTraitOrchestrator {
    * 运行 Analyzer 阶段
    */
   private async runAnalyzer(
-    input: ProTraitPipelineInput
-  ): Promise<ProTraitAnalyzerOutput | null> {
-    const analyzer = new ProTraitAnalyzerModule(this.client);
+    input: PortraitPipelineInput
+  ): Promise<PortraitAnalyzerOutput | null> {
+    const analyzer = new PortraitAnalyzerModule(this.client);
 
     if (this.onProgress) {
       analyzer.setProgressCallback((progress) => {
@@ -134,7 +134,7 @@ export class ProTraitOrchestrator {
     const result = await analyzer.execute(input);
 
     if (!result.success || !result.data) {
-      console.error("[ProTraitOrchestrator] Analyzer failed:", result.error);
+      console.error("[PortraitOrchestrator] Analyzer failed:", result.error);
       return null;
     }
 
@@ -146,10 +146,10 @@ export class ProTraitOrchestrator {
    * 运行 DeepAnalysis 阶段
    */
   private async runDeepAnalysis(
-    input: ProTraitPipelineInput,
-    analyzerOutput: ProTraitAnalyzerOutput
-  ): Promise<ProTraitDeepAnalysisOutput | null> {
-    const deepAnalysis = new ProTraitDeepAnalysisModule(this.client);
+    input: PortraitPipelineInput,
+    analyzerOutput: PortraitAnalyzerOutput
+  ): Promise<PortraitDeepAnalysisOutput | null> {
+    const deepAnalysis = new PortraitDeepAnalysisModule(this.client);
 
     if (this.onProgress) {
       deepAnalysis.setProgressCallback((progress) => {
@@ -168,7 +168,7 @@ export class ProTraitOrchestrator {
     });
 
     if (!result.success || !result.data) {
-      console.error("[ProTraitOrchestrator] DeepAnalysis failed:", result.error);
+      console.error("[PortraitOrchestrator] DeepAnalysis failed:", result.error);
       return null;
     }
 
@@ -180,10 +180,10 @@ export class ProTraitOrchestrator {
    * 运行 Writer 阶段
    */
   private async runWriter(
-    input: ProTraitPipelineInput,
-    deepAnalysisOutput: ProTraitDeepAnalysisOutput
-  ): Promise<ProTraitWriterOutput | null> {
-    const writer = new ProTraitWriterModule(this.client);
+    input: PortraitPipelineInput,
+    deepAnalysisOutput: PortraitDeepAnalysisOutput
+  ): Promise<PortraitWriterOutput | null> {
+    const writer = new PortraitWriterModule(this.client);
 
     if (this.onProgress) {
       writer.setProgressCallback((progress) => {
@@ -202,7 +202,7 @@ export class ProTraitOrchestrator {
     });
 
     if (!result.success || !result.data) {
-      console.error("[ProTraitOrchestrator] Writer failed:", result.error);
+      console.error("[PortraitOrchestrator] Writer failed:", result.error);
       return null;
     }
 
@@ -235,11 +235,11 @@ export class ProTraitOrchestrator {
     startTime: number,
     failedStage?: "analyzer" | "deepAnalysis" | "writer",
     partialResults?: {
-      analyzer?: ProTraitAnalyzerOutput;
-      deepAnalysis?: ProTraitDeepAnalysisOutput;
-      writer?: ProTraitWriterOutput;
+      analyzer?: PortraitAnalyzerOutput;
+      deepAnalysis?: PortraitDeepAnalysisOutput;
+      writer?: PortraitWriterOutput;
     }
-  ): ProTraitPipelineOutput {
+  ): PortraitPipelineOutput {
     return {
       status: "failed",
       error,

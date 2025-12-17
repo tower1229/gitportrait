@@ -1,5 +1,5 @@
 /**
- * ProTraitSection Component
+ * PortraitSection Component
  *
  * 主容器组件，展示四阶段 AI 分析结果
  * 支持三种状态：生成中、已完成、失败
@@ -9,24 +9,24 @@
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
-import { ProTraitSummary } from "./ProTraitSummary";
+import { PortraitSummary } from "./PortraitSummary";
 import { AnalyzerResults } from "./AnalyzerResults";
 import { InsightDisplay } from "./InsightDisplay";
 import { PortraitDisplay } from "./PortraitDisplay";
 import type {
-  ProTraitResult,
-  ProTraitStatusResponse,
-  ProTraitPipelineStage,
+  PortraitAPIResult,
+  PortraitStatusResponse,
+  PortraitPipelineStage,
 } from "@/shared/types/ai/portrait";
 import type { PortraitStatus, QuotaInfo } from "../../hooks/use-portrait";
 
 /**
  * Component Props
  */
-interface ProTraitSectionProps {
-  status: ProTraitStatusResponse["status"];
-  stage?: ProTraitPipelineStage;
-  result: ProTraitResult | null;
+interface PortraitSectionProps {
+  status: PortraitStatusResponse["status"];
+  stage?: PortraitPipelineStage;
+  result: PortraitAPIResult | null;
   error: string | null;
   canRegenerate: boolean;
   nextRegenerateAt?: number;
@@ -49,9 +49,9 @@ interface ProTraitSectionProps {
 /**
  * 生成中状态组件
  */
-function GeneratingState({ stage }: { stage?: ProTraitPipelineStage }) {
+function GeneratingState({ stage }: { stage?: PortraitPipelineStage }) {
   const { t } = useTranslation();
-  const active: ProTraitPipelineStage = stage || "analyzer";
+  const active: PortraitPipelineStage = stage || "analyzer";
   const activeIndex =
     active === "analyzer"
       ? 1
@@ -71,7 +71,7 @@ function GeneratingState({ stage }: { stage?: ProTraitPipelineStage }) {
       <span className="loading loading-spinner loading-lg text-primary"></span>
       <div className="text-center">
         <p className="font-semibold text-base-content">
-          {t("portrait.generating.title", "Generating AI ProTrait...")}
+          {t("portrait.generating.title", "Generating AI Portrait...")}
         </p>
         <p className="text-sm text-base-content/60 mt-1">
           {t(
@@ -165,7 +165,7 @@ function ReadyState({
   onRegenerateImage,
   currentPortraitId,
 }: {
-  result: ProTraitResult;
+  result: PortraitAPIResult;
   canRegenerate: boolean;
   nextRegenerateAt?: number;
   isPro?: boolean;
@@ -215,7 +215,7 @@ function ReadyState({
       {/* Tab 内容 */}
       <div className="min-h-[200px] animate-in fade-in duration-200">
         {activeTab === "summary" && (
-          <ProTraitSummary
+          <PortraitSummary
             finalText={result.finalText}
             processingTime={result.processingTime}
             pipelineVersion={result.pipelineVersion}
@@ -277,7 +277,7 @@ function ReadyState({
           ) : canRegenerate ? (
             <>
               <RefreshIcon />
-              {t("portrait.regenerate", "Regenerate ProTrait")}
+              {t("portrait.regenerate", "Regenerate Portrait")}
             </>
           ) : (
             <>
@@ -664,7 +664,7 @@ function EmptyState({
           ) : (
             <>
               <SparklesIcon />
-              {t("portrait.generate", "Generate ProTrait")}
+              {t("portrait.generate", "Generate Portrait")}
             </>
           )}
         </button>
@@ -716,7 +716,7 @@ function NeedsRegenerationState({
           ) : (
             <>
               <RefreshIcon />
-              {t("portrait.generateNew", "Generate ProTrait")}
+              {t("portrait.generateNew", "Generate Portrait")}
             </>
           )}
         </button>
@@ -726,9 +726,9 @@ function NeedsRegenerationState({
 }
 
 /**
- * ProTraitSection - 主组件
+ * PortraitSection - 主组件
  */
-export function ProTraitSection({
+export function PortraitSection({
   status,
   stage,
   result,
@@ -749,7 +749,7 @@ export function ProTraitSection({
   onGenerateImage,
   onRegenerateImage,
   currentPortraitId,
-}: ProTraitSectionProps) {
+}: PortraitSectionProps) {
   const { t } = useTranslation();
 
   return (
@@ -757,7 +757,7 @@ export function ProTraitSection({
       <div className="card-body">
         <h3 className="card-title text-lg flex items-center justify-center gap-2">
           <SparklesIcon />
-          {t("portrait.title", "AI ProTrait")}
+          {t("portrait.title", "AI Portrait")}
         </h3>
 
         {/* 状态渲染 */}
@@ -963,4 +963,4 @@ function DownloadIcon() {
   );
 }
 
-export default ProTraitSection;
+export default PortraitSection;

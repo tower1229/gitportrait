@@ -1,5 +1,5 @@
 /**
- * AI ProTrait Pipeline
+ * AI Portrait Pipeline
  *
  * Export all pipeline modules and types
  */
@@ -8,13 +8,13 @@
 export * from "./types";
 
 // Base Module
-export { ProTraitBaseModule } from "./base-module";
+export { PortraitBaseModule } from "./base-module";
 
 // Pipeline Modules
-export { ProTraitAnalyzerModule } from "./analyzer";
-export { ProTraitDeepAnalysisModule } from "./deep-analysis";
-export { ProTraitWriterModule } from "./writer";
+export { PortraitAnalyzerModule } from "./analyzer";
+export { PortraitDeepAnalysisModule } from "./deep-analysis";
+export { PortraitWriterModule } from "./writer";
 
 // Orchestrator
-export { ProTraitOrchestrator } from "./orchestrator";
+export { PortraitOrchestrator } from "./orchestrator";
 

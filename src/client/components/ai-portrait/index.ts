@@ -1,11 +1,11 @@
 /**
- * AI ProTrait Components
+ * AI Portrait Components
  *
- * Export all ProTrait related components
+ * Export all Portrait related components
  */
 
-export { ProTraitSection } from "./ProTraitSection";
-export { ProTraitSummary } from "./ProTraitSummary";
+export { PortraitSection } from "./PortraitSection";
+export { PortraitSummary } from "./PortraitSummary";
 export { AnalyzerResults } from "./AnalyzerResults";
 export { InsightDisplay } from "./InsightDisplay";
 export { PortraitDisplay } from "./PortraitDisplay";
