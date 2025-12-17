@@ -131,6 +131,20 @@ function formatNextTime(
 type TabType = "summary" | "analyzer" | "insight" | "gaze" | "portrait";
 
 /**
+ * Tab 空态提示组件
+ */
+function TabEmptyState() {
+  return (
+    <div className="bg-base-200 rounded-lg p-6 text-center">
+      <p className="text-sm text-base-content/50">暂无数据</p>
+      <p className="text-xs text-base-content/30 mt-1">
+        这可能是旧版本数据，请点击下方按钮重新生成
+      </p>
+    </div>
+  );
+}
+
+/**
  * 已完成状态组件 - Tabs 展示
  */
 function ReadyState({
@@ -200,7 +214,7 @@ function ReadyState({
 
       {/* Tab 内容 */}
       <div className="min-h-[200px] animate-in fade-in duration-200">
-        {activeTab === "summary" && result.finalText && (
+        {activeTab === "summary" && (
           <ProTraitSummary
             finalText={result.finalText}
             processingTime={result.processingTime}
@@ -208,16 +222,28 @@ function ReadyState({
           />
         )}
 
-        {activeTab === "analyzer" && result.analyzerOutput && result.analyzerOutput.length > 0 && (
-          <AnalyzerResults items={result.analyzerOutput} />
+        {activeTab === "analyzer" && (
+          result.analyzerOutput && result.analyzerOutput.length > 0 ? (
+            <AnalyzerResults items={result.analyzerOutput} />
+          ) : (
+            <TabEmptyState />
+          )
         )}
 
-        {activeTab === "insight" && result.insightText && (
-          <InsightDisplay text={result.insightText} />
+        {activeTab === "insight" && (
+          result.insightText ? (
+            <InsightDisplay text={result.insightText} />
+          ) : (
+            <TabEmptyState />
+          )
         )}
 
-        {activeTab === "gaze" && result.portraitText && (
-          <PortraitDisplay text={result.portraitText} />
+        {activeTab === "gaze" && (
+          result.portraitText ? (
+            <PortraitDisplay text={result.portraitText} />
+          ) : (
+            <TabEmptyState />
+          )
         )}
 
         {activeTab === "portrait" && (

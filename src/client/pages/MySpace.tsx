@@ -1,13 +1,14 @@
 /**
  * MySpace Page
  *
- * PRD-07: User's personal growth hub - the login-only management center.
+ * PRD-07/PRD-08: User's personal growth hub - the login-only management center.
  * Displays:
  * - Impact: PV summary
- * - Manage: Share links and AI portrait history
+ * - Manage: Share links and AI Portrait Manager (PRD-08)
  * - Pinned: Featured AI portrait
  */
 
+import { useCallback } from "react";
 import { useAuth } from "../hooks/use-auth";
 import { useShareLinks } from "../hooks/use-share-links";
 import { usePortrait } from "../hooks/use-portrait";
@@ -15,9 +16,11 @@ import {
   ImpactSection,
   ManageSection,
   PinnedSection,
+  PortraitDetailDrawer,
 } from "../components/my-space";
 import { Link } from "react-router-dom";
 import { LogIn } from "lucide-react";
+import { usePortraitManagerStore } from "../stores/portrait-manager-store";
 
 export function MySpace() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
@@ -41,7 +44,33 @@ export function MySpace() {
     pinPortrait,
     refreshHistory: refreshPortraits,
     refreshPinned,
-  } = usePortrait({ fetchHistory: true, fetchPinned: true, fetchQuota: false });
+    // PRD-08 新增
+    quota,
+    quotaLoading,
+    deletePortrait,
+    generateImage,
+    canGenerate,
+    isGenerating,
+  } = usePortrait({ fetchHistory: true, fetchPinned: true, fetchQuota: true });
+
+  const { openDrawer } = usePortraitManagerStore();
+
+  // Handle generate image from portraitId
+  const handleGenerateImage = useCallback(
+    async (portraitId: string): Promise<boolean> => {
+      const result = await generateImage({ source: "portraitId", portraitId });
+      return result !== null;
+    },
+    [generateImage]
+  );
+
+  // Handle open detail
+  const handleOpenDetail = useCallback(
+    (portraitId: string) => {
+      openDrawer(portraitId);
+    },
+    [openDrawer]
+  );
 
   // Loading state while checking auth
   if (authLoading) {
@@ -112,7 +141,7 @@ export function MySpace() {
             linksError={linksError}
           />
 
-          {/* Manage Section - Links & Portraits */}
+          {/* Manage Section - Links & AI Portraits Manager (PRD-08) */}
           <div id="manage">
             <ManageSection
               links={links}
@@ -126,9 +155,21 @@ export function MySpace() {
               portraitsError={portraitsError}
               onPinPortrait={pinPortrait}
               onRefreshPortraits={refreshPortraits}
+              // PRD-08 新增
+              quota={quota}
+              quotaLoading={quotaLoading}
+              pinnedPortrait={pinnedPortrait}
+              onDeletePortrait={deletePortrait}
+              onGenerateImage={handleGenerateImage}
+              onOpenDetail={handleOpenDetail}
+              canGenerate={canGenerate}
+              isGenerating={isGenerating}
             />
           </div>
         </div>
+
+        {/* Portrait Detail Drawer (PRD-08) */}
+        <PortraitDetailDrawer />
       </div>
     </div>
   );

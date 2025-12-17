@@ -343,4 +343,79 @@ portrait.get("/pinned", authMiddleware, async (c) => {
   }
 });
 
+/**
+ * GET /api/ai/portrait/detail/:id (PRD-08)
+ *
+ * Get detailed information for a specific portrait.
+ *
+ * Response:
+ * - data: PortraitDetailItem
+ *
+ * Errors:
+ * - 401: Unauthorized
+ * - 404: Portrait not found or not owned by user
+ * - 500: Server error
+ */
+portrait.get("/detail/:id", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const portraitId = c.req.param("id");
+
+    const portraitService = createPortraitService(c.env);
+    const detail = await portraitService.getPortraitDetail(user.id, portraitId);
+
+    if (!detail) {
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Portrait not found");
+    }
+
+    return c.json({
+      success: true,
+      data: detail,
+    });
+  } catch (error) {
+    console.error("[Portrait API] detail error:", error);
+
+    if (error instanceof PortraitServiceError) {
+      return errorResponse(c, error.statusCode, error.message);
+    }
+
+    return handleError(c, error, "Failed to get portrait detail");
+  }
+});
+
+/**
+ * DELETE /api/ai/portrait/:id (PRD-08)
+ *
+ * Delete a portrait record (hard delete).
+ * Also deletes associated R2 image object (best-effort).
+ *
+ * Errors:
+ * - 401: Unauthorized
+ * - 404: Portrait not found or not owned by user
+ * - 409: Cannot delete while generating
+ * - 500: Server error
+ */
+portrait.delete("/:id", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const portraitId = c.req.param("id");
+
+    const portraitService = createPortraitService(c.env);
+    await portraitService.deletePortrait(user.id, portraitId);
+
+    return c.json({
+      success: true,
+      data: { portraitId, deleted: true },
+    });
+  } catch (error) {
+    console.error("[Portrait API] delete error:", error);
+
+    if (error instanceof PortraitServiceError) {
+      return errorResponse(c, error.statusCode, error.message);
+    }
+
+    return handleError(c, error, "Failed to delete portrait");
+  }
+});
+
 export { portrait };

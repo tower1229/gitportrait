@@ -1,12 +1,12 @@
 /**
  * ManageSection Component
  *
- * PRD-07: Management area with Share Links and AI Portrait History.
+ * PRD-07/PRD-08: Management area with Share Links and AI Portrait Manager.
  * - Share Links table (template type, PV, expiration, copy, revoke)
- * - AI Portrait History list (thumbnail, tagline, status, actions)
+ * - AI Portrait Manager list (dual progress, actions, filters)
  */
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
@@ -15,20 +15,28 @@ import {
   Image,
   Copy,
   Trash2,
-  Eye,
   Download,
   Pin,
   PinOff,
   Clock,
-  AlertCircle,
   RefreshCw,
   ExternalLink,
   Calendar,
   Palette,
+  Sparkles,
+  Eye,
+  Brain,
+  ImageIcon,
+  AlertTriangle,
+  Check,
+  Loader2,
 } from "lucide-react";
 import { ModuleCard, ModuleSkeleton, ModuleError, ModuleEmpty } from "./ModuleCard";
 import { getDaysLeft, isExpiringSoon, type ShareLinkItem } from "../../hooks/use-share-links";
-import type { PortraitHistoryItem, PortraitStatus } from "../../hooks/use-portrait";
+import type { PortraitHistoryItem, PortraitStatus, QuotaInfo } from "../../hooks/use-portrait";
+import { PortraitFilters } from "./PortraitFilters";
+import { PortraitSummaryRow } from "./PortraitSummaryRow";
+import { usePortraitManagerStore, matchesFilters } from "../../stores/portrait-manager-store";
 
 interface ManageSectionProps {
   // Share Links
@@ -39,12 +47,21 @@ interface ManageSectionProps {
   isRevoking: boolean;
   onRefreshLinks: () => void;
 
-  // Portrait History
+  // Portrait History (PRD-08 extended)
   portraits: PortraitHistoryItem[];
   portraitsLoading: boolean;
   portraitsError: string | null;
   onPinPortrait: (portraitId: string, pinned: boolean) => Promise<boolean>;
   onRefreshPortraits: () => void;
+  // PRD-08 新增
+  quota?: QuotaInfo | null;
+  quotaLoading?: boolean;
+  pinnedPortrait?: PortraitHistoryItem | null;
+  onDeletePortrait?: (portraitId: string) => Promise<boolean>;
+  onGenerateImage?: (portraitId: string) => Promise<boolean>;
+  onOpenDetail?: (portraitId: string) => void;
+  canGenerate?: boolean;
+  isGenerating?: boolean;
 }
 
 export function ManageSection({
@@ -59,6 +76,15 @@ export function ManageSection({
   portraitsError,
   onPinPortrait,
   onRefreshPortraits,
+  // PRD-08 新增
+  quota,
+  quotaLoading = false,
+  pinnedPortrait,
+  onDeletePortrait,
+  onGenerateImage,
+  onOpenDetail,
+  canGenerate = false,
+  isGenerating = false,
 }: ManageSectionProps) {
   return (
     <div className="space-y-4">
@@ -72,13 +98,21 @@ export function ManageSection({
         onRetry={onRefreshLinks}
       />
 
-      {/* Portrait History */}
-      <PortraitHistoryCard
+      {/* AI Portraits Manager (PRD-08) */}
+      <PortraitManagerCard
         portraits={portraits}
         isLoading={portraitsLoading}
         error={portraitsError}
         onPin={onPinPortrait}
         onRetry={onRefreshPortraits}
+        quota={quota}
+        quotaLoading={quotaLoading}
+        pinnedPortrait={pinnedPortrait}
+        onDelete={onDeletePortrait}
+        onGenerateImage={onGenerateImage}
+        onOpenDetail={onOpenDetail}
+        canGenerate={canGenerate}
+        isGenerating={isGenerating}
       />
     </div>
   );
@@ -155,11 +189,7 @@ function ShareLinksCard({
    */
   const formatDate = (timestamp: number | null | undefined): string => {
     // Validate input
-    if (timestamp == null || typeof timestamp !== "number") {
-      return "-";
-    }
-    // Check if timestamp is valid (must be positive and reasonable)
-    if (timestamp <= 0 || timestamp > Date.now() + 365 * 24 * 60 * 60 * 1000) {
+    if (timestamp == null || typeof timestamp !== "number" || timestamp <= 0) {
       return "-";
     }
     const date = new Date(timestamp);
@@ -221,9 +251,8 @@ function ShareLinksCard({
                   </td>
                   <td>
                     <span
-                      className={`text-sm flex items-center gap-1 ${
-                        expiringSoon ? "text-warning font-medium" : "text-base-content/70"
-                      }`}
+                      className={`text-sm flex items-center gap-1 ${expiringSoon ? "text-warning font-medium" : "text-base-content/70"
+                        }`}
                     >
                       <Clock className="w-3 h-3" />
                       {daysLeft > 0 ? `${daysLeft}d left` : "Expired"}
@@ -294,50 +323,138 @@ function ShareLinksCard({
 }
 
 // =================================================================
-// Portrait History Card
+// Portrait Manager Card (PRD-08)
 // =================================================================
 
-interface PortraitHistoryCardProps {
+interface PortraitManagerCardProps {
   portraits: PortraitHistoryItem[];
   isLoading: boolean;
   error: string | null;
   onPin: (portraitId: string, pinned: boolean) => Promise<boolean>;
   onRetry: () => void;
+  // PRD-08 新增
+  quota?: QuotaInfo | null;
+  quotaLoading?: boolean;
+  pinnedPortrait?: PortraitHistoryItem | null;
+  onDelete?: (portraitId: string) => Promise<boolean>;
+  onGenerateImage?: (portraitId: string) => Promise<boolean>;
+  onOpenDetail?: (portraitId: string) => void;
+  canGenerate?: boolean;
+  isGenerating?: boolean;
 }
 
 /**
- * Get status display
+ * Get analysis status display (PRD-08)
  */
-function getStatusDisplay(status: PortraitStatus) {
+function getAnalysisStatusDisplay(status: string, stage?: string, isZh?: boolean) {
   switch (status) {
+    case "generating": {
+      const stageText = stage ? ` (${stage})` : "";
+      return {
+        icon: <Loader2 className="w-3 h-3 animate-spin" />,
+        text: isZh ? `分析中${stageText}` : `Analyzing${stageText}`,
+        className: "text-info",
+      };
+    }
     case "done":
-      return { text: "Ready", className: "badge-success" };
-    case "generating_prompt":
-      return { text: "Preparing...", className: "badge-info" };
-    case "generating_image":
-      return { text: "Generating...", className: "badge-info" };
-    case "uploading":
-      return { text: "Uploading...", className: "badge-info" };
-    case "ready_prompt":
-      return { text: "Pending", className: "badge-warning" };
+      return {
+        icon: <Check className="w-3 h-3" />,
+        text: isZh ? "已完成" : "Done",
+        className: "text-success",
+      };
     case "failed":
-      return { text: "Failed", className: "badge-error" };
+      return {
+        icon: <AlertTriangle className="w-3 h-3" />,
+        text: isZh ? "失败" : "Failed",
+        className: "text-error",
+      };
     default:
-      return { text: status, className: "badge-ghost" };
+      return {
+        icon: <Brain className="w-3 h-3" />,
+        text: isZh ? "未知" : "Unknown",
+        className: "text-base-content/50",
+      };
   }
 }
 
-function PortraitHistoryCard({
+/**
+ * Get image status display (PRD-08)
+ */
+function getImageStatusDisplay(status: string, isZh?: boolean) {
+  switch (status) {
+    case "generating":
+      return {
+        icon: <Loader2 className="w-3 h-3 animate-spin" />,
+        text: isZh ? "生成中" : "Generating",
+        className: "text-info",
+      };
+    case "done":
+      return {
+        icon: <Check className="w-3 h-3" />,
+        text: isZh ? "已生成" : "Done",
+        className: "text-success",
+      };
+    case "failed":
+      return {
+        icon: <AlertTriangle className="w-3 h-3" />,
+        text: isZh ? "失败" : "Failed",
+        className: "text-error",
+      };
+    case "not_generated":
+    default:
+      return {
+        icon: <ImageIcon className="w-3 h-3" />,
+        text: isZh ? "未生成" : "Not generated",
+        className: "text-base-content/50",
+      };
+  }
+}
+
+function PortraitManagerCard({
   portraits,
   isLoading,
   error,
   onPin,
   onRetry,
-}: PortraitHistoryCardProps) {
+  quota,
+  quotaLoading = false,
+  pinnedPortrait,
+  onDelete,
+  onGenerateImage,
+  onOpenDetail,
+  canGenerate = false,
+  isGenerating = false,
+}: PortraitManagerCardProps) {
   const { i18n } = useTranslation();
   const [pinningId, setPinningId] = useState<string | null>(null);
-  const icon = <Image className="w-5 h-5" />;
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [generatingId, setGeneratingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const icon = <Sparkles className="w-5 h-5" />;
   const isZh = i18n.language?.startsWith("zh");
+
+  // Get filters from store
+  const {
+    statusFilter,
+    assetFilter,
+    pinnedFilter,
+    timeRangeFilter,
+    searchQuery,
+    openDrawer,
+  } = usePortraitManagerStore();
+
+  // Filter portraits
+  const filteredPortraits = useMemo(() => {
+    return portraits.filter((p) =>
+      matchesFilters(p, {
+        statusFilter,
+        assetFilter,
+        pinnedFilter,
+        timeRangeFilter,
+        searchQuery,
+      })
+    );
+  }, [portraits, statusFilter, assetFilter, pinnedFilter, timeRangeFilter, searchQuery]);
 
   if (isLoading) {
     return <ModuleSkeleton title="AI Portraits" icon={icon} lines={4} />;
@@ -354,26 +471,40 @@ function PortraitHistoryCard({
     );
   }
 
-  if (portraits.length === 0) {
-    return (
-      <ModuleEmpty
-        title="AI Portraits"
-        icon={icon}
-        message="No AI portraits yet. Generate one from Insights!"
-        action={{ label: "Go to Insights", href: "/git-insights" }}
-      />
-    );
-  }
+  // No early return for empty - show full structure with empty state in list area
 
   const handlePin = async (portraitId: string, currentPinned: boolean) => {
     setPinningId(portraitId);
     const success = await onPin(portraitId, !currentPinned);
     if (success) {
-      toast.success(currentPinned ? "Unpinned" : "Pinned as featured");
+      toast.success(currentPinned ? (isZh ? "已取消置顶" : "Unpinned") : (isZh ? "已置顶" : "Pinned as featured"));
     } else {
-      toast.error("Failed to update");
+      toast.error(isZh ? "操作失败" : "Failed to update");
     }
     setPinningId(null);
+  };
+
+  const handleDelete = async (portraitId: string) => {
+    if (!onDelete) return;
+    setDeletingId(portraitId);
+    const success = await onDelete(portraitId);
+    if (success) {
+      toast.success(isZh ? "已删除" : "Deleted");
+      setConfirmDeleteId(null);
+    } else {
+      toast.error(isZh ? "删除失败" : "Failed to delete");
+    }
+    setDeletingId(null);
+  };
+
+  const handleGenerateImage = async (portraitId: string) => {
+    if (!onGenerateImage) return;
+    setGeneratingId(portraitId);
+    const success = await onGenerateImage(portraitId);
+    if (!success) {
+      toast.error(isZh ? "生成失败" : "Failed to generate");
+    }
+    setGeneratingId(null);
   };
 
   const handleDownload = async (portrait: PortraitHistoryItem) => {
@@ -391,111 +522,267 @@ function PortraitHistoryCard({
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch {
-      toast.error("Download failed");
+      toast.error(isZh ? "下载失败" : "Download failed");
     }
   };
 
   const handleCopyUrl = async (imageUrl: string) => {
     try {
       await navigator.clipboard.writeText(imageUrl);
-      toast.success("Image URL copied");
+      toast.success(isZh ? "已复制 URL" : "Image URL copied");
     } catch {
-      toast.error("Failed to copy");
+      toast.error(isZh ? "复制失败" : "Failed to copy");
     }
   };
 
+  const handleOpenDetail = (portraitId: string) => {
+    openDrawer(portraitId);
+    onOpenDetail?.(portraitId);
+  };
+
   return (
-    <ModuleCard title="AI Portraits" icon={icon}>
-      <div className="space-y-3 mt-2 max-h-80 overflow-y-auto">
-        {portraits.map((portrait) => {
-          const statusDisplay = getStatusDisplay(portrait.status);
-          const isDone = portrait.status === "done";
-          const isPinning = pinningId === portrait.portraitId;
+    <ModuleCard title={isZh ? "AI 画像管理" : "AI Portraits"} icon={icon}>
+      {/* Summary Row */}
+      <PortraitSummaryRow
+        quota={quota ?? null}
+        quotaLoading={quotaLoading}
+        portraits={portraits}
+        pinnedPortrait={pinnedPortrait ?? null}
+        onOpenPinned={() => pinnedPortrait && handleOpenDetail(pinnedPortrait.portraitId)}
+      />
 
-          return (
-            <div
-              key={portrait.portraitId}
-              className="flex items-start gap-3 p-2 rounded-lg bg-base-300/50 hover:bg-base-300 transition-colors"
+      {/* Filters */}
+      <div className="mt-4">
+        <PortraitFilters />
+      </div>
+
+      {/* List */}
+      <div className="space-y-3 mt-4 max-h-96 overflow-y-auto">
+        {portraits.length === 0 ? (
+          /* No data at all - show helpful empty state */
+          <div className="text-center py-12">
+            <div className="text-base-content/30 text-4xl mb-3">✨</div>
+            <p className="text-base-content/60 mb-2">
+              {isZh ? "还没有 AI 画像" : "No AI portraits yet"}
+            </p>
+            <p className="text-sm text-base-content/40 mb-4">
+              {isZh
+                ? "前往 Git Insights 页面，分析你的 GitHub 数据并生成专属画像"
+                : "Go to Git Insights to analyze your GitHub data and generate your unique portrait"}
+            </p>
+            <a
+              href="/git-insights"
+              className="btn btn-primary btn-sm"
             >
-              {/* Thumbnail */}
-              <div className="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-base-300">
-                {portrait.imageUrl ? (
-                  <img
-                    src={portrait.imageUrl}
-                    alt={isZh && portrait.taglineZh ? portrait.taglineZh : portrait.tagline}
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-base-content/30">
-                    <Image className="w-6 h-6" />
-                  </div>
-                )}
-              </div>
+              {isZh ? "前往 Insights" : "Go to Insights"}
+            </a>
+          </div>
+        ) : filteredPortraits.length === 0 ? (
+          /* Has data but filters result in empty */
+          <div className="text-center py-8 text-base-content/50">
+            {isZh ? "没有符合筛选条件的记录" : "No portraits match your filters"}
+          </div>
+        ) : (
+          filteredPortraits.map((portrait) => {
+            const analysisDisplay = getAnalysisStatusDisplay(
+              portrait.analysisStatus,
+              portrait.analysisStage,
+              isZh
+            );
+            const imageDisplay = getImageStatusDisplay(portrait.imageStatus, isZh);
+            const isPinning = pinningId === portrait.portraitId;
+            const isDeleting = deletingId === portrait.portraitId;
+            const isGeneratingThis = generatingId === portrait.portraitId;
+            const canPinThis = portrait.hasImage;
+            const canGenerateThis =
+              portrait.hasAnalysis &&
+              !portrait.hasImage &&
+              canGenerate &&
+              !isGenerating;
 
-              {/* Content */}
-              <div className="flex-1 min-w-0">
-                <p className="text-sm line-clamp-2">
-                  {isZh && portrait.taglineZh ? portrait.taglineZh : portrait.tagline}
-                </p>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className={`badge badge-xs ${statusDisplay.className}`}>
-                    {statusDisplay.text}
-                  </span>
-                  {portrait.pinned && (
-                    <span className="badge badge-xs badge-primary">{isZh ? "已置顶" : "Pinned"}</span>
+            return (
+              <div
+                key={portrait.portraitId}
+                className="flex items-start gap-3 p-3 rounded-lg bg-base-300/50 hover:bg-base-300 transition-colors"
+              >
+                {/* Thumbnail */}
+                <div
+                  className="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-base-300 cursor-pointer hover:ring-2 hover:ring-primary transition-all"
+                  onClick={() => handleOpenDetail(portrait.portraitId)}
+                >
+                  {portrait.imageUrl ? (
+                    <img
+                      src={portrait.imageUrl}
+                      alt={isZh && portrait.taglineZh ? portrait.taglineZh : portrait.tagline}
+                      className="w-full h-full object-cover"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-base-content/30">
+                      <Image className="w-6 h-6" />
+                    </div>
                   )}
-                  <span className="text-xs text-base-content/50">
-                    {new Date(portrait.createdAt).toLocaleDateString(isZh ? "zh-CN" : "en-US")}
-                  </span>
+                </div>
+
+                {/* Content */}
+                <div className="flex-1 min-w-0">
+                  <p
+                    className="text-sm line-clamp-2 cursor-pointer hover:text-primary transition-colors"
+                    onClick={() => handleOpenDetail(portrait.portraitId)}
+                  >
+                    {isZh && portrait.taglineZh ? portrait.taglineZh : portrait.tagline}
+                  </p>
+
+                  {/* Dual Progress Badges (PRD-08) */}
+                  <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                    {/* Analysis Status */}
+                    <span className={`flex items-center gap-1 text-xs ${analysisDisplay.className}`}>
+                      <Brain className="w-3 h-3" />
+                      {analysisDisplay.text}
+                    </span>
+
+                    {/* Image Status */}
+                    <span className={`flex items-center gap-1 text-xs ${imageDisplay.className}`}>
+                      <ImageIcon className="w-3 h-3" />
+                      {imageDisplay.text}
+                    </span>
+
+                    {/* Pinned Badge */}
+                    {portrait.pinned && (
+                      <span className="badge badge-xs badge-primary">
+                        {isZh ? "置顶" : "Pinned"}
+                      </span>
+                    )}
+
+                    {/* Date */}
+                    <span className="text-xs text-base-content/50">
+                      {new Date(portrait.createdAt).toLocaleDateString(isZh ? "zh-CN" : "en-US")}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex flex-wrap gap-1 justify-end">
+                  {/* View Details */}
+                  <button
+                    onClick={() => handleOpenDetail(portrait.portraitId)}
+                    className="btn btn-ghost btn-xs"
+                    title={isZh ? "查看详情" : "Details"}
+                  >
+                    <Eye className="w-3 h-3" />
+                  </button>
+
+                  {/* Generate Image */}
+                  {canGenerateThis && onGenerateImage && (
+                    <button
+                      onClick={() => handleGenerateImage(portrait.portraitId)}
+                      disabled={isGeneratingThis || isGenerating}
+                      className="btn btn-ghost btn-xs text-primary"
+                      title={isZh ? "生成图片" : "Generate Image"}
+                    >
+                      {isGeneratingThis ? (
+                        <RefreshCw className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3 h-3" />
+                      )}
+                    </button>
+                  )}
+
+                  {/* Regenerate Image */}
+                  {portrait.hasImage && onGenerateImage && (
+                    <button
+                      onClick={() => handleGenerateImage(portrait.portraitId)}
+                      disabled={isGeneratingThis || isGenerating || !canGenerate}
+                      className="btn btn-ghost btn-xs"
+                      title={isZh ? "重新生成" : "Regenerate"}
+                    >
+                      {isGeneratingThis ? (
+                        <RefreshCw className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3 h-3" />
+                      )}
+                    </button>
+                  )}
+
+                  {/* Pin/Unpin */}
+                  {canPinThis && (
+                    <button
+                      onClick={() => handlePin(portrait.portraitId, portrait.pinned)}
+                      disabled={isPinning}
+                      className={`btn btn-ghost btn-xs ${portrait.pinned ? "text-primary" : ""}`}
+                      title={portrait.pinned ? (isZh ? "取消置顶" : "Unpin") : (isZh ? "置顶" : "Pin")}
+                    >
+                      {isPinning ? (
+                        <RefreshCw className="w-3 h-3 animate-spin" />
+                      ) : portrait.pinned ? (
+                        <PinOff className="w-3 h-3" />
+                      ) : (
+                        <Pin className="w-3 h-3" />
+                      )}
+                    </button>
+                  )}
+
+                  {/* Download */}
+                  {portrait.imageUrl && (
+                    <button
+                      onClick={() => handleDownload(portrait)}
+                      className="btn btn-ghost btn-xs"
+                      title={isZh ? "下载" : "Download"}
+                    >
+                      <Download className="w-3 h-3" />
+                    </button>
+                  )}
+
+                  {/* Copy URL */}
+                  {portrait.imageUrl && (
+                    <button
+                      onClick={() => handleCopyUrl(portrait.imageUrl!)}
+                      className="btn btn-ghost btn-xs"
+                      title={isZh ? "复制 URL" : "Copy URL"}
+                    >
+                      <Copy className="w-3 h-3" />
+                    </button>
+                  )}
+
+                  {/* Delete */}
+                  {onDelete && (
+                    <>
+                      {confirmDeleteId === portrait.portraitId ? (
+                        <div className="flex gap-1">
+                          <button
+                            onClick={() => handleDelete(portrait.portraitId)}
+                            disabled={isDeleting}
+                            className="btn btn-error btn-xs"
+                          >
+                            {isDeleting ? (
+                              <RefreshCw className="w-3 h-3 animate-spin" />
+                            ) : (
+                              isZh ? "确认" : "Confirm"
+                            )}
+                          </button>
+                          <button
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="btn btn-ghost btn-xs"
+                          >
+                            {isZh ? "取消" : "Cancel"}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmDeleteId(portrait.portraitId)}
+                          className="btn btn-ghost btn-xs text-error"
+                          title={isZh ? "删除" : "Delete"}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
-
-              {/* Actions */}
-              <div className="flex flex-col gap-1">
-                {/* Pin/Unpin */}
-                {isDone && (
-                  <button
-                    onClick={() => handlePin(portrait.portraitId, portrait.pinned)}
-                    disabled={isPinning}
-                    className={`btn btn-ghost btn-xs ${portrait.pinned ? "text-primary" : ""}`}
-                    title={portrait.pinned ? "Unpin" : "Pin"}
-                  >
-                    {isPinning ? (
-                      <RefreshCw className="w-3 h-3 animate-spin" />
-                    ) : portrait.pinned ? (
-                      <PinOff className="w-3 h-3" />
-                    ) : (
-                      <Pin className="w-3 h-3" />
-                    )}
-                  </button>
-                )}
-
-                {/* Download */}
-                {portrait.imageUrl && (
-                  <button
-                    onClick={() => handleDownload(portrait)}
-                    className="btn btn-ghost btn-xs"
-                    title="Download"
-                  >
-                    <Download className="w-3 h-3" />
-                  </button>
-                )}
-
-                {/* Copy URL */}
-                {portrait.imageUrl && (
-                  <button
-                    onClick={() => handleCopyUrl(portrait.imageUrl!)}
-                    className="btn btn-ghost btn-xs"
-                    title="Copy URL"
-                  >
-                    <Copy className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
+            );
+          })
+        )}
       </div>
     </ModuleCard>
   );

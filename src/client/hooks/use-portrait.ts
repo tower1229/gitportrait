@@ -1,23 +1,25 @@
 /**
- * usePortrait Hook (PRD-06)
+ * usePortrait Hook (PRD-06, PRD-08)
  *
  * Hook for managing AI Portrait Draw functionality:
  * - Image generation with status polling
- * - History management
+ * - History management with extended fields (PRD-08)
  * - Pin/unpin portraits
+ * - Delete portraits (PRD-08)
+ * - Fetch portrait details (PRD-08)
  * - Quota tracking
  */
 
 import useSWR from "swr";
 import { useCallback, useState, useEffect } from "react";
-import { apiGet, apiPost } from "../lib/api-client";
+import { apiGet, apiPost, apiDelete } from "../lib/api-client";
 
 // =================================================================
 // Types
 // =================================================================
 
 /**
- * Portrait status
+ * Portrait status (raw from DB)
  */
 export type PortraitStatus =
   | "ready_prompt"       // Legacy: kept for backward compatibility
@@ -25,10 +27,26 @@ export type PortraitStatus =
   | "generating_image"
   | "uploading"
   | "done"
-  | "failed";
+  | "failed"
+  | string; // Allow extended status values
 
 /**
- * Portrait history item
+ * Analysis status for PRD-08 dual-progress display
+ */
+export type AnalysisStatus = "generating" | "done" | "failed" | "unknown";
+
+/**
+ * Analysis stage (ProTrait pipeline stages)
+ */
+export type AnalysisStage = "analyzer" | "deepAnalysis" | "writer" | "critic";
+
+/**
+ * Image status for PRD-08 dual-progress display
+ */
+export type ImageStatus = "not_generated" | "generating" | "done" | "failed";
+
+/**
+ * Portrait history item (PRD-08 extended)
  */
 export interface PortraitHistoryItem {
   portraitId: string;
@@ -38,6 +56,44 @@ export interface PortraitHistoryItem {
   pinned: boolean;
   status: PortraitStatus;
   createdAt: string;
+  // PRD-08 新增字段
+  pipelineVersion?: string;
+  promptVersion: string;
+  hasAnalysis: boolean;
+  hasImage: boolean;
+  analysisStatus: AnalysisStatus;
+  analysisStage?: AnalysisStage;
+  imageStatus: ImageStatus;
+}
+
+/**
+ * Portrait detail item (PRD-08)
+ */
+export interface PortraitDetailItem {
+  portraitId: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  pinned: boolean;
+  promptVersion?: string;
+  imageUrl?: string;
+  imagePrompt?: string;
+  error?: string;
+  result?: {
+    finalText: string;
+    analyzerOutput?: unknown;
+    insightText?: string;
+    portraitText?: string;
+    writerText?: string;
+    pipelineVersion?: string;
+    processingTime?: number;
+    locale?: string;
+  };
+  hasAnalysis: boolean;
+  hasImage: boolean;
+  analysisStatus: AnalysisStatus;
+  analysisStage?: AnalysisStage;
+  imageStatus: ImageStatus;
 }
 
 /**
@@ -340,6 +396,42 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     setGenerationError(null);
   }, []);
 
+  /**
+   * Delete a portrait (PRD-08)
+   */
+  const deletePortrait = useCallback(
+    async (portraitId: string): Promise<boolean> => {
+      try {
+        await apiDelete(`/api/ai/portrait/${portraitId}`);
+        // Refresh history and pinned data
+        mutateHistory();
+        mutatePinned();
+        return true;
+      } catch (err) {
+        console.error("[usePortrait] Delete error:", err);
+        return false;
+      }
+    },
+    [mutateHistory, mutatePinned]
+  );
+
+  /**
+   * Fetch portrait detail (PRD-08)
+   */
+  const fetchDetail = useCallback(
+    async (portraitId: string): Promise<PortraitDetailItem | null> => {
+      try {
+        return await apiGet<PortraitDetailItem>(
+          `/api/ai/portrait/detail/${portraitId}`
+        );
+      } catch (err) {
+        console.error("[usePortrait] Fetch detail error:", err);
+        return null;
+      }
+    },
+    []
+  );
+
   return {
     // Quota - apiGet already unwraps the response, so quotaData is QuotaInfo directly
     quota: quotaData ?? null,
@@ -376,5 +468,8 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     refreshHistory,
     refreshPinned,
     resetGeneration,
+    // PRD-08 新增
+    deletePortrait,
+    fetchDetail,
   };
 }

@@ -1,12 +1,20 @@
 /**
  * My Space Components
  *
- * PRD-07: Components for the My Space page
+ * PRD-07/PRD-08: Components for the My Space page
  */
 
-export { ModuleCard, ModuleSkeleton, ModuleError, ModuleEmpty } from "./ModuleCard";
+export {
+  ModuleCard,
+  ModuleSkeleton,
+  ModuleError,
+  ModuleEmpty,
+} from "./ModuleCard";
 export { ImpactSection } from "./ImpactSection";
 export { PVAnalysisPanel } from "./PVAnalysisPanel";
 export { ManageSection } from "./ManageSection";
 export { PinnedSection } from "./PinnedSection";
-
+// PRD-08 新增
+export { PortraitSummaryRow } from "./PortraitSummaryRow";
+export { PortraitFilters } from "./PortraitFilters";
+export { PortraitDetailDrawer } from "./PortraitDetailDrawer";

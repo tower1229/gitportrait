@@ -363,8 +363,8 @@ export class ProTraitService {
     await this.db.insert(aiPortraits).values({
       id: portraitId,
       userId,
-      tagline: "", // Placeholder
-      imagePrompt: "", // Placeholder
+      tagline: "Generating...", // Placeholder - will be replaced after Writer stage
+      imagePrompt: "pending", // Placeholder - will be generated after analysis
       status: "analyzer",
       promptVersion: "portrait_v1",
       pipelineVersion: "portrait_v1",

@@ -163,6 +163,7 @@ export interface R2BucketLike {
       customMetadata?: Record<string, string>;
     }
   ): Promise<unknown>;
+  delete(key: string): Promise<void>;
 }
 
 // =================================================================

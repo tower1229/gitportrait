@@ -23,6 +23,11 @@ export {
   type PortraitHistoryItem,
   type PortraitHistoryResponse,
   type PortraitServiceConfig,
+  // PRD-08 新增类型
+  type AnalysisStatus,
+  type AnalysisStage,
+  type ImageStatus,
+  type PortraitDetailItem,
 } from "./image-service";
 
 // Prompt Generator
