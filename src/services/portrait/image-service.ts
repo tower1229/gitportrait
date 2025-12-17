@@ -331,10 +331,11 @@ export class PortraitImageService {
         );
       }
 
-      // Step 4: Generate image prompt (if not cached)
+      // Step 4: Generate image prompt (if not cached or placeholder)
       let imagePrompt = portrait.imagePrompt;
+      const needsPromptGeneration = !imagePrompt || imagePrompt === "pending" || imagePrompt === "";
 
-      if (!imagePrompt) {
+      if (needsPromptGeneration) {
         console.log(`[PortraitImageService] Generating prompt for portrait: ${portrait.id}`);
         await this.updatePortraitStatus(portrait.id, "generating_prompt");
 

@@ -5,7 +5,6 @@
  * - Overview: tagline, created time, versions
  * - Analysis: finalText, insight/portrait, analyzerOutput (collapsible)
  * - Image: large preview + download/copy
- * - Debug: errorMessage, processingTime, imagePrompt (collapsible)
  */
 
 import { useEffect } from "react";
@@ -21,10 +20,8 @@ import {
   Tag,
   Brain,
   Image as ImageIcon,
-  Bug,
   ChevronDown,
   ChevronRight,
-  AlertTriangle,
   Check,
   Loader2,
 } from "lucide-react";
@@ -151,12 +148,6 @@ export function PortraitDetailDrawer() {
                   />
                 )}
 
-                {/* Debug Section */}
-                <DebugSection
-                  data={detailData}
-                  onCopy={handleCopyText}
-                  isZh={isZh}
-                />
               </>
             ) : (
               <div className="text-center py-12 text-base-content/50">
@@ -388,58 +379,4 @@ function AnalysisSection({ result, onCopy, isZh }: AnalysisSectionProps) {
   );
 }
 
-interface DebugSectionProps {
-  data: PortraitDetailItem;
-  onCopy: (text: string) => void;
-  isZh?: boolean;
-}
-
-function DebugSection({ data, onCopy, isZh }: DebugSectionProps) {
-  const hasDebugInfo = data.error || data.imagePrompt;
-
-  if (!hasDebugInfo) return null;
-
-  return (
-    <details className="collapse collapse-arrow bg-base-200 rounded-lg">
-      <summary className="collapse-title font-medium flex items-center gap-2 min-h-0 py-3">
-        <Bug className="w-4 h-4" />
-        {isZh ? "调试信息" : "Debug Info"}
-      </summary>
-      <div className="collapse-content space-y-3">
-        {/* Error Message */}
-        {data.error && (
-          <div className="space-y-1">
-            <div className="text-sm text-error flex items-center gap-1">
-              <AlertTriangle className="w-3 h-3" />
-              {isZh ? "错误信息" : "Error"}
-            </div>
-            <div className="bg-error/10 text-error rounded p-2 text-sm">
-              {data.error}
-            </div>
-          </div>
-        )}
-
-        {/* Image Prompt */}
-        {data.imagePrompt && (
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-base-content/60">
-                {isZh ? "图片提示词" : "Image Prompt"}
-              </span>
-              <button
-                onClick={() => onCopy(data.imagePrompt!)}
-                className="btn btn-ghost btn-xs"
-              >
-                <Copy className="w-3 h-3" />
-              </button>
-            </div>
-            <div className="bg-base-300 rounded p-2 text-xs font-mono whitespace-pre-wrap max-h-32 overflow-y-auto">
-              {data.imagePrompt}
-            </div>
-          </div>
-        )}
-      </div>
-    </details>
-  );
-}
 
