@@ -87,7 +87,7 @@ export type AnalysisStatus = "generating" | "done" | "failed" | "unknown";
 /**
  * Analysis stage (ProTrait pipeline stages)
  */
-export type AnalysisStage = "analyzer" | "deepAnalysis" | "writer" | "critic";
+export type AnalysisStage = "analyzer" | "deepAnalysis" | "writer";
 
 /**
  * Image status for PRD-08 dual-progress display
@@ -737,7 +737,7 @@ export class PortraitImageService {
     imageStatus: ImageStatus;
   } {
     // Analysis stages (ProTrait pipeline)
-    const analysisStages: AnalysisStage[] = ["analyzer", "deepAnalysis", "writer", "critic"];
+    const analysisStages: AnalysisStage[] = ["analyzer", "deepAnalysis", "writer"];
     // Image generation stages
     const imageGenStages = ["generating_prompt", "generating_image", "uploading"];
 

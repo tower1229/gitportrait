@@ -29,7 +29,6 @@ export type ProTraitStatusValue =
   | "analyzer"
   | "deepAnalysis"
   | "writer"
-  | "critic"
   | "ready_prompt"
   | "generating_image"
   | "uploading"
@@ -78,14 +77,13 @@ const IN_PROGRESS_STATUSES = new Set<ProTraitStatusValue>([
   "analyzer",
   "deepAnalysis",
   "writer",
-  "critic",
 ]);
 
 /**
  * ProTrait Service
  *
  * Handles:
- * - ProTrait generation via four-stage pipeline
+ * - ProTrait generation via three-stage pipeline
  * - Database operations
  * - Rate limiting for Pro users
  */
@@ -169,8 +167,7 @@ export class ProTraitService {
     const isStage =
       rawStatus === "analyzer" ||
       rawStatus === "deepAnalysis" ||
-      rawStatus === "writer" ||
-      rawStatus === "critic";
+      rawStatus === "writer";
     const apiStatus: ProTraitStatusResponse["status"] =
       rawStatus === "ready_prompt" ||
       rawStatus === "generating_image" ||
@@ -446,8 +443,7 @@ export class ProTraitService {
           if (
             stage === "analyzer" ||
             stage === "deepAnalysis" ||
-            stage === "writer" ||
-            stage === "critic"
+            stage === "writer"
           ) {
             if (lastStage !== stage) {
               lastStage = stage;
@@ -468,7 +464,7 @@ export class ProTraitService {
 
         if (
           result.status === "success" &&
-          result.critic?.content?.optimizedText
+          result.writer?.content?.generatedText
         ) {
           // 更新记录
           await this.updatePortraitWithResult(portraitId, result);
@@ -554,6 +550,9 @@ export class ProTraitService {
   ): Promise<void> {
     const now = Date.now();
 
+    // Writer 输出直接作为 finalText（移除了 Critic 环节）
+    const writerText = result.writer?.content?.generatedText || null;
+
     const updateData: any = {
       status: "done",
       updatedAt: now,
@@ -563,15 +562,15 @@ export class ProTraitService {
         : null,
       insightText: result.deepAnalysis?.content?.insight || null,
       portraitText: result.deepAnalysis?.content?.portrait || null,
-      writerText: result.writer?.content?.generatedText || null,
-      finalText: result.critic?.content?.optimizedText || null,
+      writerText: writerText,
+      finalText: writerText, // Writer 输出即为最终文案
       pipelineVersion: "portrait_v1",
       processingTime: result.processingTime || 0,
     };
 
     // 如果有 tagline（兼容现有结构）
-    if (result.critic?.content?.optimizedText) {
-      updateData.tagline = result.critic.content.optimizedText.slice(0, 200);
+    if (writerText) {
+      updateData.tagline = writerText.slice(0, 200);
     }
 
     await this.db

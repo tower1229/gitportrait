@@ -38,7 +38,7 @@ export type AnalysisStatus = "generating" | "done" | "failed" | "unknown";
 /**
  * Analysis stage (ProTrait pipeline stages)
  */
-export type AnalysisStage = "analyzer" | "deepAnalysis" | "writer" | "critic";
+export type AnalysisStage = "analyzer" | "deepAnalysis" | "writer";
 
 /**
  * Image status for PRD-08 dual-progress display

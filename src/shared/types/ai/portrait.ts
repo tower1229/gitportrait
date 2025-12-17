@@ -1,18 +1,17 @@
 /**
- * AI ProTrait 四阶段流水线类型定义
+ * AI ProTrait 三阶段流水线类型定义
  *
- * 基于四阶段 LLM 分析架构：
+ * 基于三阶段 LLM 分析架构：
  * 1. Analyzer - 12项结构化分析（10项算法 + 2项LLM）
  * 2. DeepAnalysis - 洞见 + 凝视双步骤深度分析
  * 3. Writer - 机灵鬼角色文案生成
- * 4. Critic - 文案优化润色
  *
  * 设计原则：
  * - 类型安全优先：严格的 TypeScript 类型定义
  * - 约定大于配置：提供合理的默认值
  * - 兼容性优先：与现有 ModuleOutput 接口兼容
  *
- * 版本：V1.0 - ProTrait 类型系统
+ * 版本：V1.1 - ProTrait 类型系统（移除 Critic 环节）
  */
 
 import type { ModuleOutput, AnalysisItem } from "./core";
@@ -28,8 +27,7 @@ import type { UserData, GitHubExtendedData } from "../core";
 export type ProTraitPipelineStage =
   | "analyzer"
   | "deepAnalysis"
-  | "writer"
-  | "critic";
+  | "writer";
 
 /**
  * ProTrait Pipeline 状态
@@ -269,11 +267,12 @@ export interface ProTraitWriterOutput extends ModuleOutput {
 }
 
 // =================================================================
-// Critic 模块类型
+// Critic 模块类型（已废弃，保留用于向后兼容）
 // =================================================================
 
 /**
  * ProTrait Critic 元数据
+ * @deprecated Critic 模块已移除，保留用于向后兼容
  */
 export interface ProTraitCriticMetadata {
   /** 总处理时间（毫秒） */
@@ -294,6 +293,7 @@ export interface ProTraitCriticMetadata {
 
 /**
  * ProTrait Critic 内容
+ * @deprecated Critic 模块已移除，保留用于向后兼容
  */
 export interface ProTraitCriticContent {
   /** 优化后的文案 */
@@ -302,6 +302,7 @@ export interface ProTraitCriticContent {
 
 /**
  * ProTrait Critic 输出
+ * @deprecated Critic 模块已移除，保留用于向后兼容
  */
 export interface ProTraitCriticOutput extends ModuleOutput {
   status: "success" | "error";
@@ -359,8 +360,6 @@ export interface ProTraitPipelineOutput {
   deepAnalysis?: ProTraitDeepAnalysisOutput;
   /** Writer 阶段输出 */
   writer?: ProTraitWriterOutput;
-  /** Critic 阶段输出 */
-  critic?: ProTraitCriticOutput;
   /** 总处理时间（毫秒） */
   processingTime: number;
   /** 错误信息 */
@@ -411,7 +410,7 @@ export interface ProTraitDBRecord {
   portraitText?: string;
   /** Writer 原始文案 */
   writerText?: string;
-  /** Critic 优化后文案 */
+  /** 最终文案（Writer 输出） */
   finalText?: string;
   /** Pipeline 版本 */
   pipelineVersion?: string;
@@ -518,12 +517,6 @@ export interface ProTraitLLMConfig {
     temperature: number;
     maxTokens: number;
   };
-  /** Critic 配置 */
-  critic: {
-    model: string;
-    temperature: number;
-    maxTokens: number;
-  };
 }
 
 /**
@@ -550,11 +543,6 @@ export const DEFAULT_PORTRAIT_LLM_CONFIG: ProTraitLLMConfig = {
     temperature: 0.5,
     maxTokens: 1024,
   },
-  critic: {
-    model: "gpt-4o",
-    temperature: 0.7,
-    maxTokens: 1000,
-  },
 };
 
 // =================================================================
@@ -570,7 +558,6 @@ export type ProTraitErrorType =
   | "insight_failed"
   | "gaze_failed"
   | "writer_failed"
-  | "critic_failed"
   | "validation_failed"
   | "timeout"
   | "api_error"

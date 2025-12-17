@@ -2,19 +2,19 @@
 
 | 字段    | 值          |
 | ------- | ----------- |
-| Version | 1.0         |
-| Date    | 2025-12-16  |
+| Version | 1.1         |
+| Date    | 2025-12-17  |
 | Status  | Implemented |
 
 ---
 
 ## 1. 系统概述
 
-AI ProTrait 是 GitPortrait v2 的核心功能，通过四阶段 AI 流水线分析 GitHub 开发者画像，生成个性化的开发者描述文案。
+AI ProTrait 是 GitPortrait v2 的核心功能，通过三阶段 AI 流水线分析 GitHub 开发者画像，生成个性化的开发者描述文案。
 
 ### 1.1 核心特性
 
-- **四阶段流水线**：Analyzer → DeepAnalysis → Writer → Critic
+- **三阶段流水线**：Analyzer → DeepAnalysis → Writer
 - **12 项结构化分析**：10 项算法分析 + 2 项 LLM 分析
 - **双语支持**：中文/英文输出
 - **渐进式展示**：摘要 → 详情展开
@@ -28,18 +28,16 @@ flowchart TB
         A2[ExtendedData] --> B2[GitHub扩展数据]
     end
 
-    subgraph Pipeline["四阶段流水线"]
+    subgraph Pipeline["三阶段流水线"]
         C1[Analyzer\n12项结构化分析] --> C2[DeepAnalysis\n洞见+凝视]
         C2 --> C3[Writer\n机灵鬼文案]
-        C3 --> C4[Critic\n文案优化]
     end
 
     subgraph Output["输出结果"]
         D1[analyzerOutput] --> E1[12项分析JSON]
         D2[insightText] --> E2[洞见文本]
         D3[portraitText] --> E3[画像文本]
-        D4[writerText] --> E4[原始文案]
-        D5[finalText] --> E5[优化文案]
+        D4[writerText/finalText] --> E4[最终文案]
     end
 
     Input --> Pipeline
@@ -56,7 +54,7 @@ flowchart TB
 
 ```typescript
 // Pipeline 阶段
-type ProTraitPipelineStage = "analyzer" | "deepAnalysis" | "writer" | "critic";
+type ProTraitPipelineStage = "analyzer" | "deepAnalysis" | "writer";
 
 // 分析项名称（12项）
 type AnalysisItemName =
@@ -101,7 +99,6 @@ interface ProTraitPipelineOutput {
   analyzer?: ProTraitAnalyzerOutput;
   deepAnalysis?: ProTraitDeepAnalysisOutput;
   writer?: ProTraitWriterOutput;
-  critic?: ProTraitCriticOutput;
   processingTime: number;
   error?: string;
 }
@@ -124,8 +121,8 @@ interface ProTraitPipelineOutput {
 | analyzerOutput  | TEXT    | 12 项分析结果 (JSON)      |
 | insightText     | TEXT    | 洞见分析文本              |
 | portraitText    | TEXT    | 凝视画像文本              |
-| writerText      | TEXT    | Writer 原始文案           |
-| finalText       | TEXT    | Critic 优化后文案         |
+| writerText      | TEXT    | Writer 生成文案           |
+| finalText       | TEXT    | 最终文案（= writerText）  |
 | pipelineVersion | TEXT    | 流水线版本（portrait_v1） |
 | processingTime  | INTEGER | 总处理时间（毫秒）        |
 
@@ -149,7 +146,6 @@ src/services/ai-portrait/
 │   ├── analyzer.ts            # Analyzer 模块
 │   ├── deep-analysis.ts       # DeepAnalysis 模块
 │   ├── writer.ts              # Writer 模块
-│   ├── critic.ts              # Critic 模块
 │   └── orchestrator.ts        # 协调器
 ├── analyzers/
 │   ├── analyzer-map.ts        # 分析项配置
@@ -158,8 +154,7 @@ src/services/ai-portrait/
 └── prompts/
     ├── insight.ts             # 洞见 Prompt
     ├── gaze.ts                # 凝视 Prompt
-    ├── writer.ts              # 机灵鬼 Prompt
-    └── critic.ts              # 优化 Prompt
+    └── writer.ts              # 机灵鬼 Prompt
 ```
 
 ### 4.2 Analyzer 模块
@@ -211,36 +206,29 @@ src/services/ai-portrait/
 - 输入：凝视画像文本
 - 角色：Lisp 风格机灵鬼
 - 输出：无主语复杂长句（100-500 字符）
-
-### 4.5 Critic 模块
-
-**功能**：文案优化润色
-
-- 输入：Writer 原始文案
-- 角色：文案优化专家
-- 输出：优化后文案（保持原意）
+- **注意**：Writer 输出即为最终文案（finalText）
 
 ---
 
-## 4.6 状态机与阶段映射（重要）
+## 4.5 状态机与阶段映射（重要）
 
-本系统有两套“状态概念”，需要区分：
+本系统有两套"状态概念"，需要区分：
 
 1. **数据库内部状态（`ai_portraits.status`）**：用于记录真实执行阶段，便于 UI 展示与排障
 2. **对外 API 状态（`GET /api/ai/portrait/status` 的 `status` 字段）**：为保持兼容性，对外仍使用简化的 `generating/done/failed/null`
 
-### 4.6.1 数据库内部状态（`ai_portraits.status`）
+### 4.5.1 数据库内部状态（`ai_portraits.status`）
 
 目前实际可能出现的值（与代码一致）：
 
-- **生成阶段**：`analyzer` → `deepAnalysis` → `writer` → `critic`
+- **生成阶段**：`analyzer` → `deepAnalysis` → `writer`
 - **生成中兜底**：`generating`（历史/兼容/兜底）
 - **完成/失败**：`done` / `failed`
 - **图像生成链路（PRD-06）**：`ready_prompt` / `generating_prompt` / `generating_image` / `uploading`
 
-> 说明：本次 ProTrait 文案生成会在创建记录时将 `status` 置为 `analyzer`，并在阶段切换时更新为 `deepAnalysis/writer/critic`，最终成功写入 `done`。
+> 说明：本次 ProTrait 文案生成会在创建记录时将 `status` 置为 `analyzer`，并在阶段切换时更新为 `deepAnalysis/writer`，最终成功写入 `done`。
 
-### 4.6.2 对外 API 状态与 `stage` 字段
+### 4.5.2 对外 API 状态与 `stage` 字段
 
 `GET /api/ai/portrait/status` 的对外口径：
 
@@ -248,11 +236,11 @@ src/services/ai-portrait/
 - `status: done`：已完成（可返回 `finalText` 等）
 - `status: failed`：失败（可返回 `error`）
 - `status: generating`：生成中（包含两种情况）
-  - 内部处于 `analyzer/deepAnalysis/writer/critic/generating/ready_prompt/generating_image/...`
+  - 内部处于 `analyzer/deepAnalysis/writer/generating/ready_prompt/generating_image/...`
 
-当且仅当内部状态是 ProTrait 四阶段之一时，对外会额外返回：
+当且仅当内部状态是 ProTrait 三阶段之一时，对外会额外返回：
 
-- `stage?: "analyzer" | "deepAnalysis" | "writer" | "critic"`
+- `stage?: "analyzer" | "deepAnalysis" | "writer"`
 
 用于前端在生成中高亮真实阶段（避免 UI 长时间停留在第 1 阶段）。
 
@@ -268,7 +256,6 @@ src/services/ai-portrait/
 | DeepAnalysis (洞见)   | GPT-4o | 0.5         | 1024       |
 | DeepAnalysis (凝视)   | GPT-4o | 0.5         | 1024       |
 | Writer                | GPT-4o | 0.5         | 1024       |
-| Critic                | GPT-4o | 0.7         | 1000       |
 
 ### 5.2 Provider 配置
 
@@ -330,9 +317,9 @@ src/services/ai-portrait/
   status: "generating" | "done" | "failed" | null;
   /**
    * 当前生成阶段（仅当 status="generating" 且阶段可识别时返回）
-   * analyzer → deepAnalysis → writer → critic
+   * analyzer → deepAnalysis → writer
    */
-  stage?: "analyzer" | "deepAnalysis" | "writer" | "critic";
+  stage?: "analyzer" | "deepAnalysis" | "writer";
   portraitId?: string;
   finalText?: string;
   error?: string;
@@ -387,7 +374,7 @@ src/client/components/ai-portrait/
 function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
   return {
     status, // 状态数据
-    // status.stage?: "analyzer" | "deepAnalysis" | "writer" | "critic"（生成中时用于 UI 展示真实阶段）
+    // status.stage?: "analyzer" | "deepAnalysis" | "writer"（生成中时用于 UI 展示真实阶段）
     detail, // 详情数据
     result, // 结果数据
     error, // 错误信息
@@ -444,15 +431,6 @@ function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
         (表达 . (妙语连珠 深入浅出 一语中的 通俗易懂))))
 ```
 
-### 8.4 优化 Prompt
-
-**优化原则**：
-
-1. 保留原文的主旨、语气、情绪和个性风格
-2. 修正语句不通顺、逻辑跳跃或语言僵硬之处
-3. 强化描述对象的吸引力
-4. 避免过度包装或偏离原意
-
 ---
 
 ## 9. 触发逻辑
@@ -488,7 +466,6 @@ function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
 | insight_failed       | 洞见分析失败      |
 | gaze_failed          | 凝视分析失败      |
 | writer_failed        | Writer 阶段失败   |
-| critic_failed        | Critic 阶段失败   |
 | validation_failed    | 验证失败          |
 | timeout              | 超时              |
 | api_error            | API 错误          |
@@ -508,19 +485,18 @@ function useAIProTrait(enabled?: boolean, pollingInterval?: number) {
 
 | 指标          | 目标值   |
 | ------------- | -------- |
-| 总处理时间    | 30-90 秒 |
-| LLM 调用次数  | 5 次     |
+| 总处理时间    | 20-60 秒 |
+| LLM 调用次数  | 4 次     |
 | Analyzer 处理 | 1-3 秒   |
 | DeepAnalysis  | 10-20 秒 |
 | Writer        | 5-10 秒  |
-| Critic        | 5-10 秒  |
 
 ### 11.2 资源消耗
 
 | 资源          | 估算值         |
 | ------------- | -------------- |
-| Input Tokens  | ~3000-5000     |
-| Output Tokens | ~2000-3000     |
+| Input Tokens  | ~2500-4000     |
+| Output Tokens | ~1500-2500     |
 | API 成本      | ~$0.01-0.02/次 |
 
 ---
@@ -536,7 +512,6 @@ flowchart TB
     subgraph ProTraitPipeline["AI ProTrait Pipeline"]
         A[Analyzer] --> B[DeepAnalysis]
         B --> C[Writer]
-        C --> D[Critic]
     end
 
     subgraph PortraitData["Portrait 数据"]
@@ -613,10 +588,11 @@ done (AI分析完成) → generating_prompt → generating_image → uploading �
 
 ## 13. 版本历史
 
-| 版本        | 日期       | 变更内容                                |
-| ----------- | ---------- | --------------------------------------- |
-| portrait_v1 | 2025-12-16 | 初始版本，四阶段流水线                  |
-| portrait_v2 | 2025-12-16 | 新增 AI 生图功能，Prompt Generator 模块 |
+| 版本          | 日期       | 变更内容                                |
+| ------------- | ---------- | --------------------------------------- |
+| portrait_v1   | 2025-12-16 | 初始版本，四阶段流水线                  |
+| portrait_v1.1 | 2025-12-17 | 移除 Critic 环节，简化为三阶段流水线    |
+| portrait_v2   | 2025-12-16 | 新增 AI 生图功能，Prompt Generator 模块 |
 
 ---
 
