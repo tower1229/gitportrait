@@ -443,9 +443,9 @@ function PortraitManagerCard({
     openDrawer,
   } = usePortraitManagerStore();
 
-  // Filter portraits
-  const filteredPortraits = useMemo(() => {
-    return portraits.filter((p) =>
+  // Filter portraits and find pinned item
+  const { filteredPortraits, pinnedInFiltered } = useMemo(() => {
+    const filtered = portraits.filter((p) =>
       matchesFilters(p, {
         statusFilter,
         assetFilter,
@@ -454,6 +454,15 @@ function PortraitManagerCard({
         searchQuery,
       })
     );
+
+    // Find pinned portrait in filtered results
+    const pinned = filtered.find((p) => p.pinned) || null;
+
+    // Keep pinned in list so users can perform operations on it
+    return {
+      filteredPortraits: filtered,
+      pinnedInFiltered: pinned,
+    };
   }, [portraits, statusFilter, assetFilter, pinnedFilter, timeRangeFilter, searchQuery]);
 
   if (isLoading) {
@@ -540,6 +549,13 @@ function PortraitManagerCard({
     onOpenDetail?.(portraitId);
   };
 
+  // Determine which tagline to display for pinned portrait
+  const displayTagline = pinnedInFiltered
+    ? (isZh && pinnedInFiltered.taglineZh
+        ? pinnedInFiltered.taglineZh
+        : pinnedInFiltered.tagline)
+    : null;
+
   return (
     <ModuleCard title={isZh ? "AI 画像管理" : "AI Portraits"} icon={icon}>
       {/* Summary Row */}
@@ -550,6 +566,115 @@ function PortraitManagerCard({
         pinnedPortrait={pinnedPortrait ?? null}
         onOpenPinned={() => pinnedPortrait && handleOpenDetail(pinnedPortrait.portraitId)}
       />
+
+      {/* Featured Portrait - Pinned Item (if exists) */}
+      {pinnedInFiltered && (
+        <div className="mt-4 card bg-base-200 border-dashed-neutral overflow-hidden">
+          <div className="card-body">
+            <h3 className="card-title text-lg gap-2">
+              <Sparkles className="w-5 h-5" />
+              {isZh ? "精选画像" : "Featured Portrait"}
+            </h3>
+
+            <div className="flex flex-col md:flex-row gap-6 mt-4">
+              {/* Portrait Image */}
+              <div className="relative group">
+                {pinnedInFiltered.imageUrl ? (
+                  <div className="w-full md:w-64 aspect-square rounded-xl overflow-hidden shadow-lg">
+                    <img
+                      src={pinnedInFiltered.imageUrl}
+                      alt={displayTagline || ""}
+                      className="w-full h-full object-cover transition-transform group-hover:scale-105 cursor-pointer"
+                      onClick={() => handleOpenDetail(pinnedInFiltered.portraitId)}
+                      onError={(e) => {
+                        const target = e.target as HTMLImageElement;
+                        target.style.display = "none";
+                        target.parentElement?.classList.add(
+                          "bg-base-300",
+                          "flex",
+                          "items-center",
+                          "justify-center"
+                        );
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div className="w-full md:w-64 aspect-square rounded-xl bg-base-300 flex items-center justify-center">
+                    <Image className="w-16 h-16 text-base-content/30" />
+                  </div>
+                )}
+
+                {/* Image overlay actions */}
+                {pinnedInFiltered.imageUrl && (
+                  <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 rounded-xl">
+                    <button
+                      onClick={() => handleDownload(pinnedInFiltered)}
+                      className="btn btn-circle btn-sm btn-ghost text-white"
+                      title={isZh ? "下载" : "Download"}
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleCopyUrl(pinnedInFiltered.imageUrl!)}
+                      className="btn btn-circle btn-sm btn-ghost text-white"
+                      title={isZh ? "复制 URL" : "Copy URL"}
+                    >
+                      <Copy className="w-4 h-4" />
+                    </button>
+                    <a
+                      href={pinnedInFiltered.imageUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-circle btn-sm btn-ghost text-white"
+                      title={isZh ? "新窗口打开" : "Open in new tab"}
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              {/* Portrait Info */}
+              <div className="flex-1 flex flex-col justify-center">
+                <p
+                  className="text-lg md:text-xl font-medium leading-relaxed cursor-pointer hover:text-primary transition-colors"
+                  onClick={() => handleOpenDetail(pinnedInFiltered.portraitId)}
+                >
+                  "{displayTagline}"
+                </p>
+                <div className="mt-4 text-sm text-base-content/50">
+                  {isZh ? "创建于" : "Created"}{" "}
+                  {new Date(pinnedInFiltered.createdAt).toLocaleDateString(
+                    isZh ? "zh-CN" : "en-US"
+                  )}
+                </div>
+
+                {/* Action buttons for mobile */}
+                <div className="flex gap-2 mt-4 md:hidden">
+                  {pinnedInFiltered.imageUrl && (
+                    <>
+                      <button
+                        onClick={() => handleDownload(pinnedInFiltered)}
+                        className="btn btn-outline btn-sm flex-1"
+                      >
+                        <Download className="w-4 h-4" />
+                        {isZh ? "下载" : "Download"}
+                      </button>
+                      <button
+                        onClick={() => handleCopyUrl(pinnedInFiltered.imageUrl!)}
+                        className="btn btn-outline btn-sm flex-1"
+                      >
+                        <Copy className="w-4 h-4" />
+                        {isZh ? "复制" : "Copy"}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="mt-4">
@@ -607,7 +732,7 @@ function PortraitManagerCard({
               >
                 {/* Thumbnail */}
                 <div
-                  className="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-base-300 cursor-pointer hover:ring-2 hover:ring-primary transition-all"
+                  className="w-16 h-16 rounded-lg overflow-hidden shrink-0 bg-base-300 cursor-pointer hover:ring-2 hover:ring-primary transition-all"
                   onClick={() => handleOpenDetail(portrait.portraitId)}
                 >
                   {portrait.imageUrl ? (

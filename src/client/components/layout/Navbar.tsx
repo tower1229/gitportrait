@@ -21,14 +21,14 @@ const PUBLIC_NAV_LINKS: NavLink[] = [
     fallback: "Home",
   },
   {
-    href: "/git-insights",
-    labelKey: "nav.insights",
-    fallback: "Git Insights",
-  },
-  {
     href: "/git-card",
     labelKey: "nav.gitCard",
     fallback: "Git Card",
+  },
+  {
+    href: "/git-insights",
+    labelKey: "nav.insights",
+    fallback: "Git Insights",
   },
   {
     href: "/leaderboard",

@@ -15,7 +15,6 @@ import { usePortrait } from "../hooks/use-portrait";
 import {
   ImpactSection,
   ManageSection,
-  PinnedSection,
   PortraitDetailDrawer,
 } from "../components/my-space";
 import { Link } from "react-router-dom";
@@ -127,13 +126,6 @@ export function MySpace() {
 
         {/* Main Content - Vertical Stack */}
         <div className="space-y-6">
-          {/* Pinned Portrait - Featured at top */}
-          <PinnedSection
-            pinnedPortrait={pinnedPortrait}
-            isLoading={pinnedLoading}
-            error={pinnedError}
-          />
-
           {/* Impact Section - Stats Grid */}
           <ImpactSection
             links={links}
