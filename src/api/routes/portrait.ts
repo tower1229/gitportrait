@@ -418,4 +418,58 @@ portrait.delete("/:id", authMiddleware, async (c) => {
   }
 });
 
+/**
+ * GET /api/ai/portrait/download/:id
+ *
+ * Download portrait image (proxy to avoid CORS issues)
+ * - id: Portrait ID
+ * - Returns image data with Content-Disposition header for download
+ */
+portrait.get("/download/:id", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const portraitId = c.req.param("id");
+
+    const db = drizzle(c.env.DB);
+
+    // Get portrait and verify ownership
+    const portrait = await db
+      .select({
+        imageUrl: aiPortraits.imageUrl,
+      })
+      .from(aiPortraits)
+      .where(eq(aiPortraits.id, portraitId))
+      .get();
+
+    if (!portrait) {
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Portrait not found");
+    }
+
+    if (!portrait.imageUrl) {
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Portrait image not found");
+    }
+
+    // Fetch image from R2
+    const response = await fetch(portrait.imageUrl);
+    if (!response.ok) {
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Failed to fetch image");
+    }
+
+    const buffer = await response.arrayBuffer();
+    const contentType = response.headers.get("content-type") || "image/png";
+
+    // Return image with download headers
+    return new Response(buffer, {
+      headers: {
+        "Content-Type": contentType,
+        "Content-Disposition": `attachment; filename="portrait-${portraitId}.png"`,
+        "Cache-Control": "no-cache",
+      },
+    });
+  } catch (error) {
+    console.error("[Portrait API] download error:", error);
+    return handleError(c, error, "Failed to download portrait");
+  }
+});
+
 export { portrait };

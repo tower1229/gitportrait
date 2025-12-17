@@ -520,7 +520,11 @@ function PortraitManagerCard({
     if (!portrait.imageUrl) return;
 
     try {
-      const response = await fetch(portrait.imageUrl);
+      // Use proxy API to avoid CORS issues
+      const response = await fetch(`/api/ai/portrait/download/${portrait.portraitId}`);
+      if (!response.ok) {
+        throw new Error("Download failed");
+      }
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -809,22 +813,6 @@ function PortraitManagerCard({
                         <RefreshCw className="w-3 h-3 animate-spin" />
                       ) : (
                         <Sparkles className="w-3 h-3" />
-                      )}
-                    </button>
-                  )}
-
-                  {/* Regenerate Image */}
-                  {portrait.hasImage && onGenerateImage && (
-                    <button
-                      onClick={() => handleGenerateImage(portrait.portraitId)}
-                      disabled={isGeneratingThis || isGenerating || !canGenerate}
-                      className="btn btn-ghost btn-xs"
-                      title={isZh ? "重新生成" : "Regenerate"}
-                    >
-                      {isGeneratingThis ? (
-                        <RefreshCw className="w-3 h-3 animate-spin" />
-                      ) : (
-                        <RefreshCw className="w-3 h-3" />
                       )}
                     </button>
                   )}
