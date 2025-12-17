@@ -55,6 +55,11 @@ export class ProTraitWriterModule extends ProTraitBaseModule<
       max_tokens: 1024,
     });
 
+    // 调试日志：打印 LLM 返回的原始内容
+    console.log(
+      `[ProTrait Writer] Raw LLM output (${generatedText.length} chars): "${generatedText.slice(0, 200)}${generatedText.length > 200 ? "..." : ""}"`
+    );
+
     this.reportProgress(80, "Validating output...");
 
     // 验证输出
@@ -84,9 +89,10 @@ export class ProTraitWriterModule extends ProTraitBaseModule<
 
   /**
    * 验证输出
+   * 注意：中文字符信息密度高，最小长度设为 30 以兼容中英文
    */
   private validateOutput(text: string): void {
-    if (!text || text.length < 50) {
+    if (!text || text.length < 30) {
       throw new Error("Writer output too short");
     }
 

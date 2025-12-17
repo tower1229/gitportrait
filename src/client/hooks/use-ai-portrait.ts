@@ -72,6 +72,8 @@ export function useAIProTrait(
   const [isTriggering, setIsTriggering] = useState(false);
   const [detail, setDetail] = useState<ProTraitDetail | null>(null);
   const [isGeneratingState, setIsGeneratingState] = useState(false);
+  // 跟踪已获取详情的 portraitId，避免重复获取
+  const [fetchedPortraitId, setFetchedPortraitId] = useState<string | null>(null);
 
   // 获取状态
   const {
@@ -115,10 +117,12 @@ export function useAIProTrait(
       locale: "en" | "zh" = "en"
     ) => {
       setIsTriggering(true);
+      // 重置 fetchedPortraitId，确保新生成完成后会获取新的 detail
+      setFetchedPortraitId(null);
 
       try {
-      await apiPost<{ status: string; portraitId: string }>(
-        "/api/ai/portrait/trigger",
+        await apiPost<{ status: string; portraitId: string }>(
+          "/api/ai/portrait/trigger",
           {
             userData,
             extendedData,
@@ -140,23 +144,35 @@ export function useAIProTrait(
   );
 
   // 获取详情
-  const fetchDetail = useCallback(async () => {
+  const fetchDetail = useCallback(async (portraitId?: string) => {
     try {
       const response = await apiGet<ProTraitDetailResponse>(
         "/api/ai/portrait/detail"
       );
       setDetail(response);
+      // 记录已获取详情的 portraitId
+      if (portraitId) {
+        setFetchedPortraitId(portraitId);
+      }
     } catch (error) {
       console.error("[useAIProTrait] Fetch detail failed:", error);
     }
   }, []);
 
-  // 当状态变为 done 时自动获取详情
+  // 当状态变为 done 且 portraitId 变化时自动获取详情
   useEffect(() => {
-    if (statusData?.status === "done" && !detail) {
-      fetchDetail();
+    const currentPortraitId = statusData?.portraitId;
+    if (
+      statusData?.status === "done" &&
+      currentPortraitId &&
+      currentPortraitId !== fetchedPortraitId
+    ) {
+      console.log(
+        `[useAIProTrait] Status changed to done, fetching detail for portrait: ${currentPortraitId}`
+      );
+      fetchDetail(currentPortraitId);
     }
-  }, [statusData?.status, detail, fetchDetail]);
+  }, [statusData?.status, statusData?.portraitId, fetchedPortraitId, fetchDetail]);
 
   // 从状态或详情中提取结果
   const result: ProTraitResult | null = detail?.result || null;
