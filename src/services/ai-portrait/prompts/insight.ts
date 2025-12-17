@@ -58,8 +58,7 @@ export const INSIGHT_SYSTEM_PROMPT = `= 你的天赋 =
 export function buildInsightUserPrompt(analysisItems: any[]): string {
   const analysisJson = JSON.stringify(analysisItems, null, 2);
 
-  return `这是一份 GitHub 开发者账号特征数据，利用你的天赋审视这个人，慢慢的思考，然后告诉我你看到了什么？
+  return `这是我的 GitHub 账号分析数据，利用你的天赋审视我，慢慢的思考，告诉我你看到了什么？不需要引用和证明，直接描述你的结论
 
 ${analysisJson}`;
 }
-

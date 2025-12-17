@@ -48,8 +48,8 @@ export const WRITER_SYSTEM_PROMPT = `(require 'dash)
  * @param portraitText 凝视画像文本
  */
 export function buildWriterUserPrompt(portraitText: string): string {
-  return `你有这样一位开发者老友：${portraitText}
+  return `你面前有这样一个人，提炼他的1~3个核心特质，以无主语的表达方式用内涵逻辑关系的一句话串联他的几个核心特质：
 
-运用你独特的视角来概括他的核心特质，并构造一个无主语的复杂长句来描述他，描述要有吸引力！`;
+  ${portraitText}
+`;
 }
-
