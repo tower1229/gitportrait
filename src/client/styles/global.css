@@ -535,3 +535,11 @@ body {
 .period-selector-item.active {
   @apply bg-base-200 text-base-content;
 }
+
+/* ========================================
+ * btn-outline 自定义样式
+ * ======================================== */
+.btn-outline {
+  border-color: #302e29 !important;
+  font-weight: normal !important;
+}

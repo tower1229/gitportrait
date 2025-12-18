@@ -183,7 +183,7 @@ export function Settings() {
                   ) : (
                     <button
                       onClick={handleManageSubscription}
-                      className="btn btn-ghost border border-base-content/20 btn-sm gap-2"
+                      className="btn btn-outline btn-sm gap-2"
                       disabled={isOpeningBilling}
                     >
                       <Crown className="w-4 h-4" />
@@ -293,7 +293,7 @@ export function Settings() {
                   <p className="text-sm text-base-content/70">
                     {t("settings.data.lastUpdated")}
                   </p>
-                  <p className="text-sm font-medium">
+                  <p className="text-sm font-medium text-base-content/70">
                     {formatLastUpdated(settings?.lastUpdated ?? null)}
                   </p>
                 </div>
