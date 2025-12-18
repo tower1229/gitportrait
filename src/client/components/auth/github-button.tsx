@@ -7,7 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Github, Crown, LayoutDashboard, Settings } from "lucide-react";
+import { Github, Crown, LayoutDashboard, Settings, LogOut } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useSubscription } from "@/hooks/use-subscription";
 import { Link } from "react-router-dom";
@@ -20,7 +20,7 @@ interface GithubButtonProps {
 }
 
 export function GithubButton({ className = "" }: GithubButtonProps) {
-  const { user, isLoading, isAuthenticated, signIn } = useAuth();
+  const { user, isLoading, isAuthenticated, signIn, signOut } = useAuth();
   const { isPro } = useSubscription();
   const { t } = useTranslation();
 
@@ -85,6 +85,14 @@ export function GithubButton({ className = "" }: GithubButtonProps) {
                 <Settings className="h-4 w-4" />
                 <span>{t("nav.settings", "Settings")}</span>
               </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator className="bg-base-content/20" />
+            <DropdownMenuItem
+              onClick={() => signOut()}
+              className="flex items-center gap-2 cursor-pointer hover:bg-error hover:text-error-content focus:bg-error focus:text-error-content"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>{t("nav.signOut", "Sign out")}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

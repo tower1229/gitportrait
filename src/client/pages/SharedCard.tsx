@@ -252,7 +252,7 @@ export function SharedCard() {
   // Get template type and component
   const templateType = isValidTemplateType(data.templateType)
     ? data.templateType
-    : "contribute";
+    : "linktree";
   const TemplateComponent = templates[templateType];
   const username = data.user?.username || data.username || "Unknown";
 

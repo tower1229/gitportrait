@@ -3,10 +3,15 @@ import { Link, useLocation } from "react-router-dom";
 import { Logo } from "@/components/logo";
 import { GithubButton } from "@/components/auth/github-button";
 import { LanguageSwitch } from "@/components/language-switch";
-import { Menu, X } from "lucide-react";
+import { Menu, X, Languages, Check } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
+import {
+  setLanguage,
+  getCurrentLanguage,
+  type SupportedLanguage,
+} from "@/lib/i18n";
 
 interface NavLink {
   href: string;
@@ -37,11 +42,27 @@ const PUBLIC_NAV_LINKS: NavLink[] = [
   },
 ];
 
+const languageConfig: Record<
+  SupportedLanguage,
+  { label: string; flag: string }
+> = {
+  en: { label: "English", flag: "🇺🇸" },
+  zh: { label: "中文", flag: "🇨🇳" },
+};
+
 export function Navbar() {
   const location = useLocation();
   const pathname = location.pathname;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [currentLang, setCurrentLang] = useState<SupportedLanguage>(
+    getCurrentLanguage()
+  );
   const { t } = useTranslation();
+
+  // Sync language state
+  useEffect(() => {
+    setCurrentLang(getCurrentLanguage());
+  }, []);
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -66,6 +87,15 @@ export function Navbar() {
       document.body.style.overflow = "unset";
     };
   }, [mobileMenuOpen]);
+
+  // Handle language selection for mobile
+  const handleLanguageSelect = (lang: SupportedLanguage) => {
+    if (lang === currentLang) return;
+    setLanguage(lang);
+    setCurrentLang(lang);
+    // Force re-render by reloading
+    window.location.reload();
+  };
 
   return (
     <>
@@ -96,8 +126,10 @@ export function Navbar() {
 
         {/* Right Section */}
         <div className="flex items-center gap-2">
-          {/* Language Switch */}
-          <LanguageSwitch />
+          {/* Language Switch - Desktop Only */}
+          <div className="hidden md:flex">
+            <LanguageSwitch />
+          </div>
 
           {/* GitHub Button */}
           <GithubButton />
@@ -162,6 +194,44 @@ export function Navbar() {
                 })}
               </nav>
 
+              {/* Language Switch - Mobile */}
+              <div className="mt-4 pt-4 border-t border-base-300">
+                <div className="px-3 mb-2">
+                  <div className="flex items-center gap-2 text-xs text-base-content/60">
+                    <Languages className="h-3 w-3" />
+                    <span>Language</span>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  {(Object.keys(languageConfig) as SupportedLanguage[]).map(
+                    (lang) => {
+                      const config = languageConfig[lang];
+                      const isSelected = lang === currentLang;
+
+                      return (
+                        <button
+                          key={lang}
+                          onClick={() => handleLanguageSelect(lang)}
+                          className={cn(
+                            "w-full flex items-center gap-3 p-3 text-left transition-all duration-200 ease-in-out border-l-2 border-transparent",
+                            isSelected
+                              ? "text-primary bg-orange-500/10 border-l-primary"
+                              : "text-base-content/70 hover:text-primary hover:bg-base-300/50"
+                          )}
+                        >
+                          <span className="text-base">{config.flag}</span>
+                          <span className="flex-1 font-medium text-sm">
+                            {config.label}
+                          </span>
+                          {isSelected && (
+                            <Check className="h-4 w-4 text-primary" />
+                          )}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </>

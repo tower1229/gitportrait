@@ -84,8 +84,8 @@ function GitCardContent() {
   const [isLoading, setIsLoading] = useState(true);
 
   // Get template from URL params
-  const template = searchParams.get("template") || "contribute";
-  const templateType = isValidTemplateType(template) ? template : "contribute";
+  const template = searchParams.get("template") || "linktree";
+  const templateType = isValidTemplateType(template) ? template : "linktree";
   const SelectedComponent = templates[templateType];
 
   // Use Zustand stores for background and share links - per template

@@ -20,13 +20,12 @@ import {
   ChevronRight,
   RefreshCw,
   Crown,
-  LogOut,
   Eye,
   EyeOff,
 } from "lucide-react";
 
 export function Settings() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const { isPro } = useSubscription();
   const { settings, isLoading, updateSettings, isSaving, refresh } = useSettings();
   const { t, i18n } = useTranslation();
@@ -310,17 +309,6 @@ export function Settings() {
                 )}
               </div>
             </div>
-          </div>
-
-          {/* Sign Out Section */}
-          <div className="flex justify-end">
-            <button
-              onClick={() => signOut()}
-              className="btn btn-error btn-outline btn-sm gap-2"
-            >
-              <LogOut className="w-4 h-4" />
-              {t("nav.signOut")}
-            </button>
           </div>
         </div>
       </div>
