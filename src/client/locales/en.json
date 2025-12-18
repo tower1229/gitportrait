@@ -96,7 +96,9 @@
       "lastUpdated": "Last Updated",
       "never": "Never",
       "updating": "Data update in progress...",
-      "proOnly": "Pro members can refresh data manually"
+      "proOnly": "Pro members can refresh data manually",
+      "currentVersion": "Current Version",
+      "noVersion": "No version available"
     },
     "language": {
       "title": "Language"
@@ -106,6 +108,15 @@
       "currentPlan": "Current Plan",
       "freePlan": "Free Plan",
       "proPlan": "Pro Plan"
+    },
+    "quota": {
+      "title": "Usage & Quota",
+      "aiAnalysis": "AI Analysis",
+      "aiPortrait": "AI Portrait Generation",
+      "dataRefresh": "GitHub Data Refresh",
+      "freeQuotaDesc": "3 lifetime credits",
+      "proQuotaDesc": "3 lifetime + 30 monthly credits",
+      "upgradeHint": "Upgrade to Pro for more credits and monthly refresh"
     }
   },
   "home": {

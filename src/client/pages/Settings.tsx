@@ -289,6 +289,19 @@ export function Settings() {
 
                 {/* Last Updated */}
                 <div className="divider my-2"></div>
+
+                {/* Current Version Label */}
+                {settings?.dataVersionLabel && (
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <p className="text-sm text-base-content/70">
+                      {t("settings.data.currentVersion")}
+                    </p>
+                    <p className="text-sm font-medium font-mono text-primary">
+                      {settings.dataVersionLabel}
+                    </p>
+                  </div>
+                )}
+
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <p className="text-sm text-base-content/70">
                     {t("settings.data.lastUpdated")}
@@ -306,6 +319,70 @@ export function Settings() {
                       {t("settings.data.updating")}
                     </span>
                   </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Usage & Quota Section - PRD: GitHub数据版本管理与配额体系 */}
+          <div className="card bg-base-200 border-dashed-neutral">
+            <div className="card-body">
+              <div className="flex items-center gap-2 mb-4">
+                <Database className="w-5 h-5 text-primary" />
+                <h2 className="card-title">{t("settings.quota.title")}</h2>
+              </div>
+
+              <div className="space-y-4">
+                {/* AI Analysis Quota */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="flex-1">
+                    <p className="font-medium">{t("settings.quota.aiAnalysis")}</p>
+                    <p className="text-base-content/70 text-sm">
+                      {isPro
+                        ? t("settings.quota.proQuotaDesc")
+                        : t("settings.quota.freeQuotaDesc")}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-mono text-sm">
+                      {isPro ? "3 + 30/mo" : "3 lifetime"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="divider my-2"></div>
+
+                {/* AI Portrait Quota */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="flex-1">
+                    <p className="font-medium">{t("settings.quota.aiPortrait")}</p>
+                    <p className="text-base-content/70 text-sm">
+                      {isPro
+                        ? t("settings.quota.proQuotaDesc")
+                        : t("settings.quota.freeQuotaDesc")}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-mono text-sm">
+                      {isPro ? "3 + 30/mo" : "3 lifetime"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Upgrade CTA for Free users */}
+                {!isPro && (
+                  <>
+                    <div className="divider my-2"></div>
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                      <p className="text-sm text-base-content/70">
+                        {t("settings.quota.upgradeHint")}
+                      </p>
+                      <Link to="/subscription" className="btn btn-primary btn-sm gap-2">
+                        <Crown className="w-4 h-4" />
+                        {t("cta.upgradePro")}
+                      </Link>
+                    </div>
+                  </>
                 )}
               </div>
             </div>

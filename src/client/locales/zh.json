@@ -96,7 +96,9 @@
       "lastUpdated": "最后更新",
       "never": "从未更新",
       "updating": "数据更新中...",
-      "proOnly": "Pro 会员可手动刷新数据"
+      "proOnly": "Pro 会员可手动刷新数据",
+      "currentVersion": "当前版本",
+      "noVersion": "暂无版本信息"
     },
     "language": {
       "title": "语言"
@@ -106,6 +108,15 @@
       "currentPlan": "当前方案",
       "freePlan": "免费版",
       "proPlan": "专业版"
+    },
+    "quota": {
+      "title": "配额使用",
+      "aiAnalysis": "AI 分析",
+      "aiPortrait": "AI 画像生成",
+      "dataRefresh": "GitHub 数据刷新",
+      "freeQuotaDesc": "终生 3 次",
+      "proQuotaDesc": "终生 3 次 + 每月 30 次",
+      "upgradeHint": "升级 Pro 获取更多额度和每月刷新"
     }
   },
   "home": {

@@ -110,12 +110,16 @@ export function Subscription() {
                 <span>PNG Export</span>
               </li>
               <li className="flex items-center gap-2">
-                <span className="text-base-content/40">×</span>
-                <span className="text-base-content/40">AI Description</span>
+                <span className="text-success">✓</span>
+                <span>AI Analysis (3 lifetime)</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="text-success">✓</span>
+                <span>AI Portrait (3 lifetime)</span>
               </li>
               <li className="flex items-center gap-2">
                 <span className="text-base-content/40">×</span>
-                <span className="text-base-content/40">Custom Background</span>
+                <span className="text-base-content/40">Manual Data Refresh</span>
               </li>
               <li className="flex items-center gap-2">
                 <span className="text-base-content/40">×</span>
@@ -179,11 +183,15 @@ export function Subscription() {
               </li>
               <li className="flex items-center gap-2">
                 <span>✓</span>
-                <span>AI-Powered Description</span>
+                <span>AI Analysis (3 + 30/month)</span>
               </li>
               <li className="flex items-center gap-2">
                 <span>✓</span>
-                <span>Custom Backgrounds</span>
+                <span>AI Portrait (3 + 30/month)</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span>✓</span>
+                <span>Manual Data Refresh (1/day)</span>
               </li>
               <li className="flex items-center gap-2">
                 <span>✓</span>
@@ -250,6 +258,26 @@ export function Subscription() {
             </div>
             <div className="collapse-content">
               <p>Yes, we offer a 7-day money-back guarantee. If you're not satisfied, contact us for a full refund.</p>
+            </div>
+          </div>
+
+          <div className="collapse collapse-arrow bg-base-200">
+            <input type="radio" name="faq" />
+            <div className="collapse-title font-medium">
+              What happens to my credits when my Pro subscription ends?
+            </div>
+            <div className="collapse-content">
+              <p>Your lifetime credits remain forever. Monthly credits expire at the end of each billing period and do not carry over.</p>
+            </div>
+          </div>
+
+          <div className="collapse collapse-arrow bg-base-200">
+            <input type="radio" name="faq" />
+            <div className="collapse-title font-medium">
+              Can I accumulate unused monthly credits?
+            </div>
+            <div className="collapse-content">
+              <p>No, monthly credits reset at the start of each billing cycle. Unused credits do not accumulate to the next month.</p>
             </div>
           </div>
         </div>

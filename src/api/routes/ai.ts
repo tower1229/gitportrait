@@ -1,13 +1,11 @@
 import { Hono } from "hono";
 import { authMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
-import {
-  AIConfigFactory,
-  LLMClientFactory,
-} from "../../services/llm-clients";
+import { AIConfigFactory, LLMClientFactory } from "../../services/llm-clients";
 import { PortraitService } from "../../services/ai-portrait/portrait-service";
 import type { PortraitPipelineInput } from "../../services/ai-portrait";
 import { SubscriptionService } from "../../services/stripe/subscription";
+import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
 import { errorResponse, HttpStatus } from "../utils/response";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and } from "drizzle-orm";
@@ -172,6 +170,20 @@ ai.post("/portrait/trigger", authMiddleware, async (c) => {
       );
     }
 
+    // PRD: 检查 AI 分析配额
+    const isPro = await checkProStatus(c.env.DB, user.id);
+    const quotaService = new AnalysisQuotaService(c.env.DB);
+    const quotaCheck = await quotaService.checkQuota(user.id, isPro);
+
+    if (!quotaCheck.canAnalyze) {
+      console.log(`[AI Route] Quota exhausted for user ${user.id}`);
+      return errorResponse(
+        c,
+        HttpStatus.TOO_MANY_REQUESTS,
+        quotaCheck.error || "AI analysis quota exhausted"
+      );
+    }
+
     console.log("[AI Route] Creating PortraitService...");
     const portraitService = new PortraitService(c.env.DB, c.env);
 
@@ -193,6 +205,16 @@ ai.post("/portrait/trigger", authMiddleware, async (c) => {
     console.log(
       `[AI Route] Trigger result: status=${result.status}, portraitId=${result.portraitId}`
     );
+
+    // Consume quota on successful trigger
+    if (result.status !== "failed") {
+      try {
+        await quotaService.consumeQuota(user.id, isPro);
+        console.log(`[AI Route] Quota consumed for user ${user.id}`);
+      } catch (quotaError) {
+        console.error("[AI Route] Failed to consume quota:", quotaError);
+      }
+    }
 
     return c.json({
       success: true,

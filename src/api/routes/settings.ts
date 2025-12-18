@@ -2,6 +2,7 @@
  * Settings API Routes
  *
  * PRD-02: User Settings endpoints for privacy, display preferences, and locale.
+ * PRD: GitHub数据版本管理与配额体系 - Data version and quota endpoints
  */
 
 import { Hono } from "hono";
@@ -13,6 +14,9 @@ import { userSettings, contributeDatas } from "../../services/db/schema";
 import { createSubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 import { normalizePlanId } from "../../shared/constants/subscription";
+import { DataVersionService } from "../../services/data-version-service";
+import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
+import { QuotaService } from "../../services/portrait/quota-service";
 
 const settings = new Hono<{ Bindings: Bindings }>();
 
@@ -32,6 +36,8 @@ interface SettingsResponse {
   leaderboardVisible: boolean;
   locale: ValidLocale;
   plan: "free" | "pro" | "premium";
+  // Data version info (PRD: GitHub数据版本管理)
+  dataVersionLabel: string | null;
   // Data refresh info
   lastUpdated: number | null;
   updateStatus: string | null;
@@ -66,15 +72,19 @@ settings.get("/", authMiddleware, async (c) => {
 
     const plan =
       userSubscription?.status === "active"
-        ? (normalizePlanId(userSubscription.planId) as "free" | "pro" | "premium")
+        ? (normalizePlanId(userSubscription.planId) as
+            | "free"
+            | "pro"
+            | "premium")
         : "free";
 
-    // Get contribution data for lastUpdated, updateStatus, and lastFullUpdate
+    // Get contribution data for lastUpdated, updateStatus, lastFullUpdate, and dataVersionLabel
     const contributeData = await db
       .select({
         lastUpdated: contributeDatas.lastUpdated,
         updateStatus: contributeDatas.updateStatus,
         lastFullUpdate: contributeDatas.lastFullUpdate,
+        dataVersionLabel: contributeDatas.dataVersionLabel,
       })
       .from(contributeDatas)
       .where(eq(contributeDatas.userId, user.id))
@@ -101,6 +111,7 @@ settings.get("/", authMiddleware, async (c) => {
         leaderboardVisible: true,
         locale: "en",
         plan,
+        dataVersionLabel: contributeData[0]?.dataVersionLabel ?? null,
         lastUpdated: contributeData[0]?.lastUpdated ?? null,
         updateStatus: contributeData[0]?.updateStatus ?? null,
         canRefresh,
@@ -115,6 +126,7 @@ settings.get("/", authMiddleware, async (c) => {
       leaderboardVisible: userSettingsData.leaderboardVisible,
       locale: (userSettingsData.locale as ValidLocale) || "en",
       plan,
+      dataVersionLabel: contributeData[0]?.dataVersionLabel ?? null,
       lastUpdated: contributeData[0]?.lastUpdated ?? null,
       updateStatus: contributeData[0]?.updateStatus ?? null,
       canRefresh,
@@ -205,15 +217,19 @@ settings.put("/", authMiddleware, async (c) => {
 
     const plan =
       userSubscription?.status === "active"
-        ? (normalizePlanId(userSubscription.planId) as "free" | "pro" | "premium")
+        ? (normalizePlanId(userSubscription.planId) as
+            | "free"
+            | "pro"
+            | "premium")
         : "free";
 
-    // Get contribution data for lastUpdated, updateStatus, and lastFullUpdate
+    // Get contribution data for lastUpdated, updateStatus, lastFullUpdate, and dataVersionLabel
     const contributeData = await db
       .select({
         lastUpdated: contributeDatas.lastUpdated,
         updateStatus: contributeDatas.updateStatus,
         lastFullUpdate: contributeDatas.lastFullUpdate,
+        dataVersionLabel: contributeDatas.dataVersionLabel,
       })
       .from(contributeDatas)
       .where(eq(contributeDatas.userId, user.id))
@@ -233,6 +249,7 @@ settings.put("/", authMiddleware, async (c) => {
       leaderboardVisible: userSettingsData.leaderboardVisible,
       locale: (userSettingsData.locale as ValidLocale) || "en",
       plan,
+      dataVersionLabel: contributeData[0]?.dataVersionLabel ?? null,
       lastUpdated: contributeData[0]?.lastUpdated ?? null,
       updateStatus: contributeData[0]?.updateStatus ?? null,
       canRefresh,
@@ -242,6 +259,86 @@ settings.put("/", authMiddleware, async (c) => {
     return c.json({ success: true, data: response });
   } catch (error) {
     return handleError(c, error, "Failed to update settings");
+  }
+});
+
+/**
+ * GET /api/settings/data-history - Get data update history
+ * PRD: GitHub数据版本管理与配额体系
+ */
+settings.get("/data-history", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    const dataVersionService = new DataVersionService(c.env.DB);
+    const history = await dataVersionService.getUpdateHistory(user.id, 10);
+
+    return c.json({
+      success: true,
+      data: {
+        history,
+      },
+    });
+  } catch (error) {
+    return handleError(c, error, "Failed to fetch data history");
+  }
+});
+
+/**
+ * GET /api/settings/quota - Get user's quota information
+ * PRD: GitHub数据版本管理与配额体系
+ */
+settings.get("/quota", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    // Get subscription status
+    const subscriptionService = createSubscriptionService(
+      c.env.DB,
+      c.env.STRIPE_SECRET_KEY
+    );
+    const userSubscription = await subscriptionService.getUserSubscription(
+      user.id
+    );
+
+    const plan =
+      userSubscription?.status === "active"
+        ? normalizePlanId(userSubscription.planId)
+        : "free";
+    const isPro = plan === "pro" || plan === "premium";
+
+    // Get all quota information
+    const [analysisQuota, imageQuota, refreshQuota] = await Promise.all([
+      new AnalysisQuotaService(c.env.DB).checkQuota(user.id, isPro),
+      new QuotaService(c.env.DB).checkQuota(user.id, isPro),
+      new DataVersionService(c.env.DB).checkRefreshQuota(user.id, isPro),
+    ]);
+
+    return c.json({
+      success: true,
+      data: {
+        plan,
+        isPro,
+        dataRefresh: {
+          canRefresh: refreshQuota.canRefresh,
+          nextRefreshAt: refreshQuota.nextRefreshAt,
+        },
+        aiAnalysis: {
+          canAnalyze: analysisQuota.canAnalyze,
+          lifetimeRemaining: analysisQuota.lifetimeRemaining,
+          monthlyRemaining: analysisQuota.monthlyRemaining,
+          monthlyResetAt: analysisQuota.monthlyResetAt,
+        },
+        aiPortrait: {
+          canGenerate: imageQuota.canGenerate,
+          lifetimeRemaining: imageQuota.lifetimeRemaining,
+          monthlyRemaining: imageQuota.monthlyRemaining,
+          monthlyResetAt: imageQuota.monthlyResetAt,
+        },
+      },
+    });
+  } catch (error) {
+    return handleError(c, error, "Failed to fetch quota information");
   }
 });
 

@@ -7,6 +7,7 @@ import { useAIPortrait } from "../hooks/use-ai-portrait";
 import { useExtendedData } from "../hooks/use-extended-data";
 import { usePortrait } from "../hooks/use-portrait";
 import { useSubscription } from "../hooks/use-subscription";
+import { useSettings } from "../hooks/use-settings";
 import { Navbar } from "../components/layout/Navbar";
 import { SankeyChart } from "../components/charts";
 import { PortraitSection } from "../components/ai-portrait";
@@ -20,6 +21,7 @@ import type { CompleteUserResponse } from "@/types";
 export default function GitInsightsPage() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { isPro } = useSubscription();
+  const { settings } = useSettings();
   const navigate = useNavigate();
   const [data, setData] = useState<CompleteUserResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -234,6 +236,13 @@ export default function GitInsightsPage() {
               bottomMargin: 80,
             }}
           />
+
+          {/* Data Version Annotation - PRD: GitHub数据版本管理与配额体系 */}
+          <div className="text-center mt-2 mb-4">
+            <p className="text-xs text-base-content/50">
+              Analysis based on: <span className="font-mono text-primary/70">{settings?.dataVersionLabel || "Initial Data"}</span>
+            </p>
+          </div>
 
           {/* AI Portrait Section (Four-stage Pipeline + AI Portrait) */}
           <div className="w-full max-w-4xl">

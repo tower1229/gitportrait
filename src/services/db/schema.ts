@@ -95,6 +95,8 @@ export const contributeDatas = sqliteTable("contribute_datas", {
   dataVersion: integer("data_version").notNull().default(1),
   lastFullUpdate: integer("last_full_update").notNull().default(0),
   updateStatus: text("update_status").notNull().default("completed"), // pending/updating/completed/failed
+  // GitHub Data Versioning - PRD: 版本标签
+  dataVersionLabel: text("data_version_label"), // 格式: Data-YYYYMMDD-HHmm
   // 元数据
   lastUpdated: integer("last_updated")
     .notNull()
@@ -318,6 +320,45 @@ export const contributeDatasRelations = relations(
     }),
   })
 );
+
+// =================================================================
+// GitHub Data Update Logs - PRD: GitHub数据版本管理与配额体系
+// =================================================================
+
+/**
+ * GitHub数据更新日志表
+ * 记录每次数据刷新的历史信息
+ */
+export const githubDataUpdateLogs = sqliteTable("github_data_update_logs", {
+  id: text("id")
+    .primaryKey()
+    .notNull()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  versionLabel: text("version_label").notNull(), // 格式: Data-YYYYMMDD-HHmm
+  triggerType: text("trigger_type").notNull(), // 'auto' | 'manual'
+  status: text("status").notNull(), // 'success' | 'failed'
+  errorMessage: text("error_message"), // 错误详情（如果失败）
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+});
+
+export const githubDataUpdateLogsRelations = relations(
+  githubDataUpdateLogs,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [githubDataUpdateLogs.userId],
+      references: [users.id],
+    }),
+  })
+);
+
+// GitHub Data Update Log 类型定义
+export type GithubDataUpdateLog = typeof githubDataUpdateLogs.$inferSelect;
+export type NewGithubDataUpdateLog = typeof githubDataUpdateLogs.$inferInsert;
 
 // AI描述表 - V5新增
 export const aiDescriptions = sqliteTable("ai_descriptions", {
@@ -761,6 +802,16 @@ export const userQuotas = sqliteTable("user_quotas", {
   imageGenMonthlyUsed: integer("image_gen_monthly_used").notNull().default(0), // Pro tier: 30 times per month
   imageGenPeriodStart: integer("image_gen_period_start"), // Unix timestamp (ms) - subscription period start for monthly quota reset
   briefGenLastAt: integer("brief_gen_last_at"), // Unix timestamp (ms) - Pro用户上次手动触发AI Brief的时间
+  // GitHub Data Versioning - 数据刷新配额
+  dataRefreshLastAt: integer("data_refresh_last_at"), // Unix timestamp (ms) - Pro用户上次手动刷新数据的时间
+  // AI Analysis quota fields (PRD: GitHub数据版本管理与配额体系)
+  aiAnalysisLifetimeUsed: integer("ai_analysis_lifetime_used")
+    .notNull()
+    .default(0), // Free tier: 3 times lifetime
+  aiAnalysisMonthlyUsed: integer("ai_analysis_monthly_used")
+    .notNull()
+    .default(0), // Pro tier: 30 times per month
+  aiAnalysisPeriodStart: integer("ai_analysis_period_start"), // Unix timestamp (ms) - subscription period start for monthly quota reset
   updatedAt: integer("updated_at")
     .notNull()
     .default(sql`(unixepoch('now', 'subsec') * 1000)`),

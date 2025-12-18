@@ -21,6 +21,8 @@ export interface UserSettings {
   leaderboardVisible: boolean;
   locale: "en" | "zh";
   plan: "free" | "pro" | "premium";
+  // Data version info (PRD: GitHub数据版本管理)
+  dataVersionLabel: string | null;
   lastUpdated: number | null;
   updateStatus: string | null;
   // Pro refresh quota info

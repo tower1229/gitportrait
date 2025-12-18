@@ -11,8 +11,7 @@ import {
   createGitHubService,
   createGitHubExtendedService,
 } from "../../services/github";
-import { PortraitService } from "../../services/ai-portrait/portrait-service";
-import type { PortraitPipelineInput } from "@/shared/types/ai/portrait";
+import { DataVersionService } from "../../services/data-version-service";
 import {
   errorResponse,
   errorWithSuccess,
@@ -163,6 +162,17 @@ github.post("/data", authMiddleware, async (c) => {
     });
 
     if (!result.success) {
+      // Record failed refresh
+      const dataVersionService = new DataVersionService(c.env.DB);
+      const versionLabel = DataVersionService.generateVersionLabel();
+      await dataVersionService.recordDataUpdate(
+        user.id,
+        versionLabel,
+        "manual",
+        "failed",
+        result.error
+      );
+
       return errorResponse(
         c,
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -170,68 +180,36 @@ github.post("/data", authMiddleware, async (c) => {
       );
     }
 
-    // Trigger AI Portrait generation silently after data refresh
-    // This runs in the background and doesn't block the response
-    if (result.data?.userData) {
-      try {
-        console.log(
-          `[GitHub Refresh] Preparing to trigger AI Portrait for user: ${user.id}`
-        );
-        const extendedService = createGitHubExtendedService(
-          c.env.DB,
-          c.env.KV,
-          c.env.GITHUB_TOKENS
-        );
-        const extendedData = await extendedService.getExtendedData(user.id);
+    // Generate version label and record successful refresh
+    const dataVersionService = new DataVersionService(c.env.DB);
+    const versionLabel = DataVersionService.generateVersionLabel();
 
-        if (extendedData) {
-          const portraitService = new PortraitService(c.env.DB, c.env);
-          const portraitInput: PortraitPipelineInput = {
-            userData: result.data.userData,
-            extendedData,
-            locale: "en",
-          };
+    // Update version label in contributeData and record to history
+    await Promise.all([
+      dataVersionService.updateVersionLabel(user.id, versionLabel),
+      dataVersionService.recordDataUpdate(
+        user.id,
+        versionLabel,
+        "manual",
+        "success"
+      ),
+      dataVersionService.recordManualRefresh(user.id),
+    ]);
 
-          // Use waitUntil to ensure pipeline completes in background.
-          // This is critical for Cloudflare Workers - without waitUntil,
-          // the Worker may terminate before the async pipeline finishes.
-          c.executionCtx.waitUntil(
-            portraitService
-              .trigger(
-                user.id,
-                portraitInput,
-                "data_refresh",
-                false, // syncMode = false (do not block request)
-                c.executionCtx.waitUntil.bind(c.executionCtx)
-              )
-              .then((portraitResult) => {
-                console.log(
-                  `[GitHub Data Refresh] AI Portrait completed: status=${portraitResult.status}, portraitId=${portraitResult.portraitId}`
-                );
-              })
-              .catch((err) => {
-                console.error("AI Portrait trigger failed:", err);
-              })
-          );
+    console.log(
+      `[GitHub Data Refresh] Data refreshed for user ${user.id}, version: ${versionLabel}`
+    );
 
-          console.log(
-            `[GitHub Data Refresh] AI Portrait triggered for user ${user.id}`
-          );
-        } else {
-          console.log(
-            `[GitHub Refresh] No extendedData available, skipping Portrait trigger for user: ${user.id}`
-          );
-        }
-      } catch (portraitError) {
-        // Log but don't fail the data refresh
-        console.error("AI Portrait trigger setup failed:", portraitError);
-      }
-    }
+    // NOTE: Auto AI Portrait trigger removed per PRD - GitHub数据版本管理与配额体系
+    // Users should manually trigger AI analysis when they see "new version available" prompt
 
     return c.json({
       success: true,
       message: "Data refreshed successfully",
-      data: result.data,
+      data: {
+        ...result.data,
+        dataVersionLabel: versionLabel,
+      },
     });
   } catch (error) {
     return handleError(c, error, "Failed to refresh data");
