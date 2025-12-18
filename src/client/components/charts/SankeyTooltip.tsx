@@ -1,5 +1,5 @@
 
-import React from "react";
+import React, { useRef, useEffect, useState } from "react";
 import type { EnhancedTooltipData } from "@/lib/utils/sankey-calculation-mapping";
 
 export interface SankeyTooltipProps {
@@ -15,17 +15,140 @@ export function SankeyTooltip({
   visible,
   className = "",
 }: SankeyTooltipProps) {
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const [tooltipStyle, setTooltipStyle] = useState<{
+    left: number;
+    top: number;
+    transform: string;
+  }>({
+    left: position.x + 10,
+    top: position.y - 10,
+    transform: "translateY(-100%)",
+  });
+  const [arrowStyle, setArrowStyle] = useState<{
+    top: string;
+    bottom: string;
+    transform: string;
+    borderTop: string;
+    borderBottom: string;
+  }>({
+    top: "100%",
+    bottom: "auto",
+    transform: "translateX(-50%)",
+    borderTop: "4px solid hsl(var(--b1))",
+    borderBottom: "none",
+  });
+
+  useEffect(() => {
+    if (!visible || !tooltipRef.current) {
+      return;
+    }
+
+    // 使用 requestAnimationFrame 确保 DOM 已完全渲染
+    const updatePosition = () => {
+      const tooltip = tooltipRef.current;
+      if (!tooltip) {
+        return;
+      }
+
+      const tooltipRect = tooltip.getBoundingClientRect();
+      const viewportHeight = window.innerHeight;
+      const viewportWidth = window.innerWidth;
+      const minTop = 10; // 距离视口顶部的最小距离
+      const minBottom = 10; // 距离视口底部的最小距离
+
+      // 获取 tooltip 的实际尺寸
+      const tooltipHeight = tooltipRect.height || 300;
+      const tooltipWidth = tooltipRect.width || 300;
+
+      // 默认位置：鼠标上方
+      let top = position.y - 10;
+      let transform = "translateY(-100%)";
+      let arrowTop = "100%";
+      let arrowBottom = "auto";
+      let arrowBorderTop = "4px solid hsl(var(--b1))";
+      let arrowBorderBottom = "none";
+
+      // 检测是否会超出视口顶部
+      const estimatedTop = position.y - 10 - tooltipHeight;
+      if (estimatedTop < minTop) {
+        // 如果会超出顶部，改为在鼠标下方显示
+        top = position.y + 10;
+        transform = "none";
+        arrowTop = "auto";
+        arrowBottom = "100%";
+        arrowBorderTop = "none";
+        arrowBorderBottom = "4px solid hsl(var(--b1))";
+
+        // 检测是否会超出视口底部（当 tooltip 在下方时）
+        if (top + tooltipHeight > viewportHeight - minBottom) {
+          // 如果下方空间不够，尝试向上显示，但限制在视口内
+          const availableSpaceAbove = position.y - minTop;
+          if (availableSpaceAbove > tooltipHeight / 2) {
+            // 如果上方有足够空间，向上显示
+            top = position.y - 10;
+            transform = "translateY(-100%)";
+            arrowTop = "100%";
+            arrowBottom = "auto";
+            arrowBorderTop = "4px solid hsl(var(--b1))";
+            arrowBorderBottom = "none";
+            // 确保不会超出顶部，如果超出则固定在顶部
+            const finalTop = top - tooltipHeight;
+            if (finalTop < minTop) {
+              top = minTop + tooltipHeight;
+              transform = "none";
+            }
+          } else {
+            // 如果上方空间不够，保持在下方但调整位置
+            top = viewportHeight - tooltipHeight - minBottom;
+          }
+        }
+      }
+
+      // 检测是否会超出视口右侧
+      let left = position.x + 10;
+      if (left + tooltipWidth > viewportWidth - 10) {
+        left = viewportWidth - tooltipWidth - 10;
+      }
+
+      // 检测是否会超出视口左侧
+      if (left < 10) {
+        left = 10;
+      }
+
+      setTooltipStyle({
+        left,
+        top,
+        transform,
+      });
+
+      setArrowStyle({
+        top: arrowTop,
+        bottom: arrowBottom,
+        transform: "translateX(-50%)",
+        borderTop: arrowBorderTop,
+        borderBottom: arrowBorderBottom,
+      });
+    };
+
+    // 使用 requestAnimationFrame 确保在下一帧计算位置
+    requestAnimationFrame(() => {
+      requestAnimationFrame(updatePosition);
+    });
+  }, [visible, position.x, position.y]);
+
   if (!visible || !data) {
     return null;
   }
 
   return (
     <div
+      ref={tooltipRef}
       className={`fixed z-50 pointer-events-none ${className}`}
       style={{
-        left: position.x + 10,
-        top: position.y - 10,
-        transform: "translateY(-100%)",
+        left: tooltipStyle.left,
+        top: tooltipStyle.top,
+        transform: tooltipStyle.transform,
       }}
     >
       <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-4 max-w-md">
@@ -152,11 +275,14 @@ export function SankeyTooltip({
 
       {/* Arrow pointing to the link */}
       <div
-        className="absolute w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-base-100"
+        className="absolute w-0 h-0 border-l-4 border-r-4 border-transparent"
         style={{
           left: "50%",
-          top: "100%",
-          transform: "translateX(-50%)",
+          top: arrowStyle.top,
+          bottom: arrowStyle.bottom,
+          transform: arrowStyle.transform,
+          borderTop: arrowStyle.borderTop,
+          borderBottom: arrowStyle.borderBottom,
         }}
       />
     </div>
