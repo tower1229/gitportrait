@@ -256,15 +256,7 @@ export function Settings() {
                     <p className="font-medium">
                       {i18n.language.startsWith("zh") ? "GitHub 数据刷新" : "GitHub Data Refresh"}
                     </p>
-                    <p className="text-base-content/70 text-sm">
-                      {isPro
-                        ? i18n.language.startsWith("zh")
-                          ? "Pro 用户每天可刷新 1 次"
-                          : "Pro users can refresh once per day"
-                        : i18n.language.startsWith("zh")
-                          ? "需要 Pro 订阅"
-                          : "Pro subscription required"}
-                    </p>
+
                   </div>
                   <div className="text-right">
                     <span className="font-mono text-sm">
@@ -279,11 +271,7 @@ export function Settings() {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <div className="flex-1">
                     <p className="font-medium">{t("settings.quota.aiAnalysis")}</p>
-                    <p className="text-base-content/70 text-sm">
-                      {isPro
-                        ? t("settings.quota.proQuotaDesc")
-                        : t("settings.quota.freeQuotaDesc")}
-                    </p>
+
                   </div>
                   <div className="text-right">
                     {quotaLoading ? (
@@ -308,11 +296,7 @@ export function Settings() {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <div className="flex-1">
                     <p className="font-medium">{t("settings.quota.aiPortrait")}</p>
-                    <p className="text-base-content/70 text-sm">
-                      {isPro
-                        ? t("settings.quota.proQuotaDesc")
-                        : t("settings.quota.freeQuotaDesc")}
-                    </p>
+
                   </div>
                   <div className="text-right">
                     {quotaLoading ? (

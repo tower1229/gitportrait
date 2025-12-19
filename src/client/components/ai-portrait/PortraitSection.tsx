@@ -193,12 +193,13 @@ function ReadyState({
   const [activeTab, setActiveTab] = useState<TabType>("summary");
 
   // 计算可用的 tabs（包含 portrait tab）
+  // 移动端图标更大，使用响应式大小
   const tabs: { id: TabType; label: string; icon: React.ReactNode; available: boolean }[] = [
-    { id: "summary", label: t("portrait.tabs.summary", "AI Analysis"), icon: <SparklesIcon />, available: !!result.finalText },
-    { id: "analyzer", label: t("portrait.tabs.analyzer", "Multi-Item Analysis"), icon: <ChartBarIcon />, available: (result.analyzerOutput?.length ?? 0) > 0 },
-    { id: "insight", label: t("portrait.tabs.insight", "Insight Analysis"), icon: <LightBulbIcon />, available: !!result.insightText },
-    { id: "gaze", label: t("portrait.tabs.gaze", "Gaze Analysis"), icon: <EyeIcon />, available: !!result.portraitText },
-    { id: "portrait", label: t("portrait.tabs.portrait", "AI Portrait"), icon: <ImageIcon />, available: true },
+    { id: "summary", label: t("portrait.tabs.summary", "AI Analysis"), icon: <SparklesIcon className="md:h-4 md:w-4 h-5 w-5" />, available: !!result.finalText },
+    { id: "analyzer", label: t("portrait.tabs.analyzer", "Multi-Item Analysis"), icon: <ChartBarIcon className="md:h-4 md:w-4 h-5 w-5" />, available: (result.analyzerOutput?.length ?? 0) > 0 },
+    { id: "insight", label: t("portrait.tabs.insight", "Insight Analysis"), icon: <LightBulbIcon className="md:h-4 md:w-4 h-5 w-5" />, available: !!result.insightText },
+    { id: "gaze", label: t("portrait.tabs.gaze", "Gaze Analysis"), icon: <EyeIcon className="md:h-4 md:w-4 h-5 w-5" />, available: !!result.portraitText },
+    { id: "portrait", label: t("portrait.tabs.portrait", "AI Portrait"), icon: <ImageIcon className="md:h-4 md:w-4 h-5 w-5" />, available: true },
   ];
 
   const availableTabs = tabs.filter(tab => tab.available);
@@ -216,16 +217,22 @@ function ReadyState({
       )}
 
       {/* Tabs 导航 - 响应式设计：移动端只显示 icon，桌面端显示 icon + 文字 */}
-      <div role="tablist" className="tabs tabs-boxed bg-base-200/50">
-        {availableTabs.map((tab) => (
+      <div role="tablist" className="tabs tabs-boxed bg-base-200/50 justify-center md:justify-center border border-base-content/20 md:border-0 rounded-lg w-full overflow-hidden *:m-0 gap-0">
+        {availableTabs.map((tab, index) => (
           <button
             key={tab.id}
             role="tab"
-            className={`tab tab-sm flex items-center gap-1.5 ${activeTab === tab.id ? "tab-active" : ""}`}
+            className={`tab tab-sm flex items-center justify-center md:justify-start gap-1.5 transition-all flex-1 md:flex-none m-0 px-2 md:px-4 py-2 ${index === 0 ? "ml-0" : ""} ${index === availableTabs.length - 1 ? "mr-0" : ""} ${activeTab === tab.id
+              ? "tab-active bg-primary text-primary-content font-semibold shadow-sm scale-105"
+              : "hover:bg-base-300/50"
+              } ${index < availableTabs.length - 1 ? "border-r border-base-content/10" : ""
+              }`}
             onClick={() => setActiveTab(tab.id)}
             title={tab.label}
           >
-            <span className="shrink-0">{tab.icon}</span>
+            <span className={`shrink-0 ${activeTab === tab.id ? "scale-110" : ""}`}>
+              {tab.icon}
+            </span>
             <span className="hidden md:inline">{tab.label}</span>
           </button>
         ))}
@@ -865,59 +872,57 @@ export function PortraitSection({
 
   return (
     <div className="card bg-base-100 shadow-sm">
-      <div className="card-body">
-        <h3 className="card-title text-2xl flex items-center justify-center gap-2">
-          <SparklesIcon />
-          {t("portrait.title", "AI Portrait")}
-        </h3>
+      <h3 className="card-title text-2xl flex items-center justify-center gap-2">
+        <SparklesIcon />
+        {t("portrait.title", "AI Portrait")}
+      </h3>
 
-        {/* 状态渲染 - 使用 effectiveAnalysisStatus 而不是 status */}
-        {/* AI生图功能独立化改造：分析状态和图片状态完全独立，只根据分析状态显示界面 */}
-        {effectiveAnalysisStatus === null && (
-          <EmptyState
-            isTriggering={isTriggering}
-            onRegenerate={onRegenerate}
-          />
-        )}
-        {(isGenerating || effectiveAnalysisStatus === "generating") && <GeneratingState stage={stage} />}
-        {effectiveAnalysisStatus === "done" && result && (
-          <ReadyState
-            result={result}
-            canRegenerate={canRegenerate}
-            isPro={isPro}
-            isTriggering={isTriggering}
-            onRegenerate={onRegenerate}
-            // Data version info (PRD: AI分析配额优化与数据版本提示)
-            analysisDataVersion={analysisDataVersion}
-            currentDataVersion={currentDataVersion}
-            // AI 生图相关 props
-            isBriefReady={isBriefReady}
-            portraitQuota={portraitQuota}
-            isPortraitGenerating={isPortraitGenerating}
-            portraitStatus={portraitStatus}
-            portraitImageUrl={portraitImageUrl}
-            portraitError={portraitError}
-            onGenerateImage={onGenerateImage}
-            onRegenerateImage={onRegenerateImage}
-            currentPortraitId={currentPortraitId}
-          />
-        )}
-        {/* 老版本记录：analysisStatus === done 但没有 4-Stage result */}
-        {effectiveAnalysisStatus === "done" && !result && (
-          <NeedsRegenerationState
-            isTriggering={isTriggering}
-            onRegenerate={onRegenerate}
-          />
-        )}
-        {/* AI 分析失败：analysisStatus === "failed" 且没有 result */}
-        {effectiveAnalysisStatus === "failed" && !result && (
-          <FailedState
-            error={error}
-            isTriggering={isTriggering}
-            onRegenerate={onRegenerate}
-          />
-        )}
-      </div>
+      {/* 状态渲染 - 使用 effectiveAnalysisStatus 而不是 status */}
+      {/* AI生图功能独立化改造：分析状态和图片状态完全独立，只根据分析状态显示界面 */}
+      {effectiveAnalysisStatus === null && (
+        <EmptyState
+          isTriggering={isTriggering}
+          onRegenerate={onRegenerate}
+        />
+      )}
+      {(isGenerating || effectiveAnalysisStatus === "generating") && <GeneratingState stage={stage} />}
+      {effectiveAnalysisStatus === "done" && result && (
+        <ReadyState
+          result={result}
+          canRegenerate={canRegenerate}
+          isPro={isPro}
+          isTriggering={isTriggering}
+          onRegenerate={onRegenerate}
+          // Data version info (PRD: AI分析配额优化与数据版本提示)
+          analysisDataVersion={analysisDataVersion}
+          currentDataVersion={currentDataVersion}
+          // AI 生图相关 props
+          isBriefReady={isBriefReady}
+          portraitQuota={portraitQuota}
+          isPortraitGenerating={isPortraitGenerating}
+          portraitStatus={portraitStatus}
+          portraitImageUrl={portraitImageUrl}
+          portraitError={portraitError}
+          onGenerateImage={onGenerateImage}
+          onRegenerateImage={onRegenerateImage}
+          currentPortraitId={currentPortraitId}
+        />
+      )}
+      {/* 老版本记录：analysisStatus === done 但没有 4-Stage result */}
+      {effectiveAnalysisStatus === "done" && !result && (
+        <NeedsRegenerationState
+          isTriggering={isTriggering}
+          onRegenerate={onRegenerate}
+        />
+      )}
+      {/* AI 分析失败：analysisStatus === "failed" 且没有 result */}
+      {effectiveAnalysisStatus === "failed" && !result && (
+        <FailedState
+          error={error}
+          isTriggering={isTriggering}
+          onRegenerate={onRegenerate}
+        />
+      )}
     </div>
   );
 }
@@ -926,11 +931,11 @@ export function PortraitSection({
 // Icons
 // =================================================================
 
-function SparklesIcon() {
+function SparklesIcon({ className }: { className?: string } = {}) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      className="h-5 w-5"
+      className={className || "h-5 w-5"}
       fill="none"
       viewBox="0 0 24 24"
       stroke="currentColor"
@@ -1002,11 +1007,11 @@ function ErrorIcon() {
   );
 }
 
-function ImageIcon() {
+function ImageIcon({ className }: { className?: string } = {}) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      className="h-4 w-4"
+      className={className || "h-4 w-4"}
       fill="none"
       viewBox="0 0 24 24"
       stroke="currentColor"
@@ -1021,11 +1026,11 @@ function ImageIcon() {
   );
 }
 
-function ChartBarIcon() {
+function ChartBarIcon({ className }: { className?: string } = {}) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      className="h-4 w-4"
+      className={className || "h-4 w-4"}
       fill="none"
       viewBox="0 0 24 24"
       stroke="currentColor"
@@ -1040,11 +1045,11 @@ function ChartBarIcon() {
   );
 }
 
-function LightBulbIcon() {
+function LightBulbIcon({ className }: { className?: string } = {}) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      className="h-4 w-4"
+      className={className || "h-4 w-4"}
       fill="none"
       viewBox="0 0 24 24"
       stroke="currentColor"
@@ -1059,11 +1064,11 @@ function LightBulbIcon() {
   );
 }
 
-function EyeIcon() {
+function EyeIcon({ className }: { className?: string } = {}) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      className="h-4 w-4"
+      className={className || "h-4 w-4"}
       fill="none"
       viewBox="0 0 24 24"
       stroke="currentColor"
