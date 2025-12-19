@@ -12,6 +12,7 @@ import { useResponsive } from "../hooks/use-responsive";
 import { Navbar } from "../components/layout/Navbar";
 import { SankeyChart } from "../components/charts";
 import { PortraitSection } from "../components/ai-portrait";
+import { DimensionCalculationTable } from "../components/dimension";
 import {
   generateSankeyDataFromUserData,
   generateSankeyNodeConfigs,
@@ -257,12 +258,16 @@ export default function GitInsightsPage() {
             </div>
           </div>
 
-          {/* Sankey Chart - 移动端添加横向滚动容器 */}
-          <div
-            className={`w-full ${isMobile ? "overflow-x-auto overflow-y-hidden" : "flex justify-center"}`}
-            style={isMobile ? { WebkitOverflowScrolling: "touch" } : undefined}
-          >
-            <div className={isMobile ? "inline-block" : ""}>
+          {/* 移动端显示表格，桌面端显示桑基图 */}
+          {isMobile ? (
+            <div className="w-full">
+              <DimensionCalculationTable
+                userData={data.userData}
+                scores={data.multiDimensionScore}
+              />
+            </div>
+          ) : (
+            <div className="w-full flex justify-center">
               <SankeyChart
                 data={sankeyData}
                 nodeConfigs={nodeConfigs}
@@ -282,10 +287,9 @@ export default function GitInsightsPage() {
                 scores={data.multiDimensionScore}
                 showTooltip={true}
                 config={sankeyConfig}
-                className={isMobile ? "" : ""}
               />
             </div>
-          </div>
+          )}
 
           {/* AI Portrait Section (Four-stage Pipeline) */}
           <div className="w-full max-w-4xl">
