@@ -92,9 +92,10 @@ export function ShareButton({
     setTimeout(() => {
       const node = document.body;
       if (node) {
+        const pixelRatio = Math.min(window.devicePixelRatio, 2);
         toCanvas(node, {
-          canvasHeight: node.clientHeight * window.devicePixelRatio,
-          canvasWidth: node.clientWidth * window.devicePixelRatio,
+          canvasHeight: node.clientHeight * pixelRatio,
+          canvasWidth: node.clientWidth * pixelRatio,
         })
           .then(function (canvas: HTMLCanvasElement) {
             downloadImage(canvas);
