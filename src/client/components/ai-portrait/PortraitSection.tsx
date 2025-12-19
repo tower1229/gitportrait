@@ -866,7 +866,7 @@ export function PortraitSection({
   return (
     <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
-        <h3 className="card-title text-lg flex items-center justify-center gap-2">
+        <h3 className="card-title text-2xl flex items-center justify-center gap-2">
           <SparklesIcon />
           {t("portrait.title", "AI Portrait")}
         </h3>

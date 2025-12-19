@@ -22,7 +22,7 @@ import type { CompleteUserResponse } from "@/types";
 import type { SankeyConfig } from "../components/charts/SankeyChart";
 
 export default function GitInsightsPage() {
-  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { isPro } = useSubscription();
   const { settings } = useSettings();
   const { isMobile, isTablet, width } = useResponsive();
@@ -320,38 +320,6 @@ export default function GitInsightsPage() {
             />
           </div>
 
-          {/* Data statistics panel */}
-          <div className="mt-8 w-full max-w-4xl">
-            <h3 className="text-xl font-semibold mb-6 text-center">
-              Key Metrics Overview
-            </h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="stat bg-base-200 border-dashed-neutral rounded-lg">
-                <div className="stat-title">Total Commits</div>
-                <div className="stat-value text-primary">
-                  {data.userData.commits.toLocaleString()}
-                </div>
-              </div>
-              <div className="stat bg-base-200 border-dashed-neutral rounded-lg">
-                <div className="stat-title">Contributed Repos</div>
-                <div className="stat-value text-warning">
-                  {data.userData.contributedRepos}
-                </div>
-              </div>
-              <div className="stat bg-base-200 border-dashed-neutral rounded-lg">
-                <div className="stat-title">Pull Requests</div>
-                <div className="stat-value text-secondary">
-                  {data.userData.pullRequests}
-                </div>
-              </div>
-              <div className="stat bg-base-200 border-dashed-neutral rounded-lg">
-                <div className="stat-title">Total Stars</div>
-                <div className="stat-value text-accent">
-                  {data.userData.totalStars.toLocaleString()}
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
     </div>
