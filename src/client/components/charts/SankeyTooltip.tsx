@@ -151,7 +151,7 @@ export function SankeyTooltip({
         transform: tooltipStyle.transform,
       }}
     >
-      <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-4 max-w-md">
+      <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-4 max-w-md max-w-[calc(100vw-20px)] sm:max-w-md">
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center space-x-2">

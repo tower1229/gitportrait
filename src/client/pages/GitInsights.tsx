@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { apiGet } from "@/lib/api-client";
@@ -8,6 +8,7 @@ import { useExtendedData } from "../hooks/use-extended-data";
 import { usePortrait } from "../hooks/use-portrait";
 import { useSubscription } from "../hooks/use-subscription";
 import { useSettings } from "../hooks/use-settings";
+import { useResponsive } from "../hooks/use-responsive";
 import { Navbar } from "../components/layout/Navbar";
 import { SankeyChart } from "../components/charts";
 import { PortraitSection } from "../components/ai-portrait";
@@ -17,11 +18,13 @@ import {
 } from "../lib/utils/sankey-data-generator";
 import Loading from "../components/loading";
 import type { CompleteUserResponse } from "@/types";
+import type { SankeyConfig } from "../components/charts/SankeyChart";
 
 export default function GitInsightsPage() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { isPro } = useSubscription();
   const { settings } = useSettings();
+  const { isMobile, isTablet, width } = useResponsive();
   const navigate = useNavigate();
   const [data, setData] = useState<CompleteUserResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -120,6 +123,56 @@ export default function GitInsightsPage() {
     }
   }, [isAuthenticated, authLoading, navigate]);
 
+  // 响应式桑基图配置 - 必须在所有条件返回之前调用
+  const sankeyConfig = useMemo<SankeyConfig>(() => {
+    if (isMobile) {
+      // 移动端配置：使用屏幕宽度，减小边距和节点尺寸
+      const chartWidth = Math.max(width - 32, 320); // 最小宽度 320px，左右各留 16px 边距
+      const chartHeight = Math.min(chartWidth * 1.2, 600); // 高度为宽度的 1.2 倍，最大 600px
+
+      return {
+        width: chartWidth,
+        height: chartHeight,
+        nodeWidth: 30, // 减小节点宽度
+        nodePadding: 6, // 减小节点间距
+        minLinkWidth: 1.5, // 减小最小连接线宽度
+        leftMargin: 60, // 大幅减小左边距
+        rightMargin: 60, // 大幅减小右边距
+        topMargin: 40, // 减小上边距
+        bottomMargin: 40, // 减小下边距
+      };
+    } else if (isTablet) {
+      // 平板配置：中等尺寸
+      const chartWidth = Math.min(width - 64, 900); // 最大宽度 900px，左右各留 32px 边距
+      const chartHeight = Math.min(chartWidth * 0.7, 650);
+
+      return {
+        width: chartWidth,
+        height: chartHeight,
+        nodeWidth: 45,
+        nodePadding: 10,
+        minLinkWidth: 2,
+        leftMargin: 120,
+        rightMargin: 120,
+        topMargin: 60,
+        bottomMargin: 60,
+      };
+    } else {
+      // 桌面端配置：使用原始配置
+      return {
+        width: 1100,
+        height: 780,
+        nodeWidth: 60,
+        nodePadding: 12,
+        minLinkWidth: 3,
+        leftMargin: 180,
+        rightMargin: 180,
+        topMargin: 80,
+        bottomMargin: 80,
+      };
+    }
+  }, [isMobile, isTablet, width]);
+
   // Loading state
   if (authLoading || !isAuthenticated || isLoading) {
     return (
@@ -204,37 +257,35 @@ export default function GitInsightsPage() {
             </div>
           </div>
 
-          {/* Sankey Chart */}
-          <SankeyChart
-            data={sankeyData}
-            nodeConfigs={nodeConfigs}
-            userData={{
-              commits: data.userData.commits,
-              contributedRepos: data.userData.contributedRepos,
-              pullRequests: data.userData.pullRequests,
-              reviews: data.userData.reviews,
-              issues: data.userData.issues,
-              totalStars: data.userData.totalStars,
-              totalForks: data.userData.totalForks,
-              followers: data.userData.followers,
-              following: data.userData.following,
-              publicRepos: data.userData.publicRepos,
-            }}
-            fullUserData={data.userData}
-            scores={data.multiDimensionScore}
-            showTooltip={true}
-            config={{
-              width: 1100,
-              height: 780,
-              nodeWidth: 60,
-              nodePadding: 12,
-              minLinkWidth: 3,
-              leftMargin: 180,
-              rightMargin: 180,
-              topMargin: 80,
-              bottomMargin: 80,
-            }}
-          />
+          {/* Sankey Chart - 移动端添加横向滚动容器 */}
+          <div
+            className={`w-full ${isMobile ? "overflow-x-auto overflow-y-hidden" : "flex justify-center"}`}
+            style={isMobile ? { WebkitOverflowScrolling: "touch" } : undefined}
+          >
+            <div className={isMobile ? "inline-block" : ""}>
+              <SankeyChart
+                data={sankeyData}
+                nodeConfigs={nodeConfigs}
+                userData={{
+                  commits: data.userData.commits,
+                  contributedRepos: data.userData.contributedRepos,
+                  pullRequests: data.userData.pullRequests,
+                  reviews: data.userData.reviews,
+                  issues: data.userData.issues,
+                  totalStars: data.userData.totalStars,
+                  totalForks: data.userData.totalForks,
+                  followers: data.userData.followers,
+                  following: data.userData.following,
+                  publicRepos: data.userData.publicRepos,
+                }}
+                fullUserData={data.userData}
+                scores={data.multiDimensionScore}
+                showTooltip={true}
+                config={sankeyConfig}
+                className={isMobile ? "" : ""}
+              />
+            </div>
+          </div>
 
           {/* AI Portrait Section (Four-stage Pipeline) */}
           <div className="w-full max-w-4xl">
