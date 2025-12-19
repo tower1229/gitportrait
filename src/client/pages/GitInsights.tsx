@@ -260,12 +260,11 @@ export default function GitInsightsPage() {
 
           {/* 移动端显示表格，桌面端显示桑基图 */}
           {isMobile ? (
-            <div className="w-full">
-              <DimensionCalculationTable
-                userData={data.userData}
-                scores={data.multiDimensionScore}
-              />
-            </div>
+            <DimensionCalculationTable
+              userData={data.userData}
+              scores={data.multiDimensionScore}
+              className="mt-4"
+            />
           ) : (
             <div className="w-full flex justify-center">
               <SankeyChart

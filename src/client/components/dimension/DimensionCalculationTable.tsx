@@ -297,20 +297,13 @@ export function DimensionCalculationTable({
 
   return (
     <div className={`w-full max-w-4xl mx-auto ${className}`}>
-      <div className="mb-6 text-center">
-        <h2 className="text-2xl font-bold mb-2">Dimension Calculation</h2>
-        <p className="text-sm text-base-content/70">
-          Detailed breakdown of how each dimension is calculated
-        </p>
-      </div>
-
       <div className="space-y-4">
         {tableData.map((dimensionData) => (
           <DimensionCard
             key={dimensionData.dimension.key}
             dimensionData={dimensionData}
             isExpanded={false}
-            onToggle={() => {}}
+            onToggle={() => { }}
           />
         ))}
       </div>
