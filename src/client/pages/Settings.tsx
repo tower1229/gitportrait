@@ -260,7 +260,7 @@ export function Settings() {
                   </div>
                   <div className="text-right">
                     <span className="font-mono text-sm">
-                      {isPro ? "1/day" : "—"}
+                      {isPro ? "1/day for Pro" : "Auto"}
                     </span>
                   </div>
                 </div>
@@ -273,18 +273,28 @@ export function Settings() {
                     <p className="font-medium">{t("settings.quota.aiAnalysis")}</p>
 
                   </div>
-                  <div className="text-right">
+                  <div className="flex items-center gap-2">
                     {quotaLoading ? (
                       <span className="text-sm text-base-content/50">...</span>
                     ) : quotaData?.aiAnalysis ? (
-                      <span className="font-mono text-sm">
-                        {isPro
-                          ? `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} lifetime, ${quotaData.aiAnalysis.monthlyUsed}/${quotaData.aiAnalysis.monthlyTotal}/mo`
-                          : `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} lifetime`}
-                      </span>
+                      <>
+                        <span className="font-mono text-sm">
+                          {isPro
+                            ? `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} for Free, ${quotaData.aiAnalysis.monthlyUsed}/${quotaData.aiAnalysis.monthlyTotal}/mo for Pro`
+                            : `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal}`}
+                        </span>
+                        {!isPro && (
+                          <Link
+                            to="/subscription"
+                            className="btn btn-primary btn-xs gap-1"
+                          >
+                            {i18n.language.startsWith("zh") ? "获取更多" : "Get More"}
+                          </Link>
+                        )}
+                      </>
                     ) : (
                       <span className="font-mono text-sm">
-                        {isPro ? "3 + 30/mo" : "3 lifetime"}
+                        {isPro ? "3 + 30/mo" : "3 for free"}
                       </span>
                     )}
                   </div>
@@ -298,18 +308,28 @@ export function Settings() {
                     <p className="font-medium">{t("settings.quota.aiPortrait")}</p>
 
                   </div>
-                  <div className="text-right">
+                  <div className="flex items-center gap-2">
                     {quotaLoading ? (
                       <span className="text-sm text-base-content/50">...</span>
                     ) : quotaData?.aiPortrait ? (
-                      <span className="font-mono text-sm">
-                        {isPro
-                          ? `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} lifetime, ${quotaData.aiPortrait.monthlyUsed}/${quotaData.aiPortrait.monthlyTotal}/mo`
-                          : `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} lifetime`}
-                      </span>
+                      <>
+                        <span className="font-mono text-sm">
+                          {isPro
+                            ? `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} for Free, ${quotaData.aiPortrait.monthlyUsed}/${quotaData.aiPortrait.monthlyTotal}/mo for Pro`
+                            : `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal}`}
+                        </span>
+                        {!isPro && (
+                          <Link
+                            to="/subscription"
+                            className="btn btn-primary btn-xs gap-1"
+                          >
+                            {i18n.language.startsWith("zh") ? "获取更多" : "Get More"}
+                          </Link>
+                        )}
+                      </>
                     ) : (
                       <span className="font-mono text-sm">
-                        {isPro ? "3 + 30/mo" : "3 lifetime"}
+                        {isPro ? "3 + 30/mo for Pro" : "3 for Free"}
                       </span>
                     )}
                   </div>
@@ -434,7 +454,7 @@ export function Settings() {
                                 {entry.versionLabel}
                               </span>
                               <span
-                                className={`badge badge-sm ${entry.status === "success"
+                                className={`badge badge-outline badge-sm ${entry.status === "success"
                                   ? "badge-success"
                                   : "badge-error"
                                   }`}

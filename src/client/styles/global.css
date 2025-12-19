@@ -537,9 +537,13 @@ body {
 }
 
 /* ========================================
- * btn-outline 自定义样式
+ * btn-outline 和 badge-outline 自定义样式
  * ======================================== */
 .btn-outline {
   border-color: #302e29 !important;
   font-weight: normal !important;
+}
+
+.badge-outline {
+  border-color: #302e29 !important;
 }
