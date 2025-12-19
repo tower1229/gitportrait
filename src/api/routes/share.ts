@@ -67,6 +67,7 @@ async function createShareLink(c: any) {
         expiresAt: activeLink.expiresAt,
         exists: true,
         templateType: activeLink.templateType,
+        backgroundId: activeLink.backgroundId,
       });
     }
 

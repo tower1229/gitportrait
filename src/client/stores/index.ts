@@ -9,6 +9,7 @@ export { useBackgroundStore } from "./background-store";
 export {
   useShareLinksStore,
   generateShareLink,
+  loadShareLinks,
   type ShareLinkResponse,
 } from "./share-links-store";
 export {

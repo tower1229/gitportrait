@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { apiPost } from "@/lib/api-client";
+import { apiPost, apiGet } from "@/lib/api-client";
 
 /**
  * Share link response from API
@@ -10,6 +10,7 @@ export interface ShareLinkResponse {
   expiresAt: number;
   exists: boolean;
   templateType: string;
+  backgroundId?: string;
 }
 
 interface ShareLinksState {
@@ -23,6 +24,8 @@ interface ShareLinksState {
   getShareLink: (templateType: string) => ShareLinkResponse | null;
   /** Set share link for a specific template */
   setShareLink: (templateType: string, link: ShareLinkResponse | null) => void;
+  /** Set multiple share links at once (for loading from API) */
+  setShareLinks: (links: Record<string, ShareLinkResponse | null>) => void;
   /** Set loading state */
   setLoading: (loading: boolean) => void;
   /** Set error state */
@@ -51,10 +54,75 @@ export const useShareLinksStore = create<ShareLinksState>((set, get) => ({
       error: null,
     })),
 
+  setShareLinks: (links) =>
+    set((state) => ({
+      shareLinks: { ...state.shareLinks, ...links },
+      error: null,
+    })),
+
   setLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error }),
   clearShareLinks: () => set({ shareLinks: {}, error: null, isLoading: false }),
 }));
+
+/**
+ * Share links response from /api/share/links
+ */
+interface ShareLinksResponse {
+  links: Array<{
+    id: string;
+    linkToken: string;
+    shareLink: string;
+    templateType: string;
+    backgroundId?: string;
+    expiresAt: number;
+    createdAt: number;
+    backgroundUpdatedAt?: number;
+    isActive: boolean;
+  }>;
+  totalCount: number;
+  activeCount: number;
+}
+
+/**
+ * Load user's share links from API
+ *
+ * This function loads all share links and populates the store.
+ * Should be called when entering GitCard page to check for existing links.
+ */
+export async function loadShareLinks(): Promise<void> {
+  const { setShareLinks, setLoading, setError } = useShareLinksStore.getState();
+
+  try {
+    setLoading(true);
+    const response = await apiGet<ShareLinksResponse>("/api/share/links");
+
+    // Convert API response to store format
+    const linksMap: Record<string, ShareLinkResponse | null> = {};
+    response.links.forEach((link) => {
+      linksMap[link.templateType] = {
+        linkToken: link.linkToken,
+        shareLink: link.shareLink,
+        expiresAt: link.expiresAt,
+        exists: true,
+        templateType: link.templateType,
+        backgroundId: link.backgroundId,
+      };
+    });
+
+    setShareLinks(linksMap);
+    if (import.meta.env.DEV) {
+      console.log("✅ [ShareLinksStore] Loaded share links:", linksMap);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    console.error("❌ [ShareLinksStore] Error loading share links:", message);
+    setError(message);
+    // Don't throw - allow fallback to create new link
+  } finally {
+    setLoading(false);
+  }
+}
 
 /**
  * Generate a share link via API

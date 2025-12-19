@@ -7,7 +7,7 @@ import { useAuth } from "../hooks/use-auth";
 import Loading from "../components/loading";
 import { Navbar } from "../components/layout";
 import { ProfileStatisticsPage } from "../components/cards/ProfileStatisticsPage";
-import { useBackgroundStore, useShareLinksStore, generateShareLink } from "@/stores";
+import { useBackgroundStore, useShareLinksStore, generateShareLink, loadShareLinks } from "@/stores";
 import type { CompleteUserResponse } from "@/types";
 
 // Template types
@@ -99,6 +99,8 @@ function GitCardContent() {
 
   // Ref to track if share link generation was attempted for current template
   const shareLinkAttemptedRef = useRef<string | null>(null);
+  // Ref to track if share links loading was attempted
+  const shareLinksLoadAttemptedRef = useRef<boolean>(false);
 
   // Callback for download state change
   const handleDownloadStateChange = useCallback((downloading: boolean) => {
@@ -149,12 +151,26 @@ function GitCardContent() {
     }
   }, [authLoading, isAuthenticated, user, userData, navigate, fetchUserData]);
 
-  // Auto-generate share link ONCE when authenticated and no link exists for this template
+  // Load share links when authenticated (only once)
+  useEffect(() => {
+    if (isAuthenticated && !shareLinkLoading && !shareLinksLoadAttemptedRef.current) {
+      // Try loading share links from API
+      shareLinksLoadAttemptedRef.current = true;
+      loadShareLinks().catch((error) => {
+        console.error("Failed to load share links:", error);
+        // Reset flag on error so we can retry if needed
+        shareLinksLoadAttemptedRef.current = false;
+        // Continue with fallback logic - allow creating new link
+      });
+    }
+  }, [isAuthenticated, shareLinkLoading]);
+
+  // Handle share link and background initialization
   // Key behaviors:
-  // 1. Wait for backgroundId to be available (set by BingImg after initial fetch)
-  // 2. Only generate ONCE per template (tracked by shareLinkAttemptedRef)
-  // 3. Don't regenerate when backgroundId changes (Change Background)
-  // 4. Background updates are handled separately via "Apply Background" button
+  // 1. Wait for share links to load from API
+  // 2. If existing share link has backgroundId, use it
+  // 3. Only create new link if no existing link
+  // 4. Don't regenerate when backgroundId changes (Change Background)
   useEffect(() => {
     if (import.meta.env.DEV) {
       console.log("🔗 [DEV] Share link check:", {
@@ -162,20 +178,40 @@ function GitCardContent() {
         backgroundId,
         shareLinkLoading,
         hasShareLink: !!shareLink,
+        shareLinkBackgroundId: shareLink?.backgroundId,
         shareLinkTemplateType: shareLink?.templateType,
         currentTemplateType: templateType,
         attemptedRef: shareLinkAttemptedRef.current,
       });
     }
 
-    // Strategy: Only generate share link ONCE per template
-    // 1. Must be authenticated
-    // 2. Must have a valid backgroundId (wait for BingImg to load initial background)
-    // 3. Not currently loading
-    // 4. Haven't attempted for this template yet
-    // 5. No existing share link for this template
+    // Wait for share links to finish loading
+    if (shareLinkLoading) {
+      return;
+    }
+
+    // Get current template's share link
+    const currentShareLink = getShareLink(templateType);
+
+    // If existing share link has backgroundId, use it
+    if (currentShareLink?.backgroundId) {
+      const setBackgroundId = useBackgroundStore.getState().setBackgroundId;
+      const currentBgId = useBackgroundStore.getState().backgrounds[templateType];
+
+      // Only update if different (avoid unnecessary updates)
+      if (currentBgId !== currentShareLink.backgroundId) {
+        if (import.meta.env.DEV) {
+          console.log("🔗 [DEV] Using existing share link backgroundId:", currentShareLink.backgroundId);
+        }
+        setBackgroundId(templateType, currentShareLink.backgroundId);
+      }
+      // Don't call generateShareLink - link already exists
+      return;
+    }
+
+    // If no share link exists, wait for backgroundId then create new link
     const hasValidBackgroundId = backgroundId && !backgroundId.startsWith("refresh-");
-    const needsShareLink = !shareLink || shareLink.templateType !== templateType;
+    const needsShareLink = !currentShareLink;
     const notAttemptedYet = shareLinkAttemptedRef.current !== templateType;
 
     const shouldGenerateLink =
@@ -189,7 +225,7 @@ function GitCardContent() {
       shareLinkAttemptedRef.current = templateType; // Mark as attempted BEFORE async call
 
       if (import.meta.env.DEV) {
-        console.log("🔗 [DEV] Generating share link for template:", templateType, "backgroundId:", backgroundId);
+        console.log("🔗 [DEV] Generating new share link for template:", templateType, "backgroundId:", backgroundId);
       }
 
       generateShareLink(templateType, backgroundId).catch((error) => {
@@ -198,7 +234,7 @@ function GitCardContent() {
         shareLinkAttemptedRef.current = null;
       });
     }
-  }, [isAuthenticated, backgroundId, shareLinkLoading, shareLink, templateType]);
+  }, [isAuthenticated, backgroundId, shareLinkLoading, shareLink, templateType, getShareLink]);
 
   // Reset attempt ref when templateType changes
   useEffect(() => {
