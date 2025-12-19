@@ -235,7 +235,7 @@ const key = c.env.GITHUB_CLIENT_ID;
 
 ### 案例 1: 客户端 process.env
 
-**文件**: `src/client/constants/image-source.ts`
+**文件**: `src/shared/constants/image-source.ts`
 
 **错误**:
 

@@ -30,7 +30,7 @@ import {
   calculateExpirationTimestamp,
   isExpired,
   KV_EXTENDED_CACHE_CONFIG,
-} from "../../constants/github-extended-cache";
+} from "@shared/constants/github-extended-cache";
 import type {
   GitHubExtendedData,
   ExtendedDataStatusInfo,

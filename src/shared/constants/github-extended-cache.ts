@@ -47,13 +47,24 @@ export const DATABASE_CONFIG = {
  * KV缓存层配置
  * 用于 Cloudflare KV 缓存的 TTL 设置
  */
+export const KV_EXTENDED_CACHE_CONFIG = {
+  /** KV缓存TTL（秒） */
+  TTL_SECONDS: GITHUB_EXTENDED_CACHE_DURATION.SECONDS,
+  /** 缓存键前缀 */
+  KEY_PREFIX: "github_extended:",
+  /** 分析结果缓存键前缀 */
+  ANALYSIS_KEY_PREFIX: "analysis:extended",
+} as const;
+
+/**
+ * 向后兼容的别名
+ * 新代码应使用 KV_EXTENDED_CACHE_CONFIG
+ */
 export const KV_CACHE_CONFIG = {
   /** KV缓存TTL（秒） */
   TTL_SECONDS: GITHUB_EXTENDED_CACHE_DURATION.SECONDS,
   /** 缓存键前缀 */
   KEY_PREFIX: "unified:extended",
-  /** 分析结果缓存键前缀 */
-  ANALYSIS_KEY_PREFIX: "analysis:extended",
 } as const;
 
 /**
@@ -148,6 +159,7 @@ export type DatabaseConfig = typeof DATABASE_CONFIG;
  * KV缓存配置类型
  */
 export type KVCacheConfig = typeof KV_CACHE_CONFIG;
+export type KVExtendedCacheConfig = typeof KV_EXTENDED_CACHE_CONFIG;
 
 /**
  * API缓存配置类型

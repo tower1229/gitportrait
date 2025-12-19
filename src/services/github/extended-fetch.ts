@@ -21,7 +21,7 @@ import type {
 import {
   API_CACHE_CONFIG,
   EXTENDED_FETCH_CONFIG,
-} from "../../constants/github-extended-cache";
+} from "@shared/constants/github-extended-cache";
 import { GitHubTokenManager, createTokenManager } from "./token-manager";
 
 // ==================== Configuration ====================

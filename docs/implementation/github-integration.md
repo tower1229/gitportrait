@@ -260,7 +260,7 @@ GitPortrait uses a three-layer caching architecture for optimal performance:
 // Cache key format
 `vk-cache:github_extended:${userId}`; // Extended data
 
-// Configuration (src/constants/github-extended-cache.ts)
+// Configuration (src/shared/constants/github-extended-cache.ts)
 export const KV_EXTENDED_CACHE_CONFIG = {
   TTL_SECONDS: 30 * 24 * 60 * 60, // 30 days
   KEY_PREFIX: "github_extended:",

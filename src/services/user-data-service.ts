@@ -16,7 +16,7 @@ import {
   GitHubService,
   createGitHubService,
 } from "./github";
-import { KV_CACHE_CONFIG } from "../constants";
+import { KV_CACHE_CONFIG } from "@shared/constants/github-extended-cache";
 
 // ==================== Cache Configuration ====================
 
