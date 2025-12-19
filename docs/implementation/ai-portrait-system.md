@@ -56,52 +56,53 @@ flowchart TB
 // Pipeline 阶段
 type PortraitPipelineStage = "analyzer" | "insight" | "gaze" | "writer";
 
-// 分析项名称（12项）
+// 分析项名称（12 项）
 type AnalysisItemName =
-  | "commit_density"
-  | "commit_consistency"
-  | "commit_activity_type"
-  | "active_hours"
-  | "weekend_dev"
-  | "long_pause_gaps"
-  | "language_diversity"
-  | "experimental_ratio"
-  | "star_to_follower_ratio"
-  | "project_type"
-  | "open_source_contribution"
-  | "commit_sentiment"
-  | "tech_stack_list";
+| "commit_density"
+| "commit_consistency"
+| "commit_activity_type"
+| "active_hours"
+| "weekend_dev"
+| "long_pause_gaps"
+| "language_diversity"
+| "experimental_ratio"
+| "star_to_follower_ratio"
+| "project_type"
+| "open_source_contribution"
+| "commit_sentiment"
+| "tech_stack_list";
 
 // 分析项结果
 interface AnalysisItem {
-  name: string;
-  value: string;
-  source: string;
-  usedLLM: boolean;
-  metadata?: {
-    processingTime: number;
-    dataCompleteness: number;
-    error?: string;
-  };
+name: string;
+value: string;
+source: string;
+usedLLM: boolean;
+metadata?: {
+processingTime: number;
+dataCompleteness: number;
+error?: string;
+};
 }
 
 // Pipeline 输入
 interface PortraitPipelineInput {
-  userData: UserData;
-  extendedData: GitHubExtendedData;
-  locale?: "en" | "zh";
-  config?: PortraitConfig;
+userData: UserData;
+extendedData: GitHubExtendedData;
+locale?: "en" | "zh";
+config?: PortraitConfig;
 }
 
 // Pipeline 输出
 interface PortraitPipelineOutput {
-  status: "success" | "failed";
-  analyzer?: PortraitAnalyzerOutput;
-  deepAnalysis?: PortraitDeepAnalysisOutput;
-  writer?: PortraitWriterOutput;
-  processingTime: number;
-  error?: string;
+status: "success" | "failed";
+analyzer?: PortraitAnalyzerOutput;
+deepAnalysis?: PortraitDeepAnalysisOutput;
+writer?: PortraitWriterOutput;
+processingTime: number;
+error?: string;
 }
+
 ```
 
 ### 2.2 类型导出
@@ -138,25 +139,27 @@ interface PortraitPipelineOutput {
 ### 4.1 目录结构
 
 ```
+
 src/services/ai-portrait/
-├── index.ts                    # 统一导出
-├── portrait-service.ts         # 服务层
+├── index.ts # 统一导出
+├── portrait-service.ts # 服务层
 ├── pipeline/
-│   ├── types.ts               # Pipeline 类型
-│   ├── base-module.ts         # 基类
-│   ├── analyzer.ts            # Analyzer 模块
-│   ├── deep-analysis.ts       # DeepAnalysis 模块
-│   ├── writer.ts              # Writer 模块
-│   └── orchestrator.ts        # 协调器
+│ ├── types.ts # Pipeline 类型
+│ ├── base-module.ts # 基类
+│ ├── analyzer.ts # Analyzer 模块
+│ ├── deep-analysis.ts # DeepAnalysis 模块
+│ ├── writer.ts # Writer 模块
+│ └── orchestrator.ts # 协调器
 ├── analyzers/
-│   ├── analyzer-map.ts        # 分析项配置
-│   ├── algorithm-analyzers.ts # 10项算法分析器
-│   └── llm-analyzers.ts       # 2项LLM分析器
+│ ├── analyzer-map.ts # 分析项配置
+│ ├── algorithm-analyzers.ts # 10 项算法分析器
+│ └── llm-analyzers.ts # 2 项 LLM 分析器
 └── prompts/
-    ├── insight.ts             # 洞见 Prompt
-    ├── gaze.ts                # 凝视 Prompt
-    └── writer.ts              # 机灵鬼 Prompt
-```
+├── insight.ts # 洞见 Prompt
+├── gaze.ts # 凝视 Prompt
+└── writer.ts # 机灵鬼 Prompt
+
+````
 
 ### 4.2 Analyzer 模块
 
@@ -301,7 +304,7 @@ src/services/ai-portrait/
   status: "generating";
   portraitId: string;
 }
-```
+````
 
 ### 6.3 触发执行模型（waitUntil 异步执行）
 
@@ -334,7 +337,8 @@ src/services/ai-portrait/
 }
 ```
 
-**变更说明**（PRD: AI分析配额优化）：
+**变更说明**（PRD: AI 分析配额优化）：
+
 - 移除 `nextRegenerateAt` 字段（不再有时间限制）
 - 新增 `analysisDataVersion` 字段（用于数据版本提示）
 
@@ -373,10 +377,13 @@ src/client/components/ai-portrait/
 ├── PortraitSummary.tsx       # 摘要卡片
 ├── AnalyzerResults.tsx       # 12项分析展示
 ├── InsightDisplay.tsx        # 洞见展示
-└── PortraitDisplay.tsx       # 画像展示
+├── PortraitDisplay.tsx       # 画像展示
+└── AIDrawSection.tsx         # AI 生图 Tab 内容
 ```
 
 ### 7.2 状态管理
+
+#### 7.2.1 AI 分析 Hook
 
 **Hook**：`src/client/hooks/use-ai-portrait.ts`
 
@@ -385,6 +392,7 @@ function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
   return {
     status, // 状态数据
     // status.stage?: "analyzer" | "insight" | "gaze" | "writer"（生成中时用于 UI 展示真实阶段）
+    // status.analysisStatus?: AI 分析状态
     detail, // 详情数据
     result, // 结果数据
     error, // 错误信息
@@ -399,6 +407,61 @@ function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
 ```
 
 > 轮询间隔：生成中默认 **5s** 轮询一次 `/api/ai/portrait/status`（可通过 `pollingInterval` 覆盖）。
+
+#### 7.2.2 AI 生图 Hook
+
+**Hook**：`src/client/hooks/use-portrait.ts`
+
+```typescript
+function usePortrait(options?: {
+  fetchQuota?: boolean;
+  fetchHistory?: boolean;
+  fetchPinned?: boolean;
+  pollingInterval?: number; // 默认 2000ms
+}) {
+  return {
+    quota, // 配额信息
+    isGenerating, // 是否正在生图
+    currentPortraitId, // 当前生图的 portraitId
+    currentStatus, // 当前生图状态
+    currentImageUrl, // 当前图片 URL
+    generationError, // 生图错误
+    generateImage, // 触发生图方法
+    // ... 其他方法
+  };
+}
+```
+
+> 轮询机制：当 `isGenerating=true` 且 `currentPortraitId` 存在时，每 **2s** 轮询一次 `/api/ai/portrait/status/:id`。
+
+### 7.3 GitInsights 页面生图逻辑
+
+**文件**：`src/client/pages/GitInsights.tsx`
+
+**生图触发条件**：
+
+- `isPortraitReady = aiPortrait.status?.status === "done" && !!aiPortrait.result?.finalText`
+- 即：AI 分析完成且存在 `finalText`
+
+**生图方法**：
+
+1. **首次生图**（`handleGenerateImage`）：
+
+   ```typescript
+   await portrait.generateImage({ source: "brief" });
+   ```
+
+   - 使用最新的 `status="done"` 记录（向后兼容）
+
+2. **重新生图**（`handleRegenerateImage`）：
+   ```typescript
+   const portraitId =
+     portrait.currentPortraitId ?? aiPortrait.status?.portraitId;
+   await portrait.generateImage(
+     portraitId ? { source: "portraitId", portraitId } : { source: "brief" }
+   );
+   ```
+   - 优先使用已有的 `portraitId`，否则使用 `brief`
 
 ---
 
@@ -454,7 +517,7 @@ function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
 ### 9.2 手动触发
 
 - **权限**：仅 Pro 用户
-- **频率限制**：已移除每日频次限制（PRD: AI分析配额优化）
+- **频率限制**：已移除每日频次限制（PRD: AI 分析配额优化）
 - **配额检查**：只检查配额（终生配额 + 月度配额），不检查时间限制
 
 ### 9.3 超时处理
@@ -469,19 +532,19 @@ function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
 
 ### 10.1 错误类型
 
-| 类型                 | 说明              |
-| -------------------- | ----------------- |
-| analyzer_failed      | Analyzer 阶段失败 |
-| insight_failed       | Insight 阶段失败  |
-| gaze_failed          | Gaze 阶段失败     |
-| writer_failed        | Writer 阶段失败   |
-| validation_failed    | 验证失败          |
-| timeout              | 超时              |
-| api_error            | API 错误          |
-| data_incomplete      | 数据不完整        |
+| 类型                    | 说明                        |
+| ----------------------- | --------------------------- |
+| analyzer_failed         | Analyzer 阶段失败           |
+| insight_failed          | Insight 阶段失败            |
+| gaze_failed             | Gaze 阶段失败               |
+| writer_failed           | Writer 阶段失败             |
+| validation_failed       | 验证失败                    |
+| timeout                 | 超时                        |
+| api_error               | API 错误                    |
+| data_incomplete         | 数据不完整                  |
 | prompt_generation_error | Prompt 生成失败（生图阶段） |
-| image_generation_error | 图片生成失败（生图阶段） |
-| r2_upload_error      | R2 上传失败（生图阶段） |
+| image_generation_error  | 图片生成失败（生图阶段）    |
+| r2_upload_error         | R2 上传失败（生图阶段）     |
 
 ### 10.2 容错策略
 
@@ -522,7 +585,7 @@ function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
 
 ### 12.1 功能概述
 
-**PRD**: AI分析配额优化与数据版本提示
+**PRD**: AI 分析配额优化与数据版本提示
 
 当用户刷新 GitHub 数据后，如果当前 AI 分析结果基于旧版本数据，系统会在 AI 分析界面显示新版本提示，引导用户重新分析。
 
@@ -562,7 +625,7 @@ flowchart TB
     end
 
     subgraph ImageGeneration["生图流程"]
-        F1[Prompt Generator] -->|"GPT-4o-mini"| F2[生图 Prompt]
+        F1[Prompt Generator] -->|"openai/gpt-5-nano"| F2[生图 Prompt]
         F2 --> F3[Gemini Image Model]
         F3 --> F4[R2 Upload]
     end
@@ -579,7 +642,8 @@ flowchart TB
 
 - 输入：AI 分析数据（`finalText`, `portraitText`, `insightText`, `analyzerOutput`）
 - 输出：符合高质量模板结构的生图 Prompt
-- 使用快速响应模型（GPT-4o-mini）
+- 使用模型：`openai/gpt-5-nano`（强制使用，配置参数会被忽略）
+- 流式响应：使用流式 API 避免 token 限制导致内容截断
 
 **生成的 Prompt 结构**：
 
@@ -593,48 +657,132 @@ flowchart TB
 
 **状态流转**：
 
+AI 分析状态（`analysisStatus`）和图片生成状态（`imageStatus`）是独立的：
+
+- **AI 分析状态**：`generating` → `analyzer` → `insight` → `gaze` → `writer` → `done`
+- **图片生成状态**：`not_generated` → `generating_prompt` → `generating_image` → `uploading` → `done`
+
+当 AI 分析完成（`analysisStatus="done"`）后，可以开始生图流程：
+
 ```
-done (AI分析完成) → generating_prompt → generating_image → uploading → done (含图片)
+analysisStatus="done", imageStatus="not_generated"
+  → imageStatus="generating_prompt"
+  → imageStatus="generating_image"
+  → imageStatus="uploading"
+  → imageStatus="done" (含图片)
 ```
 
 **处理步骤**：
 
 1. 检查配额 + 获取分布式锁
 2. 获取 AI 分析数据（finalText, portraitText 等）
-3. 调用 Prompt Generator 生成生图 Prompt
-4. 更新状态为 `generating_image`
-5. 调用 Gemini 生图 API（通过 OpenRouter/AI Gateway）
-6. 更新状态为 `uploading`
-7. 上传图片到 R2 存储
-8. 消耗配额，更新状态为 `done`
+   - `source: "brief"`：查询最新的 `status="done"` 且 `finalText` 存在的记录
+     - **注意**：当前实现使用 `status="done"` 查询（向后兼容），理想情况下应使用 `analysisStatus="done"` 判断 AI 分析是否完成
+   - `source: "portraitId"`：查询指定 `portraitId` 的记录（需验证 `finalText` 存在）
+3. 检查是否需要生成 Prompt
+   - 如果 `imagePrompt` 为空、`"pending"` 或空字符串，则需要生成
+   - 否则使用缓存的 `imagePrompt`
+4. 生成 Prompt（如需要）
+   - 更新 `imageStatus` 为 `generating_prompt`
+   - 调用 Prompt Generator 生成生图 Prompt
+   - 将生成的 Prompt 缓存到数据库
+5. 更新 `imageStatus` 为 `generating_image`
+6. 调用 Gemini 生图 API（通过 OpenRouter/AI Gateway，支持 fallback）
+7. 更新 `imageStatus` 为 `uploading`
+8. 上传图片到 R2 存储
+9. 消耗配额，更新 `imageStatus` 为 `done`，保存 `imageUrl`
+10. 释放分布式锁
 
 ### 12.4 LLM 配置
 
-| 用途             | 模型             | Temperature | Max Tokens | 预估耗时 |
-| ---------------- | ---------------- | ----------- | ---------- | -------- |
-| Prompt Generator | GPT-4o-mini      | 0.7         | 1024       | 1-3 秒   |
-| Image Generation | Gemini 2.5 Flash | -           | -          | 5-15 秒  |
+| 用途             | 模型              | Temperature | Max Tokens | 预估耗时 |
+| ---------------- | ----------------- | ----------- | ---------- | -------- |
+| Prompt Generator | openai/gpt-5-nano | 0.7         | 8192       | 1-3 秒   |
+| Image Generation | Gemini 2.5 Flash  | -           | -          | 5-15 秒  |
+
+**注意**：Prompt Generator 强制使用 `openai/gpt-5-nano` 模型，配置中的 `model` 参数会被忽略。
+
+### 12.6 前端轮询机制
+
+**AI 分析状态轮询**（`useAIPortrait`）：
+
+- 端点：`GET /api/ai/portrait/status`
+- 条件：`isGenerating === true`
+- 间隔：默认 5 秒（可通过 `pollingInterval` 配置）
+- 停止条件：`status === "done"` 或 `status === "failed"`
+
+**AI 生图状态轮询**（`usePortrait`）：
+
+- 端点：`GET /api/ai/portrait/status/:id`
+- 条件：`isGenerating === true` 且 `currentPortraitId` 存在
+- 间隔：默认 2 秒（可通过 `pollingInterval` 配置）
+- 停止条件：`imageStatus === "done"` 或 `imageStatus === "failed"`
 
 ### 12.5 API 接口
 
-| 端点                              | 方法 | 说明           |
-| --------------------------------- | ---- | -------------- |
-| `/api/ai/portrait/generate-image` | POST | 触发生图       |
-| `/api/ai/portrait/history`        | GET  | 获取生图历史   |
-| `/api/ai/portrait/pin`            | POST | Pin/Unpin 画像 |
-| `/api/ai/portrait/quota`          | GET  | 获取配额信息   |
+| 端点                              | 方法 | 说明                   |
+| --------------------------------- | ---- | ---------------------- |
+| `/api/ai/portrait/generate-image` | POST | 触发生图               |
+| `/api/ai/portrait/status/:id`     | GET  | 获取生图状态（轮询用） |
+| `/api/ai/portrait/history`        | GET  | 获取生图历史           |
+| `/api/ai/portrait/pin`            | POST | Pin/Unpin 画像         |
+| `/api/ai/portrait/quota`          | GET  | 获取配额信息           |
+
+**POST /api/ai/portrait/generate-image**
+
+请求体：
+
+```typescript
+{
+  source: "brief" | "portraitId";  // "brief": 使用最新的 done 记录, "portraitId": 使用指定记录
+  portraitId?: string;  // 当 source="portraitId" 时必填
+}
+```
+
+响应：
+
+```typescript
+{
+  success: true;
+  data: {
+    portraitId: string;
+    status: "generating_prompt" | "generating_image" | "uploading" | "done" | "failed";
+    imageUrl?: string;
+    remainingQuota: number;
+  };
+}
+```
+
+**GET /api/ai/portrait/status/:id**
+
+用于轮询生图状态，返回：
+
+```typescript
+{
+  success: true;
+  data: {
+    portraitId: string;
+    status: string;  // 向后兼容字段
+    analysisStatus: string | null;  // AI 分析状态
+    imageStatus: string;  // 图片生成状态
+    imageUrl?: string;
+    error?: string;
+    remainingQuota: number;
+  };
+}
+```
 
 ---
 
 ## 14. 版本历史
 
-| 版本          | 日期       | 变更内容                                |
-| ------------- | ---------- | --------------------------------------- |
-| portrait_v1   | 2025-12-16 | 初始版本，三阶段流水线                  |
-| portrait_v1.1 | 2025-12-17 | 移除 Critic 环节，简化为三阶段流水线    |
+| 版本          | 日期       | 变更内容                                                 |
+| ------------- | ---------- | -------------------------------------------------------- |
+| portrait_v1   | 2025-12-16 | 初始版本，三阶段流水线                                   |
+| portrait_v1.1 | 2025-12-17 | 移除 Critic 环节，简化为三阶段流水线                     |
 | portrait_v1.2 | 2025-01-20 | 扩展为四阶段流水线（Analyzer → Insight → Gaze → Writer） |
-| portrait_v2   | 2025-12-16 | 新增 AI 生图功能，Prompt Generator 模块 |
-| portrait_v2.1 | 2025-01-20 | 移除每日频次限制，添加数据版本提示功能  |
+| portrait_v2   | 2025-12-16 | 新增 AI 生图功能，Prompt Generator 模块                  |
+| portrait_v2.1 | 2025-01-20 | 移除每日频次限制，添加数据版本提示功能                   |
 
 ---
 
