@@ -20,6 +20,8 @@ import { PortraitOrchestrator } from "./pipeline/orchestrator";
 import { LLMClientFactory } from "../llm-clients/clients/factory";
 import { AIConfigFactory } from "../llm-clients/config";
 import type { AIBindings } from "../llm-clients/clients/types";
+import { AnalysisQuotaService } from "../portrait/analysis-quota-service";
+import { DataVersionService } from "../data-version-service";
 
 /**
  * Portrait 状态值
@@ -63,6 +65,7 @@ export interface PortraitData {
   finalText: string | null;
   pipelineVersion: string | null;
   processingTime: number | null;
+  analysisDataVersion: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -90,10 +93,14 @@ const IN_PROGRESS_STATUSES = new Set<PortraitStatusValue>([
 export class PortraitService {
   private readonly db: ReturnType<typeof drizzle>;
   private readonly config: AIBriefConfig;
+  private readonly quotaService: AnalysisQuotaService;
+  private readonly dataVersionService: DataVersionService;
 
   constructor(d1: D1Database, bindings: AIBindings) {
     this.db = drizzle(d1);
     this.config = AIConfigFactory.createConfig(bindings);
+    this.quotaService = new AnalysisQuotaService(d1);
+    this.dataVersionService = new DataVersionService(d1);
   }
 
   /**
@@ -123,14 +130,13 @@ export class PortraitService {
     );
 
     // 检查重新生成资格
-    const { canRegenerate, nextRegenerateAt } =
+    const { canRegenerate } =
       await this.checkRegenerateEligibility(userId, isPro);
 
     if (!portrait) {
       return {
         status: null,
         canRegenerate,
-        nextRegenerateAt,
       };
     }
 
@@ -156,7 +162,6 @@ export class PortraitService {
         portraitId: portrait.id,
         error: "Generation timed out (auto-detected)",
         canRegenerate,
-        nextRegenerateAt,
       };
     }
 
@@ -179,7 +184,7 @@ export class PortraitService {
       status: apiStatus,
       portraitId: portrait.id,
       canRegenerate,
-      nextRegenerateAt,
+      analysisDataVersion: portrait.analysisDataVersion ?? null,
     };
 
     if (apiStatus === "generating" && isStage) {
@@ -348,6 +353,9 @@ export class PortraitService {
       `[PortraitService] Creating new portrait with id: ${portraitId}`
     );
 
+    // 获取当前数据版本（PRD: AI分析配额优化与数据版本提示）
+    const currentDataVersion = await this.dataVersionService.getCurrentVersionLabel(userId);
+
     await this.db.insert(aiPortraits).values({
       id: portraitId,
       userId,
@@ -357,6 +365,7 @@ export class PortraitService {
       promptVersion: "portrait_v1",
       pipelineVersion: "portrait_v1",
       locale: input.locale || "en",
+      analysisDataVersion: currentDataVersion,
       createdAt: now,
       updatedAt: now,
     });
@@ -576,34 +585,16 @@ export class PortraitService {
 
   /**
    * 检查重新生成资格
+   * PRD: AI分析配额优化 - 移除每日频次限制，只检查配额
    */
   private async checkRegenerateEligibility(
     userId: string,
     isPro: boolean
-  ): Promise<{ canRegenerate: boolean; nextRegenerateAt?: number }> {
-    if (!isPro) {
-      return { canRegenerate: false };
-    }
-
-    const quotas = await this.db
-      .select()
-      .from(userQuotas)
-      .where(eq(userQuotas.userId, userId))
-      .limit(1);
-
-    const quota = quotas[0];
-    if (!quota || !quota.briefGenLastAt) {
-      return { canRegenerate: true };
-    }
-
-    // 检查是否过了 24 小时
-    const oneDayMs = 24 * 60 * 60 * 1000;
-    const nextRegenerateAt = quota.briefGenLastAt + oneDayMs;
-    const canRegenerate = Date.now() >= nextRegenerateAt;
-
+  ): Promise<{ canRegenerate: boolean }> {
+    // 使用配额服务检查是否有可用配额
+    const quotaCheck = await this.quotaService.checkQuota(userId, isPro);
     return {
-      canRegenerate,
-      nextRegenerateAt: canRegenerate ? undefined : nextRegenerateAt,
+      canRegenerate: quotaCheck.canAnalyze,
     };
   }
 

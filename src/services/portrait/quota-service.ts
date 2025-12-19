@@ -28,8 +28,16 @@ export interface QuotaCheckResult {
   quotaType: "lifetime" | "monthly" | "none";
   /** Remaining lifetime quota */
   lifetimeRemaining: number;
+  /** Used lifetime quota (PRD: AI分析配额优化) */
+  lifetimeUsed: number;
+  /** Total lifetime quota (PRD: AI分析配额优化) */
+  lifetimeTotal: number;
   /** Remaining monthly quota (Pro only) */
   monthlyRemaining: number;
+  /** Used monthly quota (Pro only) (PRD: AI分析配额优化) */
+  monthlyUsed: number;
+  /** Total monthly quota (Pro only) (PRD: AI分析配额优化) */
+  monthlyTotal: number;
   /** Whether user is Pro */
   isPro: boolean;
   /** Next monthly quota reset date (Pro only) */
@@ -141,7 +149,11 @@ export class QuotaService {
         canGenerate: true,
         quotaType: "lifetime",
         lifetimeRemaining,
+        lifetimeUsed,
+        lifetimeTotal: LIFETIME_QUOTA_MAX,
         monthlyRemaining,
+        monthlyUsed: isPro ? monthlyUsed : 0,
+        monthlyTotal: isPro ? MONTHLY_QUOTA_MAX : 0,
         isPro,
         monthlyResetAt: subscriptionInfo?.periodEnd,
       };
@@ -152,7 +164,11 @@ export class QuotaService {
         canGenerate: true,
         quotaType: "monthly",
         lifetimeRemaining: 0,
+        lifetimeUsed: LIFETIME_QUOTA_MAX,
+        lifetimeTotal: LIFETIME_QUOTA_MAX,
         monthlyRemaining,
+        monthlyUsed,
+        monthlyTotal: MONTHLY_QUOTA_MAX,
         isPro,
         monthlyResetAt: subscriptionInfo?.periodEnd,
       };
@@ -161,6 +177,10 @@ export class QuotaService {
     // Cannot generate
     return {
       canGenerate: false,
+      lifetimeUsed: LIFETIME_QUOTA_MAX,
+      lifetimeTotal: LIFETIME_QUOTA_MAX,
+      monthlyUsed: isPro ? MONTHLY_QUOTA_MAX : 0,
+      monthlyTotal: isPro ? MONTHLY_QUOTA_MAX : 0,
       quotaType: "none",
       lifetimeRemaining: 0,
       monthlyRemaining: 0,

@@ -28,8 +28,16 @@ export interface AnalysisQuotaCheckResult {
   quotaType: "lifetime" | "monthly" | "none";
   /** Remaining lifetime quota */
   lifetimeRemaining: number;
+  /** Used lifetime quota (PRD: AI分析配额优化) */
+  lifetimeUsed: number;
+  /** Total lifetime quota (PRD: AI分析配额优化) */
+  lifetimeTotal: number;
   /** Remaining monthly quota (Pro only) */
   monthlyRemaining: number;
+  /** Used monthly quota (Pro only) (PRD: AI分析配额优化) */
+  monthlyUsed: number;
+  /** Total monthly quota (Pro only) (PRD: AI分析配额优化) */
+  monthlyTotal: number;
   /** Whether user is Pro */
   isPro: boolean;
   /** Next monthly quota reset date (Pro only) */
@@ -117,7 +125,11 @@ export class AnalysisQuotaService {
         canAnalyze: true,
         quotaType: "lifetime",
         lifetimeRemaining,
+        lifetimeUsed,
+        lifetimeTotal: ANALYSIS_LIFETIME_QUOTA_MAX,
         monthlyRemaining,
+        monthlyUsed: isPro ? monthlyUsed : 0,
+        monthlyTotal: isPro ? ANALYSIS_MONTHLY_QUOTA_MAX : 0,
         isPro,
         monthlyResetAt: subscriptionInfo?.periodEnd,
       };
@@ -128,7 +140,11 @@ export class AnalysisQuotaService {
         canAnalyze: true,
         quotaType: "monthly",
         lifetimeRemaining: 0,
+        lifetimeUsed: ANALYSIS_LIFETIME_QUOTA_MAX,
+        lifetimeTotal: ANALYSIS_LIFETIME_QUOTA_MAX,
         monthlyRemaining,
+        monthlyUsed,
+        monthlyTotal: ANALYSIS_MONTHLY_QUOTA_MAX,
         isPro,
         monthlyResetAt: subscriptionInfo?.periodEnd,
       };
@@ -138,7 +154,11 @@ export class AnalysisQuotaService {
       canAnalyze: false,
       quotaType: "none",
       lifetimeRemaining: 0,
+      lifetimeUsed: ANALYSIS_LIFETIME_QUOTA_MAX,
+      lifetimeTotal: ANALYSIS_LIFETIME_QUOTA_MAX,
       monthlyRemaining: 0,
+      monthlyUsed: isPro ? ANALYSIS_MONTHLY_QUOTA_MAX : 0,
+      monthlyTotal: isPro ? ANALYSIS_MONTHLY_QUOTA_MAX : 0,
       isPro,
       monthlyResetAt: subscriptionInfo?.periodEnd,
       error: isPro

@@ -460,8 +460,8 @@ export interface PortraitStatusResponse {
   error?: string;
   /** 是否可以重新生成 */
   canRegenerate: boolean;
-  /** 下次可重新生成时间 */
-  nextRegenerateAt?: number;
+  /** 分析使用的数据版本标签 (PRD: AI分析配额优化与数据版本提示) */
+  analysisDataVersion?: string | null;
 }
 
 /**

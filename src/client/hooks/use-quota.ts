@@ -22,13 +22,21 @@ export interface QuotaData {
   aiAnalysis: {
     canAnalyze: boolean;
     lifetimeRemaining: number;
+    lifetimeUsed: number; // PRD: AI分析配额优化
+    lifetimeTotal: number; // PRD: AI分析配额优化
     monthlyRemaining: number;
+    monthlyUsed: number; // PRD: AI分析配额优化
+    monthlyTotal: number; // PRD: AI分析配额优化
     monthlyResetAt?: number;
   };
   aiPortrait: {
     canGenerate: boolean;
     lifetimeRemaining: number;
+    lifetimeUsed: number; // PRD: AI分析配额优化
+    lifetimeTotal: number; // PRD: AI分析配额优化
     monthlyRemaining: number;
+    monthlyUsed: number; // PRD: AI分析配额优化
+    monthlyTotal: number; // PRD: AI分析配额优化
     monthlyResetAt?: number;
   };
 }

@@ -116,15 +116,16 @@ interface PortraitPipelineOutput {
 
 **表名**：`ai_portraits`
 
-| 字段            | 类型    | 说明                      |
-| --------------- | ------- | ------------------------- |
-| analyzerOutput  | TEXT    | 12 项分析结果 (JSON)      |
-| insightText     | TEXT    | 洞见分析文本              |
-| portraitText    | TEXT    | 凝视画像文本              |
-| writerText      | TEXT    | Writer 生成文案           |
-| finalText       | TEXT    | 最终文案（= writerText）  |
-| pipelineVersion | TEXT    | 流水线版本（portrait_v1） |
-| processingTime  | INTEGER | 总处理时间（毫秒）        |
+| 字段                | 类型    | 说明                                    |
+| ------------------- | ------- | --------------------------------------- |
+| analyzerOutput      | TEXT    | 12 项分析结果 (JSON)                    |
+| insightText         | TEXT    | 洞见分析文本                            |
+| portraitText        | TEXT    | 凝视画像文本                            |
+| writerText          | TEXT    | Writer 生成文案                         |
+| finalText           | TEXT    | 最终文案（= writerText）                |
+| pipelineVersion     | TEXT    | 流水线版本（portrait_v1）                |
+| processingTime      | INTEGER | 总处理时间（毫秒）                      |
+| analysisDataVersion | TEXT    | 分析使用的数据版本标签 (PRD: AI分析配额优化) |
 
 ### 3.2 迁移文件
 
@@ -323,10 +324,14 @@ src/services/ai-portrait/
   portraitId?: string;
   finalText?: string;
   error?: string;
-  canRegenerate: boolean;
-  nextRegenerateAt?: number;
+  canRegenerate: boolean; // 只基于配额检查，不基于时间
+  analysisDataVersion?: string | null; // 分析使用的数据版本标签 (PRD: AI分析配额优化)
 }
 ```
+
+**变更说明**（PRD: AI分析配额优化）：
+- 移除 `nextRegenerateAt` 字段（不再有时间限制）
+- 新增 `analysisDataVersion` 字段（用于数据版本提示）
 
 **GET /api/ai/portrait/detail**
 
@@ -444,8 +449,8 @@ function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
 ### 9.2 手动触发
 
 - **权限**：仅 Pro 用户
-- **频率**：每日一次
-- **检查**：24 小时冷却期
+- **频率限制**：已移除每日频次限制（PRD: AI分析配额优化）
+- **配额检查**：只检查配额（终生配额 + 月度配额），不检查时间限制
 
 ### 9.3 超时处理
 
@@ -501,7 +506,29 @@ function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
 
 ---
 
-## 12. AI 生图功能
+## 12. 数据版本提示功能
+
+### 12.1 功能概述
+
+**PRD**: AI分析配额优化与数据版本提示
+
+当用户刷新 GitHub 数据后，如果当前 AI 分析结果基于旧版本数据，系统会在 AI 分析界面显示新版本提示，引导用户重新分析。
+
+### 12.2 实现机制
+
+1. **数据版本存储**：在创建 portrait 记录时，保存当前数据版本标签（`analysisDataVersion`）
+2. **版本比较**：前端比较当前数据版本（`settings.dataVersionLabel`）和分析使用的数据版本（`analysisDataVersion`）
+3. **提示显示**：如有新版本，显示提示卡片，提供"重新分析"按钮
+
+### 12.3 UI 交互
+
+- **提示位置**：AI Portrait 区域的 ReadyState 组件内
+- **提示内容**：显示新版本标签和当前分析使用的版本标签
+- **操作按钮**：提供"重新分析"按钮（Pro 用户，需有配额）
+
+---
+
+## 13. AI 生图功能
 
 ### 12.1 架构概述
 
@@ -586,13 +613,14 @@ done (AI分析完成) → generating_prompt → generating_image → uploading �
 
 ---
 
-## 13. 版本历史
+## 14. 版本历史
 
 | 版本          | 日期       | 变更内容                                |
 | ------------- | ---------- | --------------------------------------- |
 | portrait_v1   | 2025-12-16 | 初始版本，四阶段流水线                  |
 | portrait_v1.1 | 2025-12-17 | 移除 Critic 环节，简化为三阶段流水线    |
 | portrait_v2   | 2025-12-16 | 新增 AI 生图功能，Prompt Generator 模块 |
+| portrait_v2.1 | 2025-01-20 | 移除每日频次限制，添加数据版本提示功能  |
 
 ---
 

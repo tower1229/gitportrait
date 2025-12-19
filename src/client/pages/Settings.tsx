@@ -7,12 +7,15 @@
 import { useAuth } from "../hooks/use-auth";
 import { useSubscription } from "../hooks/use-subscription";
 import { useSettings } from "../hooks/use-settings";
+import { useQuota } from "../hooks/use-quota";
 import { useTranslation } from "react-i18next";
 import { apiPost } from "@/lib/api-client";
 import { redirectToBillingPortal } from "@/lib/stripe-client";
 import toast from "react-hot-toast";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import useSWR from "swr";
+import { fetcher, swrConfigs } from "@/lib/swr-config";
 import {
   Shield,
   Database,
@@ -24,13 +27,35 @@ import {
   EyeOff,
 } from "lucide-react";
 
+interface DataUpdateHistory {
+  history: Array<{
+    id: string;
+    versionLabel: string;
+    triggerType: "auto" | "manual";
+    status: "success" | "failed";
+    errorMessage?: string | null;
+    createdAt: number;
+  }>;
+}
+
 export function Settings() {
   const { user } = useAuth();
   const { isPro } = useSubscription();
   const { settings, isLoading, updateSettings, isSaving, refresh } = useSettings();
+  const { quota: quotaData, isLoading: quotaLoading } = useQuota();
   const { t, i18n } = useTranslation();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isOpeningBilling, setIsOpeningBilling] = useState(false);
+
+  // Fetch data update history
+  const { data: historyData } = useSWR<DataUpdateHistory>(
+    user?.id ? "/api/settings/data-history" : null,
+    fetcher,
+    {
+      ...swrConfigs.default,
+      revalidateOnFocus: false,
+    }
+  );
 
   // Handle GitHub data refresh (Pro only)
   const handleRefresh = async () => {
@@ -102,6 +127,25 @@ export function Settings() {
       hour: "2-digit",
       minute: "2-digit",
     });
+  };
+
+  // Format history timestamp
+  const formatHistoryTime = (timestamp: number) => {
+    const date = new Date(timestamp);
+    return date.toLocaleDateString(i18n.language.startsWith("zh") ? "zh-CN" : "en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  // Format trigger type
+  const formatTriggerType = (type: "auto" | "manual") => {
+    return i18n.language.startsWith("zh")
+      ? type === "auto" ? "自动" : "手动"
+      : type === "auto" ? "Auto" : "Manual";
   };
 
   // Check if refresh is allowed
@@ -320,6 +364,52 @@ export function Settings() {
                     </span>
                   </div>
                 )}
+
+                {/* Update History */}
+                {historyData?.history && historyData.history.length > 0 && (
+                  <>
+                    <div className="divider my-2"></div>
+                    <div>
+                      <p className="font-medium mb-3">
+                        {i18n.language.startsWith("zh") ? "更新历史" : "Update History"}
+                      </p>
+                      <div className="space-y-2 max-h-64 overflow-y-auto">
+                        {historyData.history.map((entry) => (
+                          <div
+                            key={entry.id}
+                            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-2 bg-base-100 rounded text-sm"
+                          >
+                            <div className="flex items-center gap-2 flex-1">
+                              <span className="font-mono text-primary text-xs">
+                                {entry.versionLabel}
+                              </span>
+                              <span
+                                className={`badge badge-sm ${entry.status === "success"
+                                  ? "badge-success"
+                                  : "badge-error"
+                                  }`}
+                              >
+                                {entry.status === "success"
+                                  ? i18n.language.startsWith("zh")
+                                    ? "成功"
+                                    : "Success"
+                                  : i18n.language.startsWith("zh")
+                                    ? "失败"
+                                    : "Failed"}
+                              </span>
+                              <span className="badge badge-sm badge-outline">
+                                {formatTriggerType(entry.triggerType)}
+                              </span>
+                            </div>
+                            <span className="text-xs text-base-content/60">
+                              {formatHistoryTime(entry.createdAt)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -333,6 +423,31 @@ export function Settings() {
               </div>
 
               <div className="space-y-4">
+                {/* GitHub Data Refresh Quota */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="flex-1">
+                    <p className="font-medium">
+                      {i18n.language.startsWith("zh") ? "GitHub 数据刷新" : "GitHub Data Refresh"}
+                    </p>
+                    <p className="text-base-content/70 text-sm">
+                      {isPro
+                        ? i18n.language.startsWith("zh")
+                          ? "Pro 用户每天可刷新 1 次"
+                          : "Pro users can refresh once per day"
+                        : i18n.language.startsWith("zh")
+                          ? "需要 Pro 订阅"
+                          : "Pro subscription required"}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-mono text-sm">
+                      {isPro ? "1/day" : "—"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="divider my-2"></div>
+
                 {/* AI Analysis Quota */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <div className="flex-1">
@@ -344,9 +459,19 @@ export function Settings() {
                     </p>
                   </div>
                   <div className="text-right">
-                    <span className="font-mono text-sm">
-                      {isPro ? "3 + 30/mo" : "3 lifetime"}
-                    </span>
+                    {quotaLoading ? (
+                      <span className="text-sm text-base-content/50">...</span>
+                    ) : quotaData?.aiAnalysis ? (
+                      <span className="font-mono text-sm">
+                        {isPro
+                          ? `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} lifetime, ${quotaData.aiAnalysis.monthlyUsed}/${quotaData.aiAnalysis.monthlyTotal}/mo`
+                          : `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} lifetime`}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-sm">
+                        {isPro ? "3 + 30/mo" : "3 lifetime"}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -363,9 +488,19 @@ export function Settings() {
                     </p>
                   </div>
                   <div className="text-right">
-                    <span className="font-mono text-sm">
-                      {isPro ? "3 + 30/mo" : "3 lifetime"}
-                    </span>
+                    {quotaLoading ? (
+                      <span className="text-sm text-base-content/50">...</span>
+                    ) : quotaData?.aiPortrait ? (
+                      <span className="font-mono text-sm">
+                        {isPro
+                          ? `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} lifetime, ${quotaData.aiPortrait.monthlyUsed}/${quotaData.aiPortrait.monthlyTotal}/mo`
+                          : `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} lifetime`}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-sm">
+                        {isPro ? "3 + 30/mo" : "3 lifetime"}
+                      </span>
+                    )}
                   </div>
                 </div>
 

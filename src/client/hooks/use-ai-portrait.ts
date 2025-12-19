@@ -25,7 +25,7 @@ export interface PortraitStatus {
   imageUrl?: string;
   error?: string;
   canRegenerate: boolean;
-  nextRegenerateAt?: number;
+  analysisDataVersion?: string | null; // PRD: AI分析配额优化与数据版本提示
 }
 
 /**
@@ -93,7 +93,7 @@ export function useAIPortrait(
         imageUrl: response.imageUrl,
         error: response.error,
         canRegenerate: response.canRegenerate ?? false,
-        nextRegenerateAt: response.nextRegenerateAt,
+        analysisDataVersion: response.analysisDataVersion ?? null,
       };
       // 更新生成状态用于轮询控制
       setIsGeneratingState(status.status === "generating");

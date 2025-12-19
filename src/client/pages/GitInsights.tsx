@@ -252,11 +252,13 @@ export default function GitInsightsPage() {
               result={aiPortrait.result}
               error={aiPortrait.error}
               canRegenerate={aiPortrait.status?.canRegenerate ?? false}
-              nextRegenerateAt={aiPortrait.status?.nextRegenerateAt}
               isPro={isPro}
               isGenerating={aiPortrait.isGenerating}
               isTriggering={aiPortrait.isTriggering}
               onRegenerate={handleRegenerate}
+              // Data version info (PRD: AI分析配额优化与数据版本提示)
+              analysisDataVersion={aiPortrait.status?.analysisDataVersion ?? null}
+              currentDataVersion={settings?.dataVersionLabel ?? null}
               // AI Portrait props
               isBriefReady={isPortraitReady}
               portraitQuota={portrait.quota}

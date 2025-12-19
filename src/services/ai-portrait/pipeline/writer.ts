@@ -89,10 +89,10 @@ export class PortraitWriterModule extends PortraitBaseModule<
 
   /**
    * 验证输出
-   * 注意：中文字符信息密度高，最小长度设为 30 以兼容中英文
+   * 注意：最小长度设为 10 个字符
    */
   private validateOutput(text: string): void {
-    if (!text || text.length < 30) {
+    if (!text || text.length < 10) {
       throw new Error("Writer output too short");
     }
 

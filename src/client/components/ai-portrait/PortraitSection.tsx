@@ -29,11 +29,13 @@ interface PortraitSectionProps {
   result: PortraitAPIResult | null;
   error: string | null;
   canRegenerate: boolean;
-  nextRegenerateAt?: number;
   isPro?: boolean;
   isGenerating: boolean;
   isTriggering: boolean;
   onRegenerate?: () => void;
+  // Data version info (PRD: AI分析配额优化与数据版本提示)
+  analysisDataVersion?: string | null;
+  currentDataVersion?: string | null;
   // AI Portrait props
   isBriefReady?: boolean;
   portraitQuota?: QuotaInfo | null;
@@ -150,10 +152,12 @@ function TabEmptyState() {
 function ReadyState({
   result,
   canRegenerate,
-  nextRegenerateAt,
   isPro,
   isTriggering,
   onRegenerate,
+  // Data version info (PRD: AI分析配额优化与数据版本提示)
+  analysisDataVersion,
+  currentDataVersion,
   // AI Portrait props
   isBriefReady,
   portraitQuota,
@@ -167,10 +171,12 @@ function ReadyState({
 }: {
   result: PortraitAPIResult;
   canRegenerate: boolean;
-  nextRegenerateAt?: number;
   isPro?: boolean;
   isTriggering: boolean;
   onRegenerate?: () => void;
+  // Data version info
+  analysisDataVersion?: string | null;
+  currentDataVersion?: string | null;
   // AI Portrait props
   isBriefReady?: boolean;
   portraitQuota?: QuotaInfo | null;
@@ -262,6 +268,67 @@ function ReadyState({
         )}
       </div>
 
+      {/* 新版本数据提示 (PRD: AI分析配额优化与数据版本提示) */}
+      {currentDataVersion &&
+        analysisDataVersion &&
+        currentDataVersion !== analysisDataVersion && (
+          <div className="alert alert-info shadow-sm">
+            <div className="flex-1">
+              <div className="text-sm">
+                <p className="font-medium">
+                  {i18n.language.startsWith("zh")
+                    ? "新版本数据可用"
+                    : "New data version available"}
+                </p>
+                <p className="text-xs text-base-content/70 mt-1">
+                  {i18n.language.startsWith("zh") ? (
+                    <>
+                      新版本：<span className="font-mono text-primary">
+                        {currentDataVersion}
+                      </span>
+                      <br />
+                      当前分析基于：<span className="font-mono">
+                        {analysisDataVersion}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      New version:{" "}
+                      <span className="font-mono text-primary">
+                        {currentDataVersion}
+                      </span>
+                      <br />
+                      Your analysis is based on:{" "}
+                      <span className="font-mono">{analysisDataVersion}</span>
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+            {isPro && onRegenerate && (
+              <button
+                className="btn btn-sm btn-primary"
+                onClick={onRegenerate}
+                disabled={!canRegenerate || isTriggering}
+              >
+                {isTriggering ? (
+                  <>
+                    <span className="loading loading-spinner loading-xs"></span>
+                    {t("portrait.regenerating", "Regenerating...")}
+                  </>
+                ) : (
+                  <>
+                    <RefreshIcon />
+                    {i18n.language.startsWith("zh")
+                      ? "重新分析"
+                      : "Regenerate Analysis"}
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        )}
+
       {/* 重新生成按钮 (Pro only) */}
       {isPro && onRegenerate && activeTab !== "portrait" && (
         <button
@@ -281,9 +348,9 @@ function ReadyState({
             </>
           ) : (
             <>
-              <ClockIcon />
-              {formatNextTime(nextRegenerateAt, i18n.language) ||
-                t("portrait.limitReached", "Daily limit reached")}
+              {i18n.language.startsWith("zh")
+                ? "配额已用尽"
+                : "Quota exhausted"}
             </>
           )}
         </button>
@@ -734,11 +801,13 @@ export function PortraitSection({
   result,
   error,
   canRegenerate,
-  nextRegenerateAt,
   isPro,
   isGenerating,
   isTriggering,
   onRegenerate,
+  // Data version info (PRD: AI分析配额优化与数据版本提示)
+  analysisDataVersion,
+  currentDataVersion,
   // AI Portrait props
   isBriefReady,
   portraitQuota,
@@ -772,10 +841,12 @@ export function PortraitSection({
           <ReadyState
             result={result}
             canRegenerate={canRegenerate}
-            nextRegenerateAt={nextRegenerateAt}
             isPro={isPro}
             isTriggering={isTriggering}
             onRegenerate={onRegenerate}
+            // Data version info (PRD: AI分析配额优化与数据版本提示)
+            analysisDataVersion={analysisDataVersion}
+            currentDataVersion={currentDataVersion}
             // AI Portrait props
             isBriefReady={isBriefReady}
             portraitQuota={portraitQuota}

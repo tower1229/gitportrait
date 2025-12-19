@@ -773,6 +773,8 @@ export const aiPortraits = sqliteTable("ai_portraits", {
   pipelineVersion: text("pipeline_version"),
   /** 总处理时间(ms) */
   processingTime: integer("processing_time"),
+  /** 分析使用的数据版本标签 (PRD: AI分析配额优化与数据版本提示) */
+  analysisDataVersion: text("analysis_data_version"),
   // ====================================================================
   createdAt: integer("created_at")
     .notNull()
