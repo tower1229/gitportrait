@@ -205,6 +205,16 @@ function ReadyState({
 
   return (
     <div className="space-y-4">
+      {/* GitHub 数据版本展示 - 类似 Git Insights 页面 */}
+      {analysisDataVersion && (
+        <div className="text-center">
+          <p className="text-xs text-base-content/50">
+            {i18n.language.startsWith("zh") ? "分析基于：" : "Analysis based on:"}{" "}
+            <span className="font-mono text-primary/70">{analysisDataVersion}</span>
+          </p>
+        </div>
+      )}
+
       {/* Tabs 导航 - 响应式设计：移动端只显示 icon，桌面端显示 icon + 文字 */}
       <div role="tablist" className="tabs tabs-boxed bg-base-200/50">
         {availableTabs.map((tab) => (
@@ -215,7 +225,7 @@ function ReadyState({
             onClick={() => setActiveTab(tab.id)}
             title={tab.label}
           >
-            <span className="flex-shrink-0">{tab.icon}</span>
+            <span className="shrink-0">{tab.icon}</span>
             <span className="hidden md:inline">{tab.label}</span>
           </button>
         ))}
@@ -272,13 +282,28 @@ function ReadyState({
       </div>
 
       {/* 新版本数据提示 (PRD: AI分析配额优化与数据版本提示) */}
+      {/* 当 GitHub 数据版本与当前分析使用的版本不同时显示警告提示 */}
       {currentDataVersion &&
         analysisDataVersion &&
         currentDataVersion !== analysisDataVersion && (
-          <div className="alert alert-info shadow-sm">
+          <div className="alert alert-warning shadow-sm">
             <div className="flex-1">
               <div className="text-sm">
-                <p className="font-medium">
+                <p className="font-medium flex items-center gap-2">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="h-5 w-5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                    />
+                  </svg>
                   {i18n.language.startsWith("zh")
                     ? "新版本数据可用"
                     : "New data version available"}
@@ -286,22 +311,22 @@ function ReadyState({
                 <p className="text-xs text-base-content/70 mt-1">
                   {i18n.language.startsWith("zh") ? (
                     <>
-                      新版本：<span className="font-mono text-primary">
+                      当前 GitHub 数据版本：<span className="font-mono text-primary">
                         {currentDataVersion}
                       </span>
                       <br />
-                      当前分析基于：<span className="font-mono">
+                      当前分析基于版本：<span className="font-mono">
                         {analysisDataVersion}
                       </span>
                     </>
                   ) : (
                     <>
-                      New version:{" "}
+                      Current GitHub data version:{" "}
                       <span className="font-mono text-primary">
                         {currentDataVersion}
                       </span>
                       <br />
-                      Your analysis is based on:{" "}
+                      Analysis based on version:{" "}
                       <span className="font-mono">{analysisDataVersion}</span>
                     </>
                   )}
