@@ -8,6 +8,7 @@ import { BingImg } from "@/components/bing-img";
 import { apiGet } from "@/lib/api-client";
 import { CompleteUserResponse } from "@/types";
 import Loading from "@/components/loading";
+import { cn } from "@/client/lib/utils";
 
 interface ProfileContributePageProps {
   username: string;
@@ -75,7 +76,7 @@ export function ProfileContributePage({
     );
 
   return (
-    <div className="bg-gradient-to-b min-h-screen from-base-300 via-neutral to-base-100 text-base-content pt-20 pb-4 px-4 relative sm:pb-8">
+    <div className={cn("bg-gradient-to-b min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
       <BingImg
         className="h-full object-cover w-full top-0 left-0 absolute"
         backgroundId={backgroundId}

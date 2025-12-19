@@ -9,6 +9,7 @@ import { ProfileTotal } from "@/components/profile-total";
 import { ShareButton } from "@/components/share-button";
 import { BookOpen, Users, Star, GitBranch } from "lucide-react";
 import Loading from "@/components/loading";
+import { cn } from "@/client/lib/utils";
 
 interface ProfileLinktreePageProps {
   username: string;
@@ -47,7 +48,7 @@ export function ProfileLinktreePage({
     );
 
   return (
-    <div className="bg-linear-to-b flex flex-col min-h-screen from-orange-600  via-orange-800 to-gray-900 text-white pt-20 pb-4 px-4 relative justify-center sm:pb-8">
+    <div className={cn("bg-linear-to-b flex flex-col min-h-screen from-orange-600  via-orange-800 to-gray-900 text-white pb-4 px-4 relative justify-center sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
       <BingImg
         className="h-full object-cover w-full top-0 left-0 absolute"
         backgroundId={backgroundId}

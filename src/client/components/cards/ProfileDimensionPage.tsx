@@ -13,6 +13,7 @@ import Loading from "@/components/loading";
 import { BingImg } from "@/components/bing-img";
 import { BlurFade } from "../blur-fade";
 import { CardHeader } from "@/components/CardHeader";
+import { cn } from "@/client/lib/utils";
 
 interface ProfileDimensionPageProps {
   username: string;
@@ -97,7 +98,7 @@ export function ProfileDimensionPage({
   const { userData, multiDimensionScore } = data;
 
   return (
-    <div className="bg-gradient-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content pt-20 pb-4 px-4 relative justify-center sm:pb-8">
+    <div className={cn("bg-gradient-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative justify-center sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
       {/* 背景图片 */}
       <BingImg
         className={
