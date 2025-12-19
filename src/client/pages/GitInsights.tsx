@@ -196,13 +196,12 @@ export default function GitInsightsPage() {
           {/* Page title and description */}
           <div className="text-center">
             <h1 className="text-2xl font-bold mb-4">Git Insights</h1>
-            <p className="text-xs text-base-content/50 max-w-xl">
-              Hover over connections to see how your GitHub data transforms into
-              <span className="text-primary/70"> Code</span>,
-              <span className="text-warning/70"> Community</span>,
-              <span className="text-secondary/70"> Pioneer</span>,
-              <span className="text-accent/70"> Explorer</span> scores.
-            </p>
+            {/* Data Version Annotation - PRD: GitHub数据版本管理与配额体系 */}
+            <div className="text-center mt-2">
+              <p className="text-xs text-base-content/50">
+                Analysis based on: <span className="font-mono text-primary/70">{settings?.dataVersionLabel || "Initial Data"}</span>
+              </p>
+            </div>
           </div>
 
           {/* Sankey Chart */}
@@ -236,13 +235,6 @@ export default function GitInsightsPage() {
               bottomMargin: 80,
             }}
           />
-
-          {/* Data Version Annotation - PRD: GitHub数据版本管理与配额体系 */}
-          <div className="text-center mt-2 mb-4">
-            <p className="text-xs text-base-content/50">
-              Analysis based on: <span className="font-mono text-primary/70">{settings?.dataVersionLabel || "Initial Data"}</span>
-            </p>
-          </div>
 
           {/* AI Portrait Section (Four-stage Pipeline) */}
           <div className="w-full max-w-4xl">
