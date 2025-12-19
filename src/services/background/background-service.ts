@@ -162,29 +162,96 @@ class BackgroundServiceImpl implements BackgroundService {
         }
       }
 
-      // 2. PRIORITY: Try to get random image from existing queue first (fast path)
-      // This ensures quick response times by avoiding synchronous fetching
+      // 2. Check queue status
+      const queue = await this.getQueue();
+      const isQueueFull = queue.images.length >= this.config.maxSize;
+
+      if (isQueueFull) {
+        // Queue is full: return random image from queue (fast path)
+        const randomImage = await this.getRandomImage();
+        if (randomImage) {
+          console.log(`[BackgroundService] Queue full: returning cached image ${randomImage.id}`);
+          return {
+            success: true,
+            imageId: randomImage.id,
+            r2Url: randomImage.r2Url,
+            contentType: randomImage.contentType,
+            source: "queue",
+          };
+        }
+      }
+
+      // 3. Queue not full: synchronously fetch new images until queue is full
+      // This ensures users always get fresh images when queue has capacity
+      let currentQueue = queue;
+      console.log(
+        `[BackgroundService] Queue not full (${currentQueue.images.length}/${this.config.maxSize}), fetching new images synchronously`
+      );
+
+      let lastFetchedImage: QueuedImage | null = null;
+      const maxAttempts = this.config.maxSize - currentQueue.images.length;
+      let attempts = 0;
+
+      while (currentQueue.images.length < this.config.maxSize && attempts < maxAttempts) {
+        attempts++;
+        const result = await this.fetchAndAddNewImage();
+
+        if (result.success && result.imageId && result.r2Url) {
+          // Get the newly added image
+          const newImage = await this.queryImage(result.imageId);
+          if (newImage) {
+            lastFetchedImage = newImage;
+            // Return the first successfully fetched image immediately
+            // This ensures users get fresh images without waiting for queue to fill
+            // Refresh queue to get accurate count
+            currentQueue = await this.getQueue();
+            console.log(
+              `[BackgroundService] Fetched new image ${newImage.id}, queue now at ${currentQueue.images.length}/${this.config.maxSize}`
+            );
+            return {
+              success: true,
+              imageId: newImage.id,
+              r2Url: newImage.r2Url,
+              contentType: newImage.contentType,
+              source: "new",
+            };
+          }
+        } else {
+          // If fetch failed, break to avoid infinite loop
+          console.warn(
+            `[BackgroundService] Failed to fetch new image (attempt ${attempts}/${maxAttempts}): ${result.error}`
+          );
+          break;
+        }
+
+        // Refresh queue state for next iteration
+        currentQueue = await this.getQueue();
+        if (currentQueue.images.length >= this.config.maxSize) {
+          break;
+        }
+      }
+
+      // 4. Fallback: if we fetched at least one image, return it
+      if (lastFetchedImage) {
+        return {
+          success: true,
+          imageId: lastFetchedImage.id,
+          r2Url: lastFetchedImage.r2Url,
+          contentType: lastFetchedImage.contentType,
+          source: "new",
+        };
+      }
+
+      // 5. Final fallback: try to get from queue if fetch failed
       const randomImage = await this.getRandomImage();
       if (randomImage) {
-        console.log(`[BackgroundService] Fast path: returning cached image ${randomImage.id}`);
+        console.log(`[BackgroundService] Fallback: returning cached image ${randomImage.id}`);
         return {
           success: true,
           imageId: randomImage.id,
           r2Url: randomImage.r2Url,
           contentType: randomImage.contentType,
           source: "queue",
-        };
-      }
-
-      // 3. Queue is empty - must fetch new image synchronously (cold start)
-      console.log("[BackgroundService] Queue empty, fetching new image synchronously");
-      const newImage = await this.fetchAndAddNewImage();
-      if (newImage.success && newImage.imageId && newImage.r2Url) {
-        return {
-          success: true,
-          imageId: newImage.imageId,
-          r2Url: newImage.r2Url,
-          source: "new",
         };
       }
 
@@ -419,42 +486,14 @@ class BackgroundServiceImpl implements BackgroundService {
 
   /**
    * Preload images if queue is below threshold
-   * This method is designed to be called with waitUntil for non-blocking execution
-   * It checks the queue fill ratio and fetches new images in the background
+   *
+   * @deprecated Queue is now filled synchronously in getBackground() method.
+   * This method is kept for API compatibility but does nothing.
    */
   async preloadIfNeeded(): Promise<void> {
-    try {
-      const queue = await this.getQueue();
-      const fillRatio = queue.images.length / this.config.maxSize;
-
-      // Only preload if queue is below threshold
-      if (fillRatio >= PRELOAD_THRESHOLD) {
-        console.log(
-          `[BackgroundService] Queue at ${(fillRatio * 100).toFixed(0)}%, no preload needed`
-        );
-        return;
-      }
-
-      console.log(
-        `[BackgroundService] Queue at ${(fillRatio * 100).toFixed(0)}% (below ${PRELOAD_THRESHOLD * 100}%), triggering background preload`
-      );
-
-      // Fetch and add new image in background
-      const result = await this.fetchAndAddNewImage();
-
-      if (result.success) {
-        console.log(
-          `[BackgroundService] Background preload successful: ${result.imageId}`
-        );
-      } else {
-        console.warn(
-          `[BackgroundService] Background preload failed: ${result.error}`
-        );
-      }
-    } catch (error) {
-      // Silently log errors - preload failures shouldn't affect user experience
-      console.warn("[BackgroundService] Preload error:", error);
-    }
+    // No-op: queue is now filled synchronously in getBackground()
+    // This ensures users always get fresh images when queue has capacity
+    // The method is kept for backward compatibility with existing API routes
   }
 
   // Private methods

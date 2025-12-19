@@ -145,7 +145,8 @@ background.get("/", optionalAuthMiddleware, async (c) => {
       },
     });
 
-    // Get background (fast path: prioritizes cached images)
+    // Get background (queue is now filled synchronously in getBackground() if not full)
+    // This ensures users always get fresh images when queue has capacity
     const result = await service.getBackground(backgroundId);
 
     if (!result.success || !result.imageId) {
@@ -154,13 +155,8 @@ background.get("/", optionalAuthMiddleware, async (c) => {
       return returnMockImage(imageId);
     }
 
-    // Trigger background preload using waitUntil (non-blocking)
-    // This fills the queue in the background after responding to the user
-    c.executionCtx.waitUntil(
-      service.preloadIfNeeded().catch((err) => {
-        console.warn("[Background] Background preload failed:", err);
-      })
-    );
+    // Note: Background preload is no longer needed as queue is filled synchronously
+    // in getBackground() method when queue is not full
 
     // Return 302 redirect to same-origin image endpoint
     // This allows frontend to read Image-Id header (cross-origin redirects block headers)

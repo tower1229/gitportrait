@@ -189,65 +189,67 @@ interface QueuedImage {
 
 **配置**:
 
-| 参数                | 默认值                   | 说明           |
-| ------------------- | ------------------------ | -------------- |
-| `maxSize`           | 20                       | 队列最大容量   |
-| `ttl`               | 12 小时                  | 图片过期时间   |
-| `kvKey`             | `background_image_queue` | KV 存储键名    |
-| `PRELOAD_THRESHOLD` | 0.8 (80%)                | 预加载触发阈值 |
+| 参数      | 默认值                   | 说明         |
+| --------- | ------------------------ | ------------ |
+| `maxSize` | 20                       | 队列最大容量 |
+| `ttl`     | 7 天                     | 图片过期时间 |
+| `kvKey`   | `background_image_queue` | KV 存储键名  |
 
-**队列消耗机制**:
+**队列填充机制**:
 
-| 机制     | 说明                                               |
-| -------- | -------------------------------------------------- |
-| 过期移除 | 图片在 12 小时后自动过期，在下次访问队列时被过滤掉 |
-| 队列满时 | **不移除**旧图片，等待过期后自然腾出空间           |
+| 机制     | 说明                                                           |
+| -------- | -------------------------------------------------------------- |
+| 同步填充 | 队列未满时，请求时同步获取新图片直到队列满，确保用户获得新图片 |
+| 随机返回 | 队列满时，从队列随机返回图片（快速响应）                       |
+| 过期移除 | 图片在 7 天后自动过期，在下次访问队列时被过滤掉                |
+| 队列满时 | **不移除**旧图片，等待过期后自然腾出空间                       |
 
-> ⚠️ **设计原则**: 不采用 FIFO 移除机制，充分利用缓存减少服务端流量。每张图片可在 12 小时内服务多次请求。
+> ⚠️ **设计原则**: 不采用 FIFO 移除机制，充分利用缓存减少服务端流量。每张图片可在过期前服务多次请求。
 
-### 后台预加载机制
+### 同步填充机制
 
-为提升响应速度，实现了基于 `waitUntil` 的非阻塞后台预加载：
+为提升用户体验，确保用户每次请求都能获得新图片，实现了同步填充机制：
 
 ```
 请求流程:
 1. GET /api/background
-2. 优先从队列随机返回图片（毫秒级响应）
-3. 返回 302 重定向给用户
-4. waitUntil 触发后台预加载（不阻塞响应）
+2. 检查队列状态
    ↓
-   队列已满 ? 跳过
-   队列填充率 < 80% ? 获取新图片 : 跳过
+   队列已满 ?
+   ├─ 是 → 从队列随机返回图片（快速响应）
+   └─ 否 → 同步获取新图片直到队列满，返回第一个成功获取的图片
+3. 返回 302 重定向给用户
 ```
 
 **核心代码**:
 
 ```typescript
-// background route
-c.executionCtx.waitUntil(
-  service.preloadIfNeeded()
-);
+// BackgroundService.getBackground()
+const queue = await this.getQueue();
+const isQueueFull = queue.images.length >= this.config.maxSize;
 
-// BackgroundService
-async preloadIfNeeded(): Promise<void> {
-  const fillRatio = queue.images.length / maxSize;
-  if (fillRatio < 0.8) {
-    await this.fetchAndAddNewImage();
-  }
+if (isQueueFull) {
+  // 队列满：从队列随机返回（快速响应）
+  return await this.getRandomImage();
 }
 
-// fetchAndAddNewImage 内部检查
-if (queue.images.length >= maxSize) {
-  // 队列已满，跳过获取，等待图片过期后自然腾出空间
-  return { success: true, imageId: "", queueSize: queue.length };
+// 队列未满：同步获取新图片直到队列满
+while (queue.images.length < this.config.maxSize) {
+  const result = await this.fetchAndAddNewImage();
+  if (result.success && result.imageId) {
+    // 返回第一个成功获取的图片，确保用户获得新图片
+    return await this.queryImage(result.imageId);
+  }
+  break; // 获取失败时退出循环
 }
 ```
 
 **设计目标**:
 
-- 快速响应：优先返回缓存图片，不同步获取新图片
-- 充分缓存：队列满时不移除旧图片，等待 12 小时过期后自然腾出空间
-- 减少流量：每张图片可在过期前服务多次请求，减少对外部 API 的调用
+- **确保新图片**：队列未满时同步获取新图片，避免用户看到重复图片
+- **快速响应**：队列满时从缓存随机返回，毫秒级响应
+- **充分缓存**：队列满时不移除旧图片，等待过期后自然腾出空间
+- **减少流量**：每张图片可在过期前服务多次请求，减少对外部 API 的调用
 
 ## R2 存储
 
@@ -281,9 +283,9 @@ REFRESH_CACHE_TOKEN=your-admin-token
 
 ```
 优先级（优化后）:
-1. 队列中的图片 (最快，毫秒级响应)
-2. 后台预加载新图片 (waitUntil，不阻塞响应)
-3. 队列空时同步获取 (仅冷启动时)
+1. 队列满时：从队列随机返回图片 (最快，毫秒级响应)
+2. 队列未满时：同步获取新图片直到队列满，返回第一个成功获取的图片
+3. 获取失败时：降级到队列中的图片（如果有）
 4. SVG mock 图片 (最终降级)
 ```
 
