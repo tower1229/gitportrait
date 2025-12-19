@@ -52,8 +52,8 @@ import type {
  * 注意：ready_prompt 为遗留状态，保留以保持向后兼容
  */
 export type PortraitStatus =
-  | "ready_prompt"       // Legacy: kept for backward compatibility
-  | "generating_prompt"  // New: LLM generating image prompt
+  | "ready_prompt" // Legacy: kept for backward compatibility
+  | "generating_prompt" // New: LLM generating image prompt
   | "generating_image"
   | "uploading"
   | "done"
@@ -277,9 +277,9 @@ export class PortraitImageService {
     // Initialize Prompt Generator
     this.promptGenerator = new PortraitPromptGenerator({
       llmConfig: this.llmConfig,
-      model: "gpt-4o-mini",
+      model: "gpt-4o-mini", // 会被强制覆盖为 openai/gpt-5-nano
       temperature: 0.7,
-      maxTokens: 1024,
+      maxTokens: 8192, // 使用流式响应，支持更大的输出（默认值，可被覆盖）
     });
   }
 
@@ -333,10 +333,14 @@ export class PortraitImageService {
 
       // Step 4: Generate image prompt (if not cached or placeholder)
       let imagePrompt = portrait.imagePrompt;
-      const needsPromptGeneration = !imagePrompt || imagePrompt === "pending" || imagePrompt === "";
+      const needsPromptGeneration =
+        !imagePrompt || imagePrompt === "pending" || imagePrompt === "";
 
       if (needsPromptGeneration) {
-        console.log(`[PortraitImageService] Generating prompt for portrait: ${portrait.id}`);
+        console.log(
+          `[PortraitImageService] Generating prompt for portrait: ${portrait.id}, ` +
+            `username: ${portrait.username}`
+        );
         await this.updatePortraitStatus(portrait.id, "generating_prompt");
 
         try {
@@ -348,8 +352,39 @@ export class PortraitImageService {
             analyzerOutput: portrait.analyzerOutput || undefined,
           };
 
-          const promptResult = await this.promptGenerator.generate(analysisData);
+          console.log(
+            `[PortraitImageService] Prepared analysis data: ` +
+              `finalText=${
+                analysisData.finalText
+                  ? `exists(${analysisData.finalText.length} chars)`
+                  : "missing"
+              }, ` +
+              `portraitText=${
+                analysisData.portraitText
+                  ? `exists(${analysisData.portraitText.length} chars)`
+                  : "missing"
+              }, ` +
+              `insightText=${
+                analysisData.insightText
+                  ? `exists(${analysisData.insightText.length} chars)`
+                  : "missing"
+              }, ` +
+              `analyzerOutput=${
+                analysisData.analyzerOutput ? "exists" : "missing"
+              }`
+          );
+
+          const promptResult = await this.promptGenerator.generate(
+            analysisData
+          );
           imagePrompt = promptResult.prompt;
+
+          console.log(
+            `[PortraitImageService] Prompt generated successfully: ` +
+              `length=${imagePrompt.length}, ` +
+              `processingTime=${promptResult.processingTime}ms, ` +
+              `model=${promptResult.model}`
+          );
 
           // Cache the generated prompt
           await this.db
@@ -361,17 +396,35 @@ export class PortraitImageService {
             .where(eq(aiPortraits.id, portrait.id));
 
           console.log(
-            `[PortraitImageService] Prompt generated in ${promptResult.processingTime}ms`
+            `[PortraitImageService] Prompt cached in database for portrait: ${portrait.id}`
           );
         } catch (error) {
           const errorMessage =
             error instanceof LLMClientError
               ? error.message
+              : error instanceof Error
+              ? error.message
               : "Prompt generation failed";
 
+          console.error(
+            `[PortraitImageService] Prompt generation failed: ` +
+              `portrait=${portrait.id}, ` +
+              `error=${errorMessage}, ` +
+              `stack=${error instanceof Error ? error.stack : "N/A"}`
+          );
+
           await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
-          throw new PortraitServiceError(errorMessage, "prompt_generation_error", 500);
+          throw new PortraitServiceError(
+            errorMessage,
+            "prompt_generation_error",
+            500
+          );
         }
+      } else {
+        console.log(
+          `[PortraitImageService] Using cached prompt for portrait: ${portrait.id}, ` +
+            `prompt_length=${imagePrompt?.length || 0}`
+        );
       }
 
       // Step 5: Update status to generating_image
@@ -531,12 +584,13 @@ export class PortraitImageService {
     return {
       items: items.map((p) => {
         // Derive status fields for PRD-08 dual-progress display
-        const { analysisStatus, analysisStage, imageStatus } = this.deriveStatusFields(
-          p.status,
-          p.finalText,
-          p.analyzerOutput,
-          p.imageUrl
-        );
+        const { analysisStatus, analysisStage, imageStatus } =
+          this.deriveStatusFields(
+            p.status,
+            p.finalText,
+            p.analyzerOutput,
+            p.imageUrl
+          );
 
         return {
           portraitId: p.id,
@@ -671,12 +725,13 @@ export class PortraitImageService {
     }
 
     const p = result[0];
-    const { analysisStatus, analysisStage, imageStatus } = this.deriveStatusFields(
-      p.status,
-      p.finalText,
-      p.analyzerOutput,
-      p.imageUrl
-    );
+    const { analysisStatus, analysisStage, imageStatus } =
+      this.deriveStatusFields(
+        p.status,
+        p.finalText,
+        p.analyzerOutput,
+        p.imageUrl
+      );
 
     // Parse analyzerOutput if exists
     let parsedAnalyzerOutput: unknown | undefined;
@@ -737,16 +792,27 @@ export class PortraitImageService {
     imageStatus: ImageStatus;
   } {
     // Analysis stages (Portrait pipeline)
-    const analysisStages: AnalysisStage[] = ["analyzer", "deepAnalysis", "writer"];
+    const analysisStages: AnalysisStage[] = [
+      "analyzer",
+      "deepAnalysis",
+      "writer",
+    ];
     // Image generation stages
-    const imageGenStages = ["generating_prompt", "generating_image", "uploading"];
+    const imageGenStages = [
+      "generating_prompt",
+      "generating_image",
+      "uploading",
+    ];
 
     let analysisStatus: AnalysisStatus = "unknown";
     let analysisStage: AnalysisStage | undefined;
     let imageStatus: ImageStatus = "not_generated";
 
     // Determine analysisStatus
-    if (analysisStages.includes(status as AnalysisStage) || status === "generating") {
+    if (
+      analysisStages.includes(status as AnalysisStage) ||
+      status === "generating"
+    ) {
       analysisStatus = "generating";
       if (analysisStages.includes(status as AnalysisStage)) {
         analysisStage = status as AnalysisStage;
@@ -866,12 +932,13 @@ export class PortraitImageService {
     }
 
     const p = result[0];
-    const { analysisStatus, analysisStage, imageStatus } = this.deriveStatusFields(
-      p.status,
-      p.finalText,
-      p.analyzerOutput,
-      p.imageUrl
-    );
+    const { analysisStatus, analysisStage, imageStatus } =
+      this.deriveStatusFields(
+        p.status,
+        p.finalText,
+        p.analyzerOutput,
+        p.imageUrl
+      );
 
     return {
       portraitId: p.id,
@@ -993,10 +1060,7 @@ export class PortraitImageService {
       })
       .from(aiPortraits)
       .where(
-        and(
-          eq(aiPortraits.userId, userId),
-          eq(aiPortraits.status, "done")
-        )
+        and(eq(aiPortraits.userId, userId), eq(aiPortraits.status, "done"))
       )
       .orderBy(desc(aiPortraits.createdAt))
       .limit(1);
@@ -1036,7 +1100,10 @@ export class PortraitImageService {
         return userId.slice(0, 8);
       }
     } catch (error) {
-      console.warn(`[PortraitImageService] Failed to get username for user ${userId}:`, error);
+      console.warn(
+        `[PortraitImageService] Failed to get username for user ${userId}:`,
+        error
+      );
     }
 
     // Fallback to user ID if username not found

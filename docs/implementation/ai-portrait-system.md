@@ -479,12 +479,19 @@ function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
 | timeout              | 超时              |
 | api_error            | API 错误          |
 | data_incomplete      | 数据不完整        |
+| prompt_generation_error | Prompt 生成失败（生图阶段） |
+| image_generation_error | 图片生成失败（生图阶段） |
+| r2_upload_error      | R2 上传失败（生图阶段） |
 
 ### 10.2 容错策略
 
 - **阶段失败**：记录已完成阶段数据，标记失败点
 - **LLM 失败**：算法分析项正常返回，LLM 项标记失败
 - **超时恢复**：自动检测卡住状态，允许重新触发
+- **生图失败隔离**：AI 生图失败不影响已完成的 AI 分析结果展示
+  - 当 `status === "failed"` 但 `result` 存在时，前端仍显示 `ReadyState` 和所有分析结果 tabs
+  - 生图错误信息仅在 AI Portrait tab 内显示，并提供重试按钮
+  - 重试按钮只重新生成图片，不重新执行整个 AI 分析流程
 
 ---
 

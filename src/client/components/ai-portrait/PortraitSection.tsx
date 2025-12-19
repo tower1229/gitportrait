@@ -393,7 +393,7 @@ function AIPortraitTab({
   const hasImage = !!currentImageUrl;
   const isDone = hasImage || (currentStatus === "done" && currentImageUrl);
   const isFailed = currentStatus === "failed" && !hasImage;
-  const isInProgress = isGenerating || currentStatus === "generating_image" || currentStatus === "uploading";
+  const isInProgress = isGenerating || currentStatus === "generating_prompt" || currentStatus === "generating_image" || currentStatus === "uploading";
 
   // Handle generate
   const handleGenerate = useCallback(async () => {
@@ -456,8 +456,17 @@ function AIPortraitTab({
   // Generating state
   if (isInProgress) {
     const statusText: Record<string, string> = {
+      generating_prompt: t("aidraw.status.generatingPrompt", "Generating prompt..."),
       generating_image: t("aidraw.status.generating", "Generating image..."),
       uploading: t("aidraw.status.uploading", "Uploading..."),
+    };
+
+    // 计算进度条值
+    const getProgressValue = () => {
+      if (currentStatus === "uploading") return 80;
+      if (currentStatus === "generating_image") return 60;
+      if (currentStatus === "generating_prompt") return 20;
+      return 40;
     };
 
     return (
@@ -476,7 +485,7 @@ function AIPortraitTab({
         <div className="w-full max-w-xs">
           <progress
             className="progress progress-primary w-full"
-            value={currentStatus === "uploading" ? 80 : 40}
+            value={getProgressValue()}
             max="100"
           ></progress>
         </div>
@@ -866,11 +875,35 @@ export function PortraitSection({
             onRegenerate={onRegenerate}
           />
         )}
-        {status === "failed" && (
+        {/* AI 分析失败：status === "failed" 且没有 result */}
+        {status === "failed" && !result && (
           <FailedState
             error={error}
             isTriggering={isTriggering}
             onRegenerate={onRegenerate}
+          />
+        )}
+        {/* AI 生图失败但分析已完成：status === "failed" 但有 result，显示 ReadyState */}
+        {status === "failed" && result && (
+          <ReadyState
+            result={result}
+            canRegenerate={canRegenerate}
+            isPro={isPro}
+            isTriggering={isTriggering}
+            onRegenerate={onRegenerate}
+            // Data version info (PRD: AI分析配额优化与数据版本提示)
+            analysisDataVersion={analysisDataVersion}
+            currentDataVersion={currentDataVersion}
+            // AI Portrait props
+            isBriefReady={isBriefReady}
+            portraitQuota={portraitQuota}
+            isPortraitGenerating={isPortraitGenerating}
+            portraitStatus={portraitStatus}
+            portraitImageUrl={portraitImageUrl}
+            portraitError={portraitError}
+            onGenerateImage={onGenerateImage}
+            onRegenerateImage={onRegenerateImage}
+            currentPortraitId={currentPortraitId}
           />
         )}
       </div>

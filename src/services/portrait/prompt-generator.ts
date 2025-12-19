@@ -5,11 +5,15 @@
  *
  * Flow:
  * 1. 输入 AI 分析数据（finalText, portraitText, insightText, analyzerOutput）
- * 2. 调用快速响应 LLM（GPT-4o-mini）构造结构化生图 prompt
+ * 2. 调用 openai/gpt-5-nano 模型构造结构化生图 prompt
  * 3. 输出符合 Gemini 生图模型要求的 prompt
  */
 
-import type { ILLMClient, ChatMessage, AIBriefConfig } from "../llm-clients/clients";
+import type {
+  ILLMClient,
+  ChatMessage,
+  AIBriefConfig,
+} from "../llm-clients/clients";
 import { LLMClientFactory, LLMClientError } from "../llm-clients/clients";
 
 // =================================================================
@@ -60,11 +64,11 @@ export interface PromptGenerationResult {
 export interface PromptGeneratorConfig {
   /** LLM 配置 */
   llmConfig: AIBriefConfig;
-  /** 模型（默认 gpt-4o-mini） */
+  /** 模型（已强制使用 openai/gpt-5-nano，此参数将被忽略） */
   model?: string;
   /** Temperature（默认 0.7） */
   temperature?: number;
-  /** Max tokens（默认 1024） */
+  /** Max tokens（默认 2048） */
   maxTokens?: number;
 }
 
@@ -72,38 +76,9 @@ export interface PromptGeneratorConfig {
 // Constants
 // =================================================================
 
-const DEFAULT_MODEL = "gpt-4o-mini";
+const DEFAULT_MODEL = "openai/gpt-5-nano";
 const DEFAULT_TEMPERATURE = 0.7;
-const DEFAULT_MAX_TOKENS = 1024;
-
-/**
- * System Prompt - 指导 LLM 生成高质量生图 prompt
- */
-const SYSTEM_PROMPT = `你是一位专业的 AI 绘图 Prompt 工程师，擅长将开发者画像描述转化为高品质的 3D 海报生成指令。
-
-你的任务是根据开发者的 AI 分析数据，生成一份结构化的生图 Prompt。
-
-## 输出格式要求
-
-直接输出生图 Prompt，不要有任何前缀说明或 markdown 格式。Prompt 必须包含以下结构：
-
-1. **主题描述**：为这位开发者设计一张高品质的 3D 微缩场景海报
-2. **场景构思**：根据开发者特质构思一个最能体现其核心特征的场景（可以是：工作室、实验室、代码空间、数字世界等）
-3. **视觉风格**：
-   - 轴侧视角（isometric）3D 微缩模型
-   - 梦工厂动画风格，细腻、柔和的渲染
-   - 还原场景细节、人物动态、环境氛围
-4. **背景处理**：淡淡水墨晕染 + 流动光雾的虚空环境，色调雅致，有呼吸感和纵深感
-5. **底部排版**：
-   - 居中写上开发者 ID（用户名）
-   - 下方一句代表性的特征描述或座右铭
-
-## 注意事项
-
-- 根据开发者的技术栈、编程风格、活跃模式等特征来构思场景
-- 场景要有创意，能体现开发者的个性
-- 保持 Prompt 简洁但信息完整，约 200-400 字
-- 使用中文输出`;
+const DEFAULT_MAX_TOKENS = 8192; // 增加 max_tokens，流式响应可以处理更大的输出
 
 // =================================================================
 // Prompt Generator
@@ -122,7 +97,8 @@ export class PortraitPromptGenerator {
 
   constructor(config: PromptGeneratorConfig) {
     this.config = config;
-    this.model = config.model || DEFAULT_MODEL;
+    // 强制使用 gpt5-nano 模型
+    this.model = DEFAULT_MODEL;
     this.temperature = config.temperature ?? DEFAULT_TEMPERATURE;
     this.maxTokens = config.maxTokens ?? DEFAULT_MAX_TOKENS;
   }
@@ -132,39 +108,205 @@ export class PortraitPromptGenerator {
    */
   async generate(data: PortraitAnalysisData): Promise<PromptGenerationResult> {
     const startTime = Date.now();
-    console.log(`[PromptGenerator] Starting prompt generation for user: ${data.username}`);
+    console.log(
+      `[PromptGenerator] Starting prompt generation for user: ${data.username}`
+    );
+
+    // 记录输入数据摘要
+    console.log(
+      `[PromptGenerator] Input data summary: ` +
+        `finalText=${
+          data.finalText ? `exists(${data.finalText.length} chars)` : "missing"
+        }, ` +
+        `portraitText=${
+          data.portraitText
+            ? `exists(${data.portraitText.length} chars)`
+            : "missing"
+        }, ` +
+        `insightText=${
+          data.insightText
+            ? `exists(${data.insightText.length} chars)`
+            : "missing"
+        }, ` +
+        `analyzerOutput=${
+          data.analyzerOutput
+            ? `exists(${
+                typeof data.analyzerOutput === "string"
+                  ? data.analyzerOutput.length
+                  : "array"
+              })`
+            : "missing"
+        }`
+    );
 
     // 构建 User Prompt
     const userPrompt = this.buildUserPrompt(data);
+    console.log(
+      `[PromptGenerator] Built user prompt: length=${userPrompt.length}, ` +
+        `preview=${userPrompt.substring(0, 200).replace(/\n/g, " ")}...`
+    );
 
     // 调用 LLM
-    const messages: ChatMessage[] = [
-      { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: userPrompt },
-    ];
+    const messages: ChatMessage[] = [{ role: "user", content: userPrompt }];
+    console.log(
+      `[PromptGenerator] Sending request to LLM: ` +
+        `model=${this.model}, ` +
+        `temperature=${this.temperature}, ` +
+        `max_tokens=${this.maxTokens}, ` +
+        `messages_count=${messages.length}`
+    );
 
     try {
-      const response = await LLMClientFactory.executeWithFallback(
+      // 使用流式响应来获取完整内容，避免 token 限制导致内容丢失
+      let accumulatedContent = "";
+      let finalUsage: {
+        prompt_tokens: number;
+        completion_tokens: number;
+        total_tokens: number;
+      } | null = null;
+      let finalFinishReason: string | null = null;
+      let finalModel: string | null = null;
+
+      await LLMClientFactory.executeWithFallback(
         this.config.llmConfig,
         async (client: ILLMClient) => {
-          return client.chat({
+          // 使用流式响应
+          for await (const chunk of client.chatStream({
             messages,
             model: this.model,
             temperature: this.temperature,
             max_tokens: this.maxTokens,
-          });
+          })) {
+            // 累积内容（流式响应使用 delta.content）
+            if (chunk.choices && chunk.choices.length > 0) {
+              const content = chunk.choices[0]?.delta?.content;
+              if (content) {
+                accumulatedContent += content;
+              }
+            }
+
+            // 记录 usage 信息（最后一个 chunk 通常包含完整的 usage）
+            if (chunk.usage) {
+              finalUsage = {
+                prompt_tokens: chunk.usage.prompt_tokens || 0,
+                completion_tokens: chunk.usage.completion_tokens || 0,
+                total_tokens: chunk.usage.total_tokens || 0,
+              };
+            }
+
+            // 记录 finish_reason（最后一个 chunk 包含）
+            if (chunk.choices && chunk.choices.length > 0) {
+              const finishReason = chunk.choices[0]?.finish_reason;
+              if (finishReason) {
+                finalFinishReason = finishReason;
+              }
+            }
+
+            // 记录 model
+            if (chunk.model) {
+              finalModel = chunk.model;
+            }
+          }
         }
       );
 
-      const generatedPrompt = response.choices[0]?.message?.content?.trim();
+      // 构建响应对象（兼容原有代码）
+      const response = {
+        choices: [
+          {
+            message: {
+              content: accumulatedContent,
+              role: "assistant",
+            },
+            finish_reason: finalFinishReason || null,
+          },
+        ],
+        usage: finalUsage || {
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          total_tokens: 0,
+        },
+        model: finalModel || this.model,
+      };
+
+      // 记录响应结构
+      console.log(
+        `[PromptGenerator] LLM response received: ` +
+          `model=${response.model || "unknown"}, ` +
+          `choices_count=${response.choices?.length || 0}, ` +
+          `usage=${JSON.stringify(response.usage || {})}`
+      );
+
+      // 详细记录 choices 内容
+      if (response.choices && response.choices.length > 0) {
+        response.choices.forEach((choice, index) => {
+          console.log(
+            `[PromptGenerator] Choice ${index}: ` +
+              `finish_reason=${choice.finish_reason || "unknown"}, ` +
+              `message_role=${choice.message?.role || "unknown"}, ` +
+              `content_length=${choice.message?.content?.length || 0}, ` +
+              `content_preview=${
+                choice.message?.content?.substring(0, 100) || "empty"
+              }...`
+          );
+        });
+      } else {
+        console.warn(
+          `[PromptGenerator] No choices in response: ${JSON.stringify(
+            response
+          )}`
+        );
+      }
+
+      const choice = response.choices[0];
+      const generatedPrompt = choice?.message?.content?.trim();
+
+      // 检查是否因为 token 限制导致截断
+      if (choice?.finish_reason === "length") {
+        console.warn(
+          `[PromptGenerator] Response truncated due to token limit: ` +
+            `max_tokens=${this.maxTokens}, ` +
+            `completion_tokens=${response.usage?.completion_tokens || 0}, ` +
+            `content_length=${generatedPrompt?.length || 0}`
+        );
+
+        // 如果 content 为空但 completion_tokens > 0，说明可能是 API 问题
+        if (!generatedPrompt && (response.usage?.completion_tokens || 0) > 0) {
+          throw new Error(
+            `Response was truncated at token limit (${this.maxTokens}), but content is empty. ` +
+              `This may indicate an API issue. Please try reducing prompt length or increasing max_tokens.`
+          );
+        }
+
+        // 如果有部分内容，至少返回它
+        if (generatedPrompt) {
+          console.warn(
+            `[PromptGenerator] Returning truncated response (${generatedPrompt.length} chars). ` +
+              `Consider increasing max_tokens or reducing input prompt length.`
+          );
+        }
+      }
+
       if (!generatedPrompt) {
-        throw new Error("LLM returned empty response");
+        console.error(
+          `[PromptGenerator] Empty response detected: ` +
+            `response=${JSON.stringify(response)}, ` +
+            `choices[0]=${JSON.stringify(choice)}, ` +
+            `message=${JSON.stringify(choice?.message)}, ` +
+            `finish_reason=${choice?.finish_reason}`
+        );
+        throw new Error(
+          `LLM returned empty response. ` +
+            `Finish reason: ${choice?.finish_reason || "unknown"}, ` +
+            `Completion tokens: ${response.usage?.completion_tokens || 0}`
+        );
       }
 
       const processingTime = Date.now() - startTime;
       console.log(
         `[PromptGenerator] Prompt generated successfully in ${processingTime}ms, ` +
-        `tokens: ${response.usage?.total_tokens || "N/A"}`
+          `tokens: ${response.usage?.total_tokens || "N/A"}, ` +
+          `prompt_length=${generatedPrompt.length}`
       );
 
       return {
@@ -173,14 +315,20 @@ export class PortraitPromptGenerator {
         model: response.model || this.model,
       };
     } catch (error) {
-      console.error("[PromptGenerator] Failed to generate prompt:", error);
+      console.error(
+        `[PromptGenerator] Failed to generate prompt: ` +
+          `error=${error instanceof Error ? error.message : String(error)}, ` +
+          `stack=${error instanceof Error ? error.stack : "N/A"}`
+      );
 
       if (error instanceof LLMClientError) {
         throw error;
       }
 
       throw new LLMClientError(
-        `Prompt generation failed: ${error instanceof Error ? error.message : "Unknown error"}`,
+        `Prompt generation failed: ${
+          error instanceof Error ? error.message : "Unknown error"
+        }`,
         this.config.llmConfig.llm.provider,
         "prompt_generation_error",
         false
@@ -194,46 +342,64 @@ export class PortraitPromptGenerator {
   private buildUserPrompt(data: PortraitAnalysisData): string {
     const parts: string[] = [];
 
-    // 基本信息
-    parts.push(`## 开发者信息`);
-    parts.push(`- 用户名：${data.username}`);
+    parts.push(
+      `我有一份对 GitHub 用户 ${data.username} 的分析数据，包含分析、凝视、洞察、画像四部分内容，请认真阅读这份数据，并利用你的知识库检索与该用户有相似之处的电影角色，并基于相关信息填充给出的prompt 文本模板，最终将填充了信息的prompt输出。`
+    );
 
-    // AI 最终文案
+    parts.push(`\n-------------\n`);
+
+    // 最终画像
     if (data.finalText) {
-      parts.push(`\n## 开发者画像描述`);
+      parts.push(`【最终画像】`);
       parts.push(data.finalText);
+      parts.push(`\n`);
     }
 
-    // 凝视画像（更详细的人物分析）
+    // 凝视
     if (data.portraitText) {
-      parts.push(`\n## 深度画像分析`);
+      parts.push(`【凝视】`);
       parts.push(data.portraitText);
+      parts.push(`\n`);
     }
 
-    // 洞见分析（数据洞察）
+    // 洞察
     if (data.insightText) {
-      parts.push(`\n## 数据洞见`);
+      parts.push(`【洞察】`);
       parts.push(data.insightText);
+      parts.push(`\n`);
     }
 
-    // 结构化分析项（提取关键特征）
-    const keyFeatures = this.extractKeyFeatures(data.analyzerOutput);
-    if (keyFeatures.length > 0) {
-      parts.push(`\n## 关键特征`);
-      parts.push(keyFeatures.join("\n"));
+    // 分析
+    const analyzerText = this.formatAnalyzerOutput(data.analyzerOutput);
+    if (analyzerText) {
+      parts.push(`【分析】`);
+      parts.push(analyzerText);
+      parts.push(`\n`);
     }
 
-    parts.push(`\n请根据以上信息，生成一份高品质的 3D 海报生图 Prompt。`);
+    parts.push(`--------------\n`);
+
+    // Prompt 模板
+    parts.push(`【prompt 模板】`);
+    parts.push(`请为电影《xxx》中的著名角色【yyy】设计一张高品质的3D 竖版海报，需要先检索影视剧/小说信息和著名的片段场景。
+
+首先，请利用你的知识库检索这个电影的内容，找出一个包含目标角色的最具代表性的名场面或核心地点。在画面中央，将这个场景构建为一个精致的轴侧视角3D微缩模型。风格要采用梦工厂动画那种细腻、柔和的渲染风格。你需要还原当时的建筑细节、人物动态以及环境氛围，无论是暴风雨还是宁静的午后，都要自然地融合在模型的光影里。
+
+关于背景，不要使用简单的纯白底。请在模型周围营造一种带有淡淡水墨晕染和流动光雾的虚空环境，色调雅致，让画面看起来有呼吸感和纵深感，衬托出中央模型的珍贵。
+
+最后是底部的排版，请生成中文文字。居中写上角色最广为人知的称谓， 并用冒号拼接字符"${data.username}"，字体要有与原著风格匹配的设计感。在称谓下方，自动检索并排版一句原著中关于该角色的经典描写或台词，字体使用优雅的衬线体。整体布局要像一个高级的博物馆藏品铭牌那样精致平衡。`);
 
     return parts.join("\n");
   }
 
   /**
-   * 从分析结果中提取关键特征
+   * 格式化分析输出
    */
-  private extractKeyFeatures(analyzerOutput?: string | AnalysisItem[]): string[] {
+  private formatAnalyzerOutput(
+    analyzerOutput?: string | AnalysisItem[]
+  ): string {
     if (!analyzerOutput) {
-      return [];
+      return "";
     }
 
     let items: AnalysisItem[];
@@ -242,55 +408,26 @@ export class PortraitPromptGenerator {
       try {
         items = JSON.parse(analyzerOutput);
       } catch {
-        return [];
+        return analyzerOutput;
       }
     } else {
       items = analyzerOutput;
     }
 
     if (!Array.isArray(items)) {
-      return [];
+      return typeof analyzerOutput === "string" ? analyzerOutput : "";
     }
 
-    // 提取关键特征
-    const features: string[] = [];
-    const keyNames = [
-      "project_type",
-      "tech_stack_list",
-      "active_hours",
-      "commit_activity_type",
-      "language_diversity",
-    ];
-
-    for (const item of items) {
-      if (keyNames.includes(item.name) && item.value) {
-        const label = this.getFeatureLabel(item.name);
-        features.push(`- ${label}：${item.value}`);
-      }
-    }
-
-    return features;
-  }
-
-  /**
-   * 获取特征标签
-   */
-  private getFeatureLabel(name: string): string {
-    const labels: Record<string, string> = {
-      project_type: "项目类型",
-      tech_stack_list: "技术栈",
-      active_hours: "活跃时段",
-      commit_activity_type: "提交模式",
-      language_diversity: "语言多样性",
-    };
-    return labels[name] || name;
+    // 格式化分析项
+    return items.map((item) => `${item.name}: ${item.value}`).join("\n");
   }
 }
 
 /**
  * 创建 Prompt Generator 实例
  */
-export function createPromptGenerator(config: PromptGeneratorConfig): PortraitPromptGenerator {
+export function createPromptGenerator(
+  config: PromptGeneratorConfig
+): PortraitPromptGenerator {
   return new PortraitPromptGenerator(config);
 }
-
