@@ -241,45 +241,111 @@ export function Settings() {
               </div>
             </div>
           </div>
-
-          {/* Privacy Section */}
+          {/* Usage & Quota Section - PRD: GitHub数据版本管理与配额体系 */}
           <div className="card bg-base-200 border-dashed-neutral">
             <div className="card-body">
               <div className="flex items-center gap-2 mb-4">
-                <Shield className="w-5 h-5 text-primary" />
-                <h2 className="card-title">{t("settings.privacy.title")}</h2>
+                <Database className="w-5 h-5 text-primary" />
+                <h2 className="card-title">{t("settings.quota.title")}</h2>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div className="flex-1">
-                  <p className="font-medium flex items-center gap-2">
-                    {settings?.leaderboardVisible ? (
-                      <Eye className="w-4 h-4" />
-                    ) : (
-                      <EyeOff className="w-4 h-4" />
-                    )}
-                    {t("settings.privacy.leaderboardVisibility")}
-                  </p>
-                  <p className="text-base-content/70 text-sm mt-1">
-                    {t("settings.privacy.leaderboardDescription")}
-                  </p>
+              <div className="space-y-4">
+                {/* GitHub Data Refresh Quota */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="flex-1">
+                    <p className="font-medium">
+                      {i18n.language.startsWith("zh") ? "GitHub 数据刷新" : "GitHub Data Refresh"}
+                    </p>
+                    <p className="text-base-content/70 text-sm">
+                      {isPro
+                        ? i18n.language.startsWith("zh")
+                          ? "Pro 用户每天可刷新 1 次"
+                          : "Pro users can refresh once per day"
+                        : i18n.language.startsWith("zh")
+                          ? "需要 Pro 订阅"
+                          : "Pro subscription required"}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-mono text-sm">
+                      {isPro ? "1/day" : "—"}
+                    </span>
+                  </div>
                 </div>
-                <label className="label cursor-pointer gap-2">
-                  <span className="label-text">
-                    {settings?.leaderboardVisible
-                      ? t("settings.privacy.visible")
-                      : t("settings.privacy.hidden")}
-                  </span>
-                  <input
-                    type="checkbox"
-                    className="toggle toggle-primary"
-                    checked={settings?.leaderboardVisible ?? true}
-                    onChange={(e) =>
-                      handleToggle("leaderboardVisible", e.target.checked)
-                    }
-                    disabled={isSaving}
-                  />
-                </label>
+
+                <div className="divider my-2"></div>
+
+                {/* AI Analysis Quota */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="flex-1">
+                    <p className="font-medium">{t("settings.quota.aiAnalysis")}</p>
+                    <p className="text-base-content/70 text-sm">
+                      {isPro
+                        ? t("settings.quota.proQuotaDesc")
+                        : t("settings.quota.freeQuotaDesc")}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    {quotaLoading ? (
+                      <span className="text-sm text-base-content/50">...</span>
+                    ) : quotaData?.aiAnalysis ? (
+                      <span className="font-mono text-sm">
+                        {isPro
+                          ? `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} lifetime, ${quotaData.aiAnalysis.monthlyUsed}/${quotaData.aiAnalysis.monthlyTotal}/mo`
+                          : `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} lifetime`}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-sm">
+                        {isPro ? "3 + 30/mo" : "3 lifetime"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="divider my-2"></div>
+
+                {/* AI Portrait Quota */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="flex-1">
+                    <p className="font-medium">{t("settings.quota.aiPortrait")}</p>
+                    <p className="text-base-content/70 text-sm">
+                      {isPro
+                        ? t("settings.quota.proQuotaDesc")
+                        : t("settings.quota.freeQuotaDesc")}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    {quotaLoading ? (
+                      <span className="text-sm text-base-content/50">...</span>
+                    ) : quotaData?.aiPortrait ? (
+                      <span className="font-mono text-sm">
+                        {isPro
+                          ? `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} lifetime, ${quotaData.aiPortrait.monthlyUsed}/${quotaData.aiPortrait.monthlyTotal}/mo`
+                          : `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} lifetime`}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-sm">
+                        {isPro ? "3 + 30/mo" : "3 lifetime"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Upgrade CTA for Free users */}
+                {!isPro && (
+                  <>
+                    <div className="divider my-2"></div>
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                      <p className="text-sm text-base-content/70">
+                        {t("settings.quota.upgradeHint")}
+                      </p>
+                      <Link to="/subscription" className="btn btn-primary btn-sm gap-2">
+                        <Crown className="w-4 h-4" />
+                        {t("cta.upgradePro")}
+                      </Link>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -414,111 +480,44 @@ export function Settings() {
             </div>
           </div>
 
-          {/* Usage & Quota Section - PRD: GitHub数据版本管理与配额体系 */}
+          {/* Privacy Section */}
           <div className="card bg-base-200 border-dashed-neutral">
             <div className="card-body">
               <div className="flex items-center gap-2 mb-4">
-                <Database className="w-5 h-5 text-primary" />
-                <h2 className="card-title">{t("settings.quota.title")}</h2>
+                <Shield className="w-5 h-5 text-primary" />
+                <h2 className="card-title">{t("settings.privacy.title")}</h2>
               </div>
 
-              <div className="space-y-4">
-                {/* GitHub Data Refresh Quota */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div className="flex-1">
-                    <p className="font-medium">
-                      {i18n.language.startsWith("zh") ? "GitHub 数据刷新" : "GitHub Data Refresh"}
-                    </p>
-                    <p className="text-base-content/70 text-sm">
-                      {isPro
-                        ? i18n.language.startsWith("zh")
-                          ? "Pro 用户每天可刷新 1 次"
-                          : "Pro users can refresh once per day"
-                        : i18n.language.startsWith("zh")
-                          ? "需要 Pro 订阅"
-                          : "Pro subscription required"}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-mono text-sm">
-                      {isPro ? "1/day" : "—"}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="divider my-2"></div>
-
-                {/* AI Analysis Quota */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div className="flex-1">
-                    <p className="font-medium">{t("settings.quota.aiAnalysis")}</p>
-                    <p className="text-base-content/70 text-sm">
-                      {isPro
-                        ? t("settings.quota.proQuotaDesc")
-                        : t("settings.quota.freeQuotaDesc")}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    {quotaLoading ? (
-                      <span className="text-sm text-base-content/50">...</span>
-                    ) : quotaData?.aiAnalysis ? (
-                      <span className="font-mono text-sm">
-                        {isPro
-                          ? `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} lifetime, ${quotaData.aiAnalysis.monthlyUsed}/${quotaData.aiAnalysis.monthlyTotal}/mo`
-                          : `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} lifetime`}
-                      </span>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex-1">
+                  <p className="font-medium flex items-center gap-2">
+                    {settings?.leaderboardVisible ? (
+                      <Eye className="w-4 h-4" />
                     ) : (
-                      <span className="font-mono text-sm">
-                        {isPro ? "3 + 30/mo" : "3 lifetime"}
-                      </span>
+                      <EyeOff className="w-4 h-4" />
                     )}
-                  </div>
+                    {t("settings.privacy.leaderboardVisibility")}
+                  </p>
+                  <p className="text-base-content/70 text-sm mt-1">
+                    {t("settings.privacy.leaderboardDescription")}
+                  </p>
                 </div>
-
-                <div className="divider my-2"></div>
-
-                {/* AI Portrait Quota */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div className="flex-1">
-                    <p className="font-medium">{t("settings.quota.aiPortrait")}</p>
-                    <p className="text-base-content/70 text-sm">
-                      {isPro
-                        ? t("settings.quota.proQuotaDesc")
-                        : t("settings.quota.freeQuotaDesc")}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    {quotaLoading ? (
-                      <span className="text-sm text-base-content/50">...</span>
-                    ) : quotaData?.aiPortrait ? (
-                      <span className="font-mono text-sm">
-                        {isPro
-                          ? `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} lifetime, ${quotaData.aiPortrait.monthlyUsed}/${quotaData.aiPortrait.monthlyTotal}/mo`
-                          : `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} lifetime`}
-                      </span>
-                    ) : (
-                      <span className="font-mono text-sm">
-                        {isPro ? "3 + 30/mo" : "3 lifetime"}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Upgrade CTA for Free users */}
-                {!isPro && (
-                  <>
-                    <div className="divider my-2"></div>
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                      <p className="text-sm text-base-content/70">
-                        {t("settings.quota.upgradeHint")}
-                      </p>
-                      <Link to="/subscription" className="btn btn-primary btn-sm gap-2">
-                        <Crown className="w-4 h-4" />
-                        {t("cta.upgradePro")}
-                      </Link>
-                    </div>
-                  </>
-                )}
+                <label className="label cursor-pointer gap-2">
+                  <span className="label-text">
+                    {settings?.leaderboardVisible
+                      ? t("settings.privacy.visible")
+                      : t("settings.privacy.hidden")}
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="toggle toggle-primary"
+                    checked={settings?.leaderboardVisible ?? true}
+                    onChange={(e) =>
+                      handleToggle("leaderboardVisible", e.target.checked)
+                    }
+                    disabled={isSaving}
+                  />
+                </label>
               </div>
             </div>
           </div>
