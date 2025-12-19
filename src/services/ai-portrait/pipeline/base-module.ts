@@ -191,6 +191,26 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
   }
 
   /**
+   * Report progress with custom stage
+   * Allows submodules to report progress for different stages (e.g., DeepAnalysis reporting insight and gaze separately)
+   */
+  protected reportProgressWithStage(
+    stage: PortraitPipelineStage,
+    progress: number,
+    message?: string,
+    data?: unknown
+  ): void {
+    if (this.onProgress) {
+      this.onProgress({
+        stage,
+        progress,
+        message,
+        data,
+      });
+    }
+  }
+
+  /**
    * Get module name
    */
   getName(): string {

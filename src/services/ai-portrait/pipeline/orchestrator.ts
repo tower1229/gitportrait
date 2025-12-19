@@ -1,10 +1,11 @@
 /**
  * Portrait Pipeline Orchestrator
  *
- * 协调三阶段 AI Portrait 生成流水线：
- * 1. Analyzer -> 12项结构化分析
- * 2. DeepAnalysis -> 洞见 + 凝视双步骤
- * 3. Writer -> 机灵鬼角色文案生成
+ * 协调四阶段 AI Portrait 生成流水线：
+ * 1. Analyzer -> 12项结构化分析 (0-25%)
+ * 2. Insight -> 洞见分析 (25-50%)
+ * 3. Gaze -> 凝视分析 (50-75%)
+ * 4. Writer -> 机灵鬼角色文案生成 (75-100%)
  */
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
@@ -16,6 +17,7 @@ import type {
   PortraitDeepAnalysisOutput,
   PortraitWriterOutput,
 } from "./types";
+import type { PortraitPipelineStage } from "@/shared/types/ai/portrait";
 import { PortraitAnalyzerModule } from "./analyzer";
 import { PortraitDeepAnalysisModule } from "./deep-analysis";
 import { PortraitWriterModule } from "./writer";
@@ -23,7 +25,7 @@ import { PortraitWriterModule } from "./writer";
 /**
  * Portrait Pipeline Orchestrator
  *
- * 执行三阶段流水线，按顺序传递数据，
+ * 执行四阶段流水线，按顺序传递数据，
  * 报告进度，处理错误。
  */
 export class PortraitOrchestrator {
@@ -49,7 +51,7 @@ export class PortraitOrchestrator {
     console.log(`[PortraitOrchestrator] Starting pipeline execution...`);
 
     try {
-      // Stage 1: Analyzer
+      // Stage 1: Analyzer (0-25%)
       console.log(`[PortraitOrchestrator] Stage 1: Starting Analyzer...`);
       this.reportProgress("analyzer", 0, "Starting analysis...");
       const analyzerResult = await this.runAnalyzer(input);
@@ -62,27 +64,27 @@ export class PortraitOrchestrator {
         return this.createFailedOutput("Analyzer stage failed", startTime, "analyzer");
       }
 
-      // Stage 2: DeepAnalysis
-      console.log(`[PortraitOrchestrator] Stage 2: Starting DeepAnalysis...`);
-      this.reportProgress("deepAnalysis", 0, "Starting deep analysis...");
+      // Stage 2 & 3: Insight and Gaze (25-75%)
+      // DeepAnalysis 模块内部会分别报告 insight 和 gaze 阶段
+      console.log(`[PortraitOrchestrator] Stage 2-3: Starting Insight and Gaze analysis...`);
       const deepAnalysisResult = await this.runDeepAnalysis(input, analyzerResult);
       console.log(
-        `[PortraitOrchestrator] Stage 2: DeepAnalysis completed`,
+        `[PortraitOrchestrator] Stage 2-3: Insight and Gaze completed`,
         deepAnalysisResult ? "success" : "failed"
       );
 
       if (!deepAnalysisResult) {
-        return this.createFailedOutput("DeepAnalysis stage failed", startTime, "deepAnalysis", {
+        return this.createFailedOutput("DeepAnalysis stage failed", startTime, "gaze", {
           analyzer: analyzerResult,
         });
       }
 
-      // Stage 3: Writer
-      console.log(`[PortraitOrchestrator] Stage 3: Starting Writer...`);
-      this.reportProgress("writer", 0, "Starting creative writing...");
+      // Stage 4: Writer (75-100%)
+      console.log(`[PortraitOrchestrator] Stage 4: Starting Writer...`);
+      this.reportProgress("writer", 75, "Starting creative writing...");
       const writerResult = await this.runWriter(input, deepAnalysisResult);
       console.log(
-        `[PortraitOrchestrator] Stage 3: Writer completed`,
+        `[PortraitOrchestrator] Stage 4: Writer completed`,
         writerResult ? "success" : "failed"
       );
 
@@ -113,7 +115,7 @@ export class PortraitOrchestrator {
   }
 
   /**
-   * 运行 Analyzer 阶段
+   * 运行 Analyzer 阶段 (0-25%)
    */
   private async runAnalyzer(
     input: PortraitPipelineInput
@@ -122,10 +124,10 @@ export class PortraitOrchestrator {
 
     if (this.onProgress) {
       analyzer.setProgressCallback((progress) => {
-        // Scale progress to 0-33 range
+        // Scale progress to 0-25 range
         this.reportProgress(
           "analyzer",
-          Math.round(progress.progress * 0.33),
+          Math.round(progress.progress * 0.25),
           progress.message
         );
       });
@@ -138,12 +140,13 @@ export class PortraitOrchestrator {
       return null;
     }
 
-    this.reportProgress("analyzer", 33, "Analysis complete");
+    this.reportProgress("analyzer", 25, "Analysis complete");
     return result.data;
   }
 
   /**
-   * 运行 DeepAnalysis 阶段
+   * 运行 DeepAnalysis 阶段 (包含 Insight 和 Gaze，25-75%)
+   * DeepAnalysis 模块内部会分别报告 insight 和 gaze 阶段
    */
   private async runDeepAnalysis(
     input: PortraitPipelineInput,
@@ -153,12 +156,26 @@ export class PortraitOrchestrator {
 
     if (this.onProgress) {
       deepAnalysis.setProgressCallback((progress) => {
-        // Scale progress to 33-66 range
-        this.reportProgress(
-          "deepAnalysis",
-          33 + Math.round(progress.progress * 0.33),
-          progress.message
-        );
+        // DeepAnalysis 模块会分别报告 insight 和 gaze 阶段
+        // 需要将进度映射到 25-75% 范围
+        let mappedProgress: number;
+        let mappedStage: PortraitPipelineStage;
+
+        if (progress.stage === "insight") {
+          // Insight 阶段：25-50%
+          mappedProgress = 25 + Math.round(progress.progress * 0.25);
+          mappedStage = "insight";
+        } else if (progress.stage === "gaze") {
+          // Gaze 阶段：50-75%
+          mappedProgress = 50 + Math.round(progress.progress * 0.25);
+          mappedStage = "gaze";
+        } else {
+          // 兜底：使用原始进度和阶段
+          mappedProgress = 25 + Math.round(progress.progress * 0.5);
+          mappedStage = progress.stage;
+        }
+
+        this.reportProgress(mappedStage, mappedProgress, progress.message);
       });
     }
 
@@ -172,12 +189,13 @@ export class PortraitOrchestrator {
       return null;
     }
 
-    this.reportProgress("deepAnalysis", 66, "Deep analysis complete");
+    // Gaze 阶段完成时，进度应该是 75%
+    this.reportProgress("gaze", 75, "Deep analysis complete");
     return result.data;
   }
 
   /**
-   * 运行 Writer 阶段
+   * 运行 Writer 阶段 (75-100%)
    */
   private async runWriter(
     input: PortraitPipelineInput,
@@ -187,10 +205,10 @@ export class PortraitOrchestrator {
 
     if (this.onProgress) {
       writer.setProgressCallback((progress) => {
-        // Scale progress to 66-100 range
+        // Scale progress to 75-100 range
         this.reportProgress(
           "writer",
-          66 + Math.round(progress.progress * 0.34),
+          75 + Math.round(progress.progress * 0.25),
           progress.message
         );
       });
@@ -214,7 +232,7 @@ export class PortraitOrchestrator {
    * 报告进度
    */
   private reportProgress(
-    stage: "analyzer" | "deepAnalysis" | "writer",
+    stage: PortraitPipelineStage,
     progress: number,
     message?: string
   ): void {
@@ -233,7 +251,7 @@ export class PortraitOrchestrator {
   private createFailedOutput(
     error: string,
     startTime: number,
-    failedStage?: "analyzer" | "deepAnalysis" | "writer",
+    failedStage?: PortraitPipelineStage,
     partialResults?: {
       analyzer?: PortraitAnalyzerOutput;
       deepAnalysis?: PortraitDeepAnalysisOutput;

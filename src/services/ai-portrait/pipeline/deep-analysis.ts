@@ -1,9 +1,11 @@
 /**
  * Portrait DeepAnalysis Module
  *
- * 第二阶段：深度分析
+ * 包含两个独立阶段：
  * - 洞见分析（Insight）：基于 12 项分析结果识别模式
  * - 凝视分析（Gaze）：基于洞见生成人物画像
+ *
+ * 注意：此模块内部执行两个阶段，但分别报告为 "insight" 和 "gaze" 阶段
  */
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
@@ -23,16 +25,17 @@ import {
 /**
  * Portrait DeepAnalysis Module
  *
- * 执行双步骤深度分析：
- * 1. 洞见分析 - 从 12 项分析数据中发现模式和特征
- * 2. 凝视分析 - 基于洞见生成深度人物画像
+ * 执行双步骤深度分析，分别报告为独立阶段：
+ * 1. 洞见分析（insight 阶段）- 从 12 项分析数据中发现模式和特征
+ * 2. 凝视分析（gaze 阶段）- 基于洞见生成深度人物画像
  */
 export class PortraitDeepAnalysisModule extends PortraitBaseModule<
   DeepAnalysisInput,
   PortraitDeepAnalysisOutput
 > {
   constructor(client: ILLMClient) {
-    super("Portrait DeepAnalysis", "deepAnalysis", client);
+    // 使用 "insight" 作为默认阶段，但实际会通过 reportProgressWithStage 报告不同阶段
+    super("Portrait DeepAnalysis", "insight", client);
   }
 
   protected async process(
@@ -46,21 +49,15 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
       throw new Error("No analyzer output available for deep analysis");
     }
 
-    this.reportProgress(5, "Starting insight analysis...");
-
-    // Step 1: 洞见分析
+    // Step 1: 洞见分析（报告为 insight 阶段）
     const insightStartTime = Date.now();
     const insightText = await this.runInsightAnalysis(analyzerOutput.content);
     const insightProcessingTime = Date.now() - insightStartTime;
 
-    this.reportProgress(50, "Starting gaze analysis...");
-
-    // Step 2: 凝视分析
+    // Step 2: 凝视分析（报告为 gaze 阶段）
     const gazeStartTime = Date.now();
     const portraitText = await this.runGazeAnalysis(insightText);
     const gazeProcessingTime = Date.now() - gazeStartTime;
-
-    this.reportProgress(90, "Finalizing deep analysis...");
 
     // 计算置信度
     const insightConfidence = this.calculateConfidence(insightText);
@@ -90,8 +87,11 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
 
   /**
    * 执行洞见分析
+   * 报告为 "insight" 阶段
    */
   private async runInsightAnalysis(analysisItems: any[]): Promise<string> {
+    this.reportProgressWithStage("insight", 5, "Starting insight analysis...");
+
     const userPrompt = buildInsightUserPrompt(analysisItems);
 
     const response = await this.callLLMForText({
@@ -108,13 +108,17 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
       throw new Error("Insight analysis produced insufficient output");
     }
 
+    this.reportProgressWithStage("insight", 100, "Insight analysis complete");
     return response;
   }
 
   /**
    * 执行凝视分析
+   * 报告为 "gaze" 阶段
    */
   private async runGazeAnalysis(insightText: string): Promise<string> {
+    this.reportProgressWithStage("gaze", 5, "Starting gaze analysis...");
+
     const userPrompt = buildGazeUserPrompt(insightText);
 
     const response = await this.callLLMForText({
@@ -131,6 +135,7 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
       throw new Error("Gaze analysis produced insufficient output");
     }
 
+    this.reportProgressWithStage("gaze", 100, "Gaze analysis complete");
     return response;
   }
 

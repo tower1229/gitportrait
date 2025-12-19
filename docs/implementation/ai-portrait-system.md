@@ -2,19 +2,19 @@
 
 | 字段    | 值          |
 | ------- | ----------- |
-| Version | 1.1         |
-| Date    | 2025-12-17  |
+| Version | 1.2         |
+| Date    | 2025-01-20  |
 | Status  | Implemented |
 
 ---
 
 ## 1. 系统概述
 
-AI Portrait 是 GitPortrait v2 的核心功能，通过三阶段 AI 流水线分析 GitHub 开发者画像，生成个性化的开发者描述文案。
+AI Portrait 是 GitPortrait v2 的核心功能，通过四阶段 AI 流水线分析 GitHub 开发者画像，生成个性化的开发者描述文案。
 
 ### 1.1 核心特性
 
-- **三阶段流水线**：Analyzer → DeepAnalysis → Writer
+- **四阶段流水线**：Analyzer → Insight → Gaze → Writer
 - **12 项结构化分析**：10 项算法分析 + 2 项 LLM 分析
 - **双语支持**：中文/英文输出
 - **渐进式展示**：摘要 → 详情展开
@@ -28,9 +28,10 @@ flowchart TB
         A2[ExtendedData] --> B2[GitHub扩展数据]
     end
 
-    subgraph Pipeline["三阶段流水线"]
-        C1[Analyzer\n12项结构化分析] --> C2[DeepAnalysis\n洞见+凝视]
-        C2 --> C3[Writer\n机灵鬼文案]
+    subgraph Pipeline["四阶段流水线"]
+        C1[Analyzer\n12项结构化分析\n0-25%] --> C2[Insight\n洞见分析\n25-50%]
+        C2 --> C3[Gaze\n凝视分析\n50-75%]
+        C3 --> C4[Writer\n机灵鬼文案\n75-100%]
     end
 
     subgraph Output["输出结果"]
@@ -52,9 +53,8 @@ flowchart TB
 
 **文件位置**：`src/shared/types/ai/portrait.ts`
 
-```typescript
 // Pipeline 阶段
-type PortraitPipelineStage = "analyzer" | "deepAnalysis" | "writer";
+type PortraitPipelineStage = "analyzer" | "insight" | "gaze" | "writer";
 
 // 分析项名称（12项）
 type AnalysisItemName =
@@ -185,51 +185,56 @@ src/services/ai-portrait/
 | commit_sentiment | commits.message   | 情感风格描述    |
 | tech_stack_list  | techStackAnalysis | 技术栈数组 JSON |
 
-### 4.3 DeepAnalysis 模块
+### 4.3 Insight 模块（阶段 2）
 
-**功能**：双步骤深度分析
+**功能**：洞见分析
 
-1. **洞见分析（Insight）**
+- 输入：12 项分析结果
+- 角色：模式识别者
+- 输出：洞见文本（500-2000 字符）
+- 进度范围：25-50%
 
-   - 输入：12 项分析结果
-   - 角色：模式识别者
-   - 输出：洞见文本（500-2000 字符）
+### 4.4 Gaze 模块（阶段 3）
 
-2. **凝视分析（Gaze）**
-   - 输入：洞见文本
-   - 角色：行为解码者
-   - 输出：人物画像（500-2000 字符）
+**功能**：凝视分析
 
-### 4.4 Writer 模块
+- 输入：洞见文本
+- 角色：行为解码者
+- 输出：人物画像（500-2000 字符）
+- 进度范围：50-75%
+
+### 4.5 Writer 模块（阶段 4）
 
 **功能**：机灵鬼角色文案生成
 
 - 输入：凝视画像文本
 - 角色：Lisp 风格机灵鬼
 - 输出：无主语复杂长句（100-500 字符）
+- 进度范围：75-100%
 - **注意**：Writer 输出即为最终文案（finalText）
 
 ---
 
-## 4.5 状态机与阶段映射（重要）
+## 4.6 状态机与阶段映射（重要）
 
 本系统有两套"状态概念"，需要区分：
 
 1. **数据库内部状态（`ai_portraits.status`）**：用于记录真实执行阶段，便于 UI 展示与排障
 2. **对外 API 状态（`GET /api/ai/portrait/status` 的 `status` 字段）**：为保持兼容性，对外仍使用简化的 `generating/done/failed/null`
 
-### 4.5.1 数据库内部状态（`ai_portraits.status`）
+### 4.6.1 数据库内部状态（`ai_portraits.status`）
 
 目前实际可能出现的值（与代码一致）：
 
-- **生成阶段**：`analyzer` → `deepAnalysis` → `writer`
+- **生成阶段**：`analyzer` → `insight` → `gaze` → `writer`
 - **生成中兜底**：`generating`（历史/兼容/兜底）
+- **向后兼容**：`deepAnalysis`（旧数据，自动映射为 `insight`）
 - **完成/失败**：`done` / `failed`
 - **图像生成链路（PRD-06）**：`ready_prompt` / `generating_prompt` / `generating_image` / `uploading`
 
-> 说明：本次 Portrait 文案生成会在创建记录时将 `status` 置为 `analyzer`，并在阶段切换时更新为 `deepAnalysis/writer`，最终成功写入 `done`。
+> 说明：本次 Portrait 文案生成会在创建记录时将 `status` 置为 `analyzer`，并在阶段切换时更新为 `insight/gaze/writer`，最终成功写入 `done`。
 
-### 4.5.2 对外 API 状态与 `stage` 字段
+### 4.6.2 对外 API 状态与 `stage` 字段
 
 `GET /api/ai/portrait/status` 的对外口径：
 
@@ -237,11 +242,11 @@ src/services/ai-portrait/
 - `status: done`：已完成（可返回 `finalText` 等）
 - `status: failed`：失败（可返回 `error`）
 - `status: generating`：生成中（包含两种情况）
-  - 内部处于 `analyzer/deepAnalysis/writer/generating/ready_prompt/generating_image/...`
+  - 内部处于 `analyzer/insight/gaze/writer/generating/ready_prompt/generating_image/...`
 
-当且仅当内部状态是 Portrait 三阶段之一时，对外会额外返回：
+当且仅当内部状态是 Portrait 四阶段之一时，对外会额外返回：
 
-- `stage?: "analyzer" | "deepAnalysis" | "writer"`
+- `stage?: "analyzer" | "insight" | "gaze" | "writer"`
 
 用于前端在生成中高亮真实阶段（避免 UI 长时间停留在第 1 阶段）。
 
@@ -251,12 +256,12 @@ src/services/ai-portrait/
 
 ### 5.1 模型参数
 
-| 阶段                  | Model  | Temperature | Max Tokens |
-| --------------------- | ------ | ----------- | ---------- |
-| Analyzer (LLM 分析项) | GPT-4o | 0.3         | 512        |
-| DeepAnalysis (洞见)   | GPT-4o | 0.5         | 1024       |
-| DeepAnalysis (凝视)   | GPT-4o | 0.5         | 1024       |
-| Writer                | GPT-4o | 0.5         | 1024       |
+| 阶段                  | Model  | Temperature | Max Tokens | 进度范围 |
+| --------------------- | ------ | ----------- | ---------- | -------- |
+| Analyzer (LLM 分析项) | GPT-4o | 0.3         | 512        | 0-25%    |
+| Insight (洞见)        | GPT-4o | 0.5         | 1024       | 25-50%   |
+| Gaze (凝视)           | GPT-4o | 0.5         | 1024       | 50-75%   |
+| Writer                | GPT-4o | 0.5         | 1024       | 75-100%  |
 
 ### 5.2 Provider 配置
 
@@ -318,9 +323,9 @@ src/services/ai-portrait/
   status: "generating" | "done" | "failed" | null;
   /**
    * 当前生成阶段（仅当 status="generating" 且阶段可识别时返回）
-   * analyzer → deepAnalysis → writer
+   * analyzer → insight → gaze → writer
    */
-  stage?: "analyzer" | "deepAnalysis" | "writer";
+  stage?: "analyzer" | "insight" | "gaze" | "writer";
   portraitId?: string;
   finalText?: string;
   error?: string;
@@ -379,7 +384,7 @@ src/client/components/ai-portrait/
 function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
   return {
     status, // 状态数据
-    // status.stage?: "analyzer" | "deepAnalysis" | "writer"（生成中时用于 UI 展示真实阶段）
+    // status.stage?: "analyzer" | "insight" | "gaze" | "writer"（生成中时用于 UI 展示真实阶段）
     detail, // 详情数据
     result, // 结果数据
     error, // 错误信息
@@ -467,9 +472,8 @@ function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
 | 类型                 | 说明              |
 | -------------------- | ----------------- |
 | analyzer_failed      | Analyzer 阶段失败 |
-| deep_analysis_failed | DeepAnalysis 失败 |
-| insight_failed       | 洞见分析失败      |
-| gaze_failed          | 凝视分析失败      |
+| insight_failed       | Insight 阶段失败  |
+| gaze_failed          | Gaze 阶段失败     |
 | writer_failed        | Writer 阶段失败   |
 | validation_failed    | 验证失败          |
 | timeout              | 超时              |
@@ -493,7 +497,8 @@ function useAIPortrait(enabled?: boolean, pollingInterval?: number) {
 | 总处理时间    | 20-60 秒 |
 | LLM 调用次数  | 4 次     |
 | Analyzer 处理 | 1-3 秒   |
-| DeepAnalysis  | 10-20 秒 |
+| Insight 处理  | 5-10 秒  |
+| Gaze 处理     | 5-10 秒  |
 | Writer        | 5-10 秒  |
 
 ### 11.2 资源消耗
@@ -537,8 +542,9 @@ AI 生图功能基于 Portrait 分析结果，动态生成高质量生图 Prompt
 ```mermaid
 flowchart TB
     subgraph PortraitPipeline["AI Portrait Pipeline"]
-        A[Analyzer] --> B[DeepAnalysis]
-        B --> C[Writer]
+        A[Analyzer] --> B[Insight]
+        B --> C[Gaze]
+        C --> D[Writer]
     end
 
     subgraph PortraitData["Portrait 数据"]
@@ -617,8 +623,9 @@ done (AI分析完成) → generating_prompt → generating_image → uploading �
 
 | 版本          | 日期       | 变更内容                                |
 | ------------- | ---------- | --------------------------------------- |
-| portrait_v1   | 2025-12-16 | 初始版本，四阶段流水线                  |
+| portrait_v1   | 2025-12-16 | 初始版本，三阶段流水线                  |
 | portrait_v1.1 | 2025-12-17 | 移除 Critic 环节，简化为三阶段流水线    |
+| portrait_v1.2 | 2025-01-20 | 扩展为四阶段流水线（Analyzer → Insight → Gaze → Writer） |
 | portrait_v2   | 2025-12-16 | 新增 AI 生图功能，Prompt Generator 模块 |
 | portrait_v2.1 | 2025-01-20 | 移除每日频次限制，添加数据版本提示功能  |
 

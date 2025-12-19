@@ -1,17 +1,18 @@
 /**
- * AI Portrait 三阶段流水线类型定义
+ * AI Portrait 四阶段流水线类型定义
  *
- * 基于三阶段 LLM 分析架构：
+ * 基于四阶段 LLM 分析架构：
  * 1. Analyzer - 12项结构化分析（10项算法 + 2项LLM）
- * 2. DeepAnalysis - 洞见 + 凝视双步骤深度分析
- * 3. Writer - 机灵鬼角色文案生成
+ * 2. Insight - 洞见分析：基于12项分析结果识别模式
+ * 3. Gaze - 凝视分析：基于洞见生成深度人物画像
+ * 4. Writer - 机灵鬼角色文案生成
  *
  * 设计原则：
  * - 类型安全优先：严格的 TypeScript 类型定义
  * - 约定大于配置：提供合理的默认值
  * - 兼容性优先：与现有 ModuleOutput 接口兼容
  *
- * 版本：V1.1 - Portrait 类型系统（移除 Critic 环节）
+ * 版本：V1.2 - Portrait 类型系统（四阶段流水线）
  */
 
 import type { ModuleOutput, AnalysisItem } from "./core";
@@ -23,8 +24,9 @@ import type { UserData, GitHubExtendedData } from "../core";
 
 /**
  * Portrait Pipeline 阶段枚举
+ * 四阶段流水线：Analyzer → Insight → Gaze → Writer
  */
-export type PortraitPipelineStage = "analyzer" | "deepAnalysis" | "writer";
+export type PortraitPipelineStage = "analyzer" | "insight" | "gaze" | "writer";
 
 /**
  * Portrait Pipeline 状态
@@ -371,6 +373,12 @@ export interface PortraitPipelineOutput {
 
 /**
  * Portrait 阶段进度
+ *
+ * 四阶段流水线进度报告：
+ * - analyzer: 12项结构化分析（0-25%）
+ * - insight: 洞见分析（25-50%）
+ * - gaze: 凝视分析（50-75%）
+ * - writer: 文案生成（75-100%）
  */
 export interface PortraitStageProgress {
   /** 当前阶段 */

@@ -57,11 +57,11 @@ function GeneratingState({ stage }: { stage?: PortraitPipelineStage }) {
   const activeIndex =
     active === "analyzer"
       ? 1
-      : active === "deepAnalysis"
+      : active === "insight"
         ? 2
-        : active === "writer"
+        : active === "gaze"
           ? 3
-          : 4;
+          : 4; // writer
 
   const badgeClass = (idx: number) =>
     idx === activeIndex
@@ -82,19 +82,19 @@ function GeneratingState({ stage }: { stage?: PortraitPipelineStage }) {
           )}
         </p>
       </div>
-      {/* 阶段进度指示器 */}
+      {/* 阶段进度指示器 - 四阶段流水线：Analyzer → Insight → Gaze → Writer */}
       <div className="flex items-center gap-2 text-xs text-base-content/50">
         <span className={badgeClass(1)}>1</span>
         <span>Analyzer</span>
         <span>→</span>
         <span className={badgeClass(2)}>2</span>
-        <span>Deep</span>
+        <span>Insight</span>
         <span>→</span>
         <span className={badgeClass(3)}>3</span>
-        <span>Writer</span>
+        <span>Gaze</span>
         <span>→</span>
         <span className={badgeClass(4)}>4</span>
-        <span>Critic</span>
+        <span>Writer</span>
       </div>
     </div>
   );

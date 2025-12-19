@@ -15,6 +15,7 @@ import type {
   PortraitAPIResult,
   PortraitStatusResponse,
   PortraitDetailResponse,
+  PortraitPipelineStage,
 } from "@/shared/types/ai/portrait";
 import { PortraitOrchestrator } from "./pipeline/orchestrator";
 import { LLMClientFactory } from "../llm-clients/clients/factory";
@@ -25,11 +26,13 @@ import { DataVersionService } from "../data-version-service";
 
 /**
  * Portrait 状态值
+ * 四阶段流水线：analyzer → insight → gaze → writer
  */
 export type PortraitStatusValue =
   | "generating"
   | "analyzer"
-  | "deepAnalysis"
+  | "insight"
+  | "gaze"
   | "writer"
   | "ready_prompt"
   | "generating_image"
@@ -78,7 +81,8 @@ const GENERATING_TIMEOUT_MS = 5 * 60 * 1000;
 const IN_PROGRESS_STATUSES = new Set<PortraitStatusValue>([
   "generating",
   "analyzer",
-  "deepAnalysis",
+  "insight",
+  "gaze",
   "writer",
 ]);
 
@@ -166,13 +170,16 @@ export class PortraitService {
     }
 
     // 将内部状态映射为 API 响应状态
-    // - 内部阶段（analyzer/deepAnalysis/writer/critic）对外仍视为 generating，但额外返回 stage
+    // - 内部阶段（analyzer/insight/gaze/writer）对外仍视为 generating，但额外返回 stage
+    // - 兼容旧状态 deepAnalysis（向后兼容）
     // - ready_prompt / generating_image 对外也视为 generating（兼容旧状态）
     const rawStatus = portrait.status as PortraitStatusValue;
     const isStage =
       rawStatus === "analyzer" ||
-      rawStatus === "deepAnalysis" ||
-      rawStatus === "writer";
+      rawStatus === "insight" ||
+      rawStatus === "gaze" ||
+      rawStatus === "writer" ||
+      rawStatus === "deepAnalysis"; // 向后兼容旧数据
     const apiStatus: PortraitStatusResponse["status"] =
       rawStatus === "ready_prompt" ||
       rawStatus === "generating_image" ||
@@ -188,7 +195,12 @@ export class PortraitService {
     };
 
     if (apiStatus === "generating" && isStage) {
-      response.stage = rawStatus;
+      // 兼容旧状态：将 deepAnalysis 映射为 insight（因为旧数据可能还在 deepAnalysis 阶段）
+      if (rawStatus === "deepAnalysis") {
+        response.stage = "insight";
+      } else {
+        response.stage = rawStatus as PortraitPipelineStage;
+      }
     }
 
     // 如果有最终文案，添加到响应
@@ -442,7 +454,8 @@ export class PortraitService {
           const stage = progress.stage as PortraitStatusValue;
           if (
             stage === "analyzer" ||
-            stage === "deepAnalysis" ||
+            stage === "insight" ||
+            stage === "gaze" ||
             stage === "writer"
           ) {
             if (lastStage !== stage) {
