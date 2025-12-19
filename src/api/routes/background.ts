@@ -112,7 +112,9 @@ function returnMockImage(imageId: string, cacheSeconds: number = 300) {
  */
 background.get("/", optionalAuthMiddleware, async (c) => {
   const backgroundIdParam = c.req.query("backgroundId");
-  const isRefreshRequest = backgroundIdParam?.startsWith("refresh-");
+  const refreshParam = c.req.query("refresh");
+  // Check for refresh request: either from query param or backgroundId prefix
+  const isRefreshRequest = refreshParam === "true" || backgroundIdParam?.startsWith("refresh-");
   const backgroundId = isRefreshRequest ? undefined : backgroundIdParam;
 
   try {
@@ -166,11 +168,18 @@ background.get("/", optionalAuthMiddleware, async (c) => {
     const sameOriginUrl = `/api/background/image/${result.imageId}`;
     console.log(`[Background] Redirecting to same-origin: ${sameOriginUrl}`);
 
+    // For refresh requests (user clicking "Change Background"), disable caching
+    // to ensure browser always fetches a new random image
+    // For normal requests (initial load), allow caching for performance
+    const cacheControl = isRefreshRequest
+      ? "no-cache, no-store, must-revalidate"
+      : "public, max-age=3600, stale-while-revalidate=1800";
+
     return new Response(null, {
       status: 302,
       headers: {
         Location: sameOriginUrl,
-        "Cache-Control": "public, max-age=3600, stale-while-revalidate=1800",
+        "Cache-Control": cacheControl,
       },
     });
   } catch (error) {

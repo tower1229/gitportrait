@@ -76,15 +76,25 @@ export function BingImg({
       // Build URL: for refresh requests, don't pass backgroundId (get random)
       // For specific IDs, pass the backgroundId to get that exact image
       const isRefreshRequest = requestedId?.startsWith("refresh-");
-      const queryParam = !isRefreshRequest && requestedId ? `?backgroundId=${requestedId}` : "";
+      let queryParam = "";
+      if (isRefreshRequest) {
+        // Add refresh parameter and timestamp to bypass browser cache
+        queryParam = `?refresh=true&_t=${Date.now()}`;
+      } else if (requestedId) {
+        queryParam = `?backgroundId=${requestedId}`;
+      }
 
       // Fetch background - API returns either:
       // 1. 302 redirect to same-origin /api/background/image/:id (production)
       // 2. 200 with SVG content (development mock)
       // Both cases set Image-Id header on the final response
-      const response = await fetch(`/api/background${queryParam}`, {
+      // For refresh requests, use no-cache to bypass browser cache and ensure new image
+      const fetchOptions: RequestInit = {
         signal: controller.signal,
-      });
+        cache: isRefreshRequest ? "no-cache" : "default",
+      };
+
+      const response = await fetch(`/api/background${queryParam}`, fetchOptions);
 
       if (!response.ok) {
         throw new Error(`Failed to fetch background: ${response.status}`);
