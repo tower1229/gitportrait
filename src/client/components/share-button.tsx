@@ -126,7 +126,20 @@ export function ShareButton({
       // Update background if needed
       if (needUpdate) {
         try {
-          await generateShareLink(templateType, backgroundId, true);
+          // CRITICAL: Get the latest backgroundId directly from store at execution time
+          // This ensures we use the most recent value, not a stale closure value
+          const currentBackgroundId = useBackgroundStore.getState().backgrounds[templateType];
+
+          if (!currentBackgroundId || currentBackgroundId.startsWith("refresh-")) {
+            toast.error(t("share.waitForBackground", "Please wait for background to finish loading"));
+            return;
+          }
+
+          if (import.meta.env.DEV) {
+            console.log("🔗 [ShareButton] Applying background with ID:", currentBackgroundId);
+          }
+
+          await generateShareLink(templateType, currentBackgroundId, true);
         } catch (error) {
           console.error("Failed to regenerate share link:", error);
         }
