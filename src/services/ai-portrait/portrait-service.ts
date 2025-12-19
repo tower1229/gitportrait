@@ -116,9 +116,19 @@ export class PortraitService {
   ): Promise<PortraitStatusResponse> {
     console.log(`[PortraitService] getStatus called for user: ${userId}`);
 
-    // 获取最新记录
+    // 获取最新记录（包含分离的状态字段）
     const portraits = await this.db
-      .select()
+      .select({
+        id: aiPortraits.id,
+        status: aiPortraits.status,
+        analysisStatus: aiPortraits.analysisStatus,
+        imageStatus: aiPortraits.imageStatus,
+        createdAt: aiPortraits.createdAt,
+        finalText: aiPortraits.finalText,
+        imageUrl: aiPortraits.imageUrl,
+        errorMessage: aiPortraits.errorMessage,
+        analysisDataVersion: aiPortraits.analysisDataVersion,
+      })
       .from(aiPortraits)
       .where(eq(aiPortraits.userId, userId))
       .orderBy(desc(aiPortraits.createdAt))
@@ -169,30 +179,72 @@ export class PortraitService {
       };
     }
 
-    // 将内部状态映射为 API 响应状态
-    // - 内部阶段（analyzer/insight/gaze/writer）对外仍视为 generating，但额外返回 stage
-    // - 兼容旧状态 deepAnalysis（向后兼容）
-    // - ready_prompt / generating_image 对外也视为 generating（兼容旧状态）
+    // AI生图功能独立化改造：优先使用 analysisStatus 来判断分析状态
+    // 如果 analysisStatus 存在，使用它；否则从 status 推断（向后兼容）
+    const analysisStatusValue = portrait.analysisStatus ?? null;
+    const imageStatusValue = portrait.imageStatus ?? "not_generated";
     const rawStatus = portrait.status as PortraitStatusValue;
-    const isStage =
-      rawStatus === "analyzer" ||
-      rawStatus === "insight" ||
-      rawStatus === "gaze" ||
-      rawStatus === "writer" ||
-      rawStatus === "deepAnalysis"; // 向后兼容旧数据
+
+    // 确定分析状态（用于 API 响应）
+    let apiAnalysisStatus: PortraitStatusResponse["status"] = null;
+    let apiStage: PortraitPipelineStage | undefined = undefined;
+
+    if (analysisStatusValue) {
+      // 使用分离的 analysisStatus
+      if (analysisStatusValue === "done") {
+        apiAnalysisStatus = "done";
+      } else if (analysisStatusValue === "failed") {
+        apiAnalysisStatus = "failed";
+      } else {
+        // generating, analyzer, insight, gaze, writer
+        apiAnalysisStatus = "generating";
+        apiStage = analysisStatusValue as PortraitPipelineStage;
+      }
+    } else {
+      // 向后兼容：从 status 推断分析状态
+      const isStage =
+        rawStatus === "analyzer" ||
+        rawStatus === "insight" ||
+        rawStatus === "gaze" ||
+        rawStatus === "writer" ||
+        rawStatus === "deepAnalysis";
+
+      if (isStage || rawStatus === "generating") {
+        apiAnalysisStatus = "generating";
+        if (rawStatus === "deepAnalysis") {
+          apiStage = "insight";
+        } else if (isStage) {
+          apiStage = rawStatus as PortraitPipelineStage;
+        }
+      } else if (rawStatus === "done" && portrait.finalText) {
+        apiAnalysisStatus = "done";
+      } else if (rawStatus === "failed" && !portrait.imageUrl) {
+        apiAnalysisStatus = "failed";
+      }
+    }
+
+    // 向后兼容：status 字段（优先使用 analysisStatus，如果分析完成则使用 imageStatus）
     const apiStatus: PortraitStatusResponse["status"] =
-      rawStatus === "ready_prompt" ||
-      rawStatus === "generating_image" ||
-      IN_PROGRESS_STATUSES.has(rawStatus)
+      apiAnalysisStatus === "generating"
         ? "generating"
-        : (rawStatus as PortraitStatusResponse["status"]);
+        : apiAnalysisStatus === "done"
+          ? "done"
+          : apiAnalysisStatus === "failed"
+            ? "failed"
+            : null;
 
     const response: PortraitStatusResponse = {
-      status: apiStatus,
+      status: apiStatus, // 向后兼容
+      analysisStatus: analysisStatusValue, // AI生图功能独立化改造：分析状态
+      imageStatus: imageStatusValue, // AI生图功能独立化改造：图片状态
       portraitId: portrait.id,
       canRegenerate,
       analysisDataVersion: portrait.analysisDataVersion ?? null,
     };
+
+    if (apiStage) {
+      response.stage = apiStage;
+    }
 
     if (apiStatus === "generating" && isStage) {
       // 兼容旧状态：将 deepAnalysis 映射为 insight（因为旧数据可能还在 deepAnalysis 阶段）
@@ -373,7 +425,9 @@ export class PortraitService {
       userId,
       tagline: "Generating...", // Placeholder - will be replaced after Writer stage
       imagePrompt: "pending", // Placeholder - will be generated after analysis
-      status: "analyzer",
+      status: "analyzer", // 向后兼容
+      analysisStatus: "analyzer", // AI生图功能独立化改造：分析状态
+      imageStatus: "not_generated", // AI生图功能独立化改造：图片状态
       promptVersion: "portrait_v1",
       pipelineVersion: "portrait_v1",
       locale: input.locale || "en",
@@ -527,16 +581,56 @@ export class PortraitService {
 
   /**
    * 更新 Portrait 状态
+   * AI生图功能独立化改造：同时更新 analysisStatus 和 status（向后兼容）
    */
   private async updatePortraitStatus(
     portraitId: string,
     status: PortraitStatusValue,
     errorMessage: string | null
   ): Promise<void> {
+    // 确定 analysisStatus：分析相关的状态
+    const analysisStatuses: PortraitStatusValue[] = [
+      "generating",
+      "analyzer",
+      "insight",
+      "gaze",
+      "writer",
+    ];
+    const isAnalysisStatus = analysisStatuses.includes(status);
+
     const updateData: any = {
-      status,
+      status, // 保持向后兼容
       updatedAt: Date.now(),
     };
+
+    // 更新 analysisStatus（仅当是分析相关状态时）
+    if (isAnalysisStatus) {
+      updateData.analysisStatus = status;
+    } else if (status === "done") {
+      // done 状态需要检查是否有 finalText 来确定 analysisStatus
+      const portrait = await this.db
+        .select({ finalText: aiPortraits.finalText })
+        .from(aiPortraits)
+        .where(eq(aiPortraits.id, portraitId))
+        .limit(1);
+
+      if (portrait[0]?.finalText) {
+        updateData.analysisStatus = "done";
+      }
+    } else if (status === "failed") {
+      // failed 状态需要检查是否有 finalText 来确定是分析失败还是图片失败
+      const portrait = await this.db
+        .select({ finalText: aiPortraits.finalText, imageUrl: aiPortraits.imageUrl })
+        .from(aiPortraits)
+        .where(eq(aiPortraits.id, portraitId))
+        .limit(1);
+
+      if (!portrait[0]?.imageUrl) {
+        // 没有图片，说明是分析失败
+        updateData.analysisStatus = "failed";
+      }
+      // 如果有图片，说明是图片生成失败，analysisStatus 保持不变
+    }
 
     if (errorMessage !== null) {
       updateData.errorMessage = errorMessage;
@@ -567,7 +661,8 @@ export class PortraitService {
     const writerText = result.writer?.content?.generatedText || null;
 
     const updateData: any = {
-      status: "done",
+      status: "done", // 向后兼容
+      analysisStatus: "done", // AI生图功能独立化改造：分析完成
       updatedAt: now,
       // Portrait 特有字段
       analyzerOutput: result.analyzer?.content

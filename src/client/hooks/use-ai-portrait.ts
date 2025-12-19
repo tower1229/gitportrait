@@ -18,11 +18,12 @@ import type {
  * Portrait 状态类型
  */
 export interface PortraitStatus {
-  status: PortraitStatusResponse["status"];
+  status: PortraitStatusResponse["status"]; // 向后兼容字段
+  analysisStatus?: PortraitStatusResponse["analysisStatus"]; // AI生图功能独立化改造：分析状态
   stage?: PortraitStatusResponse["stage"];
   portraitId?: string;
   finalText?: string;
-  imageUrl?: string;
+  // AI生图功能独立化改造：移除 imageUrl，应该从 usePortrait 获取
   error?: string;
   canRegenerate: boolean;
   analysisDataVersion?: string | null; // PRD: AI分析配额优化与数据版本提示
@@ -86,11 +87,12 @@ export function useAIPortrait(
     async (url: string) => {
       const response = await apiGet<PortraitStatusResponse>(url);
       const status: PortraitStatus = {
-        status: response.status,
+        status: response.status, // 向后兼容
+        analysisStatus: response.analysisStatus ?? null, // AI生图功能独立化改造：分析状态
         stage: response.stage,
         portraitId: response.portraitId,
         finalText: response.finalText,
-        imageUrl: response.imageUrl,
+        // AI生图功能独立化改造：不包含 imageUrl，应该从 usePortrait 获取
         error: response.error,
         canRegenerate: response.canRegenerate ?? false,
         analysisDataVersion: response.analysisDataVersion ?? null,

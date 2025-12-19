@@ -93,7 +93,7 @@ export default function GitInsightsPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to generate image");
     }
-  }, [aiPortrait]);
+  }, [portrait]);
 
   // Handle regenerate portrait image
   const handleRegenerateImage = useCallback(async () => {
@@ -244,10 +244,11 @@ export default function GitInsightsPage() {
             </p>
           </div>
 
-          {/* AI Portrait Section (Four-stage Pipeline + AI Portrait) */}
+          {/* AI Portrait Section (Four-stage Pipeline) */}
           <div className="w-full max-w-4xl">
             <PortraitSection
               status={aiPortrait.status?.status ?? null}
+              analysisStatus={aiPortrait.status?.analysisStatus ?? null}
               stage={aiPortrait.status?.stage}
               result={aiPortrait.result}
               error={aiPortrait.error}
@@ -259,16 +260,16 @@ export default function GitInsightsPage() {
               // Data version info (PRD: AI分析配额优化与数据版本提示)
               analysisDataVersion={aiPortrait.status?.analysisDataVersion ?? null}
               currentDataVersion={settings?.dataVersionLabel ?? null}
-              // AI Portrait props
+              // AI 生图相关 props
               isBriefReady={isPortraitReady}
               portraitQuota={portrait.quota}
-              isPortraitGenerating={aiPortrait.isGenerating}
+              isPortraitGenerating={portrait.isGenerating}
               portraitStatus={portrait.currentStatus}
-              portraitImageUrl={portrait.currentImageUrl || aiPortrait.status?.imageUrl}
+              portraitImageUrl={portrait.currentImageUrl}
               portraitError={portrait.generationError}
               onGenerateImage={handleGenerateImage}
               onRegenerateImage={handleRegenerateImage}
-              currentPortraitId={portrait.currentPortraitId ?? aiPortrait.status?.portraitId}
+              currentPortraitId={portrait.currentPortraitId}
             />
           </div>
 

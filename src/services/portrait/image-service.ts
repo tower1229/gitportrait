@@ -478,7 +478,8 @@ export class PortraitImageService {
       await this.db
         .update(aiPortraits)
         .set({
-          status: "done",
+          status: "done", // 向后兼容
+          imageStatus: "done", // AI生图功能独立化改造：图片生成完成
           imageUrl,
           errorMessage: null,
           updatedAt: Date.now(),
@@ -1112,19 +1113,44 @@ export class PortraitImageService {
 
   /**
    * Update portrait status
+   * AI生图功能独立化改造：同时更新 imageStatus 和 status（向后兼容）
+   * 重要：不会覆盖 analysisStatus，确保分析状态和图片状态独立
    */
   private async updatePortraitStatus(
     portraitId: string,
     status: PortraitStatus,
     errorMessage?: string
   ): Promise<void> {
+    // 获取当前记录，确保不覆盖 analysisStatus
+    const current = await this.db
+      .select({
+        analysisStatus: aiPortraits.analysisStatus,
+        finalText: aiPortraits.finalText,
+      })
+      .from(aiPortraits)
+      .where(eq(aiPortraits.id, portraitId))
+      .limit(1);
+
+    const updateData: any = {
+      imageStatus: status, // AI生图功能独立化改造：图片状态
+      errorMessage: errorMessage || null,
+      updatedAt: Date.now(),
+    };
+
+    // 更新 status 字段（向后兼容）
+    // 如果分析已完成（analysisStatus === "done"），status 应该保持为 "done" 或根据图片状态设置
+    if (current[0]?.analysisStatus === "done" && current[0]?.finalText) {
+      // 分析已完成，status 应该反映图片状态
+      // 如果图片生成失败，status 设为 "failed"，但 analysisStatus 保持 "done"
+      updateData.status = status === "failed" ? "failed" : status;
+    } else {
+      // 分析未完成，status 直接使用传入的值
+      updateData.status = status;
+    }
+
     await this.db
       .update(aiPortraits)
-      .set({
-        status,
-        errorMessage: errorMessage || null,
-        updatedAt: Date.now(),
-      })
+      .set(updateData)
       .where(eq(aiPortraits.id, portraitId));
   }
 

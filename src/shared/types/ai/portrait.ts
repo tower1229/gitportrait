@@ -452,10 +452,15 @@ export interface PortraitAPIResult {
 
 /**
  * Portrait 状态响应
+ * AI生图功能独立化改造：添加分离的状态字段
  */
 export interface PortraitStatusResponse {
-  /** 当前状态 */
+  /** 当前状态（向后兼容） */
   status: "generating" | "done" | "failed" | null;
+  /** AI 分析状态：generating|analyzer|insight|gaze|writer|done|failed|null */
+  analysisStatus?: "generating" | "analyzer" | "insight" | "gaze" | "writer" | "done" | "failed" | null;
+  /** 图片生成状态：not_generated|ready_prompt|generating_prompt|generating_image|uploading|done|failed|null */
+  imageStatus?: "not_generated" | "ready_prompt" | "generating_prompt" | "generating_image" | "uploading" | "done" | "failed" | null;
   /** 当前生成阶段（仅在 generating 时返回） */
   stage?: PortraitPipelineStage;
   /** Portrait ID */

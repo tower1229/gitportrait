@@ -756,7 +756,13 @@ export const aiPortraits = sqliteTable("ai_portraits", {
   promptVersion: text("prompt_version").notNull().default("movie_poster_v1"),
   locale: text("locale").notNull().default("en"), // user's preferred locale at generation time
   pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
-  status: text("status").notNull().default("ready_prompt"), // generating|ready_prompt|generating_image|uploading|done|failed
+  status: text("status").notNull().default("ready_prompt"), // generating|ready_prompt|generating_image|uploading|done|failed (backward compatible)
+  // ==================== 状态字段分离 (AI生图功能独立化改造) ====================
+  /** AI 分析状态：generating|analyzer|insight|gaze|writer|done|failed|null */
+  analysisStatus: text("analysis_status"), // null by default
+  /** 图片生成状态：not_generated|ready_prompt|generating_prompt|generating_image|uploading|done|failed|null */
+  imageStatus: text("image_status").default("not_generated"), // "not_generated" by default
+  // ====================================================================
   errorMessage: text("error_message"),
   // ==================== Portrait Pipeline (AI Portrait) 新增字段 ====================
   /** 12项结构化分析结果 (JSON) */

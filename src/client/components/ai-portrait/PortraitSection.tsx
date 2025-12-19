@@ -24,7 +24,8 @@ import type { PortraitStatus, QuotaInfo } from "../../hooks/use-portrait";
  * Component Props
  */
 interface PortraitSectionProps {
-  status: PortraitStatusResponse["status"];
+  status: PortraitStatusResponse["status"]; // 向后兼容字段
+  analysisStatus?: PortraitStatusResponse["analysisStatus"]; // AI生图功能独立化改造：分析状态
   stage?: PortraitPipelineStage;
   result: PortraitAPIResult | null;
   error: string | null;
@@ -36,7 +37,7 @@ interface PortraitSectionProps {
   // Data version info (PRD: AI分析配额优化与数据版本提示)
   analysisDataVersion?: string | null;
   currentDataVersion?: string | null;
-  // AI Portrait props
+  // AI 生图相关 props
   isBriefReady?: boolean;
   portraitQuota?: QuotaInfo | null;
   isPortraitGenerating?: boolean;
@@ -158,7 +159,7 @@ function ReadyState({
   // Data version info (PRD: AI分析配额优化与数据版本提示)
   analysisDataVersion,
   currentDataVersion,
-  // AI Portrait props
+  // AI 生图相关 props
   isBriefReady,
   portraitQuota,
   isPortraitGenerating,
@@ -177,7 +178,7 @@ function ReadyState({
   // Data version info
   analysisDataVersion?: string | null;
   currentDataVersion?: string | null;
-  // AI Portrait props
+  // AI 生图相关 props
   isBriefReady?: boolean;
   portraitQuota?: QuotaInfo | null;
   isPortraitGenerating?: boolean;
@@ -191,29 +192,31 @@ function ReadyState({
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabType>("summary");
 
-  // 计算可用的 tabs
-  const tabs: { id: TabType; label: string; available: boolean }[] = [
-    { id: "summary", label: t("portrait.tabs.summary", "AI Analysis"), available: !!result.finalText },
-    { id: "analyzer", label: t("portrait.tabs.analyzer", "Multi-Item Analysis"), available: (result.analyzerOutput?.length ?? 0) > 0 },
-    { id: "insight", label: t("portrait.tabs.insight", "Insight Analysis"), available: !!result.insightText },
-    { id: "gaze", label: t("portrait.tabs.gaze", "Gaze Analysis"), available: !!result.portraitText },
-    { id: "portrait", label: t("portrait.tabs.portrait", "AI Portrait"), available: true },
+  // 计算可用的 tabs（包含 portrait tab）
+  const tabs: { id: TabType; label: string; icon: React.ReactNode; available: boolean }[] = [
+    { id: "summary", label: t("portrait.tabs.summary", "AI Analysis"), icon: <SparklesIcon />, available: !!result.finalText },
+    { id: "analyzer", label: t("portrait.tabs.analyzer", "Multi-Item Analysis"), icon: <ChartBarIcon />, available: (result.analyzerOutput?.length ?? 0) > 0 },
+    { id: "insight", label: t("portrait.tabs.insight", "Insight Analysis"), icon: <LightBulbIcon />, available: !!result.insightText },
+    { id: "gaze", label: t("portrait.tabs.gaze", "Gaze Analysis"), icon: <EyeIcon />, available: !!result.portraitText },
+    { id: "portrait", label: t("portrait.tabs.portrait", "AI Portrait"), icon: <ImageIcon />, available: true },
   ];
 
   const availableTabs = tabs.filter(tab => tab.available);
 
   return (
     <div className="space-y-4">
-      {/* Tabs 导航 */}
+      {/* Tabs 导航 - 响应式设计：移动端只显示 icon，桌面端显示 icon + 文字 */}
       <div role="tablist" className="tabs tabs-boxed bg-base-200/50">
         {availableTabs.map((tab) => (
           <button
             key={tab.id}
             role="tab"
-            className={`tab tab-sm ${activeTab === tab.id ? "tab-active" : ""}`}
+            className={`tab tab-sm flex items-center gap-1.5 ${activeTab === tab.id ? "tab-active" : ""}`}
             onClick={() => setActiveTab(tab.id)}
+            title={tab.label}
           >
-            {tab.label}
+            <span className="flex-shrink-0">{tab.icon}</span>
+            <span className="hidden md:inline">{tab.label}</span>
           </button>
         ))}
       </div>
@@ -253,7 +256,7 @@ function ReadyState({
         )}
 
         {activeTab === "portrait" && (
-          <AIPortraitTab
+          <AIPortraitTabContent
             isBriefReady={isBriefReady ?? true}
             isPro={isPro}
             quota={portraitQuota ?? null}
@@ -330,7 +333,7 @@ function ReadyState({
         )}
 
       {/* 重新生成按钮 (Pro only) */}
-      {isPro && onRegenerate && activeTab !== "portrait" && (
+      {isPro && onRegenerate && (
         <button
           className="btn btn-outline btn-sm w-full"
           onClick={onRegenerate}
@@ -359,10 +362,66 @@ function ReadyState({
   );
 }
 
+
 /**
- * AI Portrait Tab 内容
+ * 失败状态组件
  */
-function AIPortraitTab({
+function FailedState({
+  error,
+  isTriggering,
+  onRegenerate,
+}: {
+  error: string | null;
+  isTriggering: boolean;
+  onRegenerate?: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex flex-col items-center justify-center py-6 gap-4">
+      <div className="text-error">
+        <ErrorIcon />
+      </div>
+      <div className="text-center">
+        <p className="font-semibold text-error">
+          {t("portrait.failed.title", "Generation Failed")}
+        </p>
+        <p className="text-sm text-base-content/60 mt-1 max-w-xs">
+          {error ||
+            t(
+              "portrait.failed.description",
+              "Something went wrong. Please try again."
+            )}
+        </p>
+      </div>
+      {/* 失败状态始终显示重试按钮，不限制 Pro 或冷却时间 */}
+      {onRegenerate && (
+        <button
+          className="btn btn-error btn-outline btn-sm"
+          onClick={onRegenerate}
+          disabled={isTriggering}
+        >
+          {isTriggering ? (
+            <>
+              <span className="loading loading-spinner loading-xs"></span>
+              {t("portrait.retrying", "Retrying...")}
+            </>
+          ) : (
+            <>
+              <RefreshIcon />
+              {t("portrait.retry", "Retry")}
+            </>
+          )}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * AI Portrait Tab 内容组件
+ */
+function AIPortraitTabContent({
   isBriefReady,
   isPro,
   quota,
@@ -389,11 +448,14 @@ function AIPortraitTab({
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   // Determine current state
-  // If we have an image URL, show it regardless of currentStatus (for page refresh scenarios)
   const hasImage = !!currentImageUrl;
   const isDone = hasImage || (currentStatus === "done" && currentImageUrl);
   const isFailed = currentStatus === "failed" && !hasImage;
-  const isInProgress = isGenerating || currentStatus === "generating_prompt" || currentStatus === "generating_image" || currentStatus === "uploading";
+  const isInProgress =
+    isGenerating ||
+    currentStatus === "generating_prompt" ||
+    currentStatus === "generating_image" ||
+    currentStatus === "uploading";
 
   // Handle generate
   const handleGenerate = useCallback(async () => {
@@ -461,7 +523,6 @@ function AIPortraitTab({
       uploading: t("aidraw.status.uploading", "Uploading..."),
     };
 
-    // 计算进度条值
     const getProgressValue = () => {
       if (currentStatus === "uploading") return 80;
       if (currentStatus === "generating_image") return 60;
@@ -618,7 +679,7 @@ function AIPortraitTab({
 }
 
 /**
- * Quota Display
+ * Quota Display Component
  */
 function QuotaDisplay({
   quota,
@@ -637,67 +698,9 @@ function QuotaDisplay({
     <div className="text-xs text-base-content/60 text-center">
       {quota.displayText}
       {quota.showUpgrade && !isPro && (
-        <a
-          href="/subscription"
-          className="ml-1 link link-primary font-medium"
-        >
+        <a href="/subscription" className="ml-1 link link-primary font-medium">
           {t("aidraw.upgrade", "Upgrade")}
         </a>
-      )}
-    </div>
-  );
-}
-
-/**
- * 失败状态组件
- */
-function FailedState({
-  error,
-  isTriggering,
-  onRegenerate,
-}: {
-  error: string | null;
-  isTriggering: boolean;
-  onRegenerate?: () => void;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="flex flex-col items-center justify-center py-6 gap-4">
-      <div className="text-error">
-        <ErrorIcon />
-      </div>
-      <div className="text-center">
-        <p className="font-semibold text-error">
-          {t("portrait.failed.title", "Generation Failed")}
-        </p>
-        <p className="text-sm text-base-content/60 mt-1 max-w-xs">
-          {error ||
-            t(
-              "portrait.failed.description",
-              "Something went wrong. Please try again."
-            )}
-        </p>
-      </div>
-      {/* 失败状态始终显示重试按钮，不限制 Pro 或冷却时间 */}
-      {onRegenerate && (
-        <button
-          className="btn btn-error btn-outline btn-sm"
-          onClick={onRegenerate}
-          disabled={isTriggering}
-        >
-          {isTriggering ? (
-            <>
-              <span className="loading loading-spinner loading-xs"></span>
-              {t("portrait.retrying", "Retrying...")}
-            </>
-          ) : (
-            <>
-              <RefreshIcon />
-              {t("portrait.retry", "Retry")}
-            </>
-          )}
-        </button>
       )}
     </div>
   );
@@ -806,6 +809,7 @@ function NeedsRegenerationState({
  */
 export function PortraitSection({
   status,
+  analysisStatus, // AI生图功能独立化改造：优先使用 analysisStatus
   stage,
   result,
   error,
@@ -817,7 +821,7 @@ export function PortraitSection({
   // Data version info (PRD: AI分析配额优化与数据版本提示)
   analysisDataVersion,
   currentDataVersion,
-  // AI Portrait props
+  // AI 生图相关 props
   isBriefReady,
   portraitQuota,
   isPortraitGenerating,
@@ -830,6 +834,10 @@ export function PortraitSection({
 }: PortraitSectionProps) {
   const { t } = useTranslation();
 
+  // AI生图功能独立化改造：优先使用 analysisStatus 来判断分析状态
+  // 如果 analysisStatus 不存在，则使用 status（向后兼容）
+  const effectiveAnalysisStatus = analysisStatus ?? status;
+
   return (
     <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
@@ -838,15 +846,16 @@ export function PortraitSection({
           {t("portrait.title", "AI Portrait")}
         </h3>
 
-        {/* 状态渲染 */}
-        {status === null && (
+        {/* 状态渲染 - 使用 effectiveAnalysisStatus 而不是 status */}
+        {/* AI生图功能独立化改造：分析状态和图片状态完全独立，只根据分析状态显示界面 */}
+        {effectiveAnalysisStatus === null && (
           <EmptyState
             isTriggering={isTriggering}
             onRegenerate={onRegenerate}
           />
         )}
-        {isGenerating && <GeneratingState stage={stage} />}
-        {status === "done" && result && (
+        {(isGenerating || effectiveAnalysisStatus === "generating") && <GeneratingState stage={stage} />}
+        {effectiveAnalysisStatus === "done" && result && (
           <ReadyState
             result={result}
             canRegenerate={canRegenerate}
@@ -856,7 +865,7 @@ export function PortraitSection({
             // Data version info (PRD: AI分析配额优化与数据版本提示)
             analysisDataVersion={analysisDataVersion}
             currentDataVersion={currentDataVersion}
-            // AI Portrait props
+            // AI 生图相关 props
             isBriefReady={isBriefReady}
             portraitQuota={portraitQuota}
             isPortraitGenerating={isPortraitGenerating}
@@ -868,42 +877,19 @@ export function PortraitSection({
             currentPortraitId={currentPortraitId}
           />
         )}
-        {/* 老版本记录：status === done 但没有 4-Stage result */}
-        {status === "done" && !result && (
+        {/* 老版本记录：analysisStatus === done 但没有 4-Stage result */}
+        {effectiveAnalysisStatus === "done" && !result && (
           <NeedsRegenerationState
             isTriggering={isTriggering}
             onRegenerate={onRegenerate}
           />
         )}
-        {/* AI 分析失败：status === "failed" 且没有 result */}
-        {status === "failed" && !result && (
+        {/* AI 分析失败：analysisStatus === "failed" 且没有 result */}
+        {effectiveAnalysisStatus === "failed" && !result && (
           <FailedState
             error={error}
             isTriggering={isTriggering}
             onRegenerate={onRegenerate}
-          />
-        )}
-        {/* AI 生图失败但分析已完成：status === "failed" 但有 result，显示 ReadyState */}
-        {status === "failed" && result && (
-          <ReadyState
-            result={result}
-            canRegenerate={canRegenerate}
-            isPro={isPro}
-            isTriggering={isTriggering}
-            onRegenerate={onRegenerate}
-            // Data version info (PRD: AI分析配额优化与数据版本提示)
-            analysisDataVersion={analysisDataVersion}
-            currentDataVersion={currentDataVersion}
-            // AI Portrait props
-            isBriefReady={isBriefReady}
-            portraitQuota={portraitQuota}
-            isPortraitGenerating={isPortraitGenerating}
-            portraitStatus={portraitStatus}
-            portraitImageUrl={portraitImageUrl}
-            portraitError={portraitError}
-            onGenerateImage={onGenerateImage}
-            onRegenerateImage={onRegenerateImage}
-            currentPortraitId={currentPortraitId}
           />
         )}
       </div>
@@ -995,7 +981,7 @@ function ImageIcon() {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      className="h-5 w-5"
+      className="h-4 w-4"
       fill="none"
       viewBox="0 0 24 24"
       stroke="currentColor"
@@ -1010,11 +996,73 @@ function ImageIcon() {
   );
 }
 
+function ChartBarIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-4 w-4"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+      />
+    </svg>
+  );
+}
+
+function LightBulbIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-4 w-4"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
+      />
+    </svg>
+  );
+}
+
+function EyeIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-4 w-4"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+      />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+      />
+    </svg>
+  );
+}
+
 function LockIcon() {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      className="h-5 w-5"
+      className="h-4 w-4"
       fill="none"
       viewBox="0 0 24 24"
       stroke="currentColor"

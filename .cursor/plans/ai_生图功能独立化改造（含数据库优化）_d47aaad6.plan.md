@@ -1,65 +1,3 @@
----
-name: AI 生图功能独立化改造（含数据库优化）
-overview: 将 AI 生图功能从 PortraitSection 组件中完全分离，并在数据库层面分离分析状态和图片生成状态，确保两个功能互不干扰。
-todos:
-  - id: db-migration
-    content: 创建数据库迁移脚本，添加 analysisStatus 和 imageStatus 字段，并从现有 status 字段迁移数据
-    status: pending
-  - id: update-portrait-service
-    content: 更新 PortraitService 写入 analysisStatus 字段，同时保持 status 字段向后兼容
-    status: pending
-    dependencies:
-      - db-migration
-  - id: update-image-service
-    content: 更新 ImageService 写入 imageStatus 字段，同时保持 status 字段向后兼容
-    status: pending
-    dependencies:
-      - db-migration
-  - id: update-api-response
-    content: 更新 API 响应返回分离的状态字段（analysisStatus, imageStatus），保持向后兼容
-    status: pending
-    dependencies:
-      - update-portrait-service
-      - update-image-service
-  - id: remove-image-props
-    content: 从 PortraitSection 组件中移除所有生图相关的 props 和类型定义
-    status: pending
-  - id: remove-portrait-tab
-    content: 从 ReadyState 组件中移除 'portrait' tab，只保留 4 个分析相关的 tabs
-    status: pending
-    dependencies:
-      - remove-image-props
-  - id: simplify-readystate
-    content: 简化 ReadyState 组件，移除所有生图相关的逻辑和 AIPortraitTab 组件
-    status: pending
-    dependencies:
-      - remove-portrait-tab
-  - id: separate-components
-    content: 在 GitInsights.tsx 中分离 PortraitSection 和 AIDrawSection 组件，修复状态传递错误
-    status: pending
-    dependencies:
-      - simplify-readystate
-      - update-api-response
-  - id: optimize-hooks
-    content: 优化 useAIPortrait 和 usePortrait hooks，确保状态管理完全独立
-    status: pending
-    dependencies:
-      - separate-components
-  - id: verify-independence
-    content: 验证两个组件独立运行，数据库状态字段正确更新，生图状态变化不影响分析功能的 tabs 显示
-    status: pending
-    dependencies:
-      - optimize-hooks
-  - id: create-test-cases
-    content: 创建测试用例文档（docs/test-cases/ai-portrait-independence-test-cases.md），覆盖数据库、后端、API、前端、Hooks、集成测试等所有场景
-    status: completed
-  - id: update-documentation
-    content: 开发完成后更新相关文档：更新架构文档、API 文档、组件文档，记录数据库结构变更和组件分离说明
-    status: pending
-    dependencies:
-      - verify-independence
----
-
 # AI 生图功能独立化改造（含数据库优化）
 
 ## 目标
@@ -199,7 +137,7 @@ todos:
 
 ## 架构图
 
-```mermaid
+````mermaid
 graph TB
     GitInsights[GitInsights Page] --> PortraitSection[PortraitSection<br/>AI Analysis Only]
     GitInsights --> AIDrawSection[AIDrawSection<br/>AI Image Generation]
@@ -332,4 +270,10 @@ sequenceDiagram
 
 4. **数据库迁移文档**：
 
-- 记录迁移脚本
+
+
+
+
+
+
+````

@@ -239,6 +239,8 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
       .select({
         id: aiPortraits.id,
         status: aiPortraits.status,
+        analysisStatus: aiPortraits.analysisStatus,
+        imageStatus: aiPortraits.imageStatus,
         imageUrl: aiPortraits.imageUrl,
         tagline: aiPortraits.tagline,
         taglineZh: aiPortraits.taglineZh,
@@ -263,7 +265,9 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
       success: true,
       data: {
         portraitId: portrait.id,
-        status: portrait.status,
+        status: portrait.status, // 向后兼容
+        analysisStatus: portrait.analysisStatus ?? null, // AI生图功能独立化改造：分析状态
+        imageStatus: portrait.imageStatus ?? "not_generated", // AI生图功能独立化改造：图片状态
         imageUrl: portrait.imageUrl,
         tagline: portrait.tagline,
         taglineZh: portrait.taglineZh,
