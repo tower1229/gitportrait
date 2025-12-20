@@ -10,7 +10,7 @@ import {
 } from "@/client/lib/utils/sankey-data-generator";
 import type { UserData } from "@/shared/types/core/user";
 import type { MultiDimensionScore } from "@/types";
-import { BarChart3, Table, Database } from "lucide-react";
+
 
 interface MultiDimensionScoreProps {
     userData: UserData;
@@ -80,23 +80,20 @@ export function MultiDimensionScore({ userData, scores, className = "" }: MultiD
     }, [isMobile, isTablet, width]);
 
     // Tab definitions
-    const tabs: { id: TabType; label: string; icon: React.ReactNode; available: boolean }[] = [
+    const tabs: { id: TabType; label: string; available: boolean }[] = [
         {
             id: "sankey",
             label: t("insights.tabs.sankey", "Sankey Chart"),
-            icon: <BarChart3 className="w-5 h-5" />,
             available: !isMobile
         },
         {
             id: "analysis",
             label: t("insights.tabs.analysis", "Score Analysis"),
-            icon: <Table className="w-5 h-5" />,
             available: true
         },
         {
             id: "data",
             label: t("insights.tabs.data", "GitHub Data"),
-            icon: <Database className="w-5 h-5" />,
             available: true
         },
     ];
@@ -110,12 +107,7 @@ export function MultiDimensionScore({ userData, scores, className = "" }: MultiD
 
     return (
         <div className={`card bg-base-100 shadow-sm ${className}`}>
-            <div className="flex flex-col items-center gap-6">
-                {/* Module Title */}
-                <h2 className="text-2xl font-bold flex items-center gap-2">
-                    <BarChart3 className="w-8 h-8 text-primary" />
-                    {t("insights.title", "Multi-dimensional Scoring")}
-                </h2>
+            <div className="flex flex-col items-center">
 
                 {/* Tabs */}
                 <div role="tablist" className="tabs tabs-boxed bg-base-200/50 justify-center md:justify-center border border-base-content/20 md:border-0 rounded-lg w-full max-w-2xl overflow-hidden *:m-0 gap-0">
@@ -123,7 +115,7 @@ export function MultiDimensionScore({ userData, scores, className = "" }: MultiD
                         <button
                             key={tab.id}
                             role="tab"
-                            className={`tab tab-sm flex items-center justify-center md:justify-start gap-1.5 transition-all flex-1 md:flex-none m-0 px-2 md:px-4 py-2
+                            className={`tab tab-sm flex items-center justify-center gap-1.5 transition-all flex-1 md:flex-none m-0 px-4 py-2
                 ${index === 0 ? "ml-0" : ""}
                 ${index === availableTabs.length - 1 ? "mr-0" : ""}
                 ${activeTab === tab.id
@@ -134,10 +126,7 @@ export function MultiDimensionScore({ userData, scores, className = "" }: MultiD
                             onClick={() => setActiveTab(tab.id)}
                             title={tab.label}
                         >
-                            <span className={`shrink-0 ${activeTab === tab.id ? "scale-110" : ""}`}>
-                                {tab.icon}
-                            </span>
-                            <span className="hidden md:inline">{tab.label}</span>
+                            <span>{tab.label}</span>
                         </button>
                     ))}
                 </div>

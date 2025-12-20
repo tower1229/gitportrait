@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { apiGet } from "@/lib/api-client";
@@ -15,6 +16,7 @@ import { PortraitSection } from "../components/ai-portrait";
 import Loading from "../components/loading";
 import type { CompleteUserResponse } from "@/types";
 export default function GitInsightsPage() {
+  const { t } = useTranslation();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { isPro } = useSubscription();
   const { settings } = useSettings();
@@ -186,7 +188,7 @@ export default function GitInsightsPage() {
         <div className="flex flex-col items-center justify-center">
           {/* Page title and description */}
           <div className="text-center">
-            <h1 className="text-2xl font-bold mb-4">Git Insights</h1>
+            <h1 className="text-2xl font-bold mb-4">{t("insights.title", "Multi-dimensional Scoring")}</h1>
             {/* Data Version Annotation - PRD: GitHub数据版本管理与配额体系 */}
             <div className="text-center mt-2">
               <p className="text-xs text-base-content/50">
