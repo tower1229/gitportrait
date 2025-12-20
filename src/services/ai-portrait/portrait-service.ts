@@ -38,7 +38,8 @@ export type PortraitStatusValue =
   | "generating_image"
   | "uploading"
   | "done"
-  | "failed";
+  | "failed"
+  | "deepAnalysis"; // Legacy status value, kept for backward compatibility
 
 /**
  * Portrait 状态类型
@@ -116,9 +117,20 @@ export class PortraitService {
   ): Promise<PortraitStatusResponse> {
     console.log(`[PortraitService] getStatus called for user: ${userId}`);
 
-    // 优先获取有图片的最新记录，如果没有则获取最新记录
-    // 这样可以确保用户看到最近成功生成的图片
-    const portraitsWithImage = await this.db
+    // 查询优先级：
+    // 1. 首先检查是否有正在生成中的记录（最高优先级，确保用户能看到生成进度）
+    // 2. 如果没有生成中的记录，则优先获取有图片的最新记录
+    // 3. 如果没有有图片的记录，则获取最新记录
+
+    // 首先检查是否有正在生成中的记录
+    const inProgressStatuses = [
+      "generating",
+      "analyzer",
+      "insight",
+      "gaze",
+      "writer",
+    ];
+    const inProgressPortraits = await this.db
       .select({
         id: aiPortraits.id,
         status: aiPortraits.status,
@@ -134,15 +146,52 @@ export class PortraitService {
       .where(
         and(
           eq(aiPortraits.userId, userId),
-          // 优先选择有图片的记录
-          sql`${aiPortraits.imageUrl} IS NOT NULL`
+          sql`${aiPortraits.status} IN (${sql.raw(
+            inProgressStatuses.map((s) => `'${s}'`).join(", ")
+          )})`
         )
       )
       .orderBy(desc(aiPortraits.createdAt))
       .limit(1);
 
+    // 如果有正在生成中的记录，直接使用它
+    if (inProgressPortraits.length > 0) {
+      console.log(
+        `[PortraitService] Found in-progress portrait: id=${inProgressPortraits[0].id}, status=${inProgressPortraits[0].status}`
+      );
+    }
+
+    let portraits = inProgressPortraits;
+
+    // 如果没有生成中的记录，尝试获取有图片的最新记录
+    if (portraits.length === 0) {
+      const portraitsWithImage = await this.db
+        .select({
+          id: aiPortraits.id,
+          status: aiPortraits.status,
+          analysisStatus: aiPortraits.analysisStatus,
+          imageStatus: aiPortraits.imageStatus,
+          createdAt: aiPortraits.createdAt,
+          finalText: aiPortraits.finalText,
+          imageUrl: aiPortraits.imageUrl,
+          errorMessage: aiPortraits.errorMessage,
+          analysisDataVersion: aiPortraits.analysisDataVersion,
+        })
+        .from(aiPortraits)
+        .where(
+          and(
+            eq(aiPortraits.userId, userId),
+            // 优先选择有图片的记录
+            sql`${aiPortraits.imageUrl} IS NOT NULL`
+          )
+        )
+        .orderBy(desc(aiPortraits.createdAt))
+        .limit(1);
+
+      portraits = portraitsWithImage;
+    }
+
     // 如果没有有图片的记录，则获取最新记录
-    let portraits = portraitsWithImage;
     if (portraits.length === 0) {
       portraits = await this.db
         .select({
@@ -172,8 +221,10 @@ export class PortraitService {
     );
 
     // 检查重新生成资格
-    const { canRegenerate } =
-      await this.checkRegenerateEligibility(userId, isPro);
+    const { canRegenerate } = await this.checkRegenerateEligibility(
+      userId,
+      isPro
+    );
 
     if (!portrait) {
       return {
@@ -186,7 +237,10 @@ export class PortraitService {
     const now = Date.now();
     const age = now - portrait.createdAt;
 
-    if (IN_PROGRESS_STATUSES.has(portrait.status as PortraitStatusValue) && age > GENERATING_TIMEOUT_MS) {
+    if (
+      IN_PROGRESS_STATUSES.has(portrait.status as PortraitStatusValue) &&
+      age > GENERATING_TIMEOUT_MS
+    ) {
       console.log(
         `[PortraitService] Detected stuck "generating" status (age=${age}ms), auto-marking as failed`
       );
@@ -209,13 +263,24 @@ export class PortraitService {
 
     // AI生图功能独立化改造：优先使用 analysisStatus 来判断分析状态
     // 如果 analysisStatus 存在，使用它；否则从 status 推断（向后兼容）
-    const analysisStatusValue = portrait.analysisStatus ?? null;
-    const imageStatusValue = portrait.imageStatus ?? "not_generated";
+    const analysisStatusValue =
+      (portrait.analysisStatus as PortraitStatusResponse["analysisStatus"]) ??
+      null;
+    const imageStatusValue = (portrait.imageStatus ??
+      "not_generated") as NonNullable<PortraitStatusResponse["imageStatus"]>;
     const rawStatus = portrait.status as PortraitStatusValue;
 
     // 确定分析状态（用于 API 响应）
     let apiAnalysisStatus: PortraitStatusResponse["status"] = null;
     let apiStage: PortraitPipelineStage | undefined = undefined;
+
+    // 判断 rawStatus 是否为阶段状态（定义在条件块外，供后续代码使用）
+    const isStage =
+      rawStatus === "analyzer" ||
+      rawStatus === "insight" ||
+      rawStatus === "gaze" ||
+      rawStatus === "writer" ||
+      rawStatus === "deepAnalysis";
 
     if (analysisStatusValue) {
       // 使用分离的 analysisStatus
@@ -230,13 +295,6 @@ export class PortraitService {
       }
     } else {
       // 向后兼容：从 status 推断分析状态
-      const isStage =
-        rawStatus === "analyzer" ||
-        rawStatus === "insight" ||
-        rawStatus === "gaze" ||
-        rawStatus === "writer" ||
-        rawStatus === "deepAnalysis";
-
       if (isStage || rawStatus === "generating") {
         apiAnalysisStatus = "generating";
         if (rawStatus === "deepAnalysis") {
@@ -256,10 +314,10 @@ export class PortraitService {
       apiAnalysisStatus === "generating"
         ? "generating"
         : apiAnalysisStatus === "done"
-          ? "done"
-          : apiAnalysisStatus === "failed"
-            ? "failed"
-            : null;
+        ? "done"
+        : apiAnalysisStatus === "failed"
+        ? "failed"
+        : null;
 
     const response: PortraitStatusResponse = {
       status: apiStatus, // 向后兼容
@@ -394,7 +452,9 @@ export class PortraitService {
       );
 
       // Case 1: 已在生成中
-      if (IN_PROGRESS_STATUSES.has(latestPortrait.status as PortraitStatusValue)) {
+      if (
+        IN_PROGRESS_STATUSES.has(latestPortrait.status as PortraitStatusValue)
+      ) {
         const age = now - latestPortrait.createdAt;
 
         if (age < GENERATING_TIMEOUT_MS) {
@@ -446,7 +506,8 @@ export class PortraitService {
     );
 
     // 获取当前数据版本（PRD: AI分析配额优化与数据版本提示）
-    const currentDataVersion = await this.dataVersionService.getCurrentVersionLabel(userId);
+    const currentDataVersion =
+      await this.dataVersionService.getCurrentVersionLabel(userId);
 
     await this.db.insert(aiPortraits).values({
       id: portraitId,
@@ -648,7 +709,10 @@ export class PortraitService {
     } else if (status === "failed") {
       // failed 状态需要检查是否有 finalText 来确定是分析失败还是图片失败
       const portrait = await this.db
-        .select({ finalText: aiPortraits.finalText, imageUrl: aiPortraits.imageUrl })
+        .select({
+          finalText: aiPortraits.finalText,
+          imageUrl: aiPortraits.imageUrl,
+        })
         .from(aiPortraits)
         .where(eq(aiPortraits.id, portraitId))
         .limit(1);
