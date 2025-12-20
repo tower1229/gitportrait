@@ -17,7 +17,7 @@
 
 import { drizzle } from "drizzle-orm/d1";
 import { eq, desc, and } from "drizzle-orm";
-import { aiPortraits } from "../db/schema";
+import { aiPortraits, contributeDatas } from "../db/schema";
 import { QuotaService } from "./quota-service";
 import {
   PortraitPromptGenerator,
@@ -331,99 +331,56 @@ export class PortraitImageService {
         );
       }
 
-      // Step 4: Generate image prompt (if not cached or placeholder)
-      let imagePrompt = portrait.imagePrompt;
-      const needsPromptGeneration =
-        !imagePrompt || imagePrompt === "pending" || imagePrompt === "";
+      // Step 4: Generate image prompt (always regenerate for each image generation)
+      // 每次生图都重新生成 prompt，不使用缓存，确保使用最新的用户名和分析数据
+      await this.updatePortraitStatus(portrait.id, "generating_prompt");
 
-      if (needsPromptGeneration) {
+      let imagePrompt: string;
+      try {
+        const analysisData: PortraitAnalysisData = {
+          username: portrait.username,
+          finalText: portrait.finalText,
+          portraitText: portrait.portraitText || undefined,
+          insightText: portrait.insightText || undefined,
+          analyzerOutput: portrait.analyzerOutput || undefined,
+        };
+
+        const promptResult = await this.promptGenerator.generate(analysisData);
+        imagePrompt = promptResult.prompt;
+
         console.log(
-          `[PortraitImageService] Generating prompt for portrait: ${portrait.id}, ` +
-            `username: ${portrait.username}`
+          `[PortraitImageService] Prompt generated for portrait: ${portrait.id}, ` +
+            `length=${imagePrompt.length}, processingTime=${promptResult.processingTime}ms`
         );
-        await this.updatePortraitStatus(portrait.id, "generating_prompt");
 
-        try {
-          const analysisData: PortraitAnalysisData = {
-            username: portrait.username,
-            finalText: portrait.finalText,
-            portraitText: portrait.portraitText || undefined,
-            insightText: portrait.insightText || undefined,
-            analyzerOutput: portrait.analyzerOutput || undefined,
-          };
+        // Save the generated prompt to database
+        await this.db
+          .update(aiPortraits)
+          .set({
+            imagePrompt,
+            updatedAt: Date.now(),
+          })
+          .where(eq(aiPortraits.id, portrait.id));
+      } catch (error) {
+        const errorMessage =
+          error instanceof LLMClientError
+            ? error.message
+            : error instanceof Error
+            ? error.message
+            : "Prompt generation failed";
 
-          console.log(
-            `[PortraitImageService] Prepared analysis data: ` +
-              `finalText=${
-                analysisData.finalText
-                  ? `exists(${analysisData.finalText.length} chars)`
-                  : "missing"
-              }, ` +
-              `portraitText=${
-                analysisData.portraitText
-                  ? `exists(${analysisData.portraitText.length} chars)`
-                  : "missing"
-              }, ` +
-              `insightText=${
-                analysisData.insightText
-                  ? `exists(${analysisData.insightText.length} chars)`
-                  : "missing"
-              }, ` +
-              `analyzerOutput=${
-                analysisData.analyzerOutput ? "exists" : "missing"
-              }`
-          );
+        console.error(
+          `[PortraitImageService] Prompt generation failed: ` +
+            `portrait=${portrait.id}, ` +
+            `error=${errorMessage}, ` +
+            `stack=${error instanceof Error ? error.stack : "N/A"}`
+        );
 
-          const promptResult = await this.promptGenerator.generate(
-            analysisData
-          );
-          imagePrompt = promptResult.prompt;
-
-          console.log(
-            `[PortraitImageService] Prompt generated successfully: ` +
-              `length=${imagePrompt.length}, ` +
-              `processingTime=${promptResult.processingTime}ms, ` +
-              `model=${promptResult.model}`
-          );
-
-          // Cache the generated prompt
-          await this.db
-            .update(aiPortraits)
-            .set({
-              imagePrompt,
-              updatedAt: Date.now(),
-            })
-            .where(eq(aiPortraits.id, portrait.id));
-
-          console.log(
-            `[PortraitImageService] Prompt cached in database for portrait: ${portrait.id}`
-          );
-        } catch (error) {
-          const errorMessage =
-            error instanceof LLMClientError
-              ? error.message
-              : error instanceof Error
-              ? error.message
-              : "Prompt generation failed";
-
-          console.error(
-            `[PortraitImageService] Prompt generation failed: ` +
-              `portrait=${portrait.id}, ` +
-              `error=${errorMessage}, ` +
-              `stack=${error instanceof Error ? error.stack : "N/A"}`
-          );
-
-          await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
-          throw new PortraitServiceError(
-            errorMessage,
-            "prompt_generation_error",
-            500
-          );
-        }
-      } else {
-        console.log(
-          `[PortraitImageService] Using cached prompt for portrait: ${portrait.id}, ` +
-            `prompt_length=${imagePrompt?.length || 0}`
+        await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
+        throw new PortraitServiceError(
+          errorMessage,
+          "prompt_generation_error",
+          500
         );
       }
 
@@ -1037,9 +994,16 @@ export class PortraitImageService {
       }
 
       const p = result[0];
+      console.log(
+        `[PortraitImageService] Getting username for portrait: ${p.id}, userId: ${userId}`
+      );
+      const username = await this.getUserNameById(userId);
+      console.log(
+        `[PortraitImageService] Retrieved username: "${username}" for portrait: ${p.id}`
+      );
       return {
         id: p.id,
-        username: await this.getUsernameById(userId),
+        username,
         finalText: p.finalText!, // Already checked above
         portraitText: p.portraitText,
         insightText: p.insightText,
@@ -1071,9 +1035,10 @@ export class PortraitImageService {
     }
 
     const p = result[0];
+    const username = await this.getUserNameById(userId);
     return {
       id: p.id,
-      username: await this.getUsernameById(userId),
+      username,
       finalText: p.finalText!, // Already checked above
       portraitText: p.portraitText,
       insightText: p.insightText,
@@ -1083,31 +1048,54 @@ export class PortraitImageService {
   }
 
   /**
-   * Get username by user ID
+   * Get user name by user ID (from contributeDatas table)
+   * Returns the name field from userData, which is the display name shown in UI
    */
-  private async getUsernameById(userId: string): Promise<string> {
-    // Try to get username from users table
+  private async getUserNameById(userId: string): Promise<string> {
+    // Try to get name from contributeDatas
     try {
       const result = await this.db
-        .select({ githubLogin: aiPortraits.userId })
-        .from(aiPortraits)
-        .where(eq(aiPortraits.userId, userId))
+        .select({
+          name: contributeDatas.name,
+        })
+        .from(contributeDatas)
+        .where(eq(contributeDatas.userId, userId))
         .limit(1);
 
-      // For now, fallback to sliced userId since we don't have direct access to users table from drizzle
-      // In production, this could be enhanced to fetch from users table via raw SQL if needed
-      if (result.length > 0) {
-        // Use portion of userId as placeholder username
-        return userId.slice(0, 8);
+      if (result.length > 0 && result[0].name) {
+        return result[0].name;
       }
     } catch (error) {
-      console.warn(
-        `[PortraitImageService] Failed to get username for user ${userId}:`,
+      console.error(
+        `[PortraitImageService] Error getting name for user ${userId}:`,
         error
       );
     }
 
-    // Fallback to user ID if username not found
+    // Fallback: try to get login from contributeDatas
+    try {
+      const result = await this.db
+        .select({
+          login: contributeDatas.login,
+        })
+        .from(contributeDatas)
+        .where(eq(contributeDatas.userId, userId))
+        .limit(1);
+
+      if (result.length > 0 && result[0].login) {
+        return result[0].login;
+      }
+    } catch (error) {
+      console.error(
+        `[PortraitImageService] Error getting login for user ${userId}:`,
+        error
+      );
+    }
+
+    // Final fallback to user ID
+    console.warn(
+      `[PortraitImageService] Using fallback name for user ${userId}`
+    );
     return userId.slice(0, 8);
   }
 

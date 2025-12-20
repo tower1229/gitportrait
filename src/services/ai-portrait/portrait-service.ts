@@ -7,7 +7,7 @@
 
 import type { D1Database } from "@cloudflare/workers-types";
 import { drizzle } from "drizzle-orm/d1";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 import { aiPortraits, userQuotas } from "../db/schema";
 import type { AIBriefConfig, ILLMClient } from "../llm-clients/clients/types";
 import type {
@@ -116,8 +116,9 @@ export class PortraitService {
   ): Promise<PortraitStatusResponse> {
     console.log(`[PortraitService] getStatus called for user: ${userId}`);
 
-    // 获取最新记录（包含分离的状态字段）
-    const portraits = await this.db
+    // 优先获取有图片的最新记录，如果没有则获取最新记录
+    // 这样可以确保用户看到最近成功生成的图片
+    const portraitsWithImage = await this.db
       .select({
         id: aiPortraits.id,
         status: aiPortraits.status,
@@ -130,9 +131,36 @@ export class PortraitService {
         analysisDataVersion: aiPortraits.analysisDataVersion,
       })
       .from(aiPortraits)
-      .where(eq(aiPortraits.userId, userId))
+      .where(
+        and(
+          eq(aiPortraits.userId, userId),
+          // 优先选择有图片的记录
+          sql`${aiPortraits.imageUrl} IS NOT NULL`
+        )
+      )
       .orderBy(desc(aiPortraits.createdAt))
       .limit(1);
+
+    // 如果没有有图片的记录，则获取最新记录
+    let portraits = portraitsWithImage;
+    if (portraits.length === 0) {
+      portraits = await this.db
+        .select({
+          id: aiPortraits.id,
+          status: aiPortraits.status,
+          analysisStatus: aiPortraits.analysisStatus,
+          imageStatus: aiPortraits.imageStatus,
+          createdAt: aiPortraits.createdAt,
+          finalText: aiPortraits.finalText,
+          imageUrl: aiPortraits.imageUrl,
+          errorMessage: aiPortraits.errorMessage,
+          analysisDataVersion: aiPortraits.analysisDataVersion,
+        })
+        .from(aiPortraits)
+        .where(eq(aiPortraits.userId, userId))
+        .orderBy(desc(aiPortraits.createdAt))
+        .limit(1);
+    }
 
     const portrait = portraits[0];
     console.log(

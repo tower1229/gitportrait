@@ -105,7 +105,7 @@ export interface Bindings {
    * 1. OpenRouter (OPENROUTER_API_KEY) - 推荐，无地区限制
    * 2. AI Gateway (AI_GATEWAY_API_KEY) - 备选，无地区限制
    */
-  /** Image Model (default: google/gemini-2.5-flash-image) */
+  /** Image Model (default: google/gemini-3-pro-image-preview) */
   IMAGE_MODEL?: string;
   /** Image Generation Timeout in ms */
   IMAGE_GENERATION_TIMEOUT?: string;

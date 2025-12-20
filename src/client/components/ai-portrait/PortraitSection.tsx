@@ -206,16 +206,6 @@ function ReadyState({
 
   return (
     <div className="space-y-4">
-      {/* GitHub 数据版本展示 - 类似 Git Insights 页面 */}
-      {analysisDataVersion && (
-        <div className="text-center">
-          <p className="text-xs text-base-content/50">
-            {i18n.language.startsWith("zh") ? "分析基于：" : "Analysis based on:"}{" "}
-            <span className="font-mono text-primary/70">{analysisDataVersion}</span>
-          </p>
-        </div>
-      )}
-
       {/* Tabs 导航 - 响应式设计：移动端只显示 icon，桌面端显示 icon + 文字 */}
       <div role="tablist" className="tabs tabs-boxed bg-base-200/50 justify-center md:justify-center border border-base-content/20 md:border-0 rounded-lg w-full overflow-hidden *:m-0 gap-0">
         {availableTabs.map((tab, index) => (
@@ -288,82 +278,6 @@ function ReadyState({
         )}
       </div>
 
-      {/* 新版本数据提示 (PRD: AI分析配额优化与数据版本提示) */}
-      {/* 当 GitHub 数据版本与当前分析使用的版本不同时显示警告提示 */}
-      {currentDataVersion &&
-        analysisDataVersion &&
-        currentDataVersion !== analysisDataVersion && (
-          <div className="alert alert-warning shadow-sm">
-            <div className="flex-1">
-              <div className="text-sm">
-                <p className="font-medium flex items-center gap-2">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="h-5 w-5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                    />
-                  </svg>
-                  {i18n.language.startsWith("zh")
-                    ? "新版本数据可用"
-                    : "New data version available"}
-                </p>
-                <p className="text-xs text-base-content/70 mt-1">
-                  {i18n.language.startsWith("zh") ? (
-                    <>
-                      当前 GitHub 数据版本：<span className="font-mono text-primary">
-                        {currentDataVersion}
-                      </span>
-                      <br />
-                      当前分析基于版本：<span className="font-mono">
-                        {analysisDataVersion}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      Current GitHub data version:{" "}
-                      <span className="font-mono text-primary">
-                        {currentDataVersion}
-                      </span>
-                      <br />
-                      Analysis based on version:{" "}
-                      <span className="font-mono">{analysisDataVersion}</span>
-                    </>
-                  )}
-                </p>
-              </div>
-            </div>
-            {isPro && onRegenerate && (
-              <button
-                className="btn btn-sm btn-primary"
-                onClick={onRegenerate}
-                disabled={!canRegenerate || isTriggering}
-              >
-                {isTriggering ? (
-                  <>
-                    <span className="loading loading-spinner loading-xs"></span>
-                    {t("portrait.regenerating", "Regenerating...")}
-                  </>
-                ) : (
-                  <>
-                    <RefreshIcon />
-                    {i18n.language.startsWith("zh")
-                      ? "重新分析"
-                      : "Regenerate Analysis"}
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        )}
-
       {/* 重新生成按钮 (Pro only) */}
       {isPro && onRegenerate && (
         <button
@@ -383,9 +297,7 @@ function ReadyState({
             </>
           ) : (
             <>
-              {i18n.language.startsWith("zh")
-                ? "配额已用尽"
-                : "Quota exhausted"}
+              {t("portrait.quotaExhausted", "Quota exhausted")}
             </>
           )}
         </button>
@@ -622,8 +534,8 @@ function AIPortraitTabContent({
     );
   }
 
-  // Done state
-  if (isDone && currentImageUrl) {
+  // Done state - 如果有图片就显示（优先显示图片）
+  if (hasImage && currentImageUrl) {
     return (
       <div className="flex flex-col items-center gap-4">
         {/* Generated Image */}
@@ -864,7 +776,7 @@ export function PortraitSection({
   onRegenerateImage,
   currentPortraitId,
 }: PortraitSectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   // AI生图功能独立化改造：优先使用 analysisStatus 来判断分析状态
   // 如果 analysisStatus 不存在，则使用 status（向后兼容）
@@ -876,6 +788,77 @@ export function PortraitSection({
         <SparklesIcon />
         {t("portrait.title", "AI Portrait")}
       </h3>
+
+      {/* Data Version Annotation - PRD: GitHub数据版本管理与配额体系 */}
+      {/* 显示当前分析所依据的GitHub数据版本 */}
+      {(analysisDataVersion || currentDataVersion) && (
+        <div className="text-center mt-2 mb-4">
+          <p className="text-xs text-base-content/50">
+            {t("portrait.analysisBasedOn", "Analysis based on:")}{" "}
+            <span className="font-mono text-primary/70">
+              {analysisDataVersion || currentDataVersion || "Initial Data"}
+            </span>
+          </p>
+        </div>
+      )}
+
+      {/* 新版本数据提示 (PRD: AI分析配额优化与数据版本提示) */}
+      {/* 当 GitHub 数据版本与当前分析使用的版本不同时显示警告提示 */}
+      {currentDataVersion &&
+        analysisDataVersion &&
+        currentDataVersion !== analysisDataVersion && (
+          <div className="alert alert-warning shadow-sm mx-4 mt-2">
+            <div className="flex-1">
+              <div className="text-sm">
+                <p className="font-medium flex items-center gap-2">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="h-5 w-5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                    />
+                  </svg>
+                  {t("portrait.newVersionAvailable", "New data version available")}
+                </p>
+                <p className="text-xs text-base-content/70 mt-1">
+                  {t("portrait.currentDataVersion", "Current GitHub data version:")}
+                  <span className="font-mono text-primary">
+                    {currentDataVersion}
+                  </span>
+                  <br />
+                  {t("portrait.analysisBasedOnVersion", "Analysis based on version:")}
+                  <span className="font-mono">{analysisDataVersion}</span>
+                </p>
+              </div>
+            </div>
+            {isPro && onRegenerate && (
+              <button
+                className="btn btn-sm btn-primary"
+                onClick={onRegenerate}
+                disabled={!canRegenerate || isTriggering}
+              >
+                {isTriggering ? (
+                  <>
+                    <span className="loading loading-spinner loading-xs"></span>
+                    {t("portrait.regenerating", "Regenerating...")}
+                  </>
+                ) : (
+                  <>
+                    <RefreshIcon />
+                    {t("portrait.regenerateAnalysis", "Regenerate Analysis")}
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        )}
 
       {/* 状态渲染 - 使用 effectiveAnalysisStatus 而不是 status */}
       {/* AI生图功能独立化改造：分析状态和图片状态完全独立，只根据分析状态显示界面 */}

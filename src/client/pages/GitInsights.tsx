@@ -311,11 +311,11 @@ export default function GitInsightsPage() {
               portraitQuota={portrait.quota}
               isPortraitGenerating={portrait.isGenerating}
               portraitStatus={portrait.currentStatus}
-              portraitImageUrl={portrait.currentImageUrl}
+              portraitImageUrl={portrait.currentImageUrl ?? aiPortrait.status?.imageUrl ?? null}
               portraitError={portrait.generationError}
               onGenerateImage={handleGenerateImage}
               onRegenerateImage={handleRegenerateImage}
-              currentPortraitId={portrait.currentPortraitId}
+              currentPortraitId={portrait.currentPortraitId ?? aiPortrait.status?.portraitId ?? null}
             />
           </div>
 

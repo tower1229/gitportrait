@@ -5,7 +5,7 @@
  * - OpenRouter (primary): 300+ models, smart routing, no region restrictions
  * - AI Gateway (fallback): Vercel AI Gateway, no region restrictions
  *
- * Both providers use the Gemini 2.5 Flash Image model for image generation.
+ * Both providers use the Gemini 3 Pro Image Preview model for image generation.
  *
  * Design Principles:
  * - All configuration via c.env (Hono bindings) - NO process.env
@@ -83,11 +83,11 @@ const DEFAULT_TIMEOUT = 60000; // 60 seconds for image generation
 const PROVIDER_CONFIG = {
   openrouter: {
     baseURL: "https://openrouter.ai/api/v1",
-    defaultModel: "google/gemini-2.5-flash-image",
+    defaultModel: "google/gemini-3-pro-image-preview",
   },
   aigateway: {
     baseURL: "https://ai-gateway.vercel.sh/v1",
-    defaultModel: "google/gemini-2.5-flash-image-preview",
+    defaultModel: "google/gemini-3-pro-image-preview",
   },
 } as const;
 

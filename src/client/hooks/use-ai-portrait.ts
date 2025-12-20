@@ -23,7 +23,7 @@ export interface PortraitStatus {
   stage?: PortraitStatusResponse["stage"];
   portraitId?: string;
   finalText?: string;
-  // AI生图功能独立化改造：移除 imageUrl，应该从 usePortrait 获取
+  imageUrl?: string; // 已生成的图片 URL（从 getStatus 获取）
   error?: string;
   canRegenerate: boolean;
   analysisDataVersion?: string | null; // PRD: AI分析配额优化与数据版本提示
@@ -92,7 +92,7 @@ export function useAIPortrait(
         stage: response.stage,
         portraitId: response.portraitId,
         finalText: response.finalText,
-        // AI生图功能独立化改造：不包含 imageUrl，应该从 usePortrait 获取
+        imageUrl: response.imageUrl, // 包含已生成的图片 URL（如果有）
         error: response.error,
         canRegenerate: response.canRegenerate ?? false,
         analysisDataVersion: response.analysisDataVersion ?? null,

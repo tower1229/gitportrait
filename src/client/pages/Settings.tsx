@@ -116,12 +116,11 @@ export function Settings() {
 
     if (diffHours <= 0) return "";
     if (diffHours < 24) {
-      return i18n.language.startsWith("zh")
-        ? `${diffHours}小时后可刷新`
-        : `Available in ${diffHours}h`;
+      return t("settings.quota.availableInHours", { hours: diffHours });
     }
     const date = new Date(timestamp);
-    return date.toLocaleDateString(i18n.language.startsWith("zh") ? "zh-CN" : "en-US", {
+    const locale = i18n.language === "zh" ? "zh-CN" : "en-US";
+    return date.toLocaleDateString(locale, {
       month: "short",
       day: "numeric",
       hour: "2-digit",
@@ -132,7 +131,8 @@ export function Settings() {
   // Format history timestamp
   const formatHistoryTime = (timestamp: number) => {
     const date = new Date(timestamp);
-    return date.toLocaleDateString(i18n.language.startsWith("zh") ? "zh-CN" : "en-US", {
+    const locale = i18n.language === "zh" ? "zh-CN" : "en-US";
+    return date.toLocaleDateString(locale, {
       year: "numeric",
       month: "short",
       day: "numeric",
@@ -143,9 +143,9 @@ export function Settings() {
 
   // Format trigger type
   const formatTriggerType = (type: "auto" | "manual") => {
-    return i18n.language.startsWith("zh")
-      ? type === "auto" ? "自动" : "手动"
-      : type === "auto" ? "Auto" : "Manual";
+    return type === "auto"
+      ? t("settings.quota.auto", "Auto")
+      : t("settings.quota.manual", "Manual");
   };
 
   // Check if refresh is allowed
@@ -254,7 +254,7 @@ export function Settings() {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <div className="flex-1">
                     <p className="font-medium">
-                      {i18n.language.startsWith("zh") ? "GitHub 数据刷新" : "GitHub Data Refresh"}
+                      {t("settings.quota.githubDataRefresh", "GitHub Data Refresh")}
                     </p>
 
                   </div>
@@ -288,7 +288,7 @@ export function Settings() {
                             to="/subscription"
                             className="btn btn-primary btn-xs gap-1"
                           >
-                            {i18n.language.startsWith("zh") ? "获取更多" : "Get More"}
+                            {t("settings.quota.getMore", "Get More")}
                           </Link>
                         )}
                       </>
@@ -323,7 +323,7 @@ export function Settings() {
                             to="/subscription"
                             className="btn btn-primary btn-xs gap-1"
                           >
-                            {i18n.language.startsWith("zh") ? "获取更多" : "Get More"}
+                            {t("settings.quota.getMore", "Get More")}
                           </Link>
                         )}
                       </>
@@ -441,7 +441,7 @@ export function Settings() {
                     <div className="divider my-2"></div>
                     <div>
                       <p className="font-medium mb-3">
-                        {i18n.language.startsWith("zh") ? "更新历史" : "Update History"}
+                        {t("settings.quota.updateHistory", "Update History")}
                       </p>
                       <div className="space-y-2 max-h-64 overflow-y-auto">
                         {historyData.history.map((entry) => (
@@ -460,12 +460,8 @@ export function Settings() {
                                   }`}
                               >
                                 {entry.status === "success"
-                                  ? i18n.language.startsWith("zh")
-                                    ? "成功"
-                                    : "Success"
-                                  : i18n.language.startsWith("zh")
-                                    ? "失败"
-                                    : "Failed"}
+                                  ? t("settings.quota.success", "Success")
+                                  : t("settings.quota.failed", "Failed")}
                               </span>
                               <span className="badge badge-sm badge-outline">
                                 {formatTriggerType(entry.triggerType)}

@@ -56,6 +56,7 @@ export function AIDrawSection({
 
   // Determine current state
   const hasImage = !!currentImageUrl;
+  // 如果有图片，或者状态是 done 且有图片，都认为是完成状态
   const isDone = hasImage || (currentStatus === "done" && currentImageUrl);
   const isFailed = currentStatus === "failed" && !hasImage;
   const isInProgress =
@@ -145,8 +146,8 @@ export function AIDrawSection({
           />
         )}
 
-        {/* Done state */}
-        {isBriefReady && isDone && currentImageUrl && (
+        {/* Done state - 显示已生成的图片 */}
+        {isBriefReady && hasImage && currentImageUrl && (
           <DoneState
             currentImageUrl={currentImageUrl}
             currentPortraitId={currentPortraitId}
@@ -160,8 +161,8 @@ export function AIDrawSection({
           />
         )}
 
-        {/* Ready state (default) */}
-        {isBriefReady && !isInProgress && !isFailed && !isDone && (
+        {/* Ready state (default) - 没有图片时显示生成按钮 */}
+        {isBriefReady && !isInProgress && !isFailed && !hasImage && (
           <ReadyState
             canGenerate={canGenerate}
             isActionLoading={isActionLoading}

@@ -116,7 +116,15 @@
       "dataRefresh": "GitHub Data Refresh",
       "freeQuotaDesc": "3 lifetime credits",
       "proQuotaDesc": "3 lifetime + 30 monthly credits",
-      "upgradeHint": "Upgrade to Pro for more credits and monthly refresh"
+      "upgradeHint": "Upgrade to Pro for more credits and monthly refresh",
+      "githubDataRefresh": "GitHub Data Refresh",
+      "getMore": "Get More",
+      "updateHistory": "Update History",
+      "success": "Success",
+      "failed": "Failed",
+      "auto": "Auto",
+      "manual": "Manual",
+      "availableInHours": "Available in {{hours}}h"
     }
   },
   "home": {
@@ -303,12 +311,24 @@
     "status": {
       "generating": "Generating image...",
       "uploading": "Uploading...",
-      "processing": "Processing..."
+      "processing": "Processing...",
+      "generatingPrompt": "Generating prompt..."
     },
     "failed": {
       "title": "Generation Failed",
       "description": "Something went wrong. Please try again."
     }
+  },
+  "portrait": {
+    "title": "AI Portrait",
+    "quotaExhausted": "Quota exhausted",
+    "regenerate": "Regenerate Portrait",
+    "regenerating": "Regenerating...",
+    "regenerateAnalysis": "Regenerate Analysis",
+    "analysisBasedOn": "Analysis based on:",
+    "newVersionAvailable": "New data version available",
+    "currentDataVersion": "Current GitHub data version:",
+    "analysisBasedOnVersion": "Analysis based on version:"
   },
   "pvAnalysis": {
     "title": "PV Analysis",

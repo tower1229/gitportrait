@@ -164,8 +164,8 @@ export class ImageClientError extends Error {
  */
 export const IMAGE_DEFAULT_CONFIG = {
   TIMEOUT: 60000,
-  OPENROUTER_MODEL: "google/gemini-2.5-flash-image",
-  AIGATEWAY_MODEL: "google/gemini-2.5-flash-image-preview",
+  OPENROUTER_MODEL: "google/gemini-3-pro-image-preview",
+  AIGATEWAY_MODEL: "google/gemini-3-pro-image-preview",
   OPENROUTER_BASE_URL: "https://openrouter.ai/api/v1",
   AIGATEWAY_BASE_URL: "https://ai-gateway.vercel.sh/v1",
   APP_NAME: "GitPortrait",

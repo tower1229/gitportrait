@@ -423,6 +423,74 @@ portrait.delete("/:id", authMiddleware, async (c) => {
 });
 
 /**
+ * GET /api/ai/portrait/view/:id
+ *
+ * View portrait image (proxy to avoid CORS issues)
+ * - id: Portrait ID
+ * - Returns image data for display in browser
+ */
+portrait.get("/view/:id", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const portraitId = c.req.param("id");
+
+    const db = drizzle(c.env.DB);
+
+    // Get portrait and verify ownership
+    const portrait = await db
+      .select({
+        imageUrl: aiPortraits.imageUrl,
+      })
+      .from(aiPortraits)
+      .where(eq(aiPortraits.id, portraitId))
+      .get();
+
+    if (!portrait) {
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Portrait not found");
+    }
+
+    if (!portrait.imageUrl) {
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Portrait image not found");
+    }
+
+    // Extract R2 key from imageUrl
+    // Format: {R2_PUBLIC_URL}/ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}
+    let r2Key: string;
+    try {
+      const url = new URL(portrait.imageUrl);
+      r2Key = url.pathname.substring(1); // Remove leading slash
+    } catch (error) {
+      console.error("[Portrait API] Invalid imageUrl format:", portrait.imageUrl);
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "Invalid image URL format");
+    }
+
+    // Get image directly from R2 bucket
+    if (!c.env.R2) {
+      return errorResponse(c, HttpStatus.SERVICE_UNAVAILABLE, "R2 bucket not configured");
+    }
+
+    const object = await c.env.R2.get(r2Key);
+    if (!object) {
+      console.error(`[Portrait API] R2 object not found: ${r2Key}`);
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Image not found in storage");
+    }
+
+    const contentType = object.httpMetadata?.contentType || "image/png";
+
+    // Return image for viewing (no download header)
+    return new Response(object.body, {
+      headers: {
+        "Content-Type": contentType,
+        "Cache-Control": "public, max-age=3600",
+      },
+    });
+  } catch (error) {
+    console.error("[Portrait API] view error:", error);
+    return handleError(c, error, "Failed to view portrait");
+  }
+});
+
+/**
  * GET /api/ai/portrait/download/:id
  *
  * Download portrait image (proxy to avoid CORS issues)
@@ -453,17 +521,32 @@ portrait.get("/download/:id", authMiddleware, async (c) => {
       return errorResponse(c, HttpStatus.NOT_FOUND, "Portrait image not found");
     }
 
-    // Fetch image from R2
-    const response = await fetch(portrait.imageUrl);
-    if (!response.ok) {
-      return errorResponse(c, HttpStatus.NOT_FOUND, "Failed to fetch image");
+    // Extract R2 key from imageUrl
+    // Format: {R2_PUBLIC_URL}/ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}
+    let r2Key: string;
+    try {
+      const url = new URL(portrait.imageUrl);
+      r2Key = url.pathname.substring(1); // Remove leading slash
+    } catch (error) {
+      console.error("[Portrait API] Invalid imageUrl format:", portrait.imageUrl);
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "Invalid image URL format");
     }
 
-    const buffer = await response.arrayBuffer();
-    const contentType = response.headers.get("content-type") || "image/png";
+    // Get image directly from R2 bucket
+    if (!c.env.R2) {
+      return errorResponse(c, HttpStatus.SERVICE_UNAVAILABLE, "R2 bucket not configured");
+    }
+
+    const object = await c.env.R2.get(r2Key);
+    if (!object) {
+      console.error(`[Portrait API] R2 object not found: ${r2Key}`);
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Image not found in storage");
+    }
+
+    const contentType = object.httpMetadata?.contentType || "image/png";
 
     // Return image with download headers
-    return new Response(buffer, {
+    return new Response(object.body, {
       headers: {
         "Content-Type": contentType,
         "Content-Disposition": `attachment; filename="portrait-${portraitId}.png"`,

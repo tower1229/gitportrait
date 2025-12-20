@@ -112,49 +112,11 @@ export class PortraitPromptGenerator {
       `[PromptGenerator] Starting prompt generation for user: ${data.username}`
     );
 
-    // 记录输入数据摘要
-    console.log(
-      `[PromptGenerator] Input data summary: ` +
-        `finalText=${
-          data.finalText ? `exists(${data.finalText.length} chars)` : "missing"
-        }, ` +
-        `portraitText=${
-          data.portraitText
-            ? `exists(${data.portraitText.length} chars)`
-            : "missing"
-        }, ` +
-        `insightText=${
-          data.insightText
-            ? `exists(${data.insightText.length} chars)`
-            : "missing"
-        }, ` +
-        `analyzerOutput=${
-          data.analyzerOutput
-            ? `exists(${
-                typeof data.analyzerOutput === "string"
-                  ? data.analyzerOutput.length
-                  : "array"
-              })`
-            : "missing"
-        }`
-    );
-
     // 构建 User Prompt
     const userPrompt = this.buildUserPrompt(data);
-    console.log(
-      `[PromptGenerator] Built user prompt: length=${userPrompt.length}, ` +
-        `preview=${userPrompt.substring(0, 200).replace(/\n/g, " ")}...`
-    );
 
     // 调用 LLM
     const messages: ChatMessage[] = [{ role: "user", content: userPrompt }];
-    console.log(
-      `[PromptGenerator] Sending request to LLM: ` +
-        `model=${this.model}, ` +
-        `temperature=${this.temperature}, ` +
-        `max_tokens=${this.maxTokens}, ` +
-        `messages_count=${messages.length}`
-    );
 
     try {
       // 使用流式响应来获取完整内容，避免 token 限制导致内容丢失
@@ -229,37 +191,20 @@ export class PortraitPromptGenerator {
         model: finalModel || this.model,
       };
 
-      // 记录响应结构
-      console.log(
-        `[PromptGenerator] LLM response received: ` +
-          `model=${response.model || "unknown"}, ` +
-          `choices_count=${response.choices?.length || 0}, ` +
-          `usage=${JSON.stringify(response.usage || {})}`
-      );
-
-      // 详细记录 choices 内容
-      if (response.choices && response.choices.length > 0) {
-        response.choices.forEach((choice, index) => {
-          console.log(
-            `[PromptGenerator] Choice ${index}: ` +
-              `finish_reason=${choice.finish_reason || "unknown"}, ` +
-              `message_role=${choice.message?.role || "unknown"}, ` +
-              `content_length=${choice.message?.content?.length || 0}, ` +
-              `content_preview=${
-                choice.message?.content?.substring(0, 100) || "empty"
-              }...`
-          );
-        });
-      } else {
-        console.warn(
-          `[PromptGenerator] No choices in response: ${JSON.stringify(
-            response
-          )}`
-        );
-      }
-
       const choice = response.choices[0];
-      const generatedPrompt = choice?.message?.content?.trim();
+      const rawContent = choice?.message?.content || "";
+      let generatedPrompt = rawContent.trim();
+
+      // 截断到"精致平衡。"位置（如果存在）
+      // 期望的prompt只输出到"精致平衡。"，后面的内容（角色称谓和台词示例）不应该包含在最终prompt中
+      const endMarker = "精致平衡。";
+      const endIndex = generatedPrompt.indexOf(endMarker);
+      if (endIndex !== -1) {
+        // 找到结束标记，截断到该位置（包含结束标记）
+        generatedPrompt = generatedPrompt
+          .substring(0, endIndex + endMarker.length)
+          .trim();
+      }
 
       // 检查是否因为 token 限制导致截断
       if (choice?.finish_reason === "length") {
@@ -387,7 +332,9 @@ export class PortraitPromptGenerator {
 
 关于背景，不要使用简单的纯白底。请在模型周围营造一种带有淡淡水墨晕染和流动光雾的虚空环境，色调雅致，让画面看起来有呼吸感和纵深感，衬托出中央模型的珍贵。
 
-最后是底部的排版，请生成中文文字。居中写上角色最广为人知的称谓， 并用冒号拼接字符"${data.username}"，字体要有与原著风格匹配的设计感。在称谓下方，自动检索并排版一句原著中关于该角色的经典描写或台词，字体使用优雅的衬线体。整体布局要像一个高级的博物馆藏品铭牌那样精致平衡。`);
+最后是底部的排版，请生成中文文字。居中写上角色最广为人知的称谓， 并用冒号拼接字符"${data.username}"，字体要有与原著风格匹配的设计感。在称谓下方，自动检索并排版一句原著中关于该角色的经典描写或台词，字体使用优雅的衬线体。整体布局要像一个高级的博物馆藏品铭牌那样精致平衡。
+
+【重要提示】请只输出填充后的prompt文本，输出到"精致平衡。"结束即可，不要包含任何示例或额外的说明文字。`);
 
     return parts.join("\n");
   }

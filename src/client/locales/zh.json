@@ -116,7 +116,15 @@
       "dataRefresh": "GitHub 数据刷新",
       "freeQuotaDesc": "终生 3 次",
       "proQuotaDesc": "终生 3 次 + 每月 30 次",
-      "upgradeHint": "升级 Pro 获取更多额度和每月刷新"
+      "upgradeHint": "升级 Pro 获取更多额度和每月刷新",
+      "githubDataRefresh": "GitHub 数据刷新",
+      "getMore": "获取更多",
+      "updateHistory": "更新历史",
+      "success": "成功",
+      "failed": "失败",
+      "auto": "自动",
+      "manual": "手动",
+      "availableInHours": "{{hours}}小时后可用"
     }
   },
   "home": {
@@ -303,12 +311,24 @@
     "status": {
       "generating": "正在生成图片...",
       "uploading": "正在上传...",
-      "processing": "处理中..."
+      "processing": "处理中...",
+      "generatingPrompt": "正在生成提示词..."
     },
     "failed": {
       "title": "生成失败",
       "description": "出了点问题，请重试。"
     }
+  },
+  "portrait": {
+    "title": "AI 画像",
+    "quotaExhausted": "配额已用尽",
+    "regenerate": "重新生成画像",
+    "regenerating": "正在重新生成...",
+    "regenerateAnalysis": "重新分析",
+    "analysisBasedOn": "分析基于：",
+    "newVersionAvailable": "新版本数据可用",
+    "currentDataVersion": "当前 GitHub 数据版本：",
+    "analysisBasedOnVersion": "当前分析基于版本："
   },
   "pvAnalysis": {
     "title": "PV 分析",

@@ -21,13 +21,13 @@ describe("ImageClientFactory", () => {
   const openRouterConfig: ImageConfig = {
     provider: "openrouter",
     apiKey: "test-api-key",
-    model: "google/gemini-2.5-flash-image",
+    model: "google/gemini-3-pro-image-preview",
   };
 
   const aiGatewayConfig: ImageConfig = {
     provider: "aigateway",
     apiKey: "test-api-key",
-    model: "google/gemini-2.5-flash-image-preview",
+    model: "google/gemini-3-pro-image-preview",
   };
 
   describe("create", () => {

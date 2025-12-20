@@ -698,7 +698,7 @@ analysisStatus="done", imageStatus="not_generated"
 | 用途             | 模型              | Temperature | Max Tokens | 预估耗时 |
 | ---------------- | ----------------- | ----------- | ---------- | -------- |
 | Prompt Generator | openai/gpt-5-nano | 0.7         | 8192       | 1-3 秒   |
-| Image Generation | Gemini 2.5 Flash  | -           | -          | 5-15 秒  |
+| Image Generation | Gemini 3 Pro Image Preview | -           | -          | 5-15 秒  |
 
 **注意**：Prompt Generator 强制使用 `openai/gpt-5-nano` 模型，配置中的 `model` 参数会被忽略。
 
