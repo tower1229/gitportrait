@@ -321,6 +321,17 @@
   },
   "portrait": {
     "title": "AI 画像",
+    "data": {
+      "commits": "提交数",
+      "pullRequests": "合并请求",
+      "issues": "议题数",
+      "reviews": "代码审查",
+      "stars": "收获 Star",
+      "forks": "收获 Fork",
+      "followers": "关注者",
+      "publicRepos": "公开仓库",
+      "contributedRepos": "贡献仓库"
+    },
     "quotaExhausted": "配额已用尽",
     "regenerate": "重新生成画像",
     "regenerating": "正在重新生成...",
@@ -395,5 +406,17 @@
     "error": "无法加载排名",
     "loadMore": "加载更多",
     "optOutInfo": "排名默认公开（可在设置中退出）。"
+  },
+  "insights": {
+    "title": "多维评分",
+    "tabs": {
+      "sankey": "桑基图",
+      "analysis": "评分分析",
+      "data": "基础数据"
+    },
+    "data": {
+      "metric": "指标",
+      "value": "数值"
+    }
   }
 }

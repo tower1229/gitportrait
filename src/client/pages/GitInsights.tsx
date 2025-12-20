@@ -10,17 +10,10 @@ import { useSubscription } from "../hooks/use-subscription";
 import { useSettings } from "../hooks/use-settings";
 import { useResponsive } from "../hooks/use-responsive";
 import { Navbar } from "../components/layout/Navbar";
-import { SankeyChart } from "../components/charts";
+import { MultiDimensionScore } from "../components/git-insights/MultiDimensionScore";
 import { PortraitSection } from "../components/ai-portrait";
-import { DimensionCalculationTable } from "../components/dimension";
-import {
-  generateSankeyDataFromUserData,
-  generateSankeyNodeConfigs,
-} from "../lib/utils/sankey-data-generator";
 import Loading from "../components/loading";
 import type { CompleteUserResponse } from "@/types";
-import type { SankeyConfig } from "../components/charts/SankeyChart";
-
 export default function GitInsightsPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { isPro } = useSubscription();
@@ -124,55 +117,7 @@ export default function GitInsightsPage() {
     }
   }, [isAuthenticated, authLoading, navigate]);
 
-  // 响应式桑基图配置 - 必须在所有条件返回之前调用
-  const sankeyConfig = useMemo<SankeyConfig>(() => {
-    if (isMobile) {
-      // 移动端配置：使用屏幕宽度，减小边距和节点尺寸
-      const chartWidth = Math.max(width - 32, 320); // 最小宽度 320px，左右各留 16px 边距
-      const chartHeight = Math.min(chartWidth * 1.2, 600); // 高度为宽度的 1.2 倍，最大 600px
 
-      return {
-        width: chartWidth,
-        height: chartHeight,
-        nodeWidth: 30, // 减小节点宽度
-        nodePadding: 6, // 减小节点间距
-        minLinkWidth: 1.5, // 减小最小连接线宽度
-        leftMargin: 60, // 大幅减小左边距
-        rightMargin: 60, // 大幅减小右边距
-        topMargin: 40, // 减小上边距
-        bottomMargin: 40, // 减小下边距
-      };
-    } else if (isTablet) {
-      // 平板配置：中等尺寸
-      const chartWidth = Math.min(width - 64, 900); // 最大宽度 900px，左右各留 32px 边距
-      const chartHeight = Math.min(chartWidth * 0.7, 650);
-
-      return {
-        width: chartWidth,
-        height: chartHeight,
-        nodeWidth: 45,
-        nodePadding: 10,
-        minLinkWidth: 2,
-        leftMargin: 120,
-        rightMargin: 120,
-        topMargin: 60,
-        bottomMargin: 60,
-      };
-    } else {
-      // 桌面端配置：使用原始配置
-      return {
-        width: 1100,
-        height: 780,
-        nodeWidth: 60,
-        nodePadding: 12,
-        minLinkWidth: 3,
-        leftMargin: 180,
-        rightMargin: 180,
-        topMargin: 80,
-        bottomMargin: 80,
-      };
-    }
-  }, [isMobile, isTablet, width]);
 
   // Loading state
   if (authLoading || !isAuthenticated || isLoading) {
@@ -229,15 +174,7 @@ export default function GitInsightsPage() {
     );
   }
 
-  // Generate Sankey chart data and node configs
-  const sankeyData = generateSankeyDataFromUserData(
-    data.userData,
-    data.multiDimensionScore
-  );
-  const nodeConfigs = generateSankeyNodeConfigs(
-    data.userData,
-    data.multiDimensionScore
-  );
+
 
   // Determine if Portrait is ready for image generation
   const isPortraitReady = aiPortrait.status?.status === "done" && !!aiPortrait.result?.finalText;
@@ -259,36 +196,12 @@ export default function GitInsightsPage() {
           </div>
 
           {/* 移动端显示表格，桌面端显示桑基图 */}
-          {isMobile ? (
-            <DimensionCalculationTable
-              userData={data.userData}
-              scores={data.multiDimensionScore}
-              className="mt-4"
-            />
-          ) : (
-            <div className="w-full flex justify-center">
-              <SankeyChart
-                data={sankeyData}
-                nodeConfigs={nodeConfigs}
-                userData={{
-                  commits: data.userData.commits,
-                  contributedRepos: data.userData.contributedRepos,
-                  pullRequests: data.userData.pullRequests,
-                  reviews: data.userData.reviews,
-                  issues: data.userData.issues,
-                  totalStars: data.userData.totalStars,
-                  totalForks: data.userData.totalForks,
-                  followers: data.userData.followers,
-                  following: data.userData.following,
-                  publicRepos: data.userData.publicRepos,
-                }}
-                fullUserData={data.userData}
-                scores={data.multiDimensionScore}
-                showTooltip={true}
-                config={sankeyConfig}
-              />
-            </div>
-          )}
+          {/* 多维评分模块 (已整合桑基图、评分表和基础数据) */}
+          <MultiDimensionScore
+            userData={data.userData}
+            scores={data.multiDimensionScore}
+            className="w-full mt-4"
+          />
 
           {/* AI Portrait Section (Four-stage Pipeline) */}
           <div className="w-full max-w-4xl">

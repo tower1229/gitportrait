@@ -321,6 +321,17 @@
   },
   "portrait": {
     "title": "AI Portrait",
+    "data": {
+      "commits": "Commits",
+      "pullRequests": "Pull Requests",
+      "issues": "Issues",
+      "reviews": "Code Reviews",
+      "stars": "Total Stars",
+      "forks": "Total Forks",
+      "followers": "Followers",
+      "publicRepos": "Public Repos",
+      "contributedRepos": "Contributed Repos"
+    },
     "quotaExhausted": "Quota exhausted",
     "regenerate": "Regenerate Portrait",
     "regenerating": "Regenerating...",
@@ -395,5 +406,17 @@
     "error": "Unable to load rankings",
     "loadMore": "Load More",
     "optOutInfo": "Rankings are public by default (opt-out available in Settings)."
+  },
+  "insights": {
+    "title": "Multi-dimensional Scoring",
+    "tabs": {
+      "sankey": "Sankey Chart",
+      "analysis": "Score Analysis",
+      "data": "GitHub Data"
+    },
+    "data": {
+      "metric": "Metric",
+      "value": "Value"
+    }
   }
 }
