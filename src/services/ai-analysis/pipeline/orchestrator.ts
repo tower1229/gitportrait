@@ -1,7 +1,7 @@
 /**
- * Portrait Pipeline Orchestrator
+ * Analysis Pipeline Orchestrator
  *
- * 协调四阶段 AI Portrait 生成流水线：
+ * 协调四阶段 AI Analysis 生成流水线：
  * 1. Analyzer -> 12项结构化分析 (0-25%)
  * 2. Insight -> 洞见分析 (25-50%)
  * 3. Gaze -> 凝视分析 (50-75%)
@@ -23,12 +23,12 @@ import { PortraitDeepAnalysisModule } from "./deep-analysis";
 import { PortraitWriterModule } from "./writer";
 
 /**
- * Portrait Pipeline Orchestrator
+ * Analysis Pipeline Orchestrator
  *
  * 执行四阶段流水线，按顺序传递数据，
  * 报告进度，处理错误。
  */
-export class PortraitOrchestrator {
+export class AnalysisOrchestrator {
   private readonly client: ILLMClient;
   private onProgress?: PortraitProgressCallback;
 
@@ -48,15 +48,15 @@ export class PortraitOrchestrator {
    */
   async execute(input: PortraitPipelineInput): Promise<PortraitPipelineOutput> {
     const startTime = Date.now();
-    console.log(`[PortraitOrchestrator] Starting pipeline execution...`);
+    console.log(`[AnalysisOrchestrator] Starting pipeline execution...`);
 
     try {
       // Stage 1: Analyzer (0-25%)
-      console.log(`[PortraitOrchestrator] Stage 1: Starting Analyzer...`);
+      console.log(`[AnalysisOrchestrator] Stage 1: Starting Analyzer...`);
       this.reportProgress("analyzer", 0, "Starting analysis...");
       const analyzerResult = await this.runAnalyzer(input);
       console.log(
-        `[PortraitOrchestrator] Stage 1: Analyzer completed`,
+        `[AnalysisOrchestrator] Stage 1: Analyzer completed`,
         analyzerResult ? "success" : "failed"
       );
 
@@ -66,10 +66,10 @@ export class PortraitOrchestrator {
 
       // Stage 2 & 3: Insight and Gaze (25-75%)
       // DeepAnalysis 模块内部会分别报告 insight 和 gaze 阶段
-      console.log(`[PortraitOrchestrator] Stage 2-3: Starting Insight and Gaze analysis...`);
+      console.log(`[AnalysisOrchestrator] Stage 2-3: Starting Insight and Gaze analysis...`);
       const deepAnalysisResult = await this.runDeepAnalysis(input, analyzerResult);
       console.log(
-        `[PortraitOrchestrator] Stage 2-3: Insight and Gaze completed`,
+        `[AnalysisOrchestrator] Stage 2-3: Insight and Gaze completed`,
         deepAnalysisResult ? "success" : "failed"
       );
 
@@ -80,11 +80,11 @@ export class PortraitOrchestrator {
       }
 
       // Stage 4: Writer (75-100%)
-      console.log(`[PortraitOrchestrator] Stage 4: Starting Writer...`);
+      console.log(`[AnalysisOrchestrator] Stage 4: Starting Writer...`);
       this.reportProgress("writer", 75, "Starting creative writing...");
       const writerResult = await this.runWriter(input, deepAnalysisResult);
       console.log(
-        `[PortraitOrchestrator] Stage 4: Writer completed`,
+        `[AnalysisOrchestrator] Stage 4: Writer completed`,
         writerResult ? "success" : "failed"
       );
 
@@ -106,7 +106,7 @@ export class PortraitOrchestrator {
         processingTime: Date.now() - startTime,
       };
     } catch (error) {
-      console.error("[PortraitOrchestrator] Pipeline execution failed:", error);
+      console.error("[AnalysisOrchestrator] Pipeline execution failed:", error);
       return this.createFailedOutput(
         error instanceof Error ? error.message : "Unknown error",
         startTime
@@ -136,7 +136,7 @@ export class PortraitOrchestrator {
     const result = await analyzer.execute(input);
 
     if (!result.success || !result.data) {
-      console.error("[PortraitOrchestrator] Analyzer failed:", result.error);
+      console.error("[AnalysisOrchestrator] Analyzer failed:", result.error);
       return null;
     }
 
@@ -185,7 +185,7 @@ export class PortraitOrchestrator {
     });
 
     if (!result.success || !result.data) {
-      console.error("[PortraitOrchestrator] DeepAnalysis failed:", result.error);
+      console.error("[AnalysisOrchestrator] DeepAnalysis failed:", result.error);
       return null;
     }
 
@@ -220,7 +220,7 @@ export class PortraitOrchestrator {
     });
 
     if (!result.success || !result.data) {
-      console.error("[PortraitOrchestrator] Writer failed:", result.error);
+      console.error("[AnalysisOrchestrator] Writer failed:", result.error);
       return null;
     }
 

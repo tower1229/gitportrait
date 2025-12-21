@@ -97,6 +97,24 @@ flowchart TB
 src/services/ai-analysis/
 ├── index.ts                    # 统一导出
 ├── analysis-service.ts         # 主服务类
+├── pipeline/                   # Pipeline 模块
+│   ├── orchestrator.ts        # AnalysisOrchestrator（原 PortraitOrchestrator）
+│   ├── analyzer.ts            # Analyzer 模块
+│   ├── deep-analysis.ts       # DeepAnalysis 模块（包含 Insight 和 Gaze）
+│   ├── writer.ts              # Writer 模块
+│   ├── base-module.ts         # 基础模块类
+│   ├── types.ts               # Pipeline 类型定义
+│   └── index.ts               # Pipeline 导出
+├── analyzers/                  # 分析器实现
+│   ├── analyzer-map.ts        # 分析项配置映射
+│   ├── algorithm-analyzers.ts # 算法分析器（10项）
+│   ├── llm-analyzers.ts       # LLM 分析器（2项）
+│   └── index.ts               # Analyzers 导出
+└── prompts/                    # Prompt 模板
+    ├── insight.ts             # 洞见分析 Prompt
+    ├── gaze.ts                # 凝视分析 Prompt
+    ├── writer.ts              # Writer Prompt
+    └── index.ts               # Prompts 导出
 ├── pipeline/
 │   ├── types.ts               # Pipeline 类型
 │   ├── base-module.ts         # 基类

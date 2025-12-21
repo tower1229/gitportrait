@@ -1,5 +1,5 @@
 /**
- * Portrait Analyzer Module
+ * Analysis Analyzer Module
  *
  * 第一阶段：12 项结构化分析
  * - 10 项算法分析
@@ -28,7 +28,7 @@ import {
 } from "../analyzers/llm-analyzers";
 
 /**
- * Portrait Analyzer Module
+ * Analysis Analyzer Module
  *
  * 执行 12 项结构化分析：
  * - 10 项算法分析（不需要 LLM）

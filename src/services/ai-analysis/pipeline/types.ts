@@ -19,9 +19,6 @@ import type {
   PortraitWriterOutput,
   PortraitWriterContent,
   PortraitWriterMetadata,
-  PortraitCriticOutput,
-  PortraitCriticContent,
-  PortraitCriticMetadata,
   PortraitConfig,
   PortraitAnalyzerConfig,
   PortraitStageProgress,
@@ -49,9 +46,6 @@ export type {
   PortraitWriterOutput,
   PortraitWriterContent,
   PortraitWriterMetadata,
-  PortraitCriticOutput,
-  PortraitCriticContent,
-  PortraitCriticMetadata,
   PortraitConfig,
   PortraitAnalyzerConfig,
   PortraitStageProgress,
@@ -123,16 +117,4 @@ export interface WriterInput {
   deepAnalysisOutput: PortraitDeepAnalysisOutput;
 }
 
-// =================================================================
-// Critic Input Types
-// =================================================================
-
-/**
- * Critic module input
- */
-export interface CriticInput {
-  pipelineInput: PortraitPipelineInput;
-  writerOutput: PortraitWriterOutput;
-  deepAnalysisOutput?: PortraitDeepAnalysisOutput;
-}
 

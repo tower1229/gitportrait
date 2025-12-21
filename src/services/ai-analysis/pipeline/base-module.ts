@@ -1,7 +1,7 @@
 /**
- * AI Portrait Pipeline - Base Module
+ * AI Analysis Pipeline - Base Module
  *
- * Base class for all Portrait pipeline modules.
+ * Base class for all Analysis pipeline modules.
  * Provides common functionality for LLM calls, progress reporting, and error handling.
  *
  * Design Principles:
@@ -21,7 +21,7 @@ import type {
 } from "./types";
 
 /**
- * Base Module for Portrait Pipeline Stages
+ * Base Module for Analysis Pipeline Stages
  *
  * Provides common functionality:
  * - LLM client access
@@ -72,7 +72,7 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : "Unknown error";
-      console.error(`[Portrait ${this.name}] Failed:`, error);
+      console.error(`[Analysis ${this.name}] Failed:`, error);
 
       return {
         success: false,
@@ -96,16 +96,16 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
     let lastError: Error | undefined;
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      console.log(`[Portrait ${this.name}] Calling LLM (attempt ${attempt}/${maxRetries})...`);
+      console.log(`[Analysis ${this.name}] Calling LLM (attempt ${attempt}/${maxRetries})...`);
       try {
         const response = await this.client.chat(options);
         console.log(
-          `[Portrait ${this.name}] LLM call successful, tokens used: ${response.usage?.total_tokens || "N/A"}`
+          `[Analysis ${this.name}] LLM call successful, tokens used: ${response.usage?.total_tokens || "N/A"}`
         );
         return response;
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
-        console.error(`[Portrait ${this.name}] LLM call failed (attempt ${attempt}):`, lastError.message);
+        console.error(`[Analysis ${this.name}] LLM call failed (attempt ${attempt}):`, lastError.message);
 
         // Check if error is retryable
         const isRetryable = error instanceof LLMClientError
@@ -118,7 +118,7 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
 
         // Wait before retry with exponential backoff
         const delay = retryDelay * Math.pow(2, attempt - 1);
-        console.log(`[Portrait ${this.name}] Retrying in ${delay}ms...`);
+        console.log(`[Analysis ${this.name}] Retrying in ${delay}ms...`);
         await new Promise(resolve => setTimeout(resolve, delay));
       }
     }

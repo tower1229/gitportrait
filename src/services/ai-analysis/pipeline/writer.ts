@@ -1,5 +1,5 @@
 /**
- * Portrait Writer Module
+ * Analysis Writer Module
  *
  * 第三阶段：文案生成
  * 机灵鬼角色，生成独特视角的开发者描述
@@ -15,7 +15,7 @@ import type {
 import { WRITER_SYSTEM_PROMPT, buildWriterUserPrompt } from "../prompts";
 
 /**
- * Portrait Writer Module
+ * Analysis Writer Module
  *
  * 基于凝视画像生成吸引人的开发者描述文案
  * 使用机灵鬼角色，输出无主语的复杂长句
@@ -57,7 +57,7 @@ export class PortraitWriterModule extends PortraitBaseModule<
 
     // 调试日志：打印 LLM 返回的原始内容
     console.log(
-      `[Portrait Writer] Raw LLM output (${generatedText.length} chars): "${generatedText.slice(0, 200)}${generatedText.length > 200 ? "..." : ""}"`
+      `[Analysis Writer] Raw LLM output (${generatedText.length} chars): "${generatedText.slice(0, 200)}${generatedText.length > 200 ? "..." : ""}"`
     );
 
     this.reportProgress(80, "Validating output...");
@@ -98,7 +98,7 @@ export class PortraitWriterModule extends PortraitBaseModule<
 
     if (text.length > 1000) {
       console.warn(
-        `[Portrait Writer] Output exceeds recommended length: ${text.length} chars`
+        `[Analysis Writer] Output exceeds recommended length: ${text.length} chars`
       );
     }
 
@@ -116,7 +116,7 @@ export class PortraitWriterModule extends PortraitBaseModule<
     for (const pattern of subjectPatterns) {
       if (pattern.test(text.trim())) {
         console.warn(
-          `[Portrait Writer] Output starts with subject pattern: ${pattern}`
+          `[Analysis Writer] Output starts with subject pattern: ${pattern}`
         );
         // 不抛错，只是警告
         break;

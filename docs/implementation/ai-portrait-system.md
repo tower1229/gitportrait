@@ -12,6 +12,8 @@
 
 AI 画像是 GitPortrait v2 的独立功能模块，基于 AI 分析结果（可选）生成个性化的开发者画像图片。
 
+**重要说明**：AI 画像模块专注于图片生成，不包含分析 pipeline 代码。所有分析相关的 pipeline、analyzers、prompts 代码已移动到 `src/services/ai-analysis/` 目录。
+
 ### 1.1 核心特性
 
 - **独立画像生成**：专注于图片生成，不包含分析逻辑

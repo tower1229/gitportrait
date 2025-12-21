@@ -16,5 +16,5 @@ export { PortraitDeepAnalysisModule } from "./deep-analysis";
 export { PortraitWriterModule } from "./writer";
 
 // Orchestrator
-export { PortraitOrchestrator } from "./orchestrator";
+export { AnalysisOrchestrator } from "./orchestrator";
 

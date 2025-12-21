@@ -1,5 +1,5 @@
 /**
- * Portrait DeepAnalysis Module
+ * Analysis DeepAnalysis Module
  *
  * 包含两个独立阶段：
  * - 洞见分析（Insight）：基于 12 项分析结果识别模式
@@ -23,7 +23,7 @@ import {
 } from "../prompts";
 
 /**
- * Portrait DeepAnalysis Module
+ * Analysis DeepAnalysis Module
  *
  * 执行双步骤深度分析，分别报告为独立阶段：
  * 1. 洞见分析（insight 阶段）- 从 12 项分析数据中发现模式和特征

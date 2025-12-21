@@ -23,7 +23,7 @@ import type {
   AnalysisHistoryResponse,
   AnalysisStageProgress,
 } from "@/shared/types/ai/analysis";
-import { PortraitOrchestrator } from "../ai-portrait/pipeline/orchestrator";
+import { AnalysisOrchestrator } from "./pipeline/orchestrator";
 import { LLMClientFactory } from "../llm-clients/clients/factory";
 import { AIConfigFactory } from "../llm-clients/config";
 import type { AIBindings } from "../llm-clients/clients/types";
@@ -522,7 +522,7 @@ export class AnalysisService {
       // 运行 Pipeline
       console.log(`[AnalysisService] Starting pipeline execution...`);
       try {
-        const orchestrator = new PortraitOrchestrator(client);
+        const orchestrator = new AnalysisOrchestrator(client);
         // Persist stage changes to DB so frontend can reflect real stage during generation.
         let lastStage: AnalysisStage | null = null;
         orchestrator.setProgressCallback((progress) => {

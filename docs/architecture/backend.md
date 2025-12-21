@@ -19,7 +19,8 @@ The GitPortrait backend runs on Cloudflare Workers using the Hono framework, pro
 src/
 ├── api/                    # Hono API routes
 │   └── routes/
-│       ├── ai.ts          # AI generation endpoints
+│       ├── analysis.ts   # AI Analysis endpoints
+│       ├── portrait.ts   # AI Portrait endpoints
 │       ├── github.ts      # GitHub data endpoints
 │       ├── leaderboard.ts # Leaderboard endpoints
 │       ├── share.ts       # Share link endpoints
@@ -28,10 +29,13 @@ src/
 ├── auth/
 │   └── index.ts           # Better Auth configuration
 ├── services/              # Business logic
+│   ├── ai-analysis/       # AI Analysis service (pipeline, analyzers, prompts)
 │   ├── cloudflare/       # KV, R2 services
 │   ├── db/               # Drizzle schema
 │   ├── github/           # GitHub API integration
 │   ├── leaderboard.ts    # Leaderboard service
+│   ├── llm-clients/      # LLM client implementations
+│   ├── portrait/         # AI Portrait image generation service
 │   ├── share-link-cleanup.ts  # Cron: share link expiration
 │   ├── stripe/           # Payment service
 │   └── user-data-service.ts
