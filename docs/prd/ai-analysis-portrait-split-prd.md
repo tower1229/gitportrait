@@ -1,11 +1,12 @@
 # PRD: AI 分析与 AI 画像功能模块拆分重构
 
-| 属性     | 值         |
-| -------- | ---------- |
-| 版本     | 1.0        |
-| 状态     | 草稿       |
-| 创建日期 | 2025-01-15 |
-| 作者     | [待补充]   |
+| 属性     | 值                         |
+| -------- | -------------------------- |
+| 版本     | 1.1                        |
+| 状态     | 已更新（高优先级问题修复） |
+| 创建日期 | 2025-01-15                 |
+| 更新日期 | 2025-01-15                 |
+| 作者     | [待补充]                   |
 
 ---
 
@@ -209,7 +210,7 @@ CREATE TABLE ai_analyses (
   insight_text TEXT,    -- 洞见分析文本
   portrait_text TEXT,   -- 凝视画像文本
   writer_text TEXT,     -- Writer生成的原始文案
-  final_text TEXT,      -- Critic优化后的最终文案
+  final_text TEXT,      -- 最终文案（= writerText，实际实现中无Critic阶段）
 
   -- Pipeline元数据
   pipeline_version TEXT,
@@ -461,10 +462,13 @@ imageGenPeriodStart: number | null;
 1. **步骤指示器（复用现有样式，适配 2 步骤）：**
 
    - 生成过程中显示步骤进度指示器
-   - 步骤列表：`Generating Prompt` → `Generating Image`
+   - 步骤列表：`Generating Prompt` → `Generating Image`（仅显示 2 步骤）
    - 当前步骤高亮显示，已完成步骤显示完成状态
    - 显示整体进度百分比（0-100%）
-   - **注意：** 复用现有的步骤指示器组件样式，但调整为 2 步骤版本
+   - **重要说明：**
+     - 复用现有的步骤指示器组件样式，但调整为 2 步骤版本
+     - 虽然状态流转包含 `uploading` 状态（`generating_prompt` → `generating_image` → `uploading` → `done`），但步骤指示器只显示前 2 个步骤
+     - `uploading` 作为内部状态，不显示在步骤指示器中，但会在 `progress` 中反映（接近 100%）
 
 2. **图片展示逻辑：**
 
@@ -534,7 +538,7 @@ src/client/components/
   - `useGeneratePortrait()` - 生成画像
   - `useLatestPortrait()` - 获取最近生成的画像（从 history 中取第一个）
 
-  **注意：** `usePortraitStatus()` 需要支持轮询机制，当检测到正在生成时（`portraitId !== null`），自动轮询状态更新直到完成或失败
+  **注意：** `usePortraitStatus()` 需要支持轮询机制，当检测到正在生成时（`portraitId !== null`），自动轮询状态更新直到完成或失败。默认轮询间隔 2 秒，可通过 `pollingInterval` 配置。步骤指示器只显示 2 步骤（Generating Prompt → Generating Image），`uploading` 状态不显示在步骤指示器中。
 
 - **输入：** 现有的混合组件和 Hook
 - **输出：** 两个独立的组件模块，最大化复用现有 UI 样式
@@ -733,6 +737,8 @@ export interface PortraitDetailResponse {
                                                      [failed]
 ```
 
+**注意：** 虽然状态流转包含 `uploading` 状态，但步骤指示器只显示 2 步骤（Generating Prompt → Generating Image）。`uploading` 作为内部状态，不显示在步骤指示器中，但会在 `progress` 中反映（接近 100%）。
+
 ### 6.3 加载与反馈
 
 | 操作         | 加载态表现               | 成功反馈            | 失败反馈        |
@@ -814,6 +820,8 @@ export interface PortraitDetailResponse {
 └──────────────────┘     └──────────────────┘
 ```
 
+**注意：** 虽然状态流转包含 `uploading` 状态（`generating_prompt` → `generating_image` → `uploading` → `done`），但步骤指示器只显示前 2 个步骤。`uploading` 作为内部状态，不显示在步骤指示器中，但会在 `progress` 中反映（接近 100%）。
+
 **已完成状态布局（自动展示最近生成的图片）：**
 
 ```
@@ -870,10 +878,11 @@ export interface PortraitDetailResponse {
      - AI 画像：2 步骤（Generating Prompt, Generating Image）
    - 组件内部根据步骤数量和当前步骤自动渲染
    - **状态更新机制：**
-     - **AI 分析：** 使用 `GET /api/ai/analysis/status` 轮询更新（SWR 自动轮询或手动轮询）
-     - **AI 画像：** 使用 `GET /api/ai/portrait/status` 轮询更新（SWR 自动轮询或手动轮询）
+     - **AI 分析：** 使用 `GET /api/ai/analysis/status` 轮询更新（默认轮询间隔 5 秒，可通过 `pollingInterval` 配置）
+     - **AI 画像：** 使用 `GET /api/ai/portrait/status` 轮询更新（默认轮询间隔 2 秒，可通过 `pollingInterval` 配置）
      - 当检测到 `status` 变化时，更新步骤指示器的当前步骤和进度
      - 当 `status === "done"` 或 `status === "failed"` 时，停止轮询
+     - **注意：** AI 画像的状态流转包含 `uploading`，但步骤指示器只显示 2 步骤，`uploading` 作为内部状态不显示
 
 3. **数据版本检测：**
    - API 返回 `analysisDataVersion`（分析结果依赖的数据版本）
@@ -977,12 +986,12 @@ export interface PortraitDetailResponse {
       insightText: string;
       portraitText: string;
       writerText: string;
-      finalText: string;
+      finalText: string; // 最终文案（= writerText，实际实现中无Critic阶段）
     } | null;
     error?: string;
     // 数据版本信息（用于UI显示和版本检测）
     analysisDataVersion?: string | null; // 分析结果依赖的数据版本
-    currentDataVersion?: string | null; // 当前最新的数据版本
+    currentDataVersion?: string | null; // 当前最新的数据版本（用于版本比较和提示）
     createdAt: number;
     updatedAt: number;
   };
@@ -1082,8 +1091,8 @@ export interface PortraitDetailResponse {
   data: {
     portraitId: string | null; // 正在生成的画像ID，如果为null则表示没有正在生成的画像
     status: PortraitStatus | null;
-    stage?: "generating_prompt" | "generating_image" | "uploading"; // 当前步骤
-    progress?: number; // 0-100，整体进度百分比
+    stage?: "generating_prompt" | "generating_image" | "uploading"; // 当前步骤（uploading为内部状态，不显示在步骤指示器中）
+    progress?: number; // 0-100，整体进度百分比（用于步骤指示器显示）
     error?: string;
   };
 }
@@ -1102,8 +1111,10 @@ export interface PortraitDetailResponse {
 
 **前端使用方式：**
 
-1. 触发生成画像后，前端使用 SWR 或轮询机制定期调用此接口
+1. 触发生成画像后，前端使用 SWR 或轮询机制定期调用此接口（默认轮询间隔 2 秒）
 2. 当 `portraitId` 不为 null 时，显示步骤指示器并根据 `stage` 和 `progress` 更新 UI
+   - 步骤指示器只显示 2 步骤（Generating Prompt → Generating Image）
+   - `uploading` 状态不显示在步骤指示器中，但会在 `progress` 中反映（接近 100%）
 3. 当 `status === "done"` 时，停止轮询，刷新画像列表
 4. 当 `status === "failed"` 时，停止轮询，显示错误信息
 
@@ -1124,13 +1135,18 @@ export interface PortraitDetailResponse {
   data: {
     portraitId: string;
     status: PortraitStatus;
-    stage?: "generating_prompt" | "generating_image" | "uploading";
-    progress?: number; // 0-100
+    stage?: "generating_prompt" | "generating_image" | "uploading"; // 当前步骤（uploading为内部状态，不显示在步骤指示器中）
+    progress?: number; // 0-100，整体进度百分比（用于步骤指示器显示）
     imageUrl?: string | null;
     error?: string;
   };
 }
 ```
+
+**注意：**
+
+- `stage` 字段可能包含 `uploading` 状态，但步骤指示器只显示 2 步骤（Generating Prompt → Generating Image）
+- `uploading` 状态作为内部状态，不显示在步骤指示器中，但会在 `progress` 中反映（接近 100%）
 
 **错误码：**
 
@@ -1443,9 +1459,14 @@ export interface PortraitDetailResponse {
 
 ### 12.3 变更记录
 
-| 版本 | 日期       | 变更内容 |
-| ---- | ---------- | -------- |
-| 1.0  | 2025-01-15 | 初稿     |
+| 版本 | 日期       | 变更内容                                                                 |
+| ---- | ---------- | ------------------------------------------------------------------------ |
+| 1.1  | 2025-01-15 | 修复高优先级问题：                                                       |
+|      |            | - 修正 `final_text` 字段描述（移除 Critic 相关，明确为 = writerText）    |
+|      |            | - 补充 API 响应格式说明（progress、currentDataVersion 等字段的详细说明） |
+|      |            | - 明确步骤指示器设计（2 步骤 vs 3 状态，uploading 为内部状态）           |
+|      |            | - 补充轮询机制细节说明（默认间隔、停止条件、配置方式）                   |
+| 1.0  | 2025-01-15 | 初稿                                                                     |
 
 ---
 
