@@ -2,18 +2,18 @@
 
 ## 命令用途
 
-根据 `/create-prd` 生成的产品需求文档，制定并执行开发计划。本工作流聚焦于**将 PRD 设计转化为可执行的代码实现**。
+根据产品需求文档，制定并执行开发计划。本工作流聚焦于**将 PRD 设计转化为可执行的代码实现**。
 
 ## 使用方式
 
 ```
-/plan-development <PRD文件路径或功能名称>
+/plan-dev <PRD文件路径或功能名称>
 ```
 
 示例：
 
 ```
-/plan-development docs/prd/user-auth-prd.md
+/plan-dev docs/prd/user-auth-prd.md
 ```
 
 ---
