@@ -1,36 +1,41 @@
-# AI System Architecture Design (v2)
+# AI System Architecture Design (v3 - Split Architecture)
 
-| Field   | Value                                    |
-| ------- | ---------------------------------------- |
-| Version | 1.0                                      |
-| Status  | Draft → PRD-00 Infrastructure Ready      |
-| Date    | 2025-12-13                               |
-| Author  | Architect                                |
-| Scope   | Multi-Provider AI + Pipeline + Streaming |
+| Field   | Value                                         |
+| ------- | --------------------------------------------- |
+| Version | 3.0                                           |
+| Status  | Updated for Module Split                      |
+| Date    | 2025-01-15                                    |
+| Author  | Architect                                     |
+| Scope   | Multi-Provider AI + Split Analysis & Portrait |
 
-> **PRD-00 Status Update (2025-12-13)**
+> **Architecture Update (2025-01-15)**
 >
-> The infrastructure layer required by this design is now in place:
+> This document has been updated to reflect the **AI Analysis and AI Portrait module split**:
 >
-> - ✅ `ai_portraits` table defined in `src/services/db/schema.ts`
-> - ✅ `user_quotas` table for image generation limits
-> - ✅ `GEMINI_API_KEY` binding configured in worker
-> - ✅ ESLint rule preventing `process.env` usage
-> - ✅ Legacy AI code marked for rewrite in PRD-05
+> - ✅ AI Analysis and AI Portrait are now **completely independent modules**
+> - ✅ Separate database tables: `ai_analyses` and `ai_portraits`
+> - ✅ Separate API routes: `/api/ai/analysis/*` and `/api/ai/portrait/*`
+> - ✅ Separate services: `AnalysisService` and `PortraitService`
+> - ✅ Independent quota systems for each module
 >
-> Next: PRD-05 (AI Brief) will implement the core architecture defined here.
+> See: `docs/prd/ai-analysis-portrait-split-prd.md` for the split requirements.
 
 ---
 
 ## 1. Executive Summary
 
-This document describes the technical architecture for GitPortrait v2's AI system. The goal is to build a **maintainable, extensible AI infrastructure** that serves as the foundation for all AI capabilities in the project.
+This document describes the technical architecture for GitPortrait v2's AI system after the module split. The system now consists of **two independent modules**:
 
-### Core Deliverables (3 pillars)
+1. **AI Analysis Module** - Analyzes GitHub data through a 4-stage pipeline (Analyzer → Insight → Gaze → Writer)
+2. **AI Portrait Module** - Generates portrait images based on analysis results
+
+Both modules share the same **Multi-Provider AI Client** infrastructure but operate independently.
+
+### Core Deliverables (3 pillars + 2 modules)
 
 1. **Multi-Provider AI Client** - A unified interface supporting dual LLM providers (**OpenRouter + Vercel AI Gateway**) with runtime configuration injection (no `process.env`)
-2. **Pipeline Orchestrator** - A modular workflow engine: `Analyzer → DeepAnalyzer → Writer` with clear data contracts between stages
-3. **Streaming Event System** - Real-time progress and content streaming via SSE, compatible with Cloudflare Workers
+2. **AI Analysis Pipeline** - A 4-stage workflow: `Analyzer → Insight → Gaze → Writer` for code analysis
+3. **AI Portrait Generation** - Image generation based on analysis results, independent from analysis pipeline
 
 ### Key Constraints
 
@@ -41,58 +46,73 @@ This document describes the technical architecture for GitPortrait v2's AI syste
 
 ---
 
-## 2. Architecture Overview
+## 2. Architecture Overview (Split Architecture)
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                           API Layer (Hono)                               │
-│  POST /api/ai/brief/trigger  |  GET /api/ai/brief/status  |  SSE stream │
+│  ┌──────────────────────────────┐  ┌──────────────────────────────┐    │
+│  │  /api/ai/analysis/*          │  │  /api/ai/portrait/*           │    │
+│  │  - trigger, status, detail   │  │  - generate-image, status    │    │
+│  │  - history, reset            │  │  - history, pin, quota        │    │
+│  └──────────────────────────────┘  └──────────────────────────────┘    │
 └─────────────────────────────────┬───────────────────────────────────────┘
                                   │
+                    ┌─────────────┴─────────────┐
+                    ▼                           ▼
+┌──────────────────────────────────┐  ┌──────────────────────────────────┐
+│      AI Analysis Service          │  │      AI Portrait Service          │
+│  ┌──────────────────────────────┐ │  │  ┌──────────────────────────────┐ │
+│  │   AnalysisService            │ │  │  │   PortraitService            │ │
+│  │   - trigger()                │ │  │  │   - generateImage()           │ │
+│  │   - getStatus()              │ │  │  │   - getStatus()              │ │
+│  │   - getDetail()              │ │  │  │   - getHistory()             │ │
+│  │   - getHistory()             │ │  │  │   - pinPortrait()             │ │
+│  └──────────────────────────────┘ │  │  └──────────────────────────────┘ │
+│              │                      │  │              │                    │
+│              ▼                      │  │              ▼                    │
+│  ┌──────────────────────────────┐ │  │  ┌──────────────────────────────┐ │
+│  │  Pipeline Orchestrator        │ │  │  │  Prompt Generator                │ │
+│  │  Analyzer → Insight →         │ │  │  │  + Image Client                │ │
+│  │  Gaze → Writer                │ │  │  │  + R2 Upload                   │ │
+│  └──────────────────────────────┘ │  │  └──────────────────────────────┘ │
+│              │                      │  │              │                    │
+│              ▼                      │  │              │                    │
+│  ┌──────────────────────────────┐ │  │  ┌──────────────────────────────┐ │
+│  │  ai_analyses table            │ │  │  │  ai_portraits table          │ │
+│  │  - analyzer_output            │ │  │  │  - analysis_id (FK)          │ │
+│  │  - insight_text               │ │  │  │  - image_prompt              │ │
+│  │  - portrait_text              │ │  │  │  - image_url                 │ │
+│  │  - writer_text                │ │  │  │  - status (image only)      │ │
+│  │  - final_text                 │ │  │  └──────────────────────────────┘ │
+│  └──────────────────────────────┘ │  │                                    │
+└──────────────────────────────────┘  └──────────────────────────────────┘
+                    │                           │
+                    └─────────────┬─────────────┘
                                   ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                      AI Service Layer                                    │
-│  ┌──────────────────────────────────────────────────────────────────┐   │
-│  │                   AIBriefService                                  │   │
-│  │  - Orchestrates the full pipeline                                │   │
-│  │  - Manages state (generating/ready/failed)                       │   │
-│  │  - Handles streaming event emission                              │   │
-│  └──────────────────────────────────────────────────────────────────┘   │
-│                                  │                                       │
-│                                  ▼                                       │
-│  ┌──────────────────────────────────────────────────────────────────┐   │
-│  │                   PipelineOrchestrator                            │   │
-│  │  - Executes: Analyzer → DeepAnalyzer → Writer                    │   │
-│  │  - Propagates streaming events                                   │   │
-│  │  - Manages module lifecycle                                      │   │
-│  └──────────────────────────────────────────────────────────────────┘   │
-│                                  │                                       │
-│         ┌────────────────────────┼────────────────────────┐             │
-│         ▼                        ▼                        ▼             │
-│  ┌─────────────┐         ┌─────────────┐         ┌─────────────┐       │
-│  │  Analyzer   │    →    │ DeepAnalyzer│    →    │   Writer    │       │
-│  │  Module     │         │   Module    │         │   Module    │       │
-│  └─────────────┘         └─────────────┘         └─────────────┘       │
-│         │                        │                        │             │
-│         └────────────────────────┼────────────────────────┘             │
-│                                  ▼                                       │
-│  ┌──────────────────────────────────────────────────────────────────┐   │
-│  │                      LLMClientManager                             │   │
-│  │  - Unified interface for all providers                           │   │
-│  │  - Runtime configuration injection                               │   │
-│  │  - Connection pooling & health checks                            │   │
-│  └──────────────────────────────────────────────────────────────────┘   │
-│                                  │                                       │
-│      ┌───────────────────────────┼───────────────────────────┐          │
-│      ▼                                                       ▼          │
-│  ┌─────────────┐                                      ┌─────────────┐  │
-│  │ OpenRouter  │                                      │ AIGateway   │  │
-│  │   Client    │                                      │   Client    │  │
-│  └─────────────┘                                      └─────────────┘  │
-│                                                                         │
-│  Note: GeminiProvider is only for image generation (PRD-06)            │
-└─────────────────────────────────────────────────────────────────────────┘
+                    ┌──────────────────────────────┐
+                    │  Shared Infrastructure        │
+                    │  ┌────────────────────────┐  │
+                    │  │  LLMClientManager       │  │
+                    │  │  - OpenRouter           │  │
+                    │  │  - AI Gateway           │  │
+                    │  └────────────────────────┘  │
+                    │  ┌────────────────────────┐  │
+                    │  │  Quota Services        │  │
+                    │  │  - AnalysisQuotaService │  │
+                    │  │  - PortraitQuotaService │  │
+                    │  └────────────────────────┘  │
+                    └──────────────────────────────┘
 ```
+
+### 2.1 Module Independence
+
+**Key Design Principles:**
+
+1. **Complete Separation**: AI Analysis and AI Portrait are completely independent modules
+2. **Shared Infrastructure**: Both modules use the same LLM client and configuration system
+3. **Optional Dependency**: PortraitService can optionally depend on AnalysisService (via `analysis_id` foreign key)
+4. **Independent Quotas**: Each module has its own quota system
 
 ---
 
@@ -981,35 +1001,67 @@ export { aiBrief };
 
 ---
 
-## 6. Directory Structure
+## 6. Directory Structure (After Split)
 
 ```
-src/services/ai/
-├── core/
-│   ├── types/
-│   │   └── provider-config.ts      # Provider config interfaces
-│   ├── clients/
-│   │   ├── ILLMClient.ts           # Unified client interface
-│   │   ├── OpenRouterClient.ts     # OpenRouter implementation
-│   │   ├── AIGatewayClient.ts      # Vercel AI Gateway implementation
-│   │   └── LLMClientFactory.ts     # Factory with DI
-│   └── config.ts                   # AIConfigFactory (bindings → config)
-├── pipeline/
-│   ├── types.ts                    # Pipeline type definitions
-│   ├── BaseModule.ts               # Base class for modules
-│   ├── PipelineOrchestrator.ts     # Pipeline coordinator
-│   └── modules/
-│       ├── AnalyzerModule.ts       # Data analysis
-│       ├── DeepAnalyzerModule.ts   # Insight generation
-│       └── WriterModule.ts         # Text generation
-├── streaming/
-│   ├── types.ts                    # SSE event types
-│   └── StreamingService.ts         # Event formatting
-├── prompts/
-│   ├── analyzer.ts                 # Analyzer prompts
-│   ├── deep-analyzer.ts            # DeepAnalyzer prompts
-│   └── writer.ts                   # Writer prompts (movie_poster_v1)
-└── index.ts                        # Public exports
+src/services/
+├── ai-analysis/                    # AI Analysis Module (NEW)
+│   ├── analysis-service.ts         # Main service class
+│   ├── pipeline/                   # 4-stage pipeline (extracted from ai-portrait)
+│   │   ├── orchestrator.ts        # Pipeline coordinator
+│   │   ├── analyzer.ts             # Analyzer module
+│   │   ├── deep-analysis.ts       # Insight + Gaze module
+│   │   └── writer.ts               # Writer module
+│   ├── analyzers/                  # Analysis algorithms (extracted)
+│   │   ├── algorithm-analyzers.ts  # 10 algorithm analyzers
+│   │   └── llm-analyzers.ts        # 2 LLM analyzers
+│   ├── prompts/                    # Prompts (extracted)
+│   │   ├── insight.ts
+│   │   ├── gaze.ts
+│   │   └── writer.ts
+│   └── index.ts
+├── ai-portrait/                    # AI Portrait Module (REFACTORED)
+│   ├── portrait-service.ts         # Main service (analysis logic removed)
+│   └── index.ts
+├── portrait/                       # Portrait Image Generation (EXISTING)
+│   ├── image-service.ts           # Image generation service
+│   ├── prompt-generator.ts        # Prompt generator for images
+│   ├── quota-service.ts           # Portrait quota service
+│   └── analysis-quota-service.ts  # Analysis quota service
+└── llm-clients/                    # Shared LLM Infrastructure (EXISTING)
+    ├── clients/
+    │   ├── factory.ts             # LLM client factory
+    │   └── types.ts               # LLM client types
+    └── config.ts                  # AI config factory
+
+src/api/routes/
+├── analysis.ts                    # AI Analysis API routes (NEW)
+│   └── /api/ai/analysis/*         # trigger, status, detail, history, reset
+└── portrait.ts                    # AI Portrait API routes (REFACTORED)
+    └── /api/ai/portrait/*         # generate-image, status, history, etc.
+
+src/client/components/
+├── ai-analysis/                   # AI Analysis Components (NEW)
+│   ├── AnalysisSection.tsx
+│   ├── AnalysisHeader.tsx
+│   ├── AnalysisProgressIndicator.tsx
+│   └── ... (reused display components)
+├── ai-portrait/                   # AI Portrait Components (REFACTORED)
+│   ├── PortraitSection.tsx        # Simplified, image-only
+│   └── PortraitImageDisplay.tsx
+└── shared/                        # Shared UI Components (NEW)
+    ├── ProgressIndicator.tsx      # Generic progress indicator
+    ├── LoadingState.tsx
+    ├── ErrorState.tsx
+    └── EmptyState.tsx
+
+src/shared/types/ai/
+├── core.ts                        # Shared base types (NEW)
+│   └── ModuleOutput, AnalysisItem, AnalyzerInput
+├── analysis.ts                    # Analysis types (NEW)
+│   └── AnalysisStatus, AnalysisResult, etc.
+└── portrait.ts                    # Portrait types (REFACTORED)
+    └── PortraitStatus, PortraitData, etc. (analysis types removed)
 ```
 
 ---
@@ -1061,10 +1113,10 @@ export type Bindings = {
   // ... existing bindings
 
   // AI Text Generation (Multi-Provider)
-  OPENROUTER_API_KEY?: string;    // OpenRouter - recommended for multi-model access
-  AI_GATEWAY_API_KEY?: string;    // Vercel AI Gateway - OpenAI compatible
-  AI_BRIEF_MODEL?: string;        // Optional, defaults to openai/gpt-4o-mini
-  AI_BRIEF_PROVIDER?: string;     // Optional, defaults to "openrouter"
+  OPENROUTER_API_KEY?: string; // OpenRouter - recommended for multi-model access
+  AI_GATEWAY_API_KEY?: string; // Vercel AI Gateway - OpenAI compatible
+  AI_BRIEF_MODEL?: string; // Optional, defaults to openai/gpt-4o-mini
+  AI_BRIEF_PROVIDER?: string; // Optional, defaults to "openrouter"
 
   // AI Image Generation (Gemini / Nano Banana) - PRD-06
   GEMINI_API_KEY: string;
@@ -1075,17 +1127,18 @@ export type Bindings = {
 
 ### Bindings 分类说明
 
-| 用途     | Binding                    | 类型   | 必需 | 说明                                  |
-| -------- | -------------------------- | ------ | ---- | ------------------------------------- |
-| 文本生成 | `OPENROUTER_API_KEY`       | Secret | ⭐   | 推荐 - 300+ 模型，智能路由            |
-| 文本生成 | `AI_GATEWAY_API_KEY`       | Secret | ⭐   | Vercel AI Gateway                     |
-| 文本生成 | `AI_BRIEF_MODEL`           | Var    | ❌   | 默认 openai/gpt-4o-mini               |
-| 文本生成 | `AI_BRIEF_PROVIDER`        | Var    | ❌   | 默认 openrouter                       |
-| 图片生成 | `GEMINI_API_KEY`           | Secret | ✅   | Gemini/Nano Banana (PRD-06)           |
-| 图片生成 | `GEMINI_IMAGE_MODEL`       | Var    | ❌   | 默认 gemini-2.5-flash-image           |
-| 图片生成 | `IMAGE_GENERATION_TIMEOUT` | Var    | ❌   | 默认 30000ms                          |
+| 用途     | Binding                    | 类型   | 必需 | 说明                        |
+| -------- | -------------------------- | ------ | ---- | --------------------------- |
+| 文本生成 | `OPENROUTER_API_KEY`       | Secret | ⭐   | 推荐 - 300+ 模型，智能路由  |
+| 文本生成 | `AI_GATEWAY_API_KEY`       | Secret | ⭐   | Vercel AI Gateway           |
+| 文本生成 | `AI_BRIEF_MODEL`           | Var    | ❌   | 默认 openai/gpt-4o-mini     |
+| 文本生成 | `AI_BRIEF_PROVIDER`        | Var    | ❌   | 默认 openrouter             |
+| 图片生成 | `GEMINI_API_KEY`           | Secret | ✅   | Gemini/Nano Banana (PRD-06) |
+| 图片生成 | `GEMINI_IMAGE_MODEL`       | Var    | ❌   | 默认 gemini-2.5-flash-image |
+| 图片生成 | `IMAGE_GENERATION_TIMEOUT` | Var    | ❌   | 默认 30000ms                |
 
 > **注意**：
+>
 > - ⭐ 至少需要配置 `OPENROUTER_API_KEY` 或 `AI_GATEWAY_API_KEY` 之一
 > - `GEMINI_API_KEY` 仅用于图片生成（PRD-06），不用于 AI Brief 文本生成
 
@@ -1182,12 +1235,12 @@ export type Bindings = {
 
 **架构优势**：
 
-| 对比项 | 单一 Provider 接口 | 能力优先架构（当前） |
-| --- | --- | --- |
-| 接口清晰度 | 臃肿（LLM + Image 混在一起） | 单一职责 |
-| 扩展性 | 改 Provider 影响所有能力 | 各能力独立扩展 |
-| 可测试性 | 难 Mock | 各能力独立 Mock |
-| Fallback | 需要复杂逻辑 | 各能力独立 Fallback |
+| 对比项     | 单一 Provider 接口           | 能力优先架构（当前） |
+| ---------- | ---------------------------- | -------------------- |
+| 接口清晰度 | 臃肿（LLM + Image 混在一起） | 单一职责             |
+| 扩展性     | 改 Provider 影响所有能力     | 各能力独立扩展       |
+| 可测试性   | 难 Mock                      | 各能力独立 Mock      |
+| Fallback   | 需要复杂逻辑                 | 各能力独立 Fallback  |
 
 ### A.2 核心接口定义
 
@@ -1197,7 +1250,9 @@ export type Bindings = {
 export type ImageProviderType = "openrouter" | "aigateway";
 
 export interface IImageClient {
-  generateImage(options: ImageGenerationOptions): Promise<ImageGenerationResult>;
+  generateImage(
+    options: ImageGenerationOptions
+  ): Promise<ImageGenerationResult>;
   healthCheck(): Promise<boolean>;
   getProviderType(): ImageProviderType;
 }
@@ -1218,7 +1273,9 @@ export interface ImageGenerationResult {
 ```typescript
 // src/services/ai-brief/clients/openrouter-image.ts
 export class OpenRouterImageClient implements IImageClient {
-  async generateImage(options: ImageGenerationOptions): Promise<ImageGenerationResult> {
+  async generateImage(
+    options: ImageGenerationOptions
+  ): Promise<ImageGenerationResult> {
     // OpenRouter 专属逻辑：添加 HTTP-Referer, X-Title headers
     // 使用 Gemini 2.5 Flash Image 模型
   }
@@ -1226,7 +1283,9 @@ export class OpenRouterImageClient implements IImageClient {
 
 // src/services/ai-brief/clients/aigateway-image.ts
 export class AIGatewayImageClient implements IImageClient {
-  async generateImage(options: ImageGenerationOptions): Promise<ImageGenerationResult> {
+  async generateImage(
+    options: ImageGenerationOptions
+  ): Promise<ImageGenerationResult> {
     // AI Gateway 专属逻辑
   }
 }
@@ -1278,14 +1337,19 @@ export class PortraitImageService {
     });
   }
 
-  async generateImage(userId: string, isPro: boolean, request: GenerateImageRequest) {
+  async generateImage(
+    userId: string,
+    isPro: boolean,
+    request: GenerateImageRequest
+  ) {
     // 使用 executeWithFallback 自动处理 Provider 切换
     const imageResult = await ImageClientFactory.executeWithFallback(
       this.imageConfig,
-      (client) => client.generateImage({
-        prompt: portrait.imagePrompt,
-        aspectRatio: "1:1",
-      })
+      (client) =>
+        client.generateImage({
+          prompt: portrait.imagePrompt,
+          aspectRatio: "1:1",
+        })
     );
 
     // imageResult.base64 → 写入 R2
@@ -1311,10 +1375,10 @@ src/services/ai-brief/clients/
 
 ### A.7 Provider 优先级
 
-| 优先级 | Provider | 环境变量 | 说明 |
-| --- | --- | --- | --- |
-| 1 | OpenRouter | `OPENROUTER_API_KEY` | 推荐，300+ 模型，无地区限制 |
-| 2 | AI Gateway | `AI_GATEWAY_API_KEY` | 备选，OpenAI 兼容 |
+| 优先级 | Provider   | 环境变量             | 说明                        |
+| ------ | ---------- | -------------------- | --------------------------- |
+| 1      | OpenRouter | `OPENROUTER_API_KEY` | 推荐，300+ 模型，无地区限制 |
+| 2      | AI Gateway | `AI_GATEWAY_API_KEY` | 备选，OpenAI 兼容           |
 
 当两个 API Key 都配置时，OpenRouter 为主，AI Gateway 为备选（自动 Fallback）。
 
