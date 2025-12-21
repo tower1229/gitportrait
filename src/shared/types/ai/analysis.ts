@@ -1,0 +1,346 @@
+/**
+ * AI Analysis 类型定义
+ *
+ * 独立的 AI 分析模块类型系统，用于 4-stage 分析流水线：
+ * 1. Analyzer - 12项结构化分析（10项算法 + 2项LLM）
+ * 2. Insight - 洞见分析：基于12项分析结果识别模式
+ * 3. Gaze - 凝视分析：基于洞见生成深度人物画像
+ * 4. Writer - 机灵鬼角色文案生成
+ *
+ * 设计原则：
+ * - 类型安全优先：严格的 TypeScript 类型定义
+ * - 独立模块：与 AI Portrait Draw 完全分离
+ * - 兼容性：复用公共基础类型
+ *
+ * 版本：V1.0 - AI 分析独立类型系统
+ */
+
+import type { ModuleOutput, AnalysisItem, AnalyzerInput } from "./core";
+import type { UserData, GitHubExtendedData } from "../core";
+
+// =================================================================
+// 分析状态和阶段类型
+// =================================================================
+
+/**
+ * AI 分析状态
+ */
+export type AnalysisStatus =
+  | "idle"
+  | "generating"
+  | "analyzer"
+  | "insight"
+  | "gaze"
+  | "writer"
+  | "done"
+  | "failed";
+
+/**
+ * AI 分析阶段
+ */
+export type AnalysisStage = "analyzer" | "insight" | "gaze" | "writer";
+
+// =================================================================
+// 分析结果类型
+// =================================================================
+
+/**
+ * AI 分析结果
+ * 包含 4-stage 流水线的完整输出
+ */
+export interface AnalysisResult {
+  /** 12项结构化分析结果 */
+  analyzerOutput: AnalysisItem[];
+  /** 洞见分析文本 */
+  insightText: string;
+  /** 凝视画像文本 */
+  portraitText: string;
+  /** Writer 生成的原始文案 */
+  writerText: string;
+  /** 最终文案（与 writerText 相同，无 Critic 阶段） */
+  finalText: string;
+  /** Pipeline 版本标识 */
+  pipelineVersion: string;
+  /** 总处理时间（毫秒） */
+  processingTime: number;
+  /** 分析使用的数据版本标签 */
+  analysisDataVersion?: string | null;
+}
+
+// =================================================================
+// Analyzer 模块类型
+// =================================================================
+
+/**
+ * Analyzer 输出
+ */
+export interface AnalysisAnalyzerOutput extends ModuleOutput {
+  status: "success" | "error" | "partial";
+  /** 12项分析结果 */
+  content: AnalysisItem[];
+  /** 元数据 */
+  metadata: {
+    totalProcessingTime: number;
+    dataVersion: string;
+    llmCallCount: number;
+    timestamp: number;
+    errors?: string[];
+    summary?: {
+      successCount: number;
+      totalCount: number;
+      dataQuality: "excellent" | "good" | "fair" | "poor";
+    };
+  };
+}
+
+// =================================================================
+// DeepAnalysis 模块类型
+// =================================================================
+
+/**
+ * DeepAnalysis 输出
+ */
+export interface AnalysisDeepAnalysisOutput extends ModuleOutput {
+  status: "success" | "error";
+  /** 洞见 + 凝视内容 */
+  content: {
+    insight: string;
+    portrait: string;
+  };
+  /** 整体置信度 */
+  confidence: number;
+  /** 元数据 */
+  metadata: {
+    insightProcessingTime: number;
+    portraitProcessingTime: number;
+    totalProcessingTime: number;
+    insightConfidence: number;
+    portraitConfidence: number;
+    analysisItemsCount: number;
+    llmModel: string;
+    costMetrics?: {
+      inputTokens: number;
+      outputTokens: number;
+      totalTokens: number;
+      estimatedCost: number;
+    };
+  };
+}
+
+// =================================================================
+// Writer 模块类型
+// =================================================================
+
+/**
+ * Writer 输出
+ */
+export interface AnalysisWriterOutput extends ModuleOutput {
+  status: "success" | "error";
+  /** 文案内容 */
+  content: {
+    generatedText: string;
+    usedTemplate: string;
+    iterations?: number;
+  };
+  /** 元数据 */
+  metadata: {
+    totalProcessingTime: number;
+    dataVersion: string;
+    llmCallCount: number;
+    timestamp: number;
+    usedTemplate: string;
+    templateBased: boolean;
+    templatePath?: string;
+    llmModel: string;
+  };
+}
+
+// =================================================================
+// Pipeline 输入输出类型
+// =================================================================
+
+/**
+ * Analysis Pipeline 输入
+ */
+export interface AnalysisPipelineInput {
+  /** GitHub 用户基础数据 */
+  userData: UserData;
+  /** GitHub 扩展数据 */
+  extendedData: GitHubExtendedData;
+  /** 用户语言偏好 */
+  locale?: "en" | "zh";
+  /** Pipeline 配置 */
+  config?: {
+    analyzer?: {
+      includeItems?: string[];
+      excludeItems?: string[];
+      enableLLM?: boolean;
+      llmTimeout?: number;
+    };
+    llmOverrides?: {
+      model?: string;
+      temperature?: number;
+      maxTokens?: number;
+    };
+    timeout?: number;
+    verbose?: boolean;
+  };
+}
+
+/**
+ * Analysis Pipeline 输出
+ */
+export interface AnalysisPipelineOutput {
+  /** 执行状态 */
+  status: "success" | "failed";
+  /** Analyzer 阶段输出 */
+  analyzer?: AnalysisAnalyzerOutput;
+  /** DeepAnalysis 阶段输出 */
+  deepAnalysis?: AnalysisDeepAnalysisOutput;
+  /** Writer 阶段输出 */
+  writer?: AnalysisWriterOutput;
+  /** 总处理时间（毫秒） */
+  processingTime: number;
+  /** 错误信息 */
+  error?: string;
+  /** 失败的阶段 */
+  failedStage?: AnalysisStage;
+}
+
+// =================================================================
+// 进度报告类型
+// =================================================================
+
+/**
+ * Analysis 阶段进度
+ *
+ * 四阶段流水线进度报告：
+ * - analyzer: 12项结构化分析（0-25%）
+ * - insight: 洞见分析（25-50%）
+ * - gaze: 凝视分析（50-75%）
+ * - writer: 文案生成（75-100%）
+ */
+export interface AnalysisStageProgress {
+  /** 当前阶段 */
+  stage: AnalysisStage;
+  /** 进度百分比 (0-100) */
+  progress: number;
+  /** 进度消息 */
+  message?: string;
+  /** 阶段数据 */
+  data?: unknown;
+}
+
+/**
+ * Analysis 进度回调
+ */
+export type AnalysisProgressCallback = (
+  progress: AnalysisStageProgress
+) => void;
+
+// =================================================================
+// API 响应类型
+// =================================================================
+
+/**
+ * Analysis 状态响应
+ */
+export interface AnalysisStatusResponse {
+  /** 分析状态 */
+  status: AnalysisStatus;
+  /** 当前生成阶段（仅在 generating 时返回） */
+  stage?: AnalysisStage;
+  /** Analysis ID */
+  analysisId?: string;
+  /** 最终文案（如果已完成） */
+  finalText?: string;
+  /** 错误信息 */
+  error?: string;
+  /** 是否可以重新生成 */
+  canRegenerate: boolean;
+  /** 分析使用的数据版本标签 */
+  analysisDataVersion?: string | null;
+  /** 当前数据版本 */
+  currentDataVersion?: string | null;
+  /** 进度百分比 (0-100) */
+  progress?: number;
+}
+
+/**
+ * Analysis 详情响应
+ */
+export interface AnalysisDetailResponse {
+  /** Analysis ID */
+  id: string;
+  /** 状态 */
+  status: AnalysisStatus;
+  /** 完整结果 */
+  result: AnalysisResult | null;
+  /** 错误信息 */
+  error?: string;
+  /** 创建时间 */
+  createdAt: number;
+  /** 更新时间 */
+  updatedAt: number;
+}
+
+/**
+ * Analysis 历史项
+ */
+export interface AnalysisHistoryItem {
+  /** Analysis ID */
+  id: string;
+  /** 状态 */
+  status: AnalysisStatus;
+  /** 最终文案（预览） */
+  finalTextPreview?: string;
+  /** Pipeline 版本 */
+  pipelineVersion?: string;
+  /** 分析使用的数据版本标签 */
+  analysisDataVersion?: string | null;
+  /** 创建时间 */
+  createdAt: number;
+  /** 更新时间 */
+  updatedAt: number;
+}
+
+/**
+ * Analysis 历史响应
+ */
+export interface AnalysisHistoryResponse {
+  /** 历史记录列表 */
+  items: AnalysisHistoryItem[];
+  /** 下一页游标 */
+  nextCursor?: string;
+}
+
+// =================================================================
+// 错误类型
+// =================================================================
+
+/**
+ * Analysis 错误类型
+ */
+export type AnalysisErrorType =
+  | "analyzer_failed"
+  | "deep_analysis_failed"
+  | "insight_failed"
+  | "gaze_failed"
+  | "writer_failed"
+  | "validation_failed"
+  | "timeout"
+  | "api_error"
+  | "data_incomplete"
+  | "unknown";
+
+/**
+ * Analysis 错误接口
+ */
+export interface AnalysisError {
+  type: AnalysisErrorType;
+  message: string;
+  stage: AnalysisStage;
+  timestamp: number;
+  details?: unknown;
+}
+

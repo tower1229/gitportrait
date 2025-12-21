@@ -32,7 +32,8 @@ export { PortraitAnalyzerModule } from "./pipeline/analyzer";
 export { PortraitDeepAnalysisModule } from "./pipeline/deep-analysis";
 export { PortraitWriterModule } from "./pipeline/writer";
 
-// Service
-export { PortraitService } from "./portrait-service";
-export type { PortraitStatus, PortraitData } from "./portrait-service";
+// Service (DEPRECATED - Analysis moved to AnalysisService, Image generation moved to PortraitImageService)
+// PortraitService is kept for backward compatibility but should not be used in new code
+// export { PortraitService } from "./portrait-service";
+// export type { PortraitStatus, PortraitData } from "./portrait-service";
 

@@ -2,7 +2,7 @@
  * Portrait Image Service
  *
  * Main service for AI Portrait Draw feature (PRD-06).
- * Handles image generation, history management, and pin functionality.
+ * Handles image generation and history management.
  *
  * Flow:
  * 1. Check quota + acquire distributed lock
@@ -17,7 +17,7 @@
 
 import { drizzle } from "drizzle-orm/d1";
 import { eq, desc, and } from "drizzle-orm";
-import { aiPortraits, contributeDatas } from "../db/schema";
+import { aiPortraits, contributeDatas, aiAnalyses } from "../db/schema";
 import { QuotaService } from "./quota-service";
 import {
   PortraitPromptGenerator,
@@ -102,7 +102,6 @@ export interface PortraitHistoryItem {
   tagline: string;
   taglineZh?: string;
   imageUrl?: string;
-  pinned: boolean;
   status: PortraitStatus | string; // Raw status from DB
   createdAt: string;
   // PRD-08 新增字段
@@ -131,7 +130,6 @@ export interface PortraitDetailItem {
   status: string;
   createdAt: string;
   updatedAt: string;
-  pinned: boolean;
   promptVersion?: string;
   imageUrl?: string;
   imagePrompt?: string;
@@ -294,7 +292,9 @@ export class PortraitImageService {
   async generateImage(
     userId: string,
     isPro: boolean,
-    request: GenerateImageRequest
+    request: GenerateImageRequest,
+    syncMode: boolean = false,
+    waitUntil?: (promise: Promise<void>) => void
   ): Promise<GenerateImageResult> {
     console.log(
       `[PortraitImageService] Starting image generation for user: ${userId}`
@@ -320,23 +320,81 @@ export class PortraitImageService {
       );
     }
 
-    try {
-      // Step 3: Get portrait with AI analysis data
-      const portrait = await this.getPortraitDataForGeneration(userId, request);
-      if (!portrait) {
-        throw new PortraitServiceError(
-          "No ready portrait found for image generation",
-          "no_ready_portrait",
-          400
-        );
-      }
+    // Step 3: Get portrait with AI analysis data
+    const portrait = await this.getPortraitDataForGeneration(userId, request);
+    if (!portrait) {
+      throw new PortraitServiceError(
+        "No ready portrait found for image generation",
+        "no_ready_portrait",
+        400
+      );
+    }
 
-      // Step 4: Generate image prompt (always regenerate for each image generation)
+    // Step 4: Update status to generating_prompt and return immediately
+    await this.updatePortraitStatus(portrait.id, "generating_prompt");
+
+    // Get remaining quota for response
+    const remainingQuota = await this.quotaService.getRemainingQuota(
+      userId,
+      isPro
+    );
+
+    // Run image generation asynchronously
+    const runGeneration = async () => {
+      await this.runImageGeneration(userId, isPro, portrait.id, portrait);
+    };
+
+    if (syncMode) {
+      // Sync mode: wait for completion (for testing)
+      await runGeneration();
+    } else {
+      // Async mode: use waitUntil to attach to request lifecycle
+      if (waitUntil) {
+        waitUntil(runGeneration());
+      } else {
+        // If no waitUntil, run in background (not recommended, but keep compatibility)
+        runGeneration().catch((error) => {
+          console.error(
+            `[PortraitImageService] Image generation error for portraitId: ${portrait.id}`,
+            error
+          );
+        });
+      }
+    }
+
+    return {
+      portraitId: portrait.id,
+      status: "generating_prompt",
+      remainingQuota,
+    };
+  }
+
+  /**
+   * Run image generation pipeline (internal method)
+   */
+  private async runImageGeneration(
+    userId: string,
+    isPro: boolean,
+    portraitId: string,
+    portrait: PortraitDataForGeneration
+  ): Promise<void> {
+    try {
+
+      // Generate image prompt (always regenerate for each image generation)
       // 每次生图都重新生成 prompt，不使用缓存，确保使用最新的用户名和分析数据
-      await this.updatePortraitStatus(portrait.id, "generating_prompt");
 
       let imagePrompt: string;
       try {
+        // Log analysis data for debugging
+        console.log(
+          `[PortraitImageService] Building analysis data for portrait: ${portrait.id}, ` +
+            `finalText length: ${portrait.finalText?.length || 0}, ` +
+            `portraitText: ${portrait.portraitText ? "present" : "null"}, ` +
+            `insightText: ${portrait.insightText ? "present" : "null"}, ` +
+            `analyzerOutput type: ${typeof portrait.analyzerOutput}, ` +
+            `analyzerOutput length: ${portrait.analyzerOutput ? (typeof portrait.analyzerOutput === "string" ? portrait.analyzerOutput.length : "array") : "null"}`
+        );
+
         const analysisData: PortraitAnalysisData = {
           username: portrait.username,
           finalText: portrait.finalText,
@@ -432,33 +490,47 @@ export class PortraitImageService {
       await this.quotaService.consumeQuota(userId, isPro);
 
       // Step 10: Update status to done with imageUrl
-      await this.db
-        .update(aiPortraits)
-        .set({
-          status: "done", // 向后兼容
-          imageStatus: "done", // AI生图功能独立化改造：图片生成完成
-          imageUrl,
-          errorMessage: null,
-          updatedAt: Date.now(),
-        })
-        .where(eq(aiPortraits.id, portrait.id));
+      try {
+        await this.db
+          .update(aiPortraits)
+          .set({
+            status: "done", // 向后兼容
+            imageStatus: "done", // AI生图功能独立化改造：图片生成完成
+            imageUrl,
+            errorMessage: null,
+            updatedAt: Date.now(),
+          })
+          .where(eq(aiPortraits.id, portrait.id));
 
-      // Get remaining quota for response
-      const remainingQuota = await this.quotaService.getRemainingQuota(
-        userId,
-        isPro
+        console.log(
+          `[PortraitImageService] Image generation completed for portrait: ${portraitId}, imageUrl: ${imageUrl}`
+        );
+      } catch (updateError) {
+        console.error(
+          `[PortraitImageService] Failed to update status to done for portrait: ${portraitId}`,
+          updateError
+        );
+        // Even if status update fails, image is already uploaded, so we can continue
+        // The frontend will detect imageUrl and stop polling
+      }
+    } catch (error) {
+      console.error(
+        `[PortraitImageService] Image generation failed for portrait: ${portraitId}`,
+        error
       );
-
-      console.log(
-        `[PortraitImageService] Image generation completed for portrait: ${portrait.id}`
-      );
-
-      return {
-        portraitId: portrait.id,
-        status: "done",
-        imageUrl,
-        remainingQuota,
-      };
+      // Mark as failed if not already marked
+      try {
+        await this.updatePortraitStatus(
+          portraitId,
+          "failed",
+          error instanceof Error ? error.message : "Image generation failed"
+        );
+      } catch (updateError) {
+        console.error(
+          `[PortraitImageService] Failed to update status to failed for portrait: ${portraitId}`,
+          updateError
+        );
+      }
     } finally {
       // Always release lock
       await this.releaseLock(userId);
@@ -480,21 +552,17 @@ export class PortraitImageService {
   ): Promise<PortraitHistoryResponse> {
     const effectiveLimit = Math.min(Math.max(1, limit), 100);
 
-    // Build query with extended fields for PRD-08
+    // Build query - removed analysis fields (they're in ai_analyses table now)
     let query = this.db
       .select({
         id: aiPortraits.id,
         tagline: aiPortraits.tagline,
         taglineZh: aiPortraits.taglineZh,
         imageUrl: aiPortraits.imageUrl,
-        pinned: aiPortraits.pinned,
         status: aiPortraits.status,
         createdAt: aiPortraits.createdAt,
-        // PRD-08 新增字段
-        pipelineVersion: aiPortraits.pipelineVersion,
         promptVersion: aiPortraits.promptVersion,
-        finalText: aiPortraits.finalText,
-        analyzerOutput: aiPortraits.analyzerOutput,
+        analysisId: aiPortraits.analysisId, // Link to ai_analyses table
       })
       .from(aiPortraits)
       .where(eq(aiPortraits.userId, userId))
@@ -517,14 +585,10 @@ export class PortraitImageService {
             tagline: aiPortraits.tagline,
             taglineZh: aiPortraits.taglineZh,
             imageUrl: aiPortraits.imageUrl,
-            pinned: aiPortraits.pinned,
             status: aiPortraits.status,
             createdAt: aiPortraits.createdAt,
-            // PRD-08 新增字段
-            pipelineVersion: aiPortraits.pipelineVersion,
             promptVersion: aiPortraits.promptVersion,
-            finalText: aiPortraits.finalText,
-            analyzerOutput: aiPortraits.analyzerOutput,
+            analysisId: aiPortraits.analysisId, // Link to ai_analyses table
           })
           .from(aiPortraits)
           .where(eq(aiPortraits.userId, userId))
@@ -541,30 +605,22 @@ export class PortraitImageService {
 
     return {
       items: items.map((p) => {
-        // Derive status fields for PRD-08 dual-progress display
-        const { analysisStatus, analysisStage, imageStatus } =
-          this.deriveStatusFields(
-            p.status,
-            p.finalText,
-            p.analyzerOutput,
-            p.imageUrl
-          );
+        // Derive status fields - analysis data is now in ai_analyses table
+        // hasAnalysis is determined by whether analysisId exists
+        const hasAnalysis = !!p.analysisId;
+        const { imageStatus } = this.deriveImageStatus(p.status, p.imageUrl);
 
         return {
           portraitId: p.id,
           tagline: p.tagline,
           taglineZh: p.taglineZh || undefined,
           imageUrl: p.imageUrl || undefined,
-          pinned: p.pinned,
           status: p.status,
           createdAt: new Date(p.createdAt).toISOString(),
-          // PRD-08 新增字段
-          pipelineVersion: p.pipelineVersion || undefined,
           promptVersion: p.promptVersion,
-          hasAnalysis: !!(p.finalText || p.analyzerOutput),
+          hasAnalysis,
           hasImage: !!p.imageUrl,
-          analysisStatus,
-          analysisStage,
+          analysisStatus: hasAnalysis ? "done" : "unknown" as AnalysisStatus,
           imageStatus,
         };
       }),
@@ -587,7 +643,6 @@ export class PortraitImageService {
         userId: aiPortraits.userId,
         status: aiPortraits.status,
         imageUrl: aiPortraits.imageUrl,
-        pinned: aiPortraits.pinned,
       })
       .from(aiPortraits)
       .where(
@@ -636,7 +691,7 @@ export class PortraitImageService {
     await this.db.delete(aiPortraits).where(eq(aiPortraits.id, portraitId));
 
     console.log(
-      `[PortraitImageService] Deleted portrait ${portraitId} (was pinned: ${portrait.pinned})`
+      `[PortraitImageService] Deleted portrait ${portraitId}`
     );
   }
 
@@ -658,18 +713,11 @@ export class PortraitImageService {
         status: aiPortraits.status,
         createdAt: aiPortraits.createdAt,
         updatedAt: aiPortraits.updatedAt,
-        pinned: aiPortraits.pinned,
         promptVersion: aiPortraits.promptVersion,
-        pipelineVersion: aiPortraits.pipelineVersion,
         imageUrl: aiPortraits.imageUrl,
         imagePrompt: aiPortraits.imagePrompt,
         errorMessage: aiPortraits.errorMessage,
-        finalText: aiPortraits.finalText,
-        analyzerOutput: aiPortraits.analyzerOutput,
-        insightText: aiPortraits.insightText,
-        portraitText: aiPortraits.portraitText,
-        writerText: aiPortraits.writerText,
-        processingTime: aiPortraits.processingTime,
+        analysisId: aiPortraits.analysisId, // Link to ai_analyses table
         locale: aiPortraits.locale,
       })
       .from(aiPortraits)
@@ -683,50 +731,73 @@ export class PortraitImageService {
     }
 
     const p = result[0];
-    const { analysisStatus, analysisStage, imageStatus } =
-      this.deriveStatusFields(
-        p.status,
-        p.finalText,
-        p.analyzerOutput,
-        p.imageUrl
-      );
+    const hasAnalysis = !!p.analysisId;
 
-    // Parse analyzerOutput if exists
-    let parsedAnalyzerOutput: unknown | undefined;
-    if (p.analyzerOutput) {
-      try {
-        parsedAnalyzerOutput = JSON.parse(p.analyzerOutput);
-      } catch {
-        parsedAnalyzerOutput = p.analyzerOutput;
+    // Get analysis data from ai_analyses table if analysisId exists
+    let analysisData: {
+      finalText: string;
+      analyzerOutput?: unknown;
+      insightText?: string;
+      portraitText?: string;
+      writerText?: string;
+      pipelineVersion?: string;
+      processingTime?: number;
+    } | undefined;
+
+    if (p.analysisId) {
+      const analysisResult = await this.db
+        .select({
+          finalText: aiAnalyses.finalText,
+          analyzerOutput: aiAnalyses.analyzerOutput,
+          insightText: aiAnalyses.insightText,
+          portraitText: aiAnalyses.portraitText,
+          writerText: aiAnalyses.writerText,
+          pipelineVersion: aiAnalyses.pipelineVersion,
+          processingTime: aiAnalyses.processingTime,
+        })
+        .from(aiAnalyses)
+        .where(eq(aiAnalyses.id, p.analysisId))
+        .limit(1);
+
+      if (analysisResult.length > 0) {
+        const analysis = analysisResult[0];
+        let parsedAnalyzerOutput: unknown | undefined;
+        if (analysis.analyzerOutput) {
+          try {
+            parsedAnalyzerOutput = JSON.parse(analysis.analyzerOutput);
+          } catch {
+            parsedAnalyzerOutput = analysis.analyzerOutput;
+          }
+        }
+
+        analysisData = {
+          finalText: analysis.finalText || "",
+          analyzerOutput: parsedAnalyzerOutput,
+          insightText: analysis.insightText || undefined,
+          portraitText: analysis.portraitText || undefined,
+          writerText: analysis.writerText || undefined,
+          pipelineVersion: analysis.pipelineVersion || undefined,
+          processingTime: analysis.processingTime || undefined,
+          locale: p.locale || undefined,
+        };
       }
     }
+
+    const { imageStatus } = this.deriveImageStatus(p.status, p.imageUrl);
 
     return {
       portraitId: p.id,
       status: p.status,
       createdAt: new Date(p.createdAt).toISOString(),
       updatedAt: new Date(p.updatedAt).toISOString(),
-      pinned: p.pinned,
       promptVersion: p.promptVersion || undefined,
       imageUrl: p.imageUrl || undefined,
       imagePrompt: p.imagePrompt || undefined,
       error: p.errorMessage || undefined,
-      result: p.finalText
-        ? {
-            finalText: p.finalText,
-            analyzerOutput: parsedAnalyzerOutput,
-            insightText: p.insightText || undefined,
-            portraitText: p.portraitText || undefined,
-            writerText: p.writerText || undefined,
-            pipelineVersion: p.pipelineVersion || undefined,
-            processingTime: p.processingTime || undefined,
-            locale: p.locale || undefined,
-          }
-        : undefined,
-      hasAnalysis: !!(p.finalText || p.analyzerOutput),
+      result: analysisData,
+      hasAnalysis,
       hasImage: !!p.imageUrl,
-      analysisStatus,
-      analysisStage,
+      analysisStatus: hasAnalysis ? "done" : "unknown" as AnalysisStatus,
       imageStatus,
     };
   }
@@ -799,123 +870,32 @@ export class PortraitImageService {
   }
 
   /**
-   * Pin or unpin a portrait
-   *
-   * When pinning, automatically unpins any other pinned portrait for the user.
-   *
-   * @param userId - User ID
-   * @param portraitId - Portrait ID to pin/unpin
-   * @param pinned - Whether to pin (true) or unpin (false)
-   * @returns Updated portrait info
+   * Derive image status from portrait status and imageUrl
+   * Simplified version that doesn't require analysis data
    */
-  async pinPortrait(
-    userId: string,
-    portraitId: string,
-    pinned: boolean
-  ): Promise<{ portraitId: string; pinned: boolean }> {
-    // Verify portrait belongs to user
-    const portrait = await this.db
-      .select({ id: aiPortraits.id, status: aiPortraits.status })
-      .from(aiPortraits)
-      .where(
-        and(eq(aiPortraits.id, portraitId), eq(aiPortraits.userId, userId))
-      )
-      .limit(1);
+  private deriveImageStatus(
+    status: string,
+    imageUrl: string | null
+  ): { imageStatus: ImageStatus } {
+    const imageGenStages = [
+      "generating_prompt",
+      "generating_image",
+      "uploading",
+    ];
 
-    if (portrait.length === 0) {
-      throw new PortraitServiceError("Portrait not found", "not_found", 404);
+    let imageStatus: ImageStatus = "not_generated";
+
+    if (imageUrl) {
+      imageStatus = "done";
+    } else if (imageGenStages.includes(status)) {
+      imageStatus = "generating";
+    } else if (status === "failed") {
+      imageStatus = "failed";
     }
 
-    if (portrait[0].status !== "done") {
-      throw new PortraitServiceError(
-        "Can only pin completed portraits",
-        "invalid_status",
-        400
-      );
-    }
-
-    const now = Date.now();
-
-    if (pinned) {
-      // Unpin any existing pinned portraits for this user
-      await this.db
-        .update(aiPortraits)
-        .set({ pinned: false, updatedAt: now })
-        .where(
-          and(eq(aiPortraits.userId, userId), eq(aiPortraits.pinned, true))
-        );
-    }
-
-    // Update the target portrait
-    await this.db
-      .update(aiPortraits)
-      .set({ pinned, updatedAt: now })
-      .where(eq(aiPortraits.id, portraitId));
-
-    console.log(
-      `[PortraitImageService] Portrait ${portraitId} pinned: ${pinned}`
-    );
-
-    return { portraitId, pinned };
+    return { imageStatus };
   }
 
-  /**
-   * Get the currently pinned portrait for a user (PRD-08 extended)
-   *
-   * @param userId - User ID
-   * @returns Pinned portrait or null
-   */
-  async getPinnedPortrait(userId: string): Promise<PortraitHistoryItem | null> {
-    const result = await this.db
-      .select({
-        id: aiPortraits.id,
-        tagline: aiPortraits.tagline,
-        taglineZh: aiPortraits.taglineZh,
-        imageUrl: aiPortraits.imageUrl,
-        pinned: aiPortraits.pinned,
-        status: aiPortraits.status,
-        createdAt: aiPortraits.createdAt,
-        // PRD-08 新增字段
-        pipelineVersion: aiPortraits.pipelineVersion,
-        promptVersion: aiPortraits.promptVersion,
-        finalText: aiPortraits.finalText,
-        analyzerOutput: aiPortraits.analyzerOutput,
-      })
-      .from(aiPortraits)
-      .where(and(eq(aiPortraits.userId, userId), eq(aiPortraits.pinned, true)))
-      .limit(1);
-
-    if (result.length === 0) {
-      return null;
-    }
-
-    const p = result[0];
-    const { analysisStatus, analysisStage, imageStatus } =
-      this.deriveStatusFields(
-        p.status,
-        p.finalText,
-        p.analyzerOutput,
-        p.imageUrl
-      );
-
-    return {
-      portraitId: p.id,
-      tagline: p.tagline,
-      taglineZh: p.taglineZh || undefined,
-      imageUrl: p.imageUrl || undefined,
-      pinned: p.pinned,
-      status: p.status,
-      createdAt: new Date(p.createdAt).toISOString(),
-      // PRD-08 新增字段
-      pipelineVersion: p.pipelineVersion || undefined,
-      promptVersion: p.promptVersion,
-      hasAnalysis: !!(p.finalText || p.analyzerOutput),
-      hasImage: !!p.imageUrl,
-      analysisStatus,
-      analysisStage,
-      imageStatus,
-    };
-  }
 
   // =================================================================
   // Private Methods
@@ -970,14 +950,11 @@ export class PortraitImageService {
 
     if (request.source === "portraitId" && request.portraitId) {
       // Get specific portrait
-      const result = await this.db
+      const portraitResult = await this.db
         .select({
           id: aiPortraits.id,
           userId: aiPortraits.userId,
-          finalText: aiPortraits.finalText,
-          portraitText: aiPortraits.portraitText,
-          insightText: aiPortraits.insightText,
-          analyzerOutput: aiPortraits.analyzerOutput,
+          analysisId: aiPortraits.analysisId,
           imagePrompt: aiPortraits.imagePrompt,
         })
         .from(aiPortraits)
@@ -989,61 +966,134 @@ export class PortraitImageService {
         )
         .limit(1);
 
-      if (result.length === 0 || !result[0].finalText) {
+      if (portraitResult.length === 0) {
         return null;
       }
 
-      const p = result[0];
-      console.log(
-        `[PortraitImageService] Getting username for portrait: ${p.id}, userId: ${userId}`
-      );
+      const portrait = portraitResult[0];
       const username = await this.getUserNameById(userId);
-      console.log(
-        `[PortraitImageService] Retrieved username: "${username}" for portrait: ${p.id}`
-      );
-      return {
-        id: p.id,
-        username,
-        finalText: p.finalText!, // Already checked above
-        portraitText: p.portraitText,
-        insightText: p.insightText,
-        analyzerOutput: p.analyzerOutput,
-        imagePrompt: p.imagePrompt,
-      };
+
+      // If portrait has analysisId, get analysis data from ai_analyses table
+      if (portrait.analysisId) {
+        const analysisResult = await this.db
+          .select({
+            finalText: aiAnalyses.finalText,
+            portraitText: aiAnalyses.portraitText,
+            insightText: aiAnalyses.insightText,
+            analyzerOutput: aiAnalyses.analyzerOutput,
+            status: aiAnalyses.status,
+          })
+          .from(aiAnalyses)
+          .where(
+            and(
+              eq(aiAnalyses.id, portrait.analysisId),
+              eq(aiAnalyses.userId, userId),
+              eq(aiAnalyses.status, "done")
+            )
+          )
+          .limit(1);
+
+        if (analysisResult.length === 0 || !analysisResult[0].finalText) {
+          return null;
+        }
+
+        const analysis = analysisResult[0];
+        return {
+          id: portrait.id,
+          username,
+          finalText: analysis.finalText!,
+          portraitText: analysis.portraitText,
+          insightText: analysis.insightText,
+          analyzerOutput: analysis.analyzerOutput,
+          imagePrompt: portrait.imagePrompt,
+        };
+      } else {
+        // Legacy portrait without analysisId - should not happen after migration
+        // But handle gracefully
+        throw new PortraitServiceError(
+          "Portrait record exists but has no linked analysis. Please regenerate the analysis first.",
+          "no_analysis_data",
+          400
+        );
+      }
     }
 
-    // Get latest "done" portrait with AI analysis complete
-    const result = await this.db
+    // Get latest "done" analysis from ai_analyses table
+    const analysisResult = await this.db
+      .select({
+        id: aiAnalyses.id,
+        userId: aiAnalyses.userId,
+        finalText: aiAnalyses.finalText,
+        portraitText: aiAnalyses.portraitText,
+        insightText: aiAnalyses.insightText,
+        analyzerOutput: aiAnalyses.analyzerOutput,
+        status: aiAnalyses.status,
+      })
+      .from(aiAnalyses)
+      .where(
+        and(eq(aiAnalyses.userId, userId), eq(aiAnalyses.status, "done"))
+      )
+      .orderBy(desc(aiAnalyses.createdAt))
+      .limit(1);
+
+    if (analysisResult.length === 0 || !analysisResult[0].finalText) {
+      return null;
+    }
+
+    const analysis = analysisResult[0];
+    const username = await this.getUserNameById(userId);
+
+    // Get or create portrait record for this analysis
+    let portrait = await this.db
       .select({
         id: aiPortraits.id,
-        userId: aiPortraits.userId,
-        finalText: aiPortraits.finalText,
-        portraitText: aiPortraits.portraitText,
-        insightText: aiPortraits.insightText,
-        analyzerOutput: aiPortraits.analyzerOutput,
         imagePrompt: aiPortraits.imagePrompt,
       })
       .from(aiPortraits)
       .where(
-        and(eq(aiPortraits.userId, userId), eq(aiPortraits.status, "done"))
+        and(
+          eq(aiPortraits.userId, userId),
+          eq(aiPortraits.analysisId, analysis.id)
+        )
       )
-      .orderBy(desc(aiPortraits.createdAt))
       .limit(1);
 
-    if (result.length === 0 || !result[0].finalText) {
-      return null;
+    let portraitId: string;
+    let imagePrompt: string | null = null;
+
+    if (portrait.length > 0) {
+      // Use existing portrait record
+      portraitId = portrait[0].id;
+      imagePrompt = portrait[0].imagePrompt;
+    } else {
+      // Create new portrait record linked to this analysis
+      portraitId = crypto.randomUUID();
+      const now = Date.now();
+      // Generate a placeholder prompt (will be regenerated during image generation)
+      const placeholderPrompt = `Generate a 3D movie poster style portrait for ${username} based on their GitHub activity analysis.`;
+      await this.db.insert(aiPortraits).values({
+        id: portraitId,
+        userId,
+        analysisId: analysis.id,
+        tagline: analysis.finalText.substring(0, 100), // Use first 100 chars as tagline
+        imagePrompt: placeholderPrompt, // Required field, will be regenerated during generation
+        promptVersion: "movie_poster_v1",
+        locale: "en",
+        status: "not_generated",
+        imageStatus: "not_generated", // Explicitly set to match status
+        createdAt: now,
+        updatedAt: now,
+      });
     }
 
-    const p = result[0];
-    const username = await this.getUserNameById(userId);
     return {
-      id: p.id,
+      id: portraitId,
       username,
-      finalText: p.finalText!, // Already checked above
-      portraitText: p.portraitText,
-      insightText: p.insightText,
-      analyzerOutput: p.analyzerOutput,
-      imagePrompt: p.imagePrompt,
+      finalText: analysis.finalText!,
+      portraitText: analysis.portraitText,
+      insightText: analysis.insightText,
+      analyzerOutput: analysis.analyzerOutput,
+      imagePrompt,
     };
   }
 
@@ -1102,39 +1152,19 @@ export class PortraitImageService {
   /**
    * Update portrait status
    * AI生图功能独立化改造：同时更新 imageStatus 和 status（向后兼容）
-   * 重要：不会覆盖 analysisStatus，确保分析状态和图片状态独立
+   * 注意：分析状态现在在 ai_analyses 表中，这里只更新图片生成状态
    */
   private async updatePortraitStatus(
     portraitId: string,
     status: PortraitStatus,
     errorMessage?: string
   ): Promise<void> {
-    // 获取当前记录，确保不覆盖 analysisStatus
-    const current = await this.db
-      .select({
-        analysisStatus: aiPortraits.analysisStatus,
-        finalText: aiPortraits.finalText,
-      })
-      .from(aiPortraits)
-      .where(eq(aiPortraits.id, portraitId))
-      .limit(1);
-
     const updateData: any = {
+      status, // 向后兼容：status 字段直接使用图片生成状态
       imageStatus: status, // AI生图功能独立化改造：图片状态
       errorMessage: errorMessage || null,
       updatedAt: Date.now(),
     };
-
-    // 更新 status 字段（向后兼容）
-    // 如果分析已完成（analysisStatus === "done"），status 应该保持为 "done" 或根据图片状态设置
-    if (current[0]?.analysisStatus === "done" && current[0]?.finalText) {
-      // 分析已完成，status 应该反映图片状态
-      // 如果图片生成失败，status 设为 "failed"，但 analysisStatus 保持 "done"
-      updateData.status = status === "failed" ? "failed" : status;
-    } else {
-      // 分析未完成，status 直接使用传入的值
-      updateData.status = status;
-    }
 
     await this.db
       .update(aiPortraits)

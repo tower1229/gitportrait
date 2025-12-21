@@ -56,14 +56,19 @@ export function AIDrawSection({
 
   // Determine current state
   const hasImage = !!currentImageUrl;
-  // 如果有图片，或者状态是 done 且有图片，都认为是完成状态
-  const isDone = hasImage || (currentStatus === "done" && currentImageUrl);
   const isFailed = currentStatus === "failed" && !hasImage;
+
+  // 判断是否正在生成中
+  // 如果 isGenerating 为 true 或状态是生成中，说明正在生成（包括重新生成）
   const isInProgress =
     isGenerating ||
     currentStatus === "generating_prompt" ||
     currentStatus === "generating_image" ||
     currentStatus === "uploading";
+
+  // 只有在没有正在生成且已有图片时，才显示图片
+  // 如果正在生成中，即使有旧图片，也应该显示进度指示器
+  const shouldShowImage = hasImage && !isInProgress;
 
   // Handle generate
   const handleGenerate = useCallback(async () => {
@@ -110,74 +115,68 @@ export function AIDrawSection({
   const canGenerate = quota?.canGenerate ?? false;
 
   return (
-    <div className="card bg-base-100 shadow-sm">
-      <div className="card-body">
-        <h3 className="card-title text-lg flex items-center justify-center gap-2">
-          <ImageIcon />
-          {t("aidraw.title", "AI Portrait Draw")}
-        </h3>
-
-        {/* Not ready state */}
-        {!isBriefReady && (
-          <div className="flex flex-col items-center gap-2 py-6 text-center">
-            <div className="text-base-content/30">
-              <ImageIcon />
-            </div>
-            <p className="text-sm text-base-content/50">
-              {t(
-                "aidraw.notReady",
-                "Complete AI Brief first to generate images"
-              )}
-            </p>
+    <div className="w-full">
+      {/* Not ready state */}
+      {!isBriefReady && (
+        <div className="flex flex-col items-center gap-2 py-6 text-center">
+          <div className="text-base-content/30">
+            <ImageIcon />
           </div>
-        )}
+          <p className="text-sm text-base-content/50">
+            {t(
+              "aidraw.notReady",
+              "Complete AI Brief first to generate images"
+            )}
+          </p>
+        </div>
+      )}
 
-        {/* Generating state */}
-        {isBriefReady && isInProgress && (
-          <GeneratingState currentStatus={currentStatus} />
-        )}
+      {/* Generating state - 优先显示进度指示器（包括重新生成时） */}
+      {isBriefReady && isInProgress && (
+        <GeneratingState currentStatus={currentStatus} />
+      )}
 
-        {/* Failed state */}
-        {isBriefReady && isFailed && (
-          <FailedState
-            generationError={generationError}
-            onRetry={handleGenerate}
-            isActionLoading={isActionLoading}
-          />
-        )}
+      {/* Done state - 只有在没有正在生成时才显示已生成的图片 */}
+      {isBriefReady && !isInProgress && shouldShowImage && (
+        <DoneState
+          currentImageUrl={currentImageUrl}
+          currentPortraitId={currentPortraitId}
+          canGenerate={canGenerate}
+          isActionLoading={isActionLoading}
+          quota={quota}
+          isPro={isPro}
+          onCopy={handleCopy}
+          onDownload={handleDownload}
+          onRegenerate={handleRegenerate}
+        />
+      )}
 
-        {/* Done state - 显示已生成的图片 */}
-        {isBriefReady && hasImage && currentImageUrl && (
-          <DoneState
-            currentImageUrl={currentImageUrl}
-            currentPortraitId={currentPortraitId}
-            canGenerate={canGenerate}
-            isActionLoading={isActionLoading}
-            quota={quota}
-            isPro={isPro}
-            onCopy={handleCopy}
-            onDownload={handleDownload}
-            onRegenerate={handleRegenerate}
-          />
-        )}
+      {/* Failed state - 只有在没有正在生成且没有图片时才显示失败状态 */}
+      {isBriefReady && !isInProgress && !hasImage && isFailed && (
+        <FailedState
+          generationError={generationError}
+          onRetry={handleGenerate}
+          isActionLoading={isActionLoading}
+        />
+      )}
 
-        {/* Ready state (default) - 没有图片时显示生成按钮 */}
-        {isBriefReady && !isInProgress && !isFailed && !hasImage && (
-          <ReadyState
-            canGenerate={canGenerate}
-            isActionLoading={isActionLoading}
-            quota={quota}
-            isPro={isPro}
-            onGenerate={handleGenerate}
-          />
-        )}
-      </div>
+      {/* Ready state (default) - 没有图片且不在生成中时显示生成按钮 */}
+      {isBriefReady && !isInProgress && !hasImage && !isFailed && (
+        <ReadyState
+          canGenerate={canGenerate}
+          isActionLoading={isActionLoading}
+          quota={quota}
+          isPro={isPro}
+          onGenerate={handleGenerate}
+        />
+      )}
     </div>
   );
 }
 
 /**
  * Generating State Component
+ * Uses DaisyUI steps for consistent UI with Analysis progress indicator
  */
 function GeneratingState({
   currentStatus,
@@ -186,40 +185,53 @@ function GeneratingState({
 }) {
   const { t } = useTranslation();
 
-  const statusText: Record<string, string> = {
-    generating_prompt: t("aidraw.status.generatingPrompt", "Generating prompt..."),
-    generating_image: t("aidraw.status.generating", "Generating image..."),
-    uploading: t("aidraw.status.uploading", "Uploading..."),
-  };
+  const PORTRAIT_STAGES: {
+    id: PortraitStatus;
+    label: string;
+  }[] = [
+    { id: "generating_prompt", label: t("aidraw.stages.prompt", "Prompt") },
+    { id: "generating_image", label: t("aidraw.stages.image", "Image") },
+    { id: "uploading", label: t("aidraw.stages.upload", "Upload") },
+  ];
 
-  const getProgressValue = () => {
-    if (currentStatus === "uploading") return 80;
-    if (currentStatus === "generating_image") return 60;
-    if (currentStatus === "generating_prompt") return 20;
-    return 40;
-  };
+  // Determine current stage index
+  // If currentStatus is null but we're generating, default to first stage (generating_prompt)
+  let currentStageIndex = -1;
+  if (currentStatus) {
+    currentStageIndex = PORTRAIT_STAGES.findIndex((s) => s.id === currentStatus);
+  } else {
+    // Default to first stage if status is not yet available
+    currentStageIndex = 0;
+  }
 
   return (
-    <div className="flex flex-col items-center gap-4 py-6">
-      <div className="relative">
-        <span className="loading loading-spinner loading-lg text-primary"></span>
-      </div>
-      <div className="text-center">
-        <p className="font-medium text-base-content">
-          {statusText[currentStatus as string] ||
-            t("aidraw.status.processing", "Processing...")}
-        </p>
-        <p className="text-sm text-base-content/60 mt-1">
-          {t("aidraw.pleaseWait", "This may take up to 30 seconds")}
-        </p>
-      </div>
-      <div className="w-full max-w-xs">
-        <progress
-          className="progress progress-primary w-full"
-          value={getProgressValue()}
-          max="100"
-        ></progress>
-      </div>
+    <div className="w-full py-6">
+      {/* DaisyUI Steps */}
+      <ul className="steps steps-horizontal w-full">
+        {PORTRAIT_STAGES.map((stageItem, index) => {
+          const isActive = currentStageIndex === index;
+          const isCompleted = currentStageIndex > index;
+
+          let stepClass = "step";
+          if (isCompleted) {
+            stepClass += " step-primary";
+          } else if (isActive) {
+            stepClass += " step-primary";
+          }
+
+          return (
+            <li
+              key={stageItem.id}
+              className={stepClass}
+              data-content={isCompleted ? "✓" : undefined}
+            >
+              <div className="flex flex-col items-center gap-1">
+                <span className="text-xs font-medium">{stageItem.label}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

@@ -3,8 +3,9 @@
  *
  * Detail drawer for viewing AI Portrait information:
  * - Overview: tagline, created time, versions
- * - Analysis: finalText, insight/portrait, analyzerOutput (collapsible)
  * - Image: large preview + download/copy
+ *
+ * Note: AI Analysis information is NOT displayed here (use AnalysisDetailDrawer instead)
  */
 
 import { useEffect } from "react";
@@ -18,10 +19,7 @@ import {
   Clock,
   Calendar,
   Tag,
-  Brain,
   Image as ImageIcon,
-  ChevronDown,
-  ChevronRight,
   Check,
   Loader2,
   AlertTriangle,
@@ -85,14 +83,6 @@ export function PortraitDetailDrawer() {
     }
   };
 
-  const handleCopyText = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success(isZh ? "已复制" : "Copied");
-    } catch {
-      toast.error(isZh ? "复制失败" : "Failed to copy");
-    }
-  };
 
   return (
     <div className="drawer drawer-end z-50">
@@ -136,15 +126,6 @@ export function PortraitDetailDrawer() {
                     imageUrl={detailData.imageUrl}
                     onDownload={handleDownload}
                     onCopyUrl={handleCopyUrl}
-                    isZh={isZh}
-                  />
-                )}
-
-                {/* Analysis Section */}
-                {detailData.result && (
-                  <AnalysisSection
-                    result={detailData.result}
-                    onCopy={handleCopyText}
                     isZh={isZh}
                   />
                 )}
@@ -227,7 +208,7 @@ function OverviewSection({ data, isZh }: OverviewSectionProps) {
           </>
         )}
 
-        {data.result?.pipelineVersion && (
+        {data.result?.pipelineVersion && data.result.pipelineVersion !== "unknown" && (
           <>
             <div className="text-base-content/60">{isZh ? "流水线版本" : "Pipeline Version"}</div>
             <div className="font-mono text-xs">{data.result.pipelineVersion}</div>
@@ -280,104 +261,4 @@ function ImageSection({ imageUrl, onDownload, onCopyUrl, isZh }: ImageSectionPro
     </div>
   );
 }
-
-interface AnalysisResult {
-  finalText: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  analyzerOutput?: any;
-  insightText?: string;
-  portraitText?: string;
-  writerText?: string;
-  pipelineVersion?: string;
-  processingTime?: number;
-  locale?: string;
-}
-
-interface AnalysisSectionProps {
-  result: AnalysisResult;
-  onCopy: (text: string) => void;
-  isZh?: boolean;
-}
-
-function AnalysisSection({ result, onCopy, isZh }: AnalysisSectionProps) {
-  return (
-    <div className="bg-base-200 rounded-lg p-4 space-y-3">
-      <h4 className="font-medium flex items-center gap-2">
-        <Brain className="w-4 h-4" />
-        {isZh ? "分析结果" : "Analysis"}
-      </h4>
-
-      {/* Final Text */}
-      {result.finalText && (
-        <div className="space-y-1">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-base-content/60">
-              {isZh ? "最终文案" : "Final Text"}
-            </span>
-            <button
-              onClick={() => onCopy(result.finalText)}
-              className="btn btn-ghost btn-xs"
-            >
-              <Copy className="w-3 h-3" />
-            </button>
-          </div>
-          <div className="bg-base-300 rounded p-3 text-sm whitespace-pre-wrap">
-            {result.finalText}
-          </div>
-        </div>
-      )}
-
-      {/* Collapsible: Insight Text */}
-      {result.insightText ? (
-        <details className="collapse collapse-arrow bg-base-300 rounded-lg">
-          <summary className="collapse-title text-sm font-medium min-h-0 py-2">
-            {isZh ? "洞见分析" : "Insight Analysis"}
-          </summary>
-          <div className="collapse-content">
-            <div className="text-sm whitespace-pre-wrap">{result.insightText}</div>
-          </div>
-        </details>
-      ) : null}
-
-      {/* Collapsible: Portrait Text */}
-      {result.portraitText && (
-        <details className="collapse collapse-arrow bg-base-300 rounded-lg">
-          <summary className="collapse-title text-sm font-medium min-h-0 py-2">
-            {isZh ? "凝视画像" : "Portrait Text"}
-          </summary>
-          <div className="collapse-content">
-            <div className="text-sm whitespace-pre-wrap">{result.portraitText}</div>
-          </div>
-        </details>
-      )}
-
-      {/* Collapsible: Analyzer Output */}
-      {result.analyzerOutput && (
-        <details className="collapse collapse-arrow bg-base-300 rounded-lg">
-          <summary className="collapse-title text-sm font-medium min-h-0 py-2">
-            {isZh ? "12项分析" : "Analyzer Output"}
-          </summary>
-          <div className="collapse-content">
-            <pre className="text-xs overflow-x-auto">
-              {String(
-                typeof result.analyzerOutput === "string"
-                  ? result.analyzerOutput
-                  : JSON.stringify(result.analyzerOutput, null, 2)
-              )}
-            </pre>
-          </div>
-        </details>
-      )}
-
-      {/* Processing Time */}
-      {result.processingTime && (
-        <div className="text-xs text-base-content/50 flex items-center gap-1">
-          <Clock className="w-3 h-3" />
-          {isZh ? "处理时间" : "Processing time"}: {(result.processingTime / 1000).toFixed(1)}s
-        </div>
-      )}
-    </div>
-  );
-}
-
 

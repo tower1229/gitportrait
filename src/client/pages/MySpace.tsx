@@ -5,21 +5,27 @@
  * Displays:
  * - Impact: PV summary
  * - Manage: Share links and AI Portrait Manager (PRD-08)
- * - Pinned: Featured AI portrait
  */
 
-import { useCallback } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useAuth } from "../hooks/use-auth";
 import { useShareLinks } from "../hooks/use-share-links";
 import { usePortrait } from "../hooks/use-portrait";
+import { useAIAnalysis } from "../hooks/use-ai-analysis";
+import { apiGet, apiDelete } from "../lib/api-client";
 import {
   ImpactSection,
   ManageSection,
   PortraitDetailDrawer,
+  AnalysisManager,
+  PortraitManager,
+  AnalysisDetailDrawer,
 } from "../components/my-space";
 import { Link } from "react-router-dom";
 import { LogIn } from "lucide-react";
 import { usePortraitManagerStore } from "../stores/portrait-manager-store";
+import { useAnalysisManagerStore } from "../stores/analysis-manager-store";
+import type { AnalysisHistoryResponse } from "@/shared/types/ai/analysis";
 
 export function MySpace() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
@@ -33,16 +39,34 @@ export function MySpace() {
     refresh: refreshLinks,
   } = useShareLinks();
 
+  // AI Analysis hook
+  const aiAnalysis = useAIAnalysis(isAuthenticated);
+  const [analysisHistory, setAnalysisHistory] = useState<AnalysisHistoryResponse | null>(null);
+  const [analysisHistoryLoading, setAnalysisHistoryLoading] = useState(false);
+  const [analysisHistoryError, setAnalysisHistoryError] = useState<string | null>(null);
+
+  // Fetch analysis history
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    async function fetchAnalysisHistory() {
+      try {
+        setAnalysisHistoryLoading(true);
+        const history = await apiGet<AnalysisHistoryResponse>("/api/ai/analysis/history");
+        setAnalysisHistory(history);
+      } catch (err) {
+        setAnalysisHistoryError(err instanceof Error ? err.message : "Failed to load analysis history");
+      } finally {
+        setAnalysisHistoryLoading(false);
+      }
+    }
+    fetchAnalysisHistory();
+  }, [isAuthenticated]);
+
   const {
     history: portraits,
     historyLoading: portraitsLoading,
     historyError: portraitsError,
-    pinnedPortrait,
-    pinnedLoading,
-    pinnedError,
-    pinPortrait,
     refreshHistory: refreshPortraits,
-    refreshPinned,
     // PRD-08 新增
     quota,
     quotaLoading,
@@ -50,7 +74,28 @@ export function MySpace() {
     generateImage,
     canGenerate,
     isGenerating,
-  } = usePortrait({ fetchHistory: true, fetchPinned: true, fetchQuota: true });
+  } = usePortrait({
+    fetchHistory: true,
+    fetchQuota: true,
+    enabled: isAuthenticated, // Only fetch when authenticated
+  });
+
+  // Debug: Log portraits data
+  useEffect(() => {
+    console.log("[MySpace] Auth state:", {
+      isAuthenticated,
+      authLoading,
+      user: user?.id,
+    });
+    if (isAuthenticated) {
+      console.log("[MySpace] Portraits data:", {
+        portraits,
+        portraitsLoading,
+        portraitsError,
+        portraitsCount: portraits?.length ?? 0,
+      });
+    }
+  }, [isAuthenticated, authLoading, user?.id, portraits, portraitsLoading, portraitsError]);
 
   const { openDrawer } = usePortraitManagerStore();
 
@@ -63,12 +108,41 @@ export function MySpace() {
     [generateImage]
   );
 
-  // Handle open detail
+  // Handle open detail (Portrait)
   const handleOpenDetail = useCallback(
     (portraitId: string) => {
       openDrawer(portraitId);
     },
     [openDrawer]
+  );
+
+  // Handle open analysis detail
+  const { openDrawer: openAnalysisDrawer } = useAnalysisManagerStore();
+  const handleOpenAnalysisDetail = useCallback(
+    (analysisId: string) => {
+      openAnalysisDrawer(analysisId);
+    },
+    [openAnalysisDrawer]
+  );
+
+  // Handle delete analysis
+  const handleDeleteAnalysis = useCallback(
+    async (analysisId: string): Promise<boolean> => {
+      if (!user?.id) return false;
+      try {
+        await apiDelete(`/api/ai/analysis/${analysisId}`);
+        // Refresh history after deletion
+        if (isAuthenticated) {
+          const updatedHistory = await apiGet<AnalysisHistoryResponse>("/api/ai/analysis/history");
+          setAnalysisHistory(updatedHistory);
+        }
+        return true;
+      } catch (err) {
+        console.error("Failed to delete analysis:", err);
+        return false;
+      }
+    },
+    [user?.id, isAuthenticated]
   );
 
   // Loading state while checking auth
@@ -133,7 +207,7 @@ export function MySpace() {
             linksError={linksError}
           />
 
-          {/* Manage Section - Links & AI Portraits Manager (PRD-08) */}
+          {/* Manage Section - Share Links Only */}
           <div id="manage">
             <ManageSection
               links={links}
@@ -142,16 +216,49 @@ export function MySpace() {
               onRevokeLink={revokeLink}
               isRevoking={isRevoking}
               onRefreshLinks={refreshLinks}
+            />
+          </div>
+
+          {/* AI Analysis Manager */}
+          <div id="analysis">
+            <AnalysisManager
+              history={analysisHistory}
+              historyLoading={analysisHistoryLoading}
+              historyError={analysisHistoryError}
+              onRefreshHistory={async () => {
+                try {
+                  setAnalysisHistoryLoading(true);
+                  const history = await apiGet<AnalysisHistoryResponse>("/api/ai/analysis/history");
+                  setAnalysisHistory(history);
+                } catch (err) {
+                  setAnalysisHistoryError(err instanceof Error ? err.message : "Failed to load");
+                } finally {
+                  setAnalysisHistoryLoading(false);
+                }
+              }}
+              quota={{
+                canAnalyze: aiAnalysis.status?.canRegenerate ?? false,
+                lifetimeRemaining: 0, // TODO: Get from quota API
+                monthlyRemaining: 0, // TODO: Get from quota API
+                isPro: false, // TODO: Get from subscription
+                displayText: "Analysis quota info",
+                showUpgrade: false, // TODO: Get from quota API
+              }}
+              onViewDetail={handleOpenAnalysisDetail}
+              onDelete={handleDeleteAnalysis}
+            />
+          </div>
+
+          {/* AI Portrait Manager (PRD-08 - Independent Module) */}
+          <div id="portrait">
+            <PortraitManager
               portraits={portraits}
-              portraitsLoading={portraitsLoading}
-              portraitsError={portraitsError}
-              onPinPortrait={pinPortrait}
-              onRefreshPortraits={refreshPortraits}
-              // PRD-08 新增
+              isLoading={portraitsLoading}
+              error={portraitsError}
+              onRetry={refreshPortraits}
               quota={quota}
               quotaLoading={quotaLoading}
-              pinnedPortrait={pinnedPortrait}
-              onDeletePortrait={deletePortrait}
+              onDelete={deletePortrait}
               onGenerateImage={handleGenerateImage}
               onOpenDetail={handleOpenDetail}
               canGenerate={canGenerate}
@@ -162,6 +269,9 @@ export function MySpace() {
 
         {/* Portrait Detail Drawer (PRD-08) */}
         <PortraitDetailDrawer />
+
+        {/* Analysis Detail Drawer */}
+        <AnalysisDetailDrawer />
       </div>
     </div>
   );

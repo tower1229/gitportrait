@@ -1,0 +1,312 @@
+/**
+ * AI Analysis API Routes
+ *
+ * Handles AI Analysis endpoints:
+ * - POST /api/ai/analysis/trigger - Trigger analysis
+ * - GET /api/ai/analysis/status - Get analysis status
+ * - GET /api/ai/analysis/detail - Get analysis detail
+ * - GET /api/ai/analysis/history - Get analysis history
+ * - POST /api/ai/analysis/reset - Reset analysis (debug)
+ */
+
+import { Hono } from "hono";
+import { authMiddleware } from "../middleware/auth";
+import type { Bindings } from "../../worker/index";
+import { AnalysisService } from "../../services/ai-analysis";
+import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
+import { SubscriptionService } from "../../services/stripe/subscription";
+import { errorResponse, HttpStatus } from "../utils/response";
+import type { AnalysisPipelineInput } from "@/shared/types/ai/analysis";
+
+// =================================================================
+// Helper Functions
+// =================================================================
+
+/**
+ * Check if user has active Pro subscription
+ */
+async function checkProStatus(
+  db: D1Database,
+  userId: string
+): Promise<boolean> {
+  const subscriptionService = new SubscriptionService(db);
+  const subscription = await subscriptionService.getUserSubscription(userId);
+
+  if (!subscription) {
+    return false;
+  }
+
+  // Check if subscription is active and not expired
+  const isActive = subscription.status === "active";
+  const isNotExpired = subscription.currentPeriodEnd > Date.now();
+
+  return isActive && isNotExpired;
+}
+
+// =================================================================
+// Route Definitions
+// =================================================================
+
+const analysis = new Hono<{ Bindings: Bindings }>();
+
+/**
+ * POST /api/ai/analysis/trigger - Trigger analysis
+ *
+ * Triggers the 4-stage AI analysis pipeline:
+ * 1. Analyzer - 12-item structured analysis
+ * 2. Insight - Pattern recognition
+ * 3. Gaze - Deep character portrait
+ * 4. Writer - Creative text generation
+ */
+analysis.post("/trigger", authMiddleware, async (c) => {
+  console.log("[Analysis Route] POST /trigger - Request received");
+  try {
+    const { user } = c.get("auth");
+    console.log(`[Analysis Route] User authenticated: ${user.id}`);
+
+    const body = await c.req.json<{
+      userData: any;
+      extendedData: any;
+      reason?: "data_refresh" | "manual";
+      locale?: "en" | "zh";
+    }>();
+    console.log(
+      `[Analysis Route] Request body parsed: reason=${body.reason}, locale=${body.locale}`
+    );
+
+    // Validate required fields
+    if (!body.userData || !body.extendedData) {
+      console.log(
+        "[Analysis Route] Validation failed: Missing userData or extendedData"
+      );
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Missing userData or extendedData"
+      );
+    }
+
+    // Check AI analysis quota
+    const isPro = await checkProStatus(c.env.DB, user.id);
+    const quotaService = new AnalysisQuotaService(c.env.DB);
+    const quotaCheck = await quotaService.checkQuota(user.id, isPro);
+
+    if (!quotaCheck.canAnalyze) {
+      console.log(`[Analysis Route] Quota exhausted for user ${user.id}`);
+      return errorResponse(
+        c,
+        HttpStatus.TOO_MANY_REQUESTS,
+        quotaCheck.error || "AI analysis quota exhausted"
+      );
+    }
+
+    console.log("[Analysis Route] Creating AnalysisService...");
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+
+    const input: AnalysisPipelineInput = {
+      userData: body.userData,
+      extendedData: body.extendedData,
+      locale: body.locale || "en",
+    };
+
+    console.log("[Analysis Route] Calling analysisService.trigger with waitUntil...");
+    // NOTE: Use waitUntil to mount long task to request lifecycle
+    const result = await analysisService.trigger(
+      user.id,
+      input,
+      body.reason || "data_refresh",
+      false, // syncMode - do NOT block the request
+      c.executionCtx.waitUntil.bind(c.executionCtx)
+    );
+    console.log(
+      `[Analysis Route] Trigger result: status=${result.status}, analysisId=${result.analysisId}`
+    );
+
+    // Consume quota on successful trigger
+    if (result.status !== "failed") {
+      try {
+        await quotaService.consumeQuota(user.id, isPro);
+        console.log(`[Analysis Route] Quota consumed for user ${user.id}`);
+      } catch (quotaError) {
+        console.error("[Analysis Route] Failed to consume quota:", quotaError);
+      }
+    }
+
+    return c.json({
+      success: true,
+      status: result.status,
+      analysisId: result.analysisId,
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Analysis trigger failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error
+        ? error.message
+        : "Failed to trigger analysis"
+    );
+  }
+});
+
+/**
+ * GET /api/ai/analysis/status - Get analysis status
+ *
+ * Returns current analysis status and final text (if completed)
+ */
+analysis.get("/status", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+
+    // Check Pro subscription status
+    const isPro = await checkProStatus(c.env.DB, user.id);
+
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+    const status = await analysisService.getStatus(user.id, isPro);
+
+    return c.json({
+      success: true,
+      data: status,
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Get status failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to get analysis status"
+    );
+  }
+});
+
+/**
+ * GET /api/ai/analysis/detail - Get analysis detail
+ *
+ * Returns full analysis result including all stages
+ */
+analysis.get("/detail", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const analysisId = c.req.query("analysisId");
+
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+    const detail = await analysisService.getDetail(
+      user.id,
+      analysisId || undefined
+    );
+
+    if (!detail) {
+      return errorResponse(
+        c,
+        HttpStatus.NOT_FOUND,
+        "Analysis not found"
+      );
+    }
+
+    return c.json({
+      success: true,
+      data: detail,
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Get detail failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to get analysis detail"
+    );
+  }
+});
+
+/**
+ * GET /api/ai/analysis/history - Get analysis history
+ *
+ * Returns paginated list of analysis history
+ */
+analysis.get("/history", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const cursor = c.req.query("cursor");
+    const limit = parseInt(c.req.query("limit") || "20", 10);
+
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+    const history = await analysisService.getHistory(
+      user.id,
+      cursor || undefined,
+      limit
+    );
+
+    return c.json({
+      success: true,
+      ...history,
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Get history failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to get analysis history"
+    );
+  }
+});
+
+/**
+ * POST /api/ai/analysis/reset - Reset analysis (debug)
+ *
+ * Resets the status of a specific analysis or all in-progress analyses for the user to 'failed'.
+ * Useful for debugging stuck generations.
+ */
+analysis.post("/reset", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const analysisId = c.req.query("id"); // Optional: reset specific analysis
+
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+    await analysisService.reset(user.id, analysisId);
+
+    return c.json({
+      success: true,
+      message: analysisId
+        ? `Analysis ${analysisId} reset to failed.`
+        : "All generating analyses reset to failed.",
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Analysis reset failed:", error);
+    return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, error);
+  }
+});
+
+/**
+ * DELETE /api/ai/analysis/:id - Delete analysis record
+ *
+ * Deletes a specific analysis record for the user.
+ *
+ * Response:
+ * - success: boolean
+ */
+analysis.delete("/:id", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const analysisId = c.req.param("id");
+
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+    const success = await analysisService.deleteAnalysis(user.id, analysisId);
+
+    if (!success) {
+      return errorResponse(
+        c,
+        HttpStatus.NOT_FOUND,
+        "Analysis not found or not authorized"
+      );
+    }
+
+    return c.json({
+      success: true,
+      message: "Analysis deleted successfully",
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Delete analysis failed:", error);
+    return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, error);
+  }
+});
+
+export { analysis };
+

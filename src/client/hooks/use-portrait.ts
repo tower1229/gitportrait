@@ -53,7 +53,6 @@ export interface PortraitHistoryItem {
   tagline: string;
   taglineZh?: string;
   imageUrl?: string;
-  pinned: boolean;
   status: PortraitStatus;
   createdAt: string;
   // PRD-08 新增字段
@@ -74,7 +73,6 @@ export interface PortraitDetailItem {
   status: string;
   createdAt: string;
   updatedAt: string;
-  pinned: boolean;
   promptVersion?: string;
   imageUrl?: string;
   imagePrompt?: string;
@@ -148,7 +146,6 @@ interface PortraitStatusData {
  */
 interface PinResponse {
   portraitId: string;
-  pinned: boolean;
 }
 
 // =================================================================
@@ -160,10 +157,10 @@ interface UsePortraitOptions {
   fetchQuota?: boolean;
   /** Auto-fetch history on mount (default: false) */
   fetchHistory?: boolean;
-  /** Auto-fetch pinned portrait on mount (default: false) */
-  fetchPinned?: boolean;
-  /** Polling interval while generating (ms, default: 2000) */
+  /** Polling interval while generating (ms, default: 5000) */
   pollingInterval?: number;
+  /** Whether to enable fetching (default: true, set to false if not authenticated) */
+  enabled?: boolean;
 }
 
 // =================================================================
@@ -186,23 +183,27 @@ interface UsePortraitOptions {
  *   isGenerating,
  *   currentPortrait,
  *   generateImage,
- *   pinPortrait,
  * } = usePortrait();
  *
  * // Generate image from current brief
  * await generateImage({ source: "brief" });
  *
- * // Pin a portrait
- * await pinPortrait(portraitId, true);
  * ```
  */
 export function usePortrait(options: UsePortraitOptions = {}) {
   const {
     fetchQuota = true,
     fetchHistory = false,
-    fetchPinned = false,
-    pollingInterval = 2000,
+    pollingInterval = 5000, // 5 seconds, same as AI Analysis
+    enabled = true, // Default to true, but should be set to false if not authenticated
   } = options;
+
+  // Debug: Log hook options
+  console.log("[usePortrait] Hook options:", {
+    fetchQuota,
+    fetchHistory,
+    enabled,
+  });
 
   // Local state for generation
   const [isGenerating, setIsGenerating] = useState(false);
@@ -222,7 +223,7 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     isLoading: quotaLoading,
     mutate: mutateQuota,
   } = useSWR<QuotaInfo>(
-    fetchQuota ? "/api/ai/portrait/quota" : null,
+    enabled && fetchQuota ? "/api/ai/portrait/quota" : null,
     (url) => apiGet<QuotaInfo>(url),
     {
       revalidateOnFocus: false,
@@ -231,32 +232,110 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   );
 
   // Fetch history - apiGet unwraps response, so data is HistoryData directly
+  const historyKey = enabled && fetchHistory ? "/api/ai/portrait/history" : null;
+
+  // Debug: Log key changes
+  useEffect(() => {
+    console.log("[usePortrait] History key changed:", historyKey, { enabled, fetchHistory });
+  }, [historyKey, enabled, fetchHistory]);
+
   const {
     data: historyData,
     error: historyError,
     isLoading: historyLoading,
     mutate: mutateHistory,
   } = useSWR<HistoryData>(
-    fetchHistory ? "/api/ai/portrait/history" : null,
-    (url) => apiGet<HistoryData>(url),
+    historyKey,
+    async (url) => {
+      console.log("[usePortrait] Fetching history from:", url);
+      try {
+        const data = await apiGet<HistoryData>(url);
+        console.log("[usePortrait] History data fetched:", data);
+        console.log("[usePortrait] History data type:", typeof data, Array.isArray(data), data?.items?.length);
+        // Ensure data has items array
+        if (data && typeof data === "object" && "items" in data) {
+          return data as HistoryData;
+        } else {
+          console.error("[usePortrait] Invalid history data format:", data);
+          return { items: [], nextCursor: undefined };
+        }
+      } catch (error) {
+        console.error("[usePortrait] History fetch error:", error);
+        throw error;
+      }
+    },
     {
       revalidateOnFocus: false,
+      onError: (error) => {
+        console.error("[usePortrait] History fetch error (onError):", error);
+      },
+      onSuccess: (data) => {
+        console.log("[usePortrait] History fetch success:", data);
+      },
     }
   );
 
-  // Fetch pinned portrait - apiGet unwraps response, so data is PortraitHistoryItem | null directly
-  const {
-    data: pinnedData,
-    error: pinnedError,
-    isLoading: pinnedLoading,
-    mutate: mutatePinned,
-  } = useSWR<PortraitHistoryItem | null>(
-    fetchPinned ? "/api/ai/portrait/pinned" : null,
-    (url) => apiGet<PortraitHistoryItem | null>(url),
-    {
-      revalidateOnFocus: false,
-    }
-  );
+
+  // Fetch latest portrait status on mount (to restore state after page refresh)
+  useEffect(() => {
+    if (!fetchQuota) return; // Only fetch if authenticated
+
+    const fetchLatestStatus = async () => {
+      try {
+        // Use /api/ai/portrait/status (without ID) to get latest portrait
+        const statusData = await apiGet<PortraitStatusData>(
+          "/api/ai/portrait/status"
+        );
+
+        if (statusData.portraitId) {
+          setCurrentPortraitId(statusData.portraitId);
+          setCurrentStatus(statusData.status);
+
+          if (statusData.status === "done" && statusData.imageUrl) {
+            // Portrait is done, show the image
+            setCurrentImageUrl(statusData.imageUrl);
+            setIsGenerating(false);
+            setGenerationError(null);
+          } else if (
+            statusData.status === "generating_prompt" ||
+            statusData.status === "generating_image" ||
+            statusData.status === "uploading"
+          ) {
+            // Still generating, start polling
+            setCurrentImageUrl(null);
+            setIsGenerating(true);
+            setGenerationError(null);
+          } else if (statusData.status === "failed") {
+            setGenerationError(statusData.error || "Generation failed");
+            setCurrentImageUrl(null);
+            setIsGenerating(false);
+          } else {
+            // Other status (e.g., "not_generated")
+            setCurrentImageUrl(null);
+            setIsGenerating(false);
+            setGenerationError(null);
+          }
+        } else {
+          // No portrait exists
+          setCurrentPortraitId(null);
+          setCurrentStatus(null);
+          setCurrentImageUrl(null);
+          setIsGenerating(false);
+          setGenerationError(null);
+        }
+      } catch (err) {
+        // Silently fail - no portrait exists yet
+        console.debug("[usePortrait] No latest portrait found:", err);
+        setCurrentPortraitId(null);
+        setCurrentStatus(null);
+        setCurrentImageUrl(null);
+        setIsGenerating(false);
+        setGenerationError(null);
+      }
+    };
+
+    fetchLatestStatus();
+  }, [fetchQuota]);
 
   // Poll for status while generating
   useEffect(() => {
@@ -274,21 +353,47 @@ export function usePortrait(options: UsePortraitOptions = {}) {
         const { status, imageUrl, error } = statusData;
         setCurrentStatus(status);
 
-        if (status === "done" && imageUrl) {
-          setCurrentImageUrl(imageUrl);
+        // Check if status indicates generation is in progress
+        const isGeneratingStatus =
+          status === "generating_prompt" ||
+          status === "generating_image" ||
+          status === "uploading";
+
+        if (isGeneratingStatus) {
+          // Still generating, continue polling
+          // Clear imageUrl during generation (even if old imageUrl exists in response)
+          setCurrentImageUrl(null);
+          setIsGenerating(true);
+          setGenerationError(null);
+        } else if (status === "done") {
+          // Generation completed
+          if (imageUrl) {
+            setCurrentImageUrl(imageUrl);
+          } else {
+            setCurrentImageUrl(null);
+          }
           setIsGenerating(false);
+          setGenerationError(null);
           // Refresh quota and history
           mutateQuota();
           mutateHistory();
         } else if (status === "failed") {
           setGenerationError(error || "Generation failed");
+          setCurrentImageUrl(null);
           setIsGenerating(false);
+        } else {
+          // Other status (e.g., "not_generated")
+          setCurrentImageUrl(null);
+          setIsGenerating(false);
+          setGenerationError(null);
         }
       } catch (err) {
         console.error("[usePortrait] Polling error:", err);
       }
     };
 
+    // Execute immediately, then set up interval
+    pollStatus();
     const intervalId = setInterval(pollStatus, pollingInterval);
     return () => clearInterval(intervalId);
   }, [
@@ -342,27 +447,6 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     [mutateQuota, mutateHistory]
   );
 
-  /**
-   * Pin or unpin a portrait
-   */
-  const pinPortrait = useCallback(
-    async (portraitId: string, pinned: boolean): Promise<boolean> => {
-      try {
-        await apiPost<PinResponse>("/api/ai/portrait/pin", {
-          portraitId,
-          pinned,
-        });
-        // Refresh both history and pinned data
-        mutateHistory();
-        mutatePinned();
-        return true;
-      } catch (err) {
-        console.error("[usePortrait] Pin error:", err);
-        return false;
-      }
-    },
-    [mutateHistory, mutatePinned]
-  );
 
   /**
    * Refresh quota
@@ -378,12 +462,6 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     return mutateHistory();
   }, [mutateHistory]);
 
-  /**
-   * Refresh pinned portrait
-   */
-  const refreshPinned = useCallback(() => {
-    return mutatePinned();
-  }, [mutatePinned]);
 
   /**
    * Reset generation state (for retry)
@@ -412,7 +490,7 @@ export function usePortrait(options: UsePortraitOptions = {}) {
         return false;
       }
     },
-    [mutateHistory, mutatePinned]
+    [mutateHistory]
   );
 
   /**
@@ -439,15 +517,13 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     quotaError: quotaError?.message ?? null,
 
     // History - apiGet already unwraps, so historyData is { items, nextCursor } directly
-    history: historyData?.items ?? [],
+    history: (historyData && "items" in historyData && Array.isArray(historyData.items))
+      ? historyData.items
+      : [],
     historyNextCursor: historyData?.nextCursor,
     historyLoading,
     historyError: historyError?.message ?? null,
 
-    // Pinned portrait - apiGet already unwraps, so pinnedData is PortraitHistoryItem | null directly
-    pinnedPortrait: pinnedData ?? null,
-    pinnedLoading,
-    pinnedError: pinnedError?.message ?? null,
 
     // Generation state
     isGenerating,
@@ -463,10 +539,8 @@ export function usePortrait(options: UsePortraitOptions = {}) {
 
     // Actions
     generateImage,
-    pinPortrait,
     refreshQuota,
     refreshHistory,
-    refreshPinned,
     resetGeneration,
     // PRD-08 新增
     deletePortrait,

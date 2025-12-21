@@ -51,6 +51,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
     fields: [users.id],
     references: [userSettings.userId],
   }),
+  aiAnalyses: many(aiAnalyses),
   aiPortraits: many(aiPortraits),
   quotas: one(userQuotas, {
     fields: [users.id],
@@ -735,7 +736,50 @@ export const shareLinkPvTotalRelations = relations(
   })
 );
 
-// PRD-05/06: AI Portrait 数据表（用于 AI Brief 和图片生成）
+// PRD: AI Analysis 数据表（用于 4-stage AI 分析流水线）
+export const aiAnalyses = sqliteTable("ai_analyses", {
+  id: text("id")
+    .primaryKey()
+    .notNull()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  // Status tracking
+  status: text("status")
+    .notNull()
+    .default("idle"), // idle|generating|analyzer|insight|gaze|writer|done|failed
+  stage: text("stage"), // Current stage: analyzer|insight|gaze|writer
+  // Analysis results (4-stage pipeline output)
+  analyzerOutput: text("analyzer_output"), // JSON: Array of AnalysisItem
+  insightText: text("insight_text"), // Insight analysis text
+  portraitText: text("portrait_text"), // Gaze analysis text (character portrait)
+  writerText: text("writer_text"), // Writer generated text
+  finalText: text("final_text"), // Final text (same as writer_text, no Critic stage)
+  // Pipeline metadata
+  pipelineVersion: text("pipeline_version"), // Pipeline version identifier
+  processingTime: integer("processing_time"), // Total processing time in milliseconds
+  analysisDataVersion: text("analysis_data_version"), // Data version label used for analysis
+  // Error handling
+  errorMessage: text("error_message"),
+  // Timestamps
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+});
+
+export const aiAnalysesRelations = relations(aiAnalyses, ({ one, many }) => ({
+  user: one(users, {
+    fields: [aiAnalyses.userId],
+    references: [users.id],
+  }),
+  portraits: many(aiPortraits),
+}));
+
+// PRD-05/06: AI Portrait 数据表（用于图片生成）
 export const aiPortraits = sqliteTable("ai_portraits", {
   id: text("id")
     .primaryKey()
@@ -744,6 +788,10 @@ export const aiPortraits = sqliteTable("ai_portraits", {
   userId: text("user_id")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
+  // Optional link to analysis (for portraits generated from analysis results)
+  analysisId: text("analysis_id").references(() => aiAnalyses.id, {
+    onDelete: "set null",
+  }),
   // Bilingual content - English
   tagline: text("tagline").notNull(),
   why: text("why"),
@@ -755,33 +803,13 @@ export const aiPortraits = sqliteTable("ai_portraits", {
   imageUrl: text("image_url"), // nullable until image generated
   promptVersion: text("prompt_version").notNull().default("movie_poster_v1"),
   locale: text("locale").notNull().default("en"), // user's preferred locale at generation time
-  pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
-  status: text("status").notNull().default("ready_prompt"), // generating|ready_prompt|generating_image|uploading|done|failed (backward compatible)
-  // ==================== 状态字段分离 (AI生图功能独立化改造) ====================
-  /** AI 分析状态：generating|analyzer|insight|gaze|writer|done|failed|null */
-  analysisStatus: text("analysis_status"), // null by default
-  /** 图片生成状态：not_generated|ready_prompt|generating_prompt|generating_image|uploading|done|failed|null */
-  imageStatus: text("image_status").default("not_generated"), // "not_generated" by default
-  // ====================================================================
+  // Image generation status only (no analysis status)
+  status: text("status")
+    .notNull()
+    .default("not_generated"), // not_generated|ready_prompt|generating_prompt|generating_image|uploading|done|failed
+  imageStatus: text("image_status").default("not_generated"), // Alias for status, kept for backward compatibility
   errorMessage: text("error_message"),
-  // ==================== Portrait Pipeline (AI Portrait) 新增字段 ====================
-  /** 12项结构化分析结果 (JSON) */
-  analyzerOutput: text("analyzer_output"),
-  /** 洞见分析文本 */
-  insightText: text("insight_text"),
-  /** 凝视画像文本 */
-  portraitText: text("portrait_text"),
-  /** Writer 生成的原始文案 */
-  writerText: text("writer_text"),
-  /** Critic 优化后的最终文案 */
-  finalText: text("final_text"),
-  /** Pipeline 版本标识 */
-  pipelineVersion: text("pipeline_version"),
-  /** 总处理时间(ms) */
-  processingTime: integer("processing_time"),
-  /** 分析使用的数据版本标签 (PRD: AI分析配额优化与数据版本提示) */
-  analysisDataVersion: text("analysis_data_version"),
-  // ====================================================================
+  // Timestamps
   createdAt: integer("created_at")
     .notNull()
     .default(sql`(unixepoch('now', 'subsec') * 1000)`),
@@ -794,6 +822,10 @@ export const aiPortraitsRelations = relations(aiPortraits, ({ one }) => ({
   user: one(users, {
     fields: [aiPortraits.userId],
     references: [users.id],
+  }),
+  analysis: one(aiAnalyses, {
+    fields: [aiPortraits.analysisId],
+    references: [aiAnalyses.id],
   }),
 }));
 
@@ -841,6 +873,9 @@ export type NewShareLinkPvDaily = typeof shareLinkPvDaily.$inferInsert;
 
 export type ShareLinkPvTotal = typeof shareLinkPvTotal.$inferSelect;
 export type NewShareLinkPvTotal = typeof shareLinkPvTotal.$inferInsert;
+
+export type AIAnalysis = typeof aiAnalyses.$inferSelect;
+export type NewAIAnalysis = typeof aiAnalyses.$inferInsert;
 
 export type AIPortrait = typeof aiPortraits.$inferSelect;
 export type NewAIPortrait = typeof aiPortraits.$inferInsert;

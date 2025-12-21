@@ -5,6 +5,7 @@ import type { Bindings } from "../../worker/index";
 import { auth } from "./auth";
 import { github } from "./github";
 import { ai } from "./ai";
+import { analysis } from "./analysis"; // AI Analysis routes
 import { portrait } from "./portrait"; // PRD-06: AI Portrait Draw
 import { background } from "./background";
 import { share } from "./share";
@@ -25,6 +26,7 @@ api.get("/health", (c) => {
 api.route("/auth", auth);
 api.route("/github", github);
 api.route("/ai", ai);
+api.route("/ai/analysis", analysis); // AI Analysis routes
 api.route("/ai/portrait", portrait); // PRD-06: AI Portrait Draw
 api.route("/background", background);
 api.route("/share", share);

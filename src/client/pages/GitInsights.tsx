@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
-import { useAIPortrait } from "../hooks/use-ai-portrait";
+import { useAIAnalysis } from "../hooks/use-ai-analysis";
 import { useExtendedData } from "../hooks/use-extended-data";
 import { usePortrait } from "../hooks/use-portrait";
 import { useSubscription } from "../hooks/use-subscription";
@@ -12,6 +12,7 @@ import { useSettings } from "../hooks/use-settings";
 import { useResponsive } from "../hooks/use-responsive";
 import { Navbar } from "../components/layout/Navbar";
 import { MultiDimensionScore } from "../components/git-insights/MultiDimensionScore";
+import { AnalysisSection } from "../components/ai-analysis";
 import { PortraitSection } from "../components/ai-portrait";
 import Loading from "../components/loading";
 import type { CompleteUserResponse } from "@/types";
@@ -26,11 +27,11 @@ export default function GitInsightsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Extended data hook (for Portrait)
+  // Extended data hook (for Analysis)
   const extendedData = useExtendedData();
 
-  // AI Portrait hook (four-stage pipeline)
-  const aiPortrait = useAIPortrait(isAuthenticated && !!extendedData.data);
+  // AI Analysis hook (four-stage pipeline)
+  const aiAnalysis = useAIAnalysis(isAuthenticated && !!extendedData.data);
 
   // AI Portrait Draw hook (PRD-06)
   const portrait = usePortrait({ fetchQuota: isAuthenticated });
@@ -54,15 +55,15 @@ export default function GitInsightsPage() {
     fetchData();
   }, [isAuthenticated]);
 
-  // Handle regenerate Portrait
-  const handleRegenerate = useCallback(async () => {
+  // Handle regenerate Analysis
+  const handleRegenerateAnalysis = useCallback(async () => {
     if (!data || !extendedData.data) {
       toast.error("No data available for regeneration");
       return;
     }
 
     try {
-      // Convert userData to Portrait format
+      // Convert userData to Analysis format
       const userData = {
         ...data.userData,
         languageStats: data.userData.languageStats
@@ -75,12 +76,12 @@ export default function GitInsightsPage() {
           : undefined,
       };
 
-      await aiPortrait.trigger(userData, extendedData.data, "manual");
-      toast.success("AI Portrait regeneration started");
+      await aiAnalysis.trigger(userData, extendedData.data, "manual");
+      toast.success("AI Analysis regeneration started");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to regenerate");
     }
-  }, [data, extendedData.data, aiPortrait]);
+  }, [data, extendedData.data, aiAnalysis]);
 
   // Handle generate portrait image (PRD-06)
   const handleGenerateImage = useCallback(async () => {
@@ -97,7 +98,7 @@ export default function GitInsightsPage() {
   // Handle regenerate portrait image
   const handleRegenerateImage = useCallback(async () => {
     try {
-      const portraitId = portrait.currentPortraitId ?? aiPortrait.status?.portraitId;
+      const portraitId = portrait.currentPortraitId;
       const result = await portrait.generateImage(
         portraitId
           ? { source: "portraitId", portraitId }
@@ -109,7 +110,7 @@ export default function GitInsightsPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to regenerate image");
     }
-  }, [portrait, aiPortrait.status?.portraitId]);
+  }, [portrait]);
 
   // Handle unauthenticated state
   useEffect(() => {
@@ -178,8 +179,8 @@ export default function GitInsightsPage() {
 
 
 
-  // Determine if Portrait is ready for image generation
-  const isPortraitReady = aiPortrait.status?.status === "done" && !!aiPortrait.result?.finalText;
+  // Determine if Analysis is ready for image generation
+  const isAnalysisReady = aiAnalysis.status?.status === "done" && !!aiAnalysis.result?.finalText;
 
   return (
     <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
@@ -205,32 +206,37 @@ export default function GitInsightsPage() {
             className="w-full mt-4"
           />
 
-          {/* AI Portrait Section (Four-stage Pipeline) */}
-          <div className="w-full max-w-4xl">
-            <PortraitSection
-              status={aiPortrait.status?.status ?? null}
-              analysisStatus={aiPortrait.status?.analysisStatus ?? null}
-              stage={aiPortrait.status?.stage}
-              result={aiPortrait.result}
-              error={aiPortrait.error}
-              canRegenerate={aiPortrait.status?.canRegenerate ?? false}
+          {/* AI Analysis Section (Four-stage Pipeline) */}
+          <div className="w-full max-w-4xl mt-8">
+            <AnalysisSection
+              status={aiAnalysis.status?.status ?? "idle"}
+              stage={aiAnalysis.status?.stage}
+              result={aiAnalysis.result}
+              error={aiAnalysis.error}
+              canRegenerate={aiAnalysis.status?.canRegenerate ?? false}
               isPro={isPro}
-              isGenerating={aiPortrait.isGenerating}
-              isTriggering={aiPortrait.isTriggering}
-              onRegenerate={handleRegenerate}
-              // Data version info (PRD: AI分析配额优化与数据版本提示)
-              analysisDataVersion={aiPortrait.status?.analysisDataVersion ?? null}
+              isGenerating={aiAnalysis.isGenerating}
+              isTriggering={aiAnalysis.isTriggering}
+              onRegenerate={handleRegenerateAnalysis}
+              analysisDataVersion={aiAnalysis.status?.analysisDataVersion ?? null}
               currentDataVersion={settings?.dataVersionLabel ?? null}
-              // AI 生图相关 props
-              isBriefReady={isPortraitReady}
+              progress={aiAnalysis.status?.progress}
+            />
+          </div>
+
+          {/* AI Portrait Draw Section (Image Generation) */}
+          <div className="w-full max-w-4xl mt-8">
+            <PortraitSection
+              isBriefReady={isAnalysisReady}
               portraitQuota={portrait.quota}
               isPortraitGenerating={portrait.isGenerating}
               portraitStatus={portrait.currentStatus}
-              portraitImageUrl={portrait.currentImageUrl ?? aiPortrait.status?.imageUrl ?? null}
+              portraitImageUrl={portrait.currentImageUrl}
               portraitError={portrait.generationError}
               onGenerateImage={handleGenerateImage}
               onRegenerateImage={handleRegenerateImage}
-              currentPortraitId={portrait.currentPortraitId ?? aiPortrait.status?.portraitId ?? null}
+              currentPortraitId={portrait.currentPortraitId}
+              isPro={isPro}
             />
           </div>
 

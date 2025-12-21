@@ -32,7 +32,12 @@ export * from "./deep-analysis";
 export * from "./streaming";
 
 // ============================================================================
-// Portrait Pipeline Types
+// Analysis Types (AI Analysis - 4-stage pipeline)
+// ============================================================================
+export * from "./analysis";
+
+// ============================================================================
+// Portrait Types (AI Portrait Draw - Image generation)
 // ============================================================================
 export * from "./portrait";
 

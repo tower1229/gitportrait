@@ -2,7 +2,7 @@
  * Portrait Manager Store (PRD-08)
  *
  * Zustand store for managing AI Portraits Manager UI state:
- * - Filter state (status, asset, pinned, time range, search)
+ * - Filter state (status, asset, time range, search)
  * - Detail drawer state
  */
 
@@ -27,10 +27,6 @@ export type StatusFilter = "all" | "in_progress" | "done" | "failed";
  */
 export type AssetFilter = "all" | "with_image" | "without_image";
 
-/**
- * Pinned filter options
- */
-export type PinnedFilter = "all" | "pinned_only";
 
 /**
  * Time range filter options (in days)
@@ -45,7 +41,6 @@ interface PortraitManagerState {
   // Filter state
   statusFilter: StatusFilter;
   assetFilter: AssetFilter;
-  pinnedFilter: PinnedFilter;
   timeRangeFilter: TimeRangeFilter;
   searchQuery: string;
 
@@ -58,7 +53,6 @@ interface PortraitManagerState {
   // Actions
   setStatusFilter: (filter: StatusFilter) => void;
   setAssetFilter: (filter: AssetFilter) => void;
-  setPinnedFilter: (filter: PinnedFilter) => void;
   setTimeRangeFilter: (filter: TimeRangeFilter) => void;
   setSearchQuery: (query: string) => void;
   resetFilters: () => void;
@@ -77,7 +71,6 @@ export const usePortraitManagerStore = create<PortraitManagerState>((set) => ({
   // Initial filter state
   statusFilter: "all",
   assetFilter: "all",
-  pinnedFilter: "all",
   timeRangeFilter: "7d", // 默认最近 7 天
   searchQuery: "",
 
@@ -90,7 +83,6 @@ export const usePortraitManagerStore = create<PortraitManagerState>((set) => ({
   // Filter actions
   setStatusFilter: (filter) => set({ statusFilter: filter }),
   setAssetFilter: (filter) => set({ assetFilter: filter }),
-  setPinnedFilter: (filter) => set({ pinnedFilter: filter }),
   setTimeRangeFilter: (filter) => set({ timeRangeFilter: filter }),
   setSearchQuery: (query) => set({ searchQuery: query }),
 
@@ -98,7 +90,6 @@ export const usePortraitManagerStore = create<PortraitManagerState>((set) => ({
     set({
       statusFilter: "all",
       assetFilter: "all",
-      pinnedFilter: "all",
       timeRangeFilter: "7d", // 默认最近 7 天
       searchQuery: "",
     }),
@@ -136,7 +127,6 @@ export function matchesFilters(
     analysisStatus: AnalysisStatus;
     imageStatus: ImageStatus;
     hasImage: boolean;
-    pinned: boolean;
     createdAt: string;
     tagline: string;
     taglineZh?: string;
@@ -144,7 +134,6 @@ export function matchesFilters(
   filters: {
     statusFilter: StatusFilter;
     assetFilter: AssetFilter;
-    pinnedFilter: PinnedFilter;
     timeRangeFilter: TimeRangeFilter;
     searchQuery: string;
   }
@@ -170,8 +159,6 @@ export function matchesFilters(
     if (filters.assetFilter === "without_image" && portrait.hasImage) return false;
   }
 
-  // Pinned filter
-  if (filters.pinnedFilter === "pinned_only" && !portrait.pinned) return false;
 
   // Time range filter
   if (filters.timeRangeFilter !== "all") {

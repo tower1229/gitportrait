@@ -349,24 +349,40 @@ export class PortraitPromptGenerator {
       return "";
     }
 
-    let items: AnalysisItem[];
+    let items: AnalysisItem[] | null = null;
 
     if (typeof analyzerOutput === "string") {
       try {
-        items = JSON.parse(analyzerOutput);
+        const parsed = JSON.parse(analyzerOutput);
+        // Ensure parsed result is an array
+        if (Array.isArray(parsed)) {
+          items = parsed;
+        } else {
+          // If not an array, return the original string
+          return analyzerOutput;
+        }
       } catch {
         return analyzerOutput;
       }
     } else {
-      items = analyzerOutput;
+      // If it's already an array, use it directly
+      if (Array.isArray(analyzerOutput)) {
+        items = analyzerOutput;
+      } else {
+        return "";
+      }
     }
 
-    if (!Array.isArray(items)) {
-      return typeof analyzerOutput === "string" ? analyzerOutput : "";
+    // Safety check: ensure items is an array before mapping
+    if (!items || !Array.isArray(items)) {
+      return "";
     }
 
-    // 格式化分析项
-    return items.map((item) => `${item.name}: ${item.value}`).join("\n");
+    // Filter out null/undefined items and format
+    return items
+      .filter((item) => item && typeof item === "object" && item.name && item.value)
+      .map((item) => `${item.name}: ${item.value}`)
+      .join("\n");
   }
 }
 

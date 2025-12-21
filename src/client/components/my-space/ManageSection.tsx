@@ -46,22 +46,6 @@ interface ManageSectionProps {
   onRevokeLink: (token: string) => Promise<boolean>;
   isRevoking: boolean;
   onRefreshLinks: () => void;
-
-  // Portrait History (PRD-08 extended)
-  portraits: PortraitHistoryItem[];
-  portraitsLoading: boolean;
-  portraitsError: string | null;
-  onPinPortrait: (portraitId: string, pinned: boolean) => Promise<boolean>;
-  onRefreshPortraits: () => void;
-  // PRD-08 新增
-  quota?: QuotaInfo | null;
-  quotaLoading?: boolean;
-  pinnedPortrait?: PortraitHistoryItem | null;
-  onDeletePortrait?: (portraitId: string) => Promise<boolean>;
-  onGenerateImage?: (portraitId: string) => Promise<boolean>;
-  onOpenDetail?: (portraitId: string) => void;
-  canGenerate?: boolean;
-  isGenerating?: boolean;
 }
 
 export function ManageSection({
@@ -71,20 +55,6 @@ export function ManageSection({
   onRevokeLink,
   isRevoking,
   onRefreshLinks,
-  portraits,
-  portraitsLoading,
-  portraitsError,
-  onPinPortrait,
-  onRefreshPortraits,
-  // PRD-08 新增
-  quota,
-  quotaLoading = false,
-  pinnedPortrait,
-  onDeletePortrait,
-  onGenerateImage,
-  onOpenDetail,
-  canGenerate = false,
-  isGenerating = false,
 }: ManageSectionProps) {
   return (
     <div className="space-y-4">
@@ -96,23 +66,6 @@ export function ManageSection({
         onRevoke={onRevokeLink}
         isRevoking={isRevoking}
         onRetry={onRefreshLinks}
-      />
-
-      {/* AI Portraits Manager (PRD-08) */}
-      <PortraitManagerCard
-        portraits={portraits}
-        isLoading={portraitsLoading}
-        error={portraitsError}
-        onPin={onPinPortrait}
-        onRetry={onRefreshPortraits}
-        quota={quota}
-        quotaLoading={quotaLoading}
-        pinnedPortrait={pinnedPortrait}
-        onDelete={onDeletePortrait}
-        onGenerateImage={onGenerateImage}
-        onOpenDetail={onOpenDetail}
-        canGenerate={canGenerate}
-        isGenerating={isGenerating}
       />
     </div>
   );
@@ -410,7 +363,7 @@ function getImageStatusDisplay(status: string, isZh?: boolean) {
   }
 }
 
-function PortraitManagerCard({
+export function PortraitManagerCard({
   portraits,
   isLoading,
   error,
@@ -445,7 +398,14 @@ function PortraitManagerCard({
 
   // Filter portraits and find pinned item
   const { filteredPortraits, pinnedInFiltered } = useMemo(() => {
-    const filtered = portraits.filter((p) =>
+    // Debug: Log portraits data
+    console.log("[PortraitManagerCard] Portraits data:", {
+      portraits,
+      portraitsLength: portraits?.length ?? 0,
+      portraitsType: Array.isArray(portraits) ? "array" : typeof portraits,
+    });
+
+    const filtered = (portraits || []).filter((p) =>
       matchesFilters(p, {
         statusFilter,
         assetFilter,

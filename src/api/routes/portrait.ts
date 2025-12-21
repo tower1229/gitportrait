@@ -22,6 +22,7 @@ import { errorResponse, HttpStatus, handleError } from "../utils/response";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import { aiPortraits } from "../../services/db/schema";
+import type { PortraitStatusResponse } from "@/shared/types/ai/portrait";
 
 // =================================================================
 // Helper Functions
@@ -115,10 +116,17 @@ portrait.post("/generate-image", authMiddleware, async (c) => {
 
     // Create service and generate image
     const portraitService = createPortraitService(c.env);
-    const result = await portraitService.generateImage(user.id, isPro, {
-      source,
-      portraitId: body.portraitId,
-    });
+    // Use waitUntil to mount long task to request lifecycle (non-blocking)
+    const result = await portraitService.generateImage(
+      user.id,
+      isPro,
+      {
+        source,
+        portraitId: body.portraitId,
+      },
+      false, // syncMode - do NOT block the request
+      c.executionCtx.waitUntil.bind(c.executionCtx)
+    );
 
     return c.json({
       success: true,
@@ -167,57 +175,81 @@ portrait.get("/history", authMiddleware, async (c) => {
 });
 
 /**
- * POST /api/ai/portrait/pin
+ * GET /api/ai/portrait/status
  *
- * Pin or unpin a portrait.
- * Only one portrait can be pinned at a time per user.
- *
- * Body:
- * - portraitId: string
- * - pinned: boolean
+ * Get the current portrait status for the user (for polling).
+ * Returns the latest portrait status.
  *
  * Response:
- * - data: { portraitId, pinned }
+ * - data: { portraitId, status, imageUrl?, tagline?, remainingQuota? }
  */
-portrait.post("/pin", authMiddleware, async (c) => {
+portrait.get("/status", authMiddleware, async (c) => {
   try {
     const { user } = c.get("auth");
-    const body = await c.req.json<{
-      portraitId?: string;
-      pinned?: boolean;
-    }>();
-
-    // Validate input
-    if (!body.portraitId) {
-      return errorResponse(c, HttpStatus.BAD_REQUEST, "portraitId is required");
-    }
-    if (typeof body.pinned !== "boolean") {
-      return errorResponse(
-        c,
-        HttpStatus.BAD_REQUEST,
-        "pinned must be a boolean"
-      );
-    }
-
     const portraitService = createPortraitService(c.env);
-    const result = await portraitService.pinPortrait(
-      user.id,
-      body.portraitId,
-      body.pinned
-    );
+
+    // Get the latest portrait for the user
+    const history = await portraitService.getHistory(user.id, 1);
+    if (history.items.length === 0) {
+      return c.json({
+        success: true,
+        data: {
+          portraitId: null,
+          status: "not_generated",
+        },
+      });
+    }
+
+    const latestPortrait = history.items[0];
+
+    // Get remaining quota
+    const isPro = await checkProStatus(c.env.DB, user.id);
+    const quotaService = new QuotaService(c.env.DB);
+    const remainingQuota = await quotaService.getRemainingQuota(user.id, isPro);
+
+    // Get portrait detail to get full status
+    const db = drizzle(c.env.DB);
+    const result = await db
+      .select({
+        id: aiPortraits.id,
+        status: aiPortraits.status,
+        imageUrl: aiPortraits.imageUrl,
+        tagline: aiPortraits.tagline,
+        taglineZh: aiPortraits.taglineZh,
+        errorMessage: aiPortraits.errorMessage,
+      })
+      .from(aiPortraits)
+      .where(eq(aiPortraits.id, latestPortrait.portraitId))
+      .limit(1);
+
+    if (result.length === 0) {
+      return c.json({
+        success: true,
+        data: {
+          portraitId: null,
+          status: "not_generated",
+        },
+      });
+    }
+
+    const portrait = result[0];
+    const response: PortraitStatusResponse = {
+      portraitId: portrait.id,
+      status: portrait.status || "not_generated",
+      imageUrl: portrait.imageUrl || null,
+      tagline: portrait.tagline || null,
+      taglineZh: portrait.taglineZh || null,
+      error: portrait.errorMessage || null,
+      remainingQuota: remainingQuota,
+    };
 
     return c.json({
       success: true,
-      data: result,
+      data: response,
     });
   } catch (error) {
-    console.error("[Portrait API] pin error:", error);
-
-    if (error instanceof PortraitServiceError) {
-      return errorResponse(c, error.statusCode, error.message);
-    }
-
-    return handleError(c, error, "Failed to update pin status");
+    console.error("[Portrait API] status error:", error);
+    return handleError(c, error, "Failed to get portrait status");
   }
 });
 
@@ -239,7 +271,6 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
       .select({
         id: aiPortraits.id,
         status: aiPortraits.status,
-        analysisStatus: aiPortraits.analysisStatus,
         imageStatus: aiPortraits.imageStatus,
         imageUrl: aiPortraits.imageUrl,
         tagline: aiPortraits.tagline,
@@ -261,19 +292,19 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
     const quotaService = new QuotaService(c.env.DB);
     const remainingQuota = await quotaService.getRemainingQuota(user.id, isPro);
 
+    const response: PortraitStatusResponse = {
+      portraitId: portrait.id,
+      status: portrait.status || "not_generated",
+      imageUrl: portrait.imageUrl || null,
+      tagline: portrait.tagline || null,
+      taglineZh: portrait.taglineZh || null,
+      error: portrait.errorMessage || null,
+      remainingQuota: remainingQuota,
+    };
+
     return c.json({
       success: true,
-      data: {
-        portraitId: portrait.id,
-        status: portrait.status, // 向后兼容
-        analysisStatus: portrait.analysisStatus ?? null, // AI生图功能独立化改造：分析状态
-        imageStatus: portrait.imageStatus ?? "not_generated", // AI生图功能独立化改造：图片状态
-        imageUrl: portrait.imageUrl,
-        tagline: portrait.tagline,
-        taglineZh: portrait.taglineZh,
-        error: portrait.errorMessage,
-        remainingQuota,
-      },
+      data: response,
     });
   } catch (error) {
     console.error("[Portrait API] status error:", error);
@@ -322,30 +353,6 @@ portrait.get("/quota", authMiddleware, async (c) => {
   }
 });
 
-/**
- * GET /api/ai/portrait/pinned
- *
- * Get the currently pinned portrait for the user.
- *
- * Response:
- * - data: PortraitHistoryItem | null
- */
-portrait.get("/pinned", authMiddleware, async (c) => {
-  try {
-    const { user } = c.get("auth");
-
-    const portraitService = createPortraitService(c.env);
-    const pinned = await portraitService.getPinnedPortrait(user.id);
-
-    return c.json({
-      success: true,
-      data: pinned,
-    });
-  } catch (error) {
-    console.error("[Portrait API] pinned error:", error);
-    return handleError(c, error, "Failed to get pinned portrait");
-  }
-});
 
 /**
  * GET /api/ai/portrait/detail/:id (PRD-08)

@@ -251,14 +251,13 @@ export function Settings() {
 
               <div className="space-y-4">
                 {/* GitHub Data Refresh Quota */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div className="flex-1">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div className="flex-1 min-w-0">
                     <p className="font-medium">
                       {t("settings.quota.githubDataRefresh", "GitHub Data Refresh")}
                     </p>
-
                   </div>
-                  <div className="text-right">
+                  <div className="text-left sm:text-right">
                     <span className="font-mono text-sm">
                       {isPro ? "1/day for Pro" : "Auto"}
                     </span>
@@ -268,12 +267,11 @@ export function Settings() {
                 <div className="divider my-2"></div>
 
                 {/* AI Analysis Quota */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div className="flex-1">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div className="flex-1 min-w-0">
                     <p className="font-medium">{t("settings.quota.aiAnalysis")}</p>
-
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-left sm:text-right sm:justify-end">
                     {quotaLoading ? (
                       <span className="text-sm text-base-content/50">...</span>
                     ) : quotaData?.aiAnalysis ? (
@@ -281,7 +279,7 @@ export function Settings() {
                         <span className="font-mono text-sm">
                           {isPro
                             ? `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} for Free, ${quotaData.aiAnalysis.monthlyUsed}/${quotaData.aiAnalysis.monthlyTotal}/mo for Pro`
-                            : `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal}`}
+                            : `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} for Free`}
                         </span>
                         {!isPro && (
                           <Link
@@ -294,7 +292,7 @@ export function Settings() {
                       </>
                     ) : (
                       <span className="font-mono text-sm">
-                        {isPro ? "3 + 30/mo" : "3 for free"}
+                        {isPro ? "3/3 for Free, 30/mo for Pro" : "3/3 for Free"}
                       </span>
                     )}
                   </div>
@@ -303,12 +301,11 @@ export function Settings() {
                 <div className="divider my-2"></div>
 
                 {/* AI Portrait Quota */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div className="flex-1">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div className="flex-1 min-w-0">
                     <p className="font-medium">{t("settings.quota.aiPortrait")}</p>
-
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-left sm:text-right sm:justify-end">
                     {quotaLoading ? (
                       <span className="text-sm text-base-content/50">...</span>
                     ) : quotaData?.aiPortrait ? (
@@ -316,7 +313,7 @@ export function Settings() {
                         <span className="font-mono text-sm">
                           {isPro
                             ? `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} for Free, ${quotaData.aiPortrait.monthlyUsed}/${quotaData.aiPortrait.monthlyTotal}/mo for Pro`
-                            : `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal}`}
+                            : `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} for Free`}
                         </span>
                         {!isPro && (
                           <Link
@@ -329,7 +326,7 @@ export function Settings() {
                       </>
                     ) : (
                       <span className="font-mono text-sm">
-                        {isPro ? "3 + 30/mo for Pro" : "3 for Free"}
+                        {isPro ? "3/3 for Free, 30/mo for Pro" : "3/3 for Free"}
                       </span>
                     )}
                   </div>
