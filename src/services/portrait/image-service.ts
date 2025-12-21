@@ -379,20 +379,28 @@ export class PortraitImageService {
     portrait: PortraitDataForGeneration
   ): Promise<void> {
     try {
-
       // Generate image prompt (always regenerate for each image generation)
       // 每次生图都重新生成 prompt，不使用缓存，确保使用最新的用户名和分析数据
 
       let imagePrompt: string;
       try {
         // Log analysis data for debugging
+        const promptStartTime = Date.now();
         console.log(
-          `[PortraitImageService] Building analysis data for portrait: ${portrait.id}, ` +
+          `[PortraitImageService] Starting prompt generation for portrait: ${portrait.id}, ` +
+            `userId: ${userId}, ` +
+            `username: ${portrait.username}, ` +
             `finalText length: ${portrait.finalText?.length || 0}, ` +
             `portraitText: ${portrait.portraitText ? "present" : "null"}, ` +
             `insightText: ${portrait.insightText ? "present" : "null"}, ` +
             `analyzerOutput type: ${typeof portrait.analyzerOutput}, ` +
-            `analyzerOutput length: ${portrait.analyzerOutput ? (typeof portrait.analyzerOutput === "string" ? portrait.analyzerOutput.length : "array") : "null"}`
+            `analyzerOutput length: ${
+              portrait.analyzerOutput
+                ? typeof portrait.analyzerOutput === "string"
+                  ? portrait.analyzerOutput.length
+                  : "array"
+                : "null"
+            }`
         );
 
         const analysisData: PortraitAnalysisData = {
@@ -403,12 +411,18 @@ export class PortraitImageService {
           analyzerOutput: portrait.analyzerOutput || undefined,
         };
 
+        console.log(
+          `[PortraitImageService] Calling promptGenerator.generate() for portrait: ${portrait.id}`
+        );
+
         const promptResult = await this.promptGenerator.generate(analysisData);
         imagePrompt = promptResult.prompt;
 
+        const promptElapsed = Date.now() - promptStartTime;
         console.log(
-          `[PortraitImageService] Prompt generated for portrait: ${portrait.id}, ` +
-            `length=${imagePrompt.length}, processingTime=${promptResult.processingTime}ms`
+          `[PortraitImageService] Prompt generation completed for portrait: ${portrait.id}, ` +
+            `elapsed: ${promptElapsed}ms, ` +
+            `prompt length: ${imagePrompt.length}`
         );
 
         // Save the generated prompt to database
@@ -427,14 +441,48 @@ export class PortraitImageService {
             ? error.message
             : "Prompt generation failed";
 
+        const errorDetails = {
+          portraitId: portrait.id,
+          userId,
+          username: portrait.username,
+          error: errorMessage,
+          errorType:
+            error instanceof LLMClientError
+              ? "LLMClientError"
+              : error instanceof Error
+              ? "Error"
+              : "Unknown",
+          stack: error instanceof Error ? error.stack : "N/A",
+          timestamp: new Date().toISOString(),
+        };
+
         console.error(
           `[PortraitImageService] Prompt generation failed: ` +
             `portrait=${portrait.id}, ` +
+            `userId=${userId}, ` +
             `error=${errorMessage}, ` +
-            `stack=${error instanceof Error ? error.stack : "N/A"}`
+            `errorType=${errorDetails.errorType}, ` +
+            `stack=${errorDetails.stack}`
         );
 
-        await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
+        // Update status to failed with detailed error message
+        try {
+          await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
+          console.log(
+            `[PortraitImageService] Status updated to failed for portrait: ${portrait.id}`
+          );
+        } catch (statusUpdateError) {
+          console.error(
+            `[PortraitImageService] Failed to update status to failed: ` +
+              `portrait=${portrait.id}, ` +
+              `statusError=${
+                statusUpdateError instanceof Error
+                  ? statusUpdateError.message
+                  : "Unknown"
+              }`
+          );
+        }
+
         throw new PortraitServiceError(
           errorMessage,
           "prompt_generation_error",
@@ -443,11 +491,20 @@ export class PortraitImageService {
       }
 
       // Step 5: Update status to generating_image
+      console.log(
+        `[PortraitImageService] Updating status to generating_image for portrait: ${portrait.id}`
+      );
       await this.updatePortraitStatus(portrait.id, "generating_image");
 
       // Step 6: Generate image via OpenRouter/AI Gateway with fallback support
       let imageResult;
+      const imageStartTime = Date.now();
       try {
+        console.log(
+          `[PortraitImageService] Starting image generation for portrait: ${portrait.id}, ` +
+            `prompt length: ${imagePrompt.length}`
+        );
+
         imageResult = await ImageClientFactory.executeWithFallback(
           this.imageConfig,
           (client) =>
@@ -456,32 +513,80 @@ export class PortraitImageService {
               aspectRatio: "1:1",
             })
         );
+
+        const imageElapsed = Date.now() - imageStartTime;
+        console.log(
+          `[PortraitImageService] Image generation completed for portrait: ${portrait.id}, ` +
+            `elapsed: ${imageElapsed}ms, ` +
+            `base64 length: ${imageResult.base64.length}`
+        );
       } catch (error) {
-        // Mark as failed and rethrow
+        const imageElapsed = Date.now() - imageStartTime;
         const errorMessage =
           error instanceof ImageClientError
             ? error.message
             : "Image generation failed";
 
+        console.error(
+          `[PortraitImageService] Image generation failed for portrait: ${portrait.id}, ` +
+            `elapsed: ${imageElapsed}ms, ` +
+            `error: ${errorMessage}, ` +
+            `errorType: ${
+              error instanceof ImageClientError
+                ? "ImageClientError"
+                : error instanceof Error
+                ? "Error"
+                : "Unknown"
+            }, ` +
+            `stack: ${error instanceof Error ? error.stack : "N/A"}`
+        );
+
+        // Mark as failed and rethrow
         await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
         throw new PortraitServiceError(errorMessage, "upstream_error", 502);
       }
 
       // Step 7: Update status to uploading
+      console.log(
+        `[PortraitImageService] Updating status to uploading for portrait: ${portrait.id}`
+      );
       await this.updatePortraitStatus(portrait.id, "uploading");
 
       // Step 8: Upload to R2
       let imageUrl;
+      const uploadStartTime = Date.now();
       try {
+        console.log(
+          `[PortraitImageService] Starting R2 upload for portrait: ${portrait.id}, ` +
+            `base64 length: ${imageResult.base64.length}, ` +
+            `mimeType: ${imageResult.mimeType}`
+        );
+
         imageUrl = await this.uploadToR2(
           userId,
           portrait.id,
           imageResult.base64,
           imageResult.mimeType
         );
+
+        const uploadElapsed = Date.now() - uploadStartTime;
+        console.log(
+          `[PortraitImageService] R2 upload completed for portrait: ${portrait.id}, ` +
+            `elapsed: ${uploadElapsed}ms, ` +
+            `imageUrl: ${imageUrl}`
+        );
       } catch (error) {
+        const uploadElapsed = Date.now() - uploadStartTime;
         const errorMessage =
           error instanceof Error ? error.message : "R2 upload failed";
+
+        console.error(
+          `[PortraitImageService] R2 upload failed for portrait: ${portrait.id}, ` +
+            `elapsed: ${uploadElapsed}ms, ` +
+            `error: ${errorMessage}, ` +
+            `stack: ${error instanceof Error ? error.stack : "N/A"}`
+        );
+
         await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
         throw new PortraitServiceError(errorMessage, "r2_upload_error", 500);
       }
@@ -514,21 +619,52 @@ export class PortraitImageService {
         // The frontend will detect imageUrl and stop polling
       }
     } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Image generation failed";
+
       console.error(
-        `[PortraitImageService] Image generation failed for portrait: ${portraitId}`,
-        error
+        `[PortraitImageService] Image generation failed for portrait: ${portraitId}, ` +
+          `userId: ${userId}, ` +
+          `error: ${errorMessage}, ` +
+          `errorType: ${
+            error instanceof PortraitServiceError
+              ? "PortraitServiceError"
+              : error instanceof Error
+              ? "Error"
+              : "Unknown"
+          }, ` +
+          `stack: ${error instanceof Error ? error.stack : "N/A"}`
       );
+
       // Mark as failed if not already marked
       try {
-        await this.updatePortraitStatus(
-          portraitId,
-          "failed",
-          error instanceof Error ? error.message : "Image generation failed"
-        );
+        // Check current status to avoid overwriting if already failed
+        const currentPortrait = await this.db
+          .select({ status: aiPortraits.status })
+          .from(aiPortraits)
+          .where(eq(aiPortraits.id, portraitId))
+          .limit(1);
+
+        if (
+          currentPortrait.length > 0 &&
+          currentPortrait[0].status !== "failed"
+        ) {
+          await this.updatePortraitStatus(portraitId, "failed", errorMessage);
+          console.log(
+            `[PortraitImageService] Status updated to failed for portrait: ${portraitId}`
+          );
+        } else {
+          console.log(
+            `[PortraitImageService] Portrait ${portraitId} already marked as failed, skipping status update`
+          );
+        }
       } catch (updateError) {
         console.error(
-          `[PortraitImageService] Failed to update status to failed for portrait: ${portraitId}`,
-          updateError
+          `[PortraitImageService] Failed to update status to failed for portrait: ${portraitId}, ` +
+            `updateError: ${
+              updateError instanceof Error ? updateError.message : "Unknown"
+            }, ` +
+            `stack: ${updateError instanceof Error ? updateError.stack : "N/A"}`
         );
       }
     } finally {
@@ -620,7 +756,7 @@ export class PortraitImageService {
           promptVersion: p.promptVersion,
           hasAnalysis,
           hasImage: !!p.imageUrl,
-          analysisStatus: hasAnalysis ? "done" : "unknown" as AnalysisStatus,
+          analysisStatus: hasAnalysis ? "done" : ("unknown" as AnalysisStatus),
           imageStatus,
         };
       }),
@@ -690,9 +826,7 @@ export class PortraitImageService {
     // Delete from D1
     await this.db.delete(aiPortraits).where(eq(aiPortraits.id, portraitId));
 
-    console.log(
-      `[PortraitImageService] Deleted portrait ${portraitId}`
-    );
+    console.log(`[PortraitImageService] Deleted portrait ${portraitId}`);
   }
 
   /**
@@ -734,15 +868,17 @@ export class PortraitImageService {
     const hasAnalysis = !!p.analysisId;
 
     // Get analysis data from ai_analyses table if analysisId exists
-    let analysisData: {
-      finalText: string;
-      analyzerOutput?: unknown;
-      insightText?: string;
-      portraitText?: string;
-      writerText?: string;
-      pipelineVersion?: string;
-      processingTime?: number;
-    } | undefined;
+    let analysisData:
+      | {
+          finalText: string;
+          analyzerOutput?: unknown;
+          insightText?: string;
+          portraitText?: string;
+          writerText?: string;
+          pipelineVersion?: string;
+          processingTime?: number;
+        }
+      | undefined;
 
     if (p.analysisId) {
       const analysisResult = await this.db
@@ -754,6 +890,7 @@ export class PortraitImageService {
           writerText: aiAnalyses.writerText,
           pipelineVersion: aiAnalyses.pipelineVersion,
           processingTime: aiAnalyses.processingTime,
+          locale: aiPortraits.locale,
         })
         .from(aiAnalyses)
         .where(eq(aiAnalyses.id, p.analysisId))
@@ -778,7 +915,6 @@ export class PortraitImageService {
           writerText: analysis.writerText || undefined,
           pipelineVersion: analysis.pipelineVersion || undefined,
           processingTime: analysis.processingTime || undefined,
-          locale: p.locale || undefined,
         };
       }
     }
@@ -797,7 +933,7 @@ export class PortraitImageService {
       result: analysisData,
       hasAnalysis,
       hasImage: !!p.imageUrl,
-      analysisStatus: hasAnalysis ? "done" : "unknown" as AnalysisStatus,
+      analysisStatus: hasAnalysis ? "done" : ("unknown" as AnalysisStatus),
       imageStatus,
     };
   }
@@ -895,7 +1031,6 @@ export class PortraitImageService {
 
     return { imageStatus };
   }
-
 
   // =================================================================
   // Private Methods
@@ -1030,9 +1165,7 @@ export class PortraitImageService {
         status: aiAnalyses.status,
       })
       .from(aiAnalyses)
-      .where(
-        and(eq(aiAnalyses.userId, userId), eq(aiAnalyses.status, "done"))
-      )
+      .where(and(eq(aiAnalyses.userId, userId), eq(aiAnalyses.status, "done")))
       .orderBy(desc(aiAnalyses.createdAt))
       .limit(1);
 
@@ -1075,7 +1208,7 @@ export class PortraitImageService {
         id: portraitId,
         userId,
         analysisId: analysis.id,
-        tagline: analysis.finalText.substring(0, 100), // Use first 100 chars as tagline
+        tagline: (analysis.finalText || "").substring(0, 100), // Use first 100 chars as tagline
         imagePrompt: placeholderPrompt, // Required field, will be regenerated during generation
         promptVersion: "movie_poster_v1",
         locale: "en",

@@ -189,10 +189,10 @@ function GeneratingState({
     id: PortraitStatus;
     label: string;
   }[] = [
-    { id: "generating_prompt", label: t("aidraw.stages.prompt", "Prompt") },
-    { id: "generating_image", label: t("aidraw.stages.image", "Image") },
-    { id: "uploading", label: t("aidraw.stages.upload", "Upload") },
-  ];
+      { id: "generating_prompt", label: t("aidraw.stages.prompt", "Prompt") },
+      { id: "generating_image", label: t("aidraw.stages.image", "Image") },
+      { id: "uploading", label: t("aidraw.stages.upload", "Upload") },
+    ];
 
   // Determine current stage index
   // If currentStatus is null but we're generating, default to first stage (generating_prompt)
@@ -232,6 +232,28 @@ function GeneratingState({
           );
         })}
       </ul>
+
+      {/* Skeleton screen below progress indicator using DaisyUI skeleton */}
+      <div className="flex justify-center mt-8">
+        <div className="w-full max-w-2xl space-y-6">
+
+          {/* Card-like skeleton using DaisyUI card */}
+          <div className="card bg-base-200 shadow-sm mt-6">
+            <div className="card-body space-y-4">
+              {/* Card title skeleton */}
+              <div className="skeleton h-5 w-32" />
+
+              {/* Card content skeleton */}
+              <div className="space-y-2">
+                <div className="skeleton h-3 w-full" />
+                <div className="skeleton h-3 w-11/12" />
+                <div className="skeleton h-3 w-10/12" />
+                <div className="skeleton h-3 w-9/12" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
