@@ -11,7 +11,7 @@
  */
 
 import useSWR from "swr";
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { apiGet, apiPost, apiDelete } from "../lib/api-client";
 
 // =================================================================
@@ -22,8 +22,8 @@ import { apiGet, apiPost, apiDelete } from "../lib/api-client";
  * Portrait status (raw from DB)
  */
 export type PortraitStatus =
-  | "ready_prompt"       // Legacy: kept for backward compatibility
-  | "generating_prompt"  // New: LLM generating image prompt
+  | "ready_prompt" // Legacy: kept for backward compatibility
+  | "generating_prompt" // New: LLM generating image prompt
   | "generating_image"
   | "uploading"
   | "done"
@@ -215,6 +215,18 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   );
   const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
   const [generationError, setGenerationError] = useState<string | null>(null);
+  // Track if we've already triggered stage 2 (image generation) for ready_prompt status
+  const [hasTriggeredStage2, setHasTriggeredStage2] = useState(false);
+  // Track when ready_prompt status was first detected (for timeout detection)
+  const [readyPromptDetectedAt, setReadyPromptDetectedAt] = useState<number | null>(null);
+  // Ref to store generateImage function to avoid circular dependency in useEffect
+  const generateImageRef = useRef<
+    | ((request: {
+        source: "brief" | "portraitId";
+        portraitId?: string;
+      }) => Promise<GenerationResult | null>)
+    | null
+  >(null);
 
   // Fetch quota - apiGet unwraps response, so data is QuotaInfo directly
   const {
@@ -232,11 +244,15 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   );
 
   // Fetch history - apiGet unwraps response, so data is HistoryData directly
-  const historyKey = enabled && fetchHistory ? "/api/ai/portrait/history" : null;
+  const historyKey =
+    enabled && fetchHistory ? "/api/ai/portrait/history" : null;
 
   // Debug: Log key changes
   useEffect(() => {
-    console.log("[usePortrait] History key changed:", historyKey, { enabled, fetchHistory });
+    console.log("[usePortrait] History key changed:", historyKey, {
+      enabled,
+      fetchHistory,
+    });
   }, [historyKey, enabled, fetchHistory]);
 
   const {
@@ -251,7 +267,12 @@ export function usePortrait(options: UsePortraitOptions = {}) {
       try {
         const data = await apiGet<HistoryData>(url);
         console.log("[usePortrait] History data fetched:", data);
-        console.log("[usePortrait] History data type:", typeof data, Array.isArray(data), data?.items?.length);
+        console.log(
+          "[usePortrait] History data type:",
+          typeof data,
+          Array.isArray(data),
+          data?.items?.length
+        );
         // Ensure data has items array
         if (data && typeof data === "object" && "items" in data) {
           return data as HistoryData;
@@ -274,7 +295,6 @@ export function usePortrait(options: UsePortraitOptions = {}) {
       },
     }
   );
-
 
   // Fetch latest portrait status on mount (to restore state after page refresh)
   useEffect(() => {
@@ -357,7 +377,82 @@ export function usePortrait(options: UsePortraitOptions = {}) {
         const isGeneratingStatus =
           status === "generating_prompt" ||
           status === "generating_image" ||
-          status === "uploading";
+          status === "uploading" ||
+          status === "ready_prompt"; // Stage 1 complete, waiting for stage 2
+
+        // Handle ready_prompt status: automatically trigger stage 2 (image generation)
+        if (status === "ready_prompt") {
+          // Track when we first detected ready_prompt status
+          if (readyPromptDetectedAt === null) {
+            setReadyPromptDetectedAt(Date.now());
+          }
+
+          // Check for timeout (30 seconds) - if ready_prompt persists too long, something went wrong
+          const readyPromptTimeout = 30000; // 30 seconds
+          if (
+            readyPromptDetectedAt !== null &&
+            Date.now() - readyPromptDetectedAt > readyPromptTimeout
+          ) {
+            console.error(
+              `[usePortrait] ready_prompt status persisted for more than ${readyPromptTimeout}ms, resetting state`
+            );
+            setGenerationError(
+              "Image generation failed to start. Please try again."
+            );
+            setIsGenerating(false);
+            setHasTriggeredStage2(false);
+            setReadyPromptDetectedAt(null);
+            return;
+          }
+
+          // Trigger stage 2 if not already triggered
+          if (!hasTriggeredStage2 && generateImageRef.current) {
+            // Stage 1 (prompt generation) complete, automatically trigger stage 2 (image generation)
+            console.log(
+              `[usePortrait] Prompt ready, automatically triggering image generation for portrait: ${currentPortraitId}`
+            );
+            setHasTriggeredStage2(true);
+            // Trigger stage 2: generate image using existing prompt
+            try {
+              await generateImageRef.current({
+                source: "portraitId",
+                portraitId: currentPortraitId,
+              });
+            } catch (err) {
+              console.error(
+                "[usePortrait] Failed to trigger stage 2 (image generation):",
+                err
+              );
+              // Check if it's a 429 error (concurrent generation) - reset to allow retry
+              const errorMessage =
+                err instanceof Error ? err.message : "Failed to start image generation";
+              if (errorMessage.includes("concurrent") || errorMessage.includes("429")) {
+                // Lock conflict - reset hasTriggeredStage2 to allow retry after a delay
+                console.log(
+                  "[usePortrait] Lock conflict detected, will retry on next poll"
+                );
+                setHasTriggeredStage2(false);
+                setReadyPromptDetectedAt(null); // Reset timeout timer
+              } else {
+                // Other error - stop generation
+                setGenerationError(errorMessage);
+                setIsGenerating(false);
+                setHasTriggeredStage2(false);
+                setReadyPromptDetectedAt(null);
+              }
+            }
+            // Continue polling - status will change to generating_image
+            return;
+          }
+          // If already triggered but still in ready_prompt, continue polling
+          // (might be waiting for lock to be released or status to update)
+          return;
+        } else {
+          // Status changed from ready_prompt, reset tracking
+          if (readyPromptDetectedAt !== null) {
+            setReadyPromptDetectedAt(null);
+          }
+        }
 
         if (isGeneratingStatus) {
           // Still generating, continue polling
@@ -374,6 +469,8 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           }
           setIsGenerating(false);
           setGenerationError(null);
+          setHasTriggeredStage2(false); // Reset for next generation
+          setReadyPromptDetectedAt(null); // Reset timeout tracking
           // Refresh quota and history
           mutateQuota();
           mutateHistory();
@@ -381,11 +478,15 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           setGenerationError(error || "Generation failed");
           setCurrentImageUrl(null);
           setIsGenerating(false);
+          setHasTriggeredStage2(false); // Reset for retry
+          setReadyPromptDetectedAt(null); // Reset timeout tracking
         } else {
           // Other status (e.g., "not_generated")
           setCurrentImageUrl(null);
           setIsGenerating(false);
           setGenerationError(null);
+          setHasTriggeredStage2(false); // Reset
+          setReadyPromptDetectedAt(null); // Reset timeout tracking
         }
       } catch (err) {
         console.error("[usePortrait] Polling error:", err);
@@ -402,10 +503,16 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     pollingInterval,
     mutateQuota,
     mutateHistory,
+    hasTriggeredStage2,
+    readyPromptDetectedAt,
   ]);
 
   /**
    * Generate an image
+   *
+   * Supports two modes:
+   * - source: "brief" - Generate from current AI analysis (prompt will be generated if needed, stage 1)
+   * - source: "portraitId" - Generate image using existing prompt (stage 2, or regenerate)
    */
   const generateImage = useCallback(
     async (request: {
@@ -415,6 +522,11 @@ export function usePortrait(options: UsePortraitOptions = {}) {
       setIsGenerating(true);
       setGenerationError(null);
       setCurrentImageUrl(null);
+      // Reset stage 2 trigger flag and timeout tracking when starting new generation
+      if (request.source === "brief") {
+        setHasTriggeredStage2(false);
+        setReadyPromptDetectedAt(null);
+      }
 
       try {
         // apiPost unwraps response, so we get GenerationResult directly
@@ -426,12 +538,22 @@ export function usePortrait(options: UsePortraitOptions = {}) {
         setCurrentPortraitId(result.portraitId);
         setCurrentStatus(result.status);
 
+        // Check if generation is complete
         if (result.status === "done" && result.imageUrl) {
           setCurrentImageUrl(result.imageUrl);
           setIsGenerating(false);
+          setHasTriggeredStage2(false);
+          setReadyPromptDetectedAt(null);
           mutateQuota();
           mutateHistory();
+        } else if (result.status === "failed") {
+          setIsGenerating(false);
+          setHasTriggeredStage2(false);
+          setReadyPromptDetectedAt(null);
+          setGenerationError("Generation failed");
         }
+        // If status is generating_prompt, ready_prompt, generating_image, or uploading,
+        // isGenerating is already true (set at the start), and polling will handle updates
 
         return result;
       } catch (err) {
@@ -441,12 +563,18 @@ export function usePortrait(options: UsePortraitOptions = {}) {
         );
         setCurrentStatus("failed");
         setIsGenerating(false);
+        setHasTriggeredStage2(false);
+        setReadyPromptDetectedAt(null);
         return null;
       }
     },
     [mutateQuota, mutateHistory]
   );
 
+  // Update ref when generateImage changes
+  useEffect(() => {
+    generateImageRef.current = generateImage;
+  }, [generateImage]);
 
   /**
    * Refresh quota
@@ -462,7 +590,6 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     return mutateHistory();
   }, [mutateHistory]);
 
-
   /**
    * Reset generation state (for retry)
    */
@@ -472,6 +599,8 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     setCurrentStatus(null);
     setCurrentImageUrl(null);
     setGenerationError(null);
+    setHasTriggeredStage2(false);
+    setReadyPromptDetectedAt(null);
   }, []);
 
   /**
@@ -481,9 +610,8 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     async (portraitId: string): Promise<boolean> => {
       try {
         await apiDelete(`/api/ai/portrait/${portraitId}`);
-        // Refresh history and pinned data
+        // Refresh history (pinned status is included in history items)
         mutateHistory();
-        mutatePinned();
         return true;
       } catch (err) {
         console.error("[usePortrait] Delete error:", err);
@@ -517,13 +645,13 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     quotaError: quotaError?.message ?? null,
 
     // History - apiGet already unwraps, so historyData is { items, nextCursor } directly
-    history: (historyData && "items" in historyData && Array.isArray(historyData.items))
-      ? historyData.items
-      : [],
+    history:
+      historyData && "items" in historyData && Array.isArray(historyData.items)
+        ? historyData.items
+        : [],
     historyNextCursor: historyData?.nextCursor,
     historyLoading,
     historyError: historyError?.message ?? null,
-
 
     // Generation state
     isGenerating,

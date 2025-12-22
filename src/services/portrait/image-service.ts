@@ -224,6 +224,10 @@ const LOCK_TTL_SECONDS = 120; // Increased for prompt generation + image generat
 /** Lock key prefix */
 const LOCK_KEY_PREFIX = "portrait:generating:";
 
+/** Placeholder prompt pattern - used to identify invalid/placeholder prompts */
+const PLACEHOLDER_PROMPT_PATTERN =
+  /^Generate a 3D movie poster style portrait for .+ based on their GitHub activity analysis\.$/;
+
 // =================================================================
 // Service Implementation
 // =================================================================
@@ -330,8 +334,14 @@ export class PortraitImageService {
       );
     }
 
-    // Step 4: Update status to generating_prompt and return immediately
-    await this.updatePortraitStatus(portrait.id, "generating_prompt");
+    // Step 4: Check if prompt already exists, update status accordingly
+    // When source is "brief", always regenerate prompt for randomness
+    // When source is "portraitId", reuse existing prompt
+    const shouldRegeneratePrompt =
+      request.source === "brief" || !this.isPromptValid(portrait.imagePrompt);
+    // If regenerating prompt, treat it as invalid for logic purposes
+    const hasValidPrompt =
+      !shouldRegeneratePrompt && this.isPromptValid(portrait.imagePrompt);
 
     // Get remaining quota for response
     const remainingQuota = await this.quotaService.getRemainingQuota(
@@ -339,38 +349,211 @@ export class PortraitImageService {
       isPro
     );
 
-    // Run image generation asynchronously
-    const runGeneration = async () => {
-      await this.runImageGeneration(userId, isPro, portrait.id, portrait);
-    };
+    if (shouldRegeneratePrompt) {
+      // When source is "brief", force regeneration of prompt for randomness
+      // We don't update the database here - the prompt will be regenerated in runPromptGeneration
+      // and saved then. This ensures each generation creates a new random prompt.
+      // Stage 1: Prompt doesn't exist, generate prompt only
+      // This is the first stage of two-stage async splitting to avoid timeout
+      const initialStatus = "generating_prompt";
+      await this.updatePortraitStatus(portrait.id, initialStatus);
 
-    if (syncMode) {
-      // Sync mode: wait for completion (for testing)
-      await runGeneration();
-    } else {
-      // Async mode: use waitUntil to attach to request lifecycle
-      if (waitUntil) {
-        waitUntil(runGeneration());
+      // Run prompt generation asynchronously in a separate waitUntil
+      const runPromptGen = async () => {
+        await this.runPromptGeneration(userId, portrait.id, portrait);
+      };
+
+      if (syncMode) {
+        // Sync mode: wait for completion (for testing)
+        await runPromptGen();
       } else {
-        // If no waitUntil, run in background (not recommended, but keep compatibility)
-        runGeneration().catch((error) => {
-          console.error(
-            `[PortraitImageService] Image generation error for portraitId: ${portrait.id}`,
-            error
-          );
-        });
+        // Async mode: use waitUntil to attach to request lifecycle
+        if (waitUntil) {
+          waitUntil(runPromptGen());
+        } else {
+          // If no waitUntil, run in background (not recommended, but keep compatibility)
+          runPromptGen().catch((error) => {
+            console.error(
+              `[PortraitImageService] Prompt generation error for portraitId: ${portrait.id}`,
+              error
+            );
+          });
+        }
       }
-    }
 
-    return {
-      portraitId: portrait.id,
-      status: "generating_prompt",
-      remainingQuota,
-    };
+      // Return immediately with ready_prompt status (will be set by runPromptGeneration)
+      // Frontend will poll and detect ready_prompt status, then call generateImage again
+      return {
+        portraitId: portrait.id,
+        status: initialStatus, // Will change to "ready_prompt" when prompt generation completes
+        remainingQuota,
+      };
+    } else {
+      // Stage 2: Prompt exists, proceed with image generation directly
+      const initialStatus = "generating_image";
+      await this.updatePortraitStatus(portrait.id, initialStatus);
+
+      // Run image generation asynchronously in a separate waitUntil
+      const runImageGen = async () => {
+        await this.runImageGeneration(userId, isPro, portrait.id, portrait);
+      };
+
+      if (syncMode) {
+        // Sync mode: wait for completion (for testing)
+        await runImageGen();
+      } else {
+        // Async mode: use waitUntil to attach to request lifecycle
+        if (waitUntil) {
+          waitUntil(runImageGen());
+        } else {
+          // If no waitUntil, run in background (not recommended, but keep compatibility)
+          runImageGen().catch((error) => {
+            console.error(
+              `[PortraitImageService] Image generation error for portraitId: ${portrait.id}`,
+              error
+            );
+          });
+        }
+      }
+
+      return {
+        portraitId: portrait.id,
+        status: initialStatus,
+        remainingQuota,
+      };
+    }
+  }
+
+  /**
+   * Check if a prompt is valid (not a placeholder)
+   */
+  private isPromptValid(prompt: string | null): boolean {
+    if (!prompt || prompt.trim().length === 0) {
+      return false;
+    }
+    // Check if it matches the placeholder pattern
+    return !PLACEHOLDER_PROMPT_PATTERN.test(prompt.trim());
+  }
+
+  /**
+   * Run prompt generation only (internal method, for two-stage async splitting)
+   */
+  private async runPromptGeneration(
+    userId: string,
+    portraitId: string,
+    portrait: PortraitDataForGeneration
+  ): Promise<void> {
+    try {
+      console.log(
+        `[PortraitImageService] Starting prompt generation (stage 1) for portrait: ${portrait.id}, ` +
+          `userId: ${userId}, ` +
+          `username: ${portrait.username}, ` +
+          `finalText length: ${portrait.finalText?.length || 0}, ` +
+          `portraitText: ${portrait.portraitText ? "present" : "null"}, ` +
+          `insightText: ${portrait.insightText ? "present" : "null"}, ` +
+          `analyzerOutput type: ${typeof portrait.analyzerOutput}, ` +
+          `analyzerOutput length: ${
+            portrait.analyzerOutput
+              ? typeof portrait.analyzerOutput === "string"
+                ? portrait.analyzerOutput.length
+                : "array"
+              : "null"
+          }`
+      );
+
+      const analysisData: PortraitAnalysisData = {
+        username: portrait.username,
+        finalText: portrait.finalText,
+        portraitText: portrait.portraitText || undefined,
+        insightText: portrait.insightText || undefined,
+        analyzerOutput: portrait.analyzerOutput || undefined,
+      };
+
+      const promptStartTime = Date.now();
+      console.log(
+        `[PortraitImageService] Calling promptGenerator.generate() for portrait: ${portrait.id}`
+      );
+
+      const promptResult = await this.promptGenerator.generate(analysisData);
+      const imagePrompt = promptResult.prompt;
+
+      const promptElapsed = Date.now() - promptStartTime;
+      console.log(
+        `[PortraitImageService] Prompt generation completed for portrait: ${portrait.id}, ` +
+          `elapsed: ${promptElapsed}ms, ` +
+          `prompt length: ${imagePrompt.length}`
+      );
+
+      // Save the generated prompt to database
+      await this.db
+        .update(aiPortraits)
+        .set({
+          imagePrompt,
+          updatedAt: Date.now(),
+        })
+        .where(eq(aiPortraits.id, portrait.id));
+
+      // Update status to ready_prompt to signal frontend to proceed
+      await this.updatePortraitStatus(portrait.id, "ready_prompt");
+      console.log(
+        `[PortraitImageService] Status updated to ready_prompt for portrait: ${portrait.id}`
+      );
+    } catch (error) {
+      const errorMessage =
+        error instanceof LLMClientError
+          ? error.message
+          : error instanceof Error
+          ? error.message
+          : "Prompt generation failed";
+
+      console.error(
+        `[PortraitImageService] Prompt generation failed: ` +
+          `portrait=${portrait.id}, ` +
+          `userId=${userId}, ` +
+          `error=${errorMessage}, ` +
+          `errorType=${
+            error instanceof LLMClientError
+              ? "LLMClientError"
+              : error instanceof Error
+              ? "Error"
+              : "Unknown"
+          }, ` +
+          `stack=${error instanceof Error ? error.stack : "N/A"}`
+      );
+
+      // Update status to failed with detailed error message
+      try {
+        await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
+        console.log(
+          `[PortraitImageService] Status updated to failed for portrait: ${portrait.id}`
+        );
+      } catch (statusUpdateError) {
+        console.error(
+          `[PortraitImageService] Failed to update status to failed: ` +
+            `portrait=${portrait.id}, ` +
+            `statusError=${
+              statusUpdateError instanceof Error
+                ? statusUpdateError.message
+                : "Unknown"
+            }`
+        );
+      }
+
+      // Don't throw - let the error be logged, status is already set to failed
+      // The frontend will detect the failed status via polling
+    } finally {
+      // Always release lock after prompt generation completes
+      // This allows the frontend to trigger stage 2 (image generation) without lock conflicts
+      await this.releaseLock(userId);
+      console.log(
+        `[PortraitImageService] Lock released after prompt generation for portrait: ${portrait.id}, userId: ${userId}`
+      );
+    }
   }
 
   /**
    * Run image generation pipeline (internal method)
+   * Note: Assumes prompt already exists (either from stage 1 or reused from previous generation)
    */
   private async runImageGeneration(
     userId: string,
@@ -379,122 +562,31 @@ export class PortraitImageService {
     portrait: PortraitDataForGeneration
   ): Promise<void> {
     try {
-      // Generate image prompt (always regenerate for each image generation)
-      // 每次生图都重新生成 prompt，不使用缓存，确保使用最新的用户名和分析数据
+      // Note: This method assumes prompt already exists (either from stage 1 or reused from previous generation)
+      // Prompt generation is handled separately in runPromptGeneration for two-stage async splitting
 
-      let imagePrompt: string;
-      try {
-        // Log analysis data for debugging
-        const promptStartTime = Date.now();
-        console.log(
-          `[PortraitImageService] Starting prompt generation for portrait: ${portrait.id}, ` +
-            `userId: ${userId}, ` +
-            `username: ${portrait.username}, ` +
-            `finalText length: ${portrait.finalText?.length || 0}, ` +
-            `portraitText: ${portrait.portraitText ? "present" : "null"}, ` +
-            `insightText: ${portrait.insightText ? "present" : "null"}, ` +
-            `analyzerOutput type: ${typeof portrait.analyzerOutput}, ` +
-            `analyzerOutput length: ${
-              portrait.analyzerOutput
-                ? typeof portrait.analyzerOutput === "string"
-                  ? portrait.analyzerOutput.length
-                  : "array"
-                : "null"
-            }`
-        );
-
-        const analysisData: PortraitAnalysisData = {
-          username: portrait.username,
-          finalText: portrait.finalText,
-          portraitText: portrait.portraitText || undefined,
-          insightText: portrait.insightText || undefined,
-          analyzerOutput: portrait.analyzerOutput || undefined,
-        };
-
-        console.log(
-          `[PortraitImageService] Calling promptGenerator.generate() for portrait: ${portrait.id}`
-        );
-
-        const promptResult = await this.promptGenerator.generate(analysisData);
-        imagePrompt = promptResult.prompt;
-
-        const promptElapsed = Date.now() - promptStartTime;
-        console.log(
-          `[PortraitImageService] Prompt generation completed for portrait: ${portrait.id}, ` +
-            `elapsed: ${promptElapsed}ms, ` +
-            `prompt length: ${imagePrompt.length}`
-        );
-
-        // Save the generated prompt to database
-        await this.db
-          .update(aiPortraits)
-          .set({
-            imagePrompt,
-            updatedAt: Date.now(),
-          })
-          .where(eq(aiPortraits.id, portrait.id));
-      } catch (error) {
+      const imagePrompt = portrait.imagePrompt;
+      if (!imagePrompt || !this.isPromptValid(imagePrompt)) {
+        // This should not happen if called correctly, but we check for safety
         const errorMessage =
-          error instanceof LLMClientError
-            ? error.message
-            : error instanceof Error
-            ? error.message
-            : "Prompt generation failed";
-
-        const errorDetails = {
-          portraitId: portrait.id,
-          userId,
-          username: portrait.username,
-          error: errorMessage,
-          errorType:
-            error instanceof LLMClientError
-              ? "LLMClientError"
-              : error instanceof Error
-              ? "Error"
-              : "Unknown",
-          stack: error instanceof Error ? error.stack : "N/A",
-          timestamp: new Date().toISOString(),
-        };
-
+          "Image prompt is missing or invalid. Prompt generation should have completed first.";
         console.error(
-          `[PortraitImageService] Prompt generation failed: ` +
-            `portrait=${portrait.id}, ` +
-            `userId=${userId}, ` +
-            `error=${errorMessage}, ` +
-            `errorType=${errorDetails.errorType}, ` +
-            `stack=${errorDetails.stack}`
+          `[PortraitImageService] Invalid prompt state for portrait: ${portrait.id}, ` +
+            `userId: ${userId}`
         );
-
-        // Update status to failed with detailed error message
-        try {
-          await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
-          console.log(
-            `[PortraitImageService] Status updated to failed for portrait: ${portrait.id}`
-          );
-        } catch (statusUpdateError) {
-          console.error(
-            `[PortraitImageService] Failed to update status to failed: ` +
-              `portrait=${portrait.id}, ` +
-              `statusError=${
-                statusUpdateError instanceof Error
-                  ? statusUpdateError.message
-                  : "Unknown"
-              }`
-          );
-        }
-
-        throw new PortraitServiceError(
-          errorMessage,
-          "prompt_generation_error",
-          500
-        );
+        await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
+        throw new PortraitServiceError(errorMessage, "missing_prompt", 500);
       }
 
-      // Step 5: Update status to generating_image
       console.log(
-        `[PortraitImageService] Updating status to generating_image for portrait: ${portrait.id}`
+        `[PortraitImageService] Using existing prompt for portrait: ${portrait.id}, ` +
+          `prompt length: ${imagePrompt.length}`
       );
-      await this.updatePortraitStatus(portrait.id, "generating_image");
+
+      // Status is already set to generating_image in generateImage method
+      console.log(
+        `[PortraitImageService] Status already set to generating_image for portrait: ${portrait.id}`
+      );
 
       // Step 6: Generate image via OpenRouter/AI Gateway with fallback support
       let imageResult;
@@ -1176,48 +1268,31 @@ export class PortraitImageService {
     const analysis = analysisResult[0];
     const username = await this.getUserNameById(userId);
 
-    // Get or create portrait record for this analysis
-    let portrait = await this.db
-      .select({
-        id: aiPortraits.id,
-        imagePrompt: aiPortraits.imagePrompt,
-      })
-      .from(aiPortraits)
-      .where(
-        and(
-          eq(aiPortraits.userId, userId),
-          eq(aiPortraits.analysisId, analysis.id)
-        )
-      )
-      .limit(1);
-
+    // When source is "brief", always create a new portrait record for randomness
+    // When source is "portraitId", reuse existing portrait (handled in the if block above)
+    // This ensures each regeneration creates a new portrait with a new prompt
     let portraitId: string;
     let imagePrompt: string | null = null;
 
-    if (portrait.length > 0) {
-      // Use existing portrait record
-      portraitId = portrait[0].id;
-      imagePrompt = portrait[0].imagePrompt;
-    } else {
-      // Create new portrait record linked to this analysis
-      portraitId = crypto.randomUUID();
-      const now = Date.now();
-      // Generate a placeholder prompt (will be regenerated during image generation)
-      const placeholderPrompt = `Generate a 3D movie poster style portrait for ${username} based on their GitHub activity analysis.`;
-      await this.db.insert(aiPortraits).values({
-        id: portraitId,
-        userId,
-        analysisId: analysis.id,
-        tagline: (analysis.finalText || "").substring(0, 100), // Use first 100 chars as tagline
-        imagePrompt: placeholderPrompt, // Required field, will be regenerated during generation
-        promptVersion: "movie_poster_v1",
-        locale: "en",
-        status: "not_generated",
-        imageStatus: "not_generated", // Explicitly set to match status
-        createdAt: now,
-        updatedAt: now,
-      });
-    }
+    // Always create a new portrait record when source is "brief" for randomness
+    // This allows users to regenerate multiple times and see different results in history
+    portraitId = crypto.randomUUID();
+    const now = Date.now();
+    // Generate a placeholder prompt (will be regenerated during image generation)
+    const placeholderPrompt = `Generate a 3D movie poster style portrait for ${username} based on their GitHub activity analysis.`;
+    await this.db.insert(aiPortraits).values({
+      id: portraitId,
+      userId,
+      analysisId: analysis.id,
+      tagline: (analysis.finalText || "").substring(0, 100), // Use first 100 chars as tagline
+      imagePrompt: placeholderPrompt, // Required field, will be regenerated during generation
+      promptVersion: "movie_poster_v1",
+      locale: "en",
+      status: "not_generated",
+      imageStatus: "not_generated", // Explicitly set to match status
+      createdAt: now,
+      updatedAt: now,
+    });
 
     return {
       id: portraitId,

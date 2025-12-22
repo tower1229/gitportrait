@@ -96,14 +96,11 @@ export default function GitInsightsPage() {
   }, [portrait]);
 
   // Handle regenerate portrait image
+  // Always use "brief" source to regenerate prompt for randomness
+  // Backend will handle concurrent generation check
   const handleRegenerateImage = useCallback(async () => {
     try {
-      const portraitId = portrait.currentPortraitId;
-      const result = await portrait.generateImage(
-        portraitId
-          ? { source: "portraitId", portraitId }
-          : { source: "brief" }
-      );
+      const result = await portrait.generateImage({ source: "brief" });
       if (result) {
         toast.success("Regenerating image...");
       }
