@@ -334,6 +334,7 @@ export function usePortrait(options: UsePortraitOptions = {}) {
             setGenerationError(null);
           } else if (
             statusData.status === "generating_prompt" ||
+            statusData.status === "ready_prompt" ||
             statusData.status === "generating_image" ||
             statusData.status === "uploading"
           ) {

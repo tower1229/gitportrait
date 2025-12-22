@@ -5,9 +5,9 @@
  * Reset rate limit quotas for development testing.
  *
  * Usage:
- *   yarn quota:reset-brief   # Reset AI Brief quota (can regenerate immediately)
+ *   yarn quota:reset-brief   # Reset AI Brief cooldown + AI Portrait quota
  *   yarn quota:reset-refresh # Reset GitHub refresh quota (can refresh immediately)
- *   yarn quota:reset-all     # Reset all quotas
+ *   yarn quota:reset-all     # Reset all quotas (Brief, Portrait, Analysis, Refresh)
  *   yarn quota:status        # Show current quota status
  */
 
@@ -55,6 +55,10 @@ interface User {
 interface UserQuota {
   user_id: string;
   brief_gen_last_at: number | null;
+  image_gen_lifetime_used: number;
+  image_gen_monthly_used: number;
+  ai_analysis_lifetime_used: number;
+  ai_analysis_monthly_used: number;
 }
 
 interface ContributeData {
@@ -85,7 +89,7 @@ function getFirstUser(): User | null {
 
 function getUserQuota(userId: string): UserQuota | null {
   const result = execD1(
-    `SELECT user_id, brief_gen_last_at FROM user_quotas WHERE user_id = '${userId}';`
+    `SELECT user_id, brief_gen_last_at, image_gen_lifetime_used, image_gen_monthly_used, ai_analysis_lifetime_used, ai_analysis_monthly_used FROM user_quotas WHERE user_id = '${userId}';`
   );
   const quotas = parseD1Result<UserQuota>(result);
   return quotas.length > 0 ? quotas[0] : null;
@@ -130,29 +134,45 @@ function showStatus(user: User): void {
   console.log(`   User: ${user.username} (${user.email})`);
   console.log(`   ID:   ${user.id}\n`);
 
-  console.log("   ┌─────────────────────────────────────────────────┐");
-  console.log("   │  Quota Type        │  Last Used    │  Status   │");
-  console.log("   ├─────────────────────────────────────────────────┤");
+  console.log("   ┌─────────────────────────────────────────────────────────────┐");
+  console.log("   │  Quota Type        │  Usage/Last Used      │  Status       │");
+  console.log("   ├─────────────────────────────────────────────────────────────┤");
 
-  // AI Brief
+  // AI Brief (cooldown)
   const briefLastAt = quota?.brief_gen_last_at || null;
   console.log(
-    `   │  AI Brief          │  ${formatTime(briefLastAt).padEnd(13)} │`
+    `   │  AI Brief          │  ${formatTime(briefLastAt).padEnd(21)} │`
   );
   console.log(
-    `   │                    │  ${formatCooldown(briefLastAt).padEnd(27)}│`
+    `   │  (Cooldown)        │  ${formatCooldown(briefLastAt).padEnd(21)} │`
   );
-  console.log("   ├─────────────────────────────────────────────────┤");
+  console.log("   ├─────────────────────────────────────────────────────────────┤");
+
+  // AI Portrait (quota)
+  const portraitLifetime = quota?.image_gen_lifetime_used || 0;
+  const portraitMonthly = quota?.image_gen_monthly_used || 0;
+  console.log(
+    `   │  AI Portrait       │  Lifetime: ${portraitLifetime}/3, Monthly: ${portraitMonthly}/30 │`
+  );
+  console.log("   ├─────────────────────────────────────────────────────────────┤");
+
+  // AI Analysis (quota)
+  const analysisLifetime = quota?.ai_analysis_lifetime_used || 0;
+  const analysisMonthly = quota?.ai_analysis_monthly_used || 0;
+  console.log(
+    `   │  AI Analysis       │  Lifetime: ${analysisLifetime}/3, Monthly: ${analysisMonthly}/30 │`
+  );
+  console.log("   ├─────────────────────────────────────────────────────────────┤");
 
   // GitHub Refresh
   const refreshLastAt = contributeData?.last_full_update || null;
   console.log(
-    `   │  GitHub Refresh    │  ${formatTime(refreshLastAt).padEnd(13)} │`
+    `   │  GitHub Refresh    │  ${formatTime(refreshLastAt).padEnd(21)} │`
   );
   console.log(
-    `   │                    │  ${formatCooldown(refreshLastAt).padEnd(27)}│`
+    `   │                    │  ${formatCooldown(refreshLastAt).padEnd(21)} │`
   );
-  console.log("   └─────────────────────────────────────────────────┘\n");
+  console.log("   └─────────────────────────────────────────────────────────────┘\n");
 }
 
 function resetBriefQuota(userId: string): void {
@@ -161,16 +181,34 @@ function resetBriefQuota(userId: string): void {
   const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60 * 1000;
 
   if (existing) {
+    // Reset AI Brief cooldown + AI Portrait quota
     execD1(
-      `UPDATE user_quotas SET brief_gen_last_at = ${twoDaysAgo}, updated_at = ${Date.now()} WHERE user_id = '${userId}';`
+      `UPDATE user_quotas SET brief_gen_last_at = ${twoDaysAgo}, image_gen_lifetime_used = 0, image_gen_monthly_used = 0, updated_at = ${Date.now()} WHERE user_id = '${userId}';`
     );
   } else {
     execD1(
-      `INSERT INTO user_quotas (user_id, image_gen_used, brief_gen_last_at, updated_at) VALUES ('${userId}', 0, ${twoDaysAgo}, ${Date.now()});`
+      `INSERT INTO user_quotas (user_id, image_gen_used, image_gen_lifetime_used, image_gen_monthly_used, brief_gen_last_at, updated_at) VALUES ('${userId}', 0, 0, 0, ${twoDaysAgo}, ${Date.now()});`
     );
   }
 
-  log("AI Brief quota reset - can regenerate now", "success");
+  log("AI Brief cooldown + AI Portrait quota reset", "success");
+}
+
+function resetAnalysisQuota(userId: string): void {
+  const existing = getUserQuota(userId);
+
+  if (existing) {
+    // Reset AI Analysis quota
+    execD1(
+      `UPDATE user_quotas SET ai_analysis_lifetime_used = 0, ai_analysis_monthly_used = 0, updated_at = ${Date.now()} WHERE user_id = '${userId}';`
+    );
+  } else {
+    execD1(
+      `INSERT INTO user_quotas (user_id, image_gen_used, ai_analysis_lifetime_used, ai_analysis_monthly_used, updated_at) VALUES ('${userId}', 0, 0, 0, ${Date.now()});`
+    );
+  }
+
+  log("AI Analysis quota reset", "success");
 }
 
 function resetRefreshQuota(userId: string): void {
@@ -210,21 +248,23 @@ function main(): void {
 
     case "all":
       resetBriefQuota(user.id);
+      resetAnalysisQuota(user.id);
       resetRefreshQuota(user.id);
       showStatus(user);
-      log("Refresh your browser to see the changes!", "info");
+      log("All quotas reset - refresh your browser to see the changes!", "success");
       break;
 
     case "status":
     default:
       showStatus(user);
       console.log("Usage:");
-      console.log("  yarn quota:reset-brief   # Reset AI Brief quota");
+      console.log("  yarn quota:reset-brief   # Reset AI Brief cooldown + AI Portrait quota");
       console.log("  yarn quota:reset-refresh # Reset GitHub refresh quota");
-      console.log("  yarn quota:reset-all     # Reset all quotas");
+      console.log("  yarn quota:reset-all     # Reset all quotas (Brief, Portrait, Analysis, Refresh)");
       console.log("  yarn quota:status        # Show current status\n");
       break;
   }
 }
 
 main();
+

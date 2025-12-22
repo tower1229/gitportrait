@@ -20,7 +20,7 @@ import {
 import { SubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, HttpStatus, handleError } from "../utils/response";
 import { drizzle } from "drizzle-orm/d1";
-import { eq } from "drizzle-orm";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import { aiPortraits } from "../../services/db/schema";
 import type { PortraitStatusResponse } from "@/shared/types/ai/portrait";
 
@@ -196,7 +196,7 @@ portrait.get("/history", authMiddleware, async (c) => {
  * GET /api/ai/portrait/status
  *
  * Get the current portrait status for the user (for polling).
- * Returns the latest portrait status.
+ * Returns the latest portrait status, prioritizing in-progress portraits.
  *
  * Response:
  * - data: { portraitId, status, imageUrl?, tagline?, remainingQuota? }
@@ -204,21 +204,6 @@ portrait.get("/history", authMiddleware, async (c) => {
 portrait.get("/status", authMiddleware, async (c) => {
   try {
     const { user } = c.get("auth");
-    const portraitService = createPortraitService(c.env);
-
-    // Get the latest portrait for the user
-    const history = await portraitService.getHistory(user.id, 1);
-    if (history.items.length === 0) {
-      return c.json({
-        success: true,
-        data: {
-          portraitId: null,
-          status: "not_generated",
-        },
-      });
-    }
-
-    const latestPortrait = history.items[0];
 
     // Get remaining quota
     const isPro = await checkProStatus(c.env.DB, user.id);
@@ -227,7 +212,15 @@ portrait.get("/status", authMiddleware, async (c) => {
 
     // Get portrait detail to get full status
     const db = drizzle(c.env.DB);
-    const result = await db
+
+    // First, try to find in-progress portraits (prioritize generating states)
+    const inProgressStatuses = [
+      "generating_prompt",
+      "ready_prompt",
+      "generating_image",
+      "uploading",
+    ];
+    const inProgressPortraits = await db
       .select({
         id: aiPortraits.id,
         status: aiPortraits.status,
@@ -237,20 +230,47 @@ portrait.get("/status", authMiddleware, async (c) => {
         errorMessage: aiPortraits.errorMessage,
       })
       .from(aiPortraits)
-      .where(eq(aiPortraits.id, latestPortrait.portraitId))
+      .where(
+        and(
+          eq(aiPortraits.userId, user.id),
+          inArray(aiPortraits.status, inProgressStatuses)
+        )
+      )
+      .orderBy(desc(aiPortraits.createdAt))
       .limit(1);
 
-    if (result.length === 0) {
-      return c.json({
-        success: true,
-        data: {
-          portraitId: null,
-          status: "not_generated",
-        },
-      });
+    let portrait = inProgressPortraits[0];
+
+    // If no in-progress portrait, get the latest portrait (by createdAt)
+    if (!portrait) {
+      const latestPortraits = await db
+        .select({
+          id: aiPortraits.id,
+          status: aiPortraits.status,
+          imageUrl: aiPortraits.imageUrl,
+          tagline: aiPortraits.tagline,
+          taglineZh: aiPortraits.taglineZh,
+          errorMessage: aiPortraits.errorMessage,
+        })
+        .from(aiPortraits)
+        .where(eq(aiPortraits.userId, user.id))
+        .orderBy(desc(aiPortraits.createdAt))
+        .limit(1);
+
+      if (latestPortraits.length === 0) {
+        return c.json({
+          success: true,
+          data: {
+            portraitId: null,
+            status: "not_generated",
+            remainingQuota: remainingQuota,
+          },
+        });
+      }
+
+      portrait = latestPortraits[0];
     }
 
-    const portrait = result[0];
     const response: PortraitStatusResponse = {
       portraitId: portrait.id,
       status: portrait.status || "not_generated",
