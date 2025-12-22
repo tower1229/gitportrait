@@ -64,27 +64,3 @@ export { AIGatewayImageClient } from "./aigateway-image";
 
 // Image Factory
 export { ImageClientFactory, ImageConfigFactory, createImageClient } from "./image-factory";
-
-// =================================================================
-// Legacy Compatibility (Deprecated)
-// =================================================================
-
-/**
- * @deprecated Use ImageClientError from "./image-types" instead
- */
-export { ImageGenerationError as GeminiImageError } from "./gemini-image";
-
-/**
- * @deprecated Use createImageClient from "./image-factory" instead
- */
-export { createGeminiImageClient } from "./gemini-image";
-
-/**
- * @deprecated Use ImageClient from new architecture instead
- */
-export { ImageClient as GeminiImageClient } from "./gemini-image";
-
-/**
- * @deprecated Use ImageClientConfig from "./image-types" instead
- */
-export type { ImageClientConfig as GeminiImageConfig } from "./gemini-image";
