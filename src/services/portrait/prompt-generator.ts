@@ -258,7 +258,7 @@ export class PortraitPromptGenerator {
     const parts: string[] = [];
 
     parts.push(
-      `分析下面这份对一个开发者的 GitHub 行为数据的凝视和洞察结果，利用你的知识库检索与该开发者有相似之处的电影角色，并输出电影名称、角色名称，以json格式输出。`
+      `分析下面这份对一个开发者的 GitHub 行为数据的凝视和洞察结果，利用你的知识库检索与该开发者有相似之处的影视剧/小说角色，并输出影视剧/小说名称、角色名称，以json格式输出。`
     );
 
     parts.push(`\n-------------\n`);
@@ -301,7 +301,7 @@ export class PortraitPromptGenerator {
     role: string,
     username: string
   ): string {
-    return `请为电影《${movie}》中的著名角色【${role}】设计一张高品质的3D 竖版海报，需要先检索影视剧/小说信息和著名的片段场景。
+    return `请为影视剧/小说《${movie}》中的著名角色【${role}】设计一张高品质的3D 竖版海报，需要先检索影视剧/小说信息和著名的片段场景。
 
 首先，请利用你的知识库检索这个电影的内容，找出一个包含目标角色的最具代表性的名场面或核心地点。在画面中央，将这个场景构建为一个精致的轴侧视角3D微缩模型。风格要采用梦工厂动画那种细腻、柔和的渲染风格。你需要还原当时的建筑细节、人物动态以及环境氛围，无论是暴风雨还是宁静的午后，都要自然地融合在模型的光影里。
 
@@ -351,7 +351,9 @@ export class PortraitPromptGenerator {
 
     // Filter out null/undefined items and format
     return items
-      .filter((item) => item && typeof item === "object" && item.name && item.value)
+      .filter(
+        (item) => item && typeof item === "object" && item.name && item.value
+      )
       .map((item) => `${item.name}: ${item.value}`)
       .join("\n");
   }
