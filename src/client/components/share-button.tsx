@@ -1,7 +1,6 @@
 import {
   EllipsisVertical,
-  Image as ImageIcon,
-  House,
+  ImageDown as ImageIcon,
   Copy as CopyIcon,
   RefreshCcw as RefreshIcon,
   Palette,
@@ -19,7 +18,7 @@ import {
   DrawerClose,
 } from "@/components/ui/drawer";
 
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { toCanvas } from "html-to-image";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/use-auth";
@@ -164,100 +163,91 @@ export function ShareButton({
   return (
     <>
       {/* 主功能面板 */}
-      <Drawer open={isMainDrawerOpen} onOpenChange={setIsMainDrawerOpen}>
-        <DrawerTrigger asChild>
-          <button
-            className="p-2 rounded-full bg-white/40 hover:bg-white/10 backdrop-blur-sm transition-all duration-200 hover:scale-105 shadow-lg hover:shadow-xl"
-            title="Share"
-          >
-            <EllipsisVertical size={24} strokeWidth={2.5} />
-          </button>
-        </DrawerTrigger>
+      <div className="flex items-center gap-2">
+        {/* Save as Image 图标按钮 */}
+        <button
+          onClick={saveAsImage}
+          className=" p-2 rounded-full bg-white/40 hover:bg-white/10 backdrop-blur-sm transition-all duration-200 hover:scale-105 shadow-lg hover:shadow-xl"
+          title={t("share.saveAsImage", "Save as Image")}
+        >
+          <ImageIcon size={24} strokeWidth={2.5} />
+        </button>
 
-        <DrawerContent data-theme="admin" className="bg-base-200">
-          <div className="mx-auto w-full max-w-sm">
-            <DrawerHeader className="relative overflow-hidden">
-              <DrawerTitle className="text-center relative z-10 text-xl font-semibold text-base-content">
-                {t("share.title", "Share Options")}
-              </DrawerTitle>
-              <div className="absolute top-0 left-[50%] h-1 w-20 bg-base-300 -ml-10"></div>
-            </DrawerHeader>
+        {/* 菜单按钮 */}
+        <Drawer open={isMainDrawerOpen} onOpenChange={setIsMainDrawerOpen}>
+          <DrawerTrigger asChild>
+            <button
+              className="p-2 rounded-full bg-white/40 hover:bg-white/10 backdrop-blur-sm transition-all duration-200 hover:scale-105 shadow-lg hover:shadow-xl"
+              title="Share"
+            >
+              <EllipsisVertical size={24} strokeWidth={2.5} />
+            </button>
+          </DrawerTrigger>
 
-            <div className="px-6 pb-6 space-y-8 relative">
-              {/* Share 功能组 */}
-              <div className="space-y-4 relative z-10">
-                <div className="divider text-purple-300 font-medium">Share</div>
+          <DrawerContent data-theme="admin" className="bg-base-200">
+            <div className="mx-auto w-full max-w-sm">
+              <DrawerHeader className="relative overflow-hidden">
+                <DrawerTitle className="text-center relative z-10 text-xl font-semibold text-base-content">
+                  {t("share.title", "Share Options")}
+                </DrawerTitle>
+                <div className="absolute top-0 left-[50%] h-1 w-20 bg-base-300 -ml-10"></div>
+              </DrawerHeader>
 
-                <div className="space-y-3">
-                  <DrawerClose asChild>
-                    <button
-                      onClick={saveAsImage}
-                      className="btn btn-block btn-primary"
-                    >
-                      <div className="p-1.5 rounded-lg bg-white/20 backdrop-blur-sm">
-                        <ImageIcon size={18} className="text-white" />
-                      </div>
-                      <div className="w-36 text-left">{t("share.saveAsImage", "Save as Image")}</div>
-                    </button>
-                  </DrawerClose>
+              <div className="px-6 pb-6 space-y-8 relative">
+                {/* Share 功能组 */}
+                <div className="space-y-4 relative z-10">
+                  <div className="divider text-primary font-medium">Share</div>
 
-                  <DrawerClose asChild>
-                    <button
-                      onClick={() => handleGenerateAndCopyLink(false)}
-                      className="btn btn-block btn-neutral"
-                      disabled={!shareLink}
-                    >
-                      <div className="p-1 rounded-md bg-gray-700/50">
-                        <CopyIcon size={16} />
-                      </div>
-                      <div className="w-36 text-left">{t("share.copyLink", "Copy Link")}</div>
-                    </button>
-                  </DrawerClose>
+                  <div className="space-y-3">
+                    <DrawerClose asChild>
+                      <button
+                        onClick={() => handleGenerateAndCopyLink(false)}
+                        className="btn btn-block btn-neutral text-base-content/80"
+                        disabled={!shareLink}
+                      >
+                        <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
+                          <CopyIcon size={16} />
+                        </div>
+                        <div className="w-36 text-left">{t("share.copyLink", "Copy Link")}</div>
+                      </button>
+                    </DrawerClose>
 
-                  <DrawerClose asChild>
-                    <button
-                      onClick={openShareLink}
-                      disabled={!shareLink}
-                      className="btn btn-block btn-neutral"
-                    >
-                      <div className="p-1 rounded-md bg-gray-700/30">
-                        <ExternalLink size={16} />
-                      </div>
-                      <div className="w-36 text-left">{t("share.openShareLink", "Open Share Link")}</div>
-                    </button>
-                  </DrawerClose>
-                </div>
-              </div>
-
-              {/* Theme 功能组 */}
-              <div className="space-y-4 relative z-10">
-                <div className="divider text-blue-300 font-medium">Theme</div>
-
-                <button
-                  onClick={() => setIsThemePanelOpen(true)}
-                  className="btn btn-block btn-neutral"
-                >
-                  <div className="p-1 rounded-md bg-gray-700/30">
-                    <Palette size={16} />
+                    <DrawerClose asChild>
+                      <button
+                        onClick={openShareLink}
+                        disabled={!shareLink}
+                        className="btn btn-block btn-neutral text-base-content/80"
+                      >
+                        <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
+                          <ExternalLink size={16} />
+                        </div>
+                        <div className="w-36 text-left">{t("share.openShareLink", "Open Share Link")}</div>
+                      </button>
+                    </DrawerClose>
                   </div>
-                  <div className="w-36 text-left">{t("share.changeTheme", "Change Theme")}</div>
-                </button>
-              </div>
-
-              {/* Setting 功能组 */}
-              <div className="space-y-4 relative z-10">
-                <div className="divider text-green-300 font-medium">
-                  Settings
                 </div>
 
-                <div className="space-y-3">
+                {/* Theme 功能组 */}
+                <div className="space-y-4 relative z-10">
+                  <div className="divider text-primary font-medium">Theme</div>
+
+                  <button
+                    onClick={() => setIsThemePanelOpen(true)}
+                    className="btn btn-block btn-neutral text-base-content/80"
+                  >
+                    <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
+                      <Palette size={16} />
+                    </div>
+                    <div className="w-36 text-left">{t("share.changeTheme", "Change Theme")}</div>
+                  </button>
+
                   {/* Change Background - no DrawerClose to keep drawer open during loading */}
                   <button
                     onClick={handleChangeBackground}
                     disabled={isChangingBackground}
-                    className="btn btn-block btn-neutral"
+                    className="btn btn-block btn-neutral text-base-content/80"
                   >
-                    <div className="p-1 rounded-md bg-gray-700/30">
+                    <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
                       <RefreshIcon size={16} className={isChangingBackground ? "animate-spin" : ""} />
                     </div>
                     <div className="w-36 text-left">
@@ -271,32 +261,21 @@ export function ShareButton({
                     <DrawerClose asChild>
                       <button
                         onClick={() => handleGenerateAndCopyLink(true)}
-                        className="btn btn-block btn-neutral"
+                        className="btn btn-block btn-neutral text-base-content/80"
                       >
-                        <div className="p-1 rounded-md bg-gray-700/30">
+                        <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
                           <Check size={16} />
                         </div>
                         <div className="w-36 text-left">{t("share.applyBackground", "Apply background")}</div>
                       </button>
                     </DrawerClose>
                   )}
-
-                  <DrawerClose asChild>
-                    <Link to="/" className="w-full">
-                      <button className="btn btn-block btn-neutral">
-                        <div className="p-1 rounded-md bg-gray-700/30">
-                          <House size={16} />
-                        </div>
-                        <div className="w-36 text-left">{t("nav.home", "Home")}</div>
-                      </button>
-                    </Link>
-                  </DrawerClose>
                 </div>
               </div>
             </div>
-          </div>
-        </DrawerContent>
-      </Drawer>
+          </DrawerContent>
+        </Drawer>
+      </div>
 
       {/* Theme 独立界面 */}
       <Drawer open={isThemePanelOpen} onOpenChange={setIsThemePanelOpen}>
