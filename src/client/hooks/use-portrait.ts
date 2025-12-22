@@ -11,8 +11,9 @@
  */
 
 import useSWR from "swr";
-import { useCallback, useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef, useMemo } from "react";
 import { apiGet, apiPost, apiDelete } from "../lib/api-client";
+import { usePortraitManagerStore } from "../stores/portrait-manager-store";
 
 // =================================================================
 // Types
@@ -243,17 +244,32 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     }
   );
 
+  // Get filters from store to include in API request
+  const { statusFilter, timeRangeFilter } = usePortraitManagerStore();
+
   // Fetch history - apiGet unwraps response, so data is HistoryData directly
-  const historyKey =
-    enabled && fetchHistory ? "/api/ai/portrait/history" : null;
+  // Build URL with filter parameters
+  const historyKey = useMemo(() => {
+    if (!enabled || !fetchHistory) return null;
+    const params = new URLSearchParams();
+    if (statusFilter !== "all") {
+      params.set("status", statusFilter);
+    }
+    if (timeRangeFilter !== "all") {
+      params.set("timeRange", timeRangeFilter);
+    }
+    return `/api/ai/portrait/history${params.toString() ? `?${params.toString()}` : ""}`;
+  }, [enabled, fetchHistory, statusFilter, timeRangeFilter]);
 
   // Debug: Log key changes
   useEffect(() => {
     console.log("[usePortrait] History key changed:", historyKey, {
       enabled,
       fetchHistory,
+      statusFilter,
+      timeRangeFilter,
     });
-  }, [historyKey, enabled, fetchHistory]);
+  }, [historyKey, enabled, fetchHistory, statusFilter, timeRangeFilter]);
 
   const {
     data: historyData,

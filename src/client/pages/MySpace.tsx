@@ -45,13 +45,25 @@ export function MySpace() {
   const [analysisHistoryLoading, setAnalysisHistoryLoading] = useState(false);
   const [analysisHistoryError, setAnalysisHistoryError] = useState<string | null>(null);
 
-  // Fetch analysis history
+  // Get filters from store
+  const { statusFilter, timeRangeFilter } = useAnalysisManagerStore();
+
+  // Fetch analysis history (with filters)
   useEffect(() => {
     if (!isAuthenticated) return;
     async function fetchAnalysisHistory() {
       try {
         setAnalysisHistoryLoading(true);
-        const history = await apiGet<AnalysisHistoryResponse>("/api/ai/analysis/history");
+        // Build query parameters
+        const params = new URLSearchParams();
+        if (statusFilter !== "all") {
+          params.set("status", statusFilter);
+        }
+        if (timeRangeFilter !== "all") {
+          params.set("timeRange", timeRangeFilter);
+        }
+        const url = `/api/ai/analysis/history${params.toString() ? `?${params.toString()}` : ""}`;
+        const history = await apiGet<AnalysisHistoryResponse>(url);
         setAnalysisHistory(history);
       } catch (err) {
         setAnalysisHistoryError(err instanceof Error ? err.message : "Failed to load analysis history");
@@ -60,7 +72,7 @@ export function MySpace() {
       }
     }
     fetchAnalysisHistory();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, statusFilter, timeRangeFilter]);
 
   const {
     history: portraits,
@@ -133,7 +145,15 @@ export function MySpace() {
         await apiDelete(`/api/ai/analysis/${analysisId}`);
         // Refresh history after deletion
         if (isAuthenticated) {
-          const updatedHistory = await apiGet<AnalysisHistoryResponse>("/api/ai/analysis/history");
+          const params = new URLSearchParams();
+          if (statusFilter !== "all") {
+            params.set("status", statusFilter);
+          }
+          if (timeRangeFilter !== "all") {
+            params.set("timeRange", timeRangeFilter);
+          }
+          const url = `/api/ai/analysis/history${params.toString() ? `?${params.toString()}` : ""}`;
+          const updatedHistory = await apiGet<AnalysisHistoryResponse>(url);
           setAnalysisHistory(updatedHistory);
         }
         return true;
@@ -142,7 +162,7 @@ export function MySpace() {
         return false;
       }
     },
-    [user?.id, isAuthenticated]
+    [user?.id, isAuthenticated, statusFilter, timeRangeFilter]
   );
 
   // Loading state while checking auth
@@ -228,7 +248,16 @@ export function MySpace() {
               onRefreshHistory={async () => {
                 try {
                   setAnalysisHistoryLoading(true);
-                  const history = await apiGet<AnalysisHistoryResponse>("/api/ai/analysis/history");
+                  // Build query parameters with current filters
+                  const params = new URLSearchParams();
+                  if (statusFilter !== "all") {
+                    params.set("status", statusFilter);
+                  }
+                  if (timeRangeFilter !== "all") {
+                    params.set("timeRange", timeRangeFilter);
+                  }
+                  const url = `/api/ai/analysis/history${params.toString() ? `?${params.toString()}` : ""}`;
+                  const history = await apiGet<AnalysisHistoryResponse>(url);
                   setAnalysisHistory(history);
                 } catch (err) {
                   setAnalysisHistoryError(err instanceof Error ? err.message : "Failed to load");

@@ -408,11 +408,49 @@ export class AnalysisService {
   async getHistory(
     userId: string,
     cursor?: string,
-    limit: number = 20
+    limit: number = 20,
+    statusFilter: "all" | "in_progress" | "done" | "failed" = "all",
+    timeRangeFilter: "all" | "7d" | "30d" | "90d" = "all"
   ): Promise<AnalysisHistoryResponse> {
     console.log(
-      `[AnalysisService] getHistory called for user: ${userId}, cursor: ${cursor || "none"}`
+      `[AnalysisService] getHistory called for user: ${userId}, cursor: ${cursor || "none"}, status: ${statusFilter}, timeRange: ${timeRangeFilter}`
     );
+
+    // Build where conditions
+    const conditions = [eq(aiAnalyses.userId, userId)];
+
+    // Status filter
+    if (statusFilter !== "all") {
+      if (statusFilter === "in_progress") {
+        // in_progress means any of: generating, analyzer, insight, gaze, writer
+        conditions.push(
+          sql`${aiAnalyses.status} IN ('generating', 'analyzer', 'insight', 'gaze', 'writer')`
+        );
+      } else if (statusFilter === "done") {
+        conditions.push(eq(aiAnalyses.status, "done"));
+      } else if (statusFilter === "failed") {
+        conditions.push(eq(aiAnalyses.status, "failed"));
+      }
+    }
+
+    // Time range filter
+    if (timeRangeFilter !== "all") {
+      const days = {
+        "7d": 7,
+        "30d": 30,
+        "90d": 90,
+      }[timeRangeFilter];
+      if (days) {
+        const cutoffTime = Date.now() - days * 24 * 60 * 60 * 1000;
+        conditions.push(sql`${aiAnalyses.createdAt} >= ${cutoffTime}`);
+      }
+    }
+
+    // Cursor pagination
+    if (cursor) {
+      const cursorTime = parseInt(cursor, 10);
+      conditions.push(sql`${aiAnalyses.createdAt} < ${cursorTime}`);
+    }
 
     let query = this.db
       .select({
@@ -425,20 +463,9 @@ export class AnalysisService {
         updatedAt: aiAnalyses.updatedAt,
       })
       .from(aiAnalyses)
-      .where(eq(aiAnalyses.userId, userId))
+      .where(and(...conditions))
       .orderBy(desc(aiAnalyses.createdAt))
       .limit(limit + 1); // +1 to check if there's more
-
-    if (cursor) {
-      // 基于游标的分页（简化实现，使用 createdAt）
-      const cursorTime = parseInt(cursor, 10);
-      query = query.where(
-        and(
-          eq(aiAnalyses.userId, userId),
-          sql`${aiAnalyses.createdAt} < ${cursorTime}`
-        )
-      ) as any;
-    }
 
     const results = await query;
 

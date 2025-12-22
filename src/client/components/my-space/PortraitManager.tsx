@@ -28,7 +28,6 @@ import { ModuleCard, ModuleSkeleton, ModuleError, ModuleEmpty } from "./ModuleCa
 import type { PortraitHistoryItem, QuotaInfo } from "../../hooks/use-portrait";
 import { PortraitFilters } from "./PortraitFilters";
 import { PortraitSummaryRow } from "./PortraitSummaryRow";
-import { usePortraitManagerStore, matchesFilters } from "../../stores/portrait-manager-store";
 
 interface PortraitManagerProps {
   portraits: PortraitHistoryItem[];
@@ -97,25 +96,8 @@ export function PortraitManager({
   const icon = <Sparkles className="w-5 h-5" />;
   const isZh = i18n.language?.startsWith("zh");
 
-  // Get filters from store
-  const {
-    statusFilter,
-    assetFilter,
-    timeRangeFilter,
-    searchQuery,
-  } = usePortraitManagerStore();
-
-  // Filter portraits
-  const filteredPortraits = useMemo(() => {
-    return (portraits || []).filter((p) =>
-      matchesFilters(p, {
-        statusFilter,
-        assetFilter,
-        timeRangeFilter,
-        searchQuery,
-      })
-    );
-  }, [portraits, statusFilter, assetFilter, timeRangeFilter, searchQuery]);
+  // Use portraits directly from API response (already filtered on server)
+  const portraitList = portraits || [];
 
   if (isLoading) {
     return <ModuleSkeleton title="AI Portraits" icon={icon} lines={4} />;
@@ -217,7 +199,7 @@ export function PortraitManager({
               {isZh ? "前往 Insights" : "Go to Insights"}
             </Link>
           </div>
-        ) : filteredPortraits.length === 0 ? (
+        ) : portraitList.length === 0 ? (
           /* Has data but filtered out */
           <div className="text-center py-8">
             <p className="text-base-content/60">
@@ -225,7 +207,7 @@ export function PortraitManager({
             </p>
           </div>
         ) : (
-          filteredPortraits.map((portrait) => {
+          portraitList.map((portrait) => {
             const imageDisplay = getImageStatusDisplay(
               portrait.imageStatus || "not_generated",
               isZh

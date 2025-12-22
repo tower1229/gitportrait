@@ -16,7 +16,5 @@ export {
   usePortraitManagerStore,
   matchesFilters,
   type StatusFilter,
-  type AssetFilter,
-  type PinnedFilter,
   type TimeRangeFilter,
 } from "./portrait-manager-store";

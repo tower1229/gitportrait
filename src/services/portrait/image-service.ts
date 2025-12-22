@@ -16,7 +16,7 @@
  */
 
 import { drizzle } from "drizzle-orm/d1";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 import { aiPortraits, contributeDatas, aiAnalyses } from "../db/schema";
 import { QuotaService } from "./quota-service";
 import {
@@ -771,16 +771,56 @@ export class PortraitImageService {
    * @param userId - User ID
    * @param limit - Maximum number of items (default 20, max 100)
    * @param cursor - Pagination cursor (portrait ID)
+   * @param statusFilter - Status filter: "all" | "in_progress" | "done" | "failed"
+   * @param timeRangeFilter - Time range filter: "all" | "7d" | "30d" | "90d"
    * @returns History items with optional next cursor
    */
   async getHistory(
     userId: string,
     limit: number = 20,
-    cursor?: string
+    cursor?: string,
+    statusFilter: "all" | "in_progress" | "done" | "failed" = "all",
+    timeRangeFilter: "all" | "7d" | "30d" | "90d" = "all"
   ): Promise<PortraitHistoryResponse> {
     const effectiveLimit = Math.min(Math.max(1, limit), 100);
 
-    // Build query - removed analysis fields (they're in ai_analyses table now)
+    // Build where conditions
+    const conditions = [eq(aiPortraits.userId, userId)];
+
+    // Status filter - based on image generation status
+    if (statusFilter !== "all") {
+      if (statusFilter === "in_progress") {
+        // in_progress means status is generating_prompt or generating_image
+        conditions.push(
+          sql`${aiPortraits.status} IN ('generating_prompt', 'generating_image', 'uploading')`
+        );
+      } else if (statusFilter === "done") {
+        // done means status is done and has imageUrl
+        conditions.push(
+          and(
+            eq(aiPortraits.status, "done"),
+            sql`${aiPortraits.imageUrl} IS NOT NULL`
+          )
+        );
+      } else if (statusFilter === "failed") {
+        conditions.push(eq(aiPortraits.status, "failed"));
+      }
+    }
+
+    // Time range filter
+    if (timeRangeFilter !== "all") {
+      const days = {
+        "7d": 7,
+        "30d": 30,
+        "90d": 90,
+      }[timeRangeFilter];
+      if (days) {
+        const cutoffTime = Date.now() - days * 24 * 60 * 60 * 1000;
+        conditions.push(sql`${aiPortraits.createdAt} >= ${cutoffTime}`);
+      }
+    }
+
+    // Build query
     let query = this.db
       .select({
         id: aiPortraits.id,
@@ -793,7 +833,7 @@ export class PortraitImageService {
         analysisId: aiPortraits.analysisId, // Link to ai_analyses table
       })
       .from(aiPortraits)
-      .where(eq(aiPortraits.userId, userId))
+      .where(and(...conditions))
       .orderBy(desc(aiPortraits.createdAt))
       .limit(effectiveLimit + 1); // Fetch one extra to check for next page
 
@@ -806,7 +846,8 @@ export class PortraitImageService {
         .limit(1);
 
       if (cursorPortrait.length > 0) {
-        // This is a simplified cursor - in production you'd want a more robust solution
+        const cursorTime = cursorPortrait[0].createdAt;
+        conditions.push(sql`${aiPortraits.createdAt} < ${cursorTime}`);
         query = this.db
           .select({
             id: aiPortraits.id,
@@ -816,10 +857,10 @@ export class PortraitImageService {
             status: aiPortraits.status,
             createdAt: aiPortraits.createdAt,
             promptVersion: aiPortraits.promptVersion,
-            analysisId: aiPortraits.analysisId, // Link to ai_analyses table
+            analysisId: aiPortraits.analysisId,
           })
           .from(aiPortraits)
-          .where(eq(aiPortraits.userId, userId))
+          .where(and(...conditions))
           .orderBy(desc(aiPortraits.createdAt))
           .limit(effectiveLimit + 1);
       }

@@ -2,7 +2,7 @@
  * Analysis Manager Store
  *
  * Zustand store for managing AI Analysis Manager UI state:
- * - Filter state (status, time range, search)
+ * - Filter state (status, time range)
  * - Detail drawer state
  */
 
@@ -32,7 +32,6 @@ interface AnalysisManagerState {
   // Filter state
   statusFilter: AnalysisStatusFilter;
   timeRangeFilter: AnalysisTimeRangeFilter;
-  searchQuery: string;
 
   // Detail drawer state
   isDrawerOpen: boolean;
@@ -43,7 +42,6 @@ interface AnalysisManagerState {
   // Actions
   setStatusFilter: (filter: AnalysisStatusFilter) => void;
   setTimeRangeFilter: (filter: AnalysisTimeRangeFilter) => void;
-  setSearchQuery: (query: string) => void;
   resetFilters: () => void;
 
   openDrawer: (analysisId: string) => void;
@@ -60,7 +58,6 @@ export const useAnalysisManagerStore = create<AnalysisManagerState>((set) => ({
   // Initial filter state
   statusFilter: "all",
   timeRangeFilter: "7d", // Default to last 7 days
-  searchQuery: "",
 
   // Initial drawer state
   isDrawerOpen: false,
@@ -71,12 +68,10 @@ export const useAnalysisManagerStore = create<AnalysisManagerState>((set) => ({
   // Filter actions
   setStatusFilter: (filter) => set({ statusFilter: filter }),
   setTimeRangeFilter: (filter) => set({ timeRangeFilter: filter }),
-  setSearchQuery: (query) => set({ searchQuery: query }),
   resetFilters: () =>
     set({
       statusFilter: "all",
       timeRangeFilter: "7d",
-      searchQuery: "",
     }),
 
   // Drawer actions
@@ -116,7 +111,6 @@ export function matchesAnalysisFilters(
   filters: {
     statusFilter: AnalysisStatusFilter;
     timeRangeFilter: AnalysisTimeRangeFilter;
-    searchQuery: string;
   }
 ): boolean {
   // Status filter
@@ -141,13 +135,6 @@ export function matchesAnalysisFilters(
     }[filters.timeRangeFilter];
 
     if (days && now - createdAt > days * 24 * 60 * 60 * 1000) return false;
-  }
-
-  // Search filter (search in finalTextPreview)
-  if (filters.searchQuery.trim()) {
-    const query = filters.searchQuery.toLowerCase().trim();
-    const textMatch = analysis.finalTextPreview?.toLowerCase().includes(query);
-    if (!textMatch) return false;
   }
 
   return true;

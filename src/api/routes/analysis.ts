@@ -219,6 +219,12 @@ analysis.get("/detail", authMiddleware, async (c) => {
 /**
  * GET /api/ai/analysis/history - Get analysis history
  *
+ * Query Parameters:
+ * - limit?: number (default: 20, max: 100)
+ * - cursor?: string (pagination cursor)
+ * - status?: "all" | "in_progress" | "done" | "failed" (default: "all")
+ * - timeRange?: "all" | "7d" | "30d" | "90d" (default: "all")
+ *
  * Returns paginated list of analysis history
  */
 analysis.get("/history", authMiddleware, async (c) => {
@@ -226,12 +232,24 @@ analysis.get("/history", authMiddleware, async (c) => {
     const { user } = c.get("auth");
     const cursor = c.req.query("cursor");
     const limit = parseInt(c.req.query("limit") || "20", 10);
+    const status = (c.req.query("status") || "all") as
+      | "all"
+      | "in_progress"
+      | "done"
+      | "failed";
+    const timeRange = (c.req.query("timeRange") || "all") as
+      | "all"
+      | "7d"
+      | "30d"
+      | "90d";
 
     const analysisService = new AnalysisService(c.env.DB, c.env);
     const history = await analysisService.getHistory(
       user.id,
       cursor || undefined,
-      limit
+      limit,
+      status,
+      timeRange
     );
 
     return c.json({

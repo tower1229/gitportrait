@@ -27,7 +27,6 @@ import { ModuleCard, ModuleSkeleton, ModuleError, ModuleEmpty } from "./ModuleCa
 import type { AnalysisHistoryResponse, AnalysisHistoryItem } from "@/shared/types/ai/analysis";
 import { AnalysisFilters } from "./AnalysisFilters";
 import { AnalysisSummaryRow } from "./AnalysisSummaryRow";
-import { useAnalysisManagerStore, matchesAnalysisFilters } from "../../stores/analysis-manager-store";
 
 interface AnalysisManagerProps {
   // Analysis history
@@ -103,24 +102,8 @@ export function AnalysisManager({
   const icon = <Brain className="w-5 h-5" />;
   const isZh = i18n.language?.startsWith("zh");
 
-  // Get filters from store
-  const {
-    statusFilter,
-    timeRangeFilter,
-    searchQuery,
-  } = useAnalysisManagerStore();
-
-  // Filter analyses
-  const filteredAnalyses = useMemo(() => {
-    if (!history?.items) return [];
-    return history.items.filter((a) =>
-      matchesAnalysisFilters(a, {
-        statusFilter,
-        timeRangeFilter,
-        searchQuery,
-      })
-    );
-  }, [history?.items, statusFilter, timeRangeFilter, searchQuery]);
+  // Use items directly from API response (already filtered on server)
+  const analyses = history?.items ?? [];
 
   if (historyLoading) {
     return <ModuleSkeleton title="AI Analysis" icon={icon} lines={4} />;
@@ -189,7 +172,7 @@ export function AnalysisManager({
               {isZh ? "前往 Insights" : "Go to Insights"}
             </Link>
           </div>
-        ) : filteredAnalyses.length === 0 ? (
+        ) : analyses.length === 0 ? (
           /* Has data but filtered out */
           <div className="text-center py-8">
             <p className="text-base-content/60">
@@ -197,7 +180,7 @@ export function AnalysisManager({
             </p>
           </div>
         ) : (
-          filteredAnalyses.map((analysis) => {
+          analyses.map((analysis) => {
             const statusDisplay = getAnalysisStatusDisplay(analysis.status, isZh);
             const isDeletingThis = deletingId === analysis.id;
 

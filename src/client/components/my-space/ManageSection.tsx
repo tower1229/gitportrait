@@ -389,10 +389,7 @@ export function PortraitManagerCard({
   // Get filters from store
   const {
     statusFilter,
-    assetFilter,
-    pinnedFilter,
     timeRangeFilter,
-    searchQuery,
     openDrawer,
   } = usePortraitManagerStore();
 
@@ -408,10 +405,7 @@ export function PortraitManagerCard({
     const filtered = (portraits || []).filter((p) =>
       matchesFilters(p, {
         statusFilter,
-        assetFilter,
-        pinnedFilter,
         timeRangeFilter,
-        searchQuery,
       })
     );
 
@@ -423,7 +417,7 @@ export function PortraitManagerCard({
       filteredPortraits: filtered,
       pinnedInFiltered: pinned,
     };
-  }, [portraits, statusFilter, assetFilter, pinnedFilter, timeRangeFilter, searchQuery]);
+  }, [portraits, statusFilter, timeRangeFilter]);
 
   if (isLoading) {
     return <ModuleSkeleton title="AI Portraits" icon={icon} lines={4} />;

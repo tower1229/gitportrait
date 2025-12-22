@@ -2,7 +2,7 @@
  * Portrait Manager Store (PRD-08)
  *
  * Zustand store for managing AI Portraits Manager UI state:
- * - Filter state (status, asset, time range, search)
+ * - Filter state (status, time range)
  * - Detail drawer state
  */
 
@@ -23,12 +23,6 @@ import type {
 export type StatusFilter = "all" | "in_progress" | "done" | "failed";
 
 /**
- * Asset filter options
- */
-export type AssetFilter = "all" | "with_image" | "without_image";
-
-
-/**
  * Time range filter options (in days)
  */
 export type TimeRangeFilter = "all" | "7d" | "30d" | "90d";
@@ -40,9 +34,7 @@ export type TimeRangeFilter = "all" | "7d" | "30d" | "90d";
 interface PortraitManagerState {
   // Filter state
   statusFilter: StatusFilter;
-  assetFilter: AssetFilter;
   timeRangeFilter: TimeRangeFilter;
-  searchQuery: string;
 
   // Detail drawer state
   isDrawerOpen: boolean;
@@ -52,9 +44,7 @@ interface PortraitManagerState {
 
   // Actions
   setStatusFilter: (filter: StatusFilter) => void;
-  setAssetFilter: (filter: AssetFilter) => void;
   setTimeRangeFilter: (filter: TimeRangeFilter) => void;
-  setSearchQuery: (query: string) => void;
   resetFilters: () => void;
 
   openDrawer: (portraitId: string) => void;
@@ -70,9 +60,7 @@ interface PortraitManagerState {
 export const usePortraitManagerStore = create<PortraitManagerState>((set) => ({
   // Initial filter state
   statusFilter: "all",
-  assetFilter: "all",
   timeRangeFilter: "7d", // 默认最近 7 天
-  searchQuery: "",
 
   // Initial drawer state
   isDrawerOpen: false,
@@ -82,16 +70,12 @@ export const usePortraitManagerStore = create<PortraitManagerState>((set) => ({
 
   // Filter actions
   setStatusFilter: (filter) => set({ statusFilter: filter }),
-  setAssetFilter: (filter) => set({ assetFilter: filter }),
   setTimeRangeFilter: (filter) => set({ timeRangeFilter: filter }),
-  setSearchQuery: (query) => set({ searchQuery: query }),
 
   resetFilters: () =>
     set({
       statusFilter: "all",
-      assetFilter: "all",
       timeRangeFilter: "7d", // 默认最近 7 天
-      searchQuery: "",
     }),
 
   // Drawer actions
@@ -133,9 +117,7 @@ export function matchesFilters(
   },
   filters: {
     statusFilter: StatusFilter;
-    assetFilter: AssetFilter;
     timeRangeFilter: TimeRangeFilter;
-    searchQuery: string;
   }
 ): boolean {
   // Status filter
@@ -153,13 +135,6 @@ export function matchesFilters(
     if (filters.statusFilter === "failed" && !isFailed) return false;
   }
 
-  // Asset filter
-  if (filters.assetFilter !== "all") {
-    if (filters.assetFilter === "with_image" && !portrait.hasImage) return false;
-    if (filters.assetFilter === "without_image" && portrait.hasImage) return false;
-  }
-
-
   // Time range filter
   if (filters.timeRangeFilter !== "all") {
     const createdAt = new Date(portrait.createdAt).getTime();
@@ -171,14 +146,6 @@ export function matchesFilters(
     }[filters.timeRangeFilter];
 
     if (days && now - createdAt > days * 24 * 60 * 60 * 1000) return false;
-  }
-
-  // Search filter (local filtering by tagline)
-  if (filters.searchQuery.trim()) {
-    const query = filters.searchQuery.toLowerCase().trim();
-    const taglineMatch = portrait.tagline.toLowerCase().includes(query);
-    const taglineZhMatch = portrait.taglineZh?.toLowerCase().includes(query);
-    if (!taglineMatch && !taglineZhMatch) return false;
   }
 
   return true;

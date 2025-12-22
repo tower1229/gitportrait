@@ -148,9 +148,11 @@ portrait.post("/generate-image", authMiddleware, async (c) => {
  *
  * Get user's portrait generation history.
  *
- * Query:
+ * Query Parameters:
  * - limit?: number (default 20, max 100)
  * - cursor?: string (portrait ID for pagination)
+ * - status?: "all" | "in_progress" | "done" | "failed" (default: "all")
+ * - timeRange?: "all" | "7d" | "30d" | "90d" (default: "all")
  *
  * Response:
  * - data: { items: PortraitHistoryItem[], nextCursor?: string }
@@ -160,9 +162,25 @@ portrait.get("/history", authMiddleware, async (c) => {
     const { user } = c.get("auth");
     const limit = parseInt(c.req.query("limit") || "20", 10);
     const cursor = c.req.query("cursor");
+    const status = (c.req.query("status") || "all") as
+      | "all"
+      | "in_progress"
+      | "done"
+      | "failed";
+    const timeRange = (c.req.query("timeRange") || "all") as
+      | "all"
+      | "7d"
+      | "30d"
+      | "90d";
 
     const portraitService = createPortraitService(c.env);
-    const history = await portraitService.getHistory(user.id, limit, cursor);
+    const history = await portraitService.getHistory(
+      user.id,
+      limit,
+      cursor,
+      status,
+      timeRange
+    );
 
     return c.json({
       success: true,
