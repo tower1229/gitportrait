@@ -1,12 +1,13 @@
 # AI 画像系统设计文档
 
-| 字段    | 值                    |
-| ------- | --------------------- |
-| Version | 2.0                   |
-| Date    | 2025-01-20            |
-| Status  | 拆分后独立模块        |
+| 字段    | 值             |
+| ------- | -------------- |
+| Version | 2.0            |
+| Date    | 2025-01-20     |
+| Status  | 拆分后独立模块 |
 
 **v2.0 更新（2025-01-20）**：
+
 - 优化 Prompt Generator 生成流程：采用两阶段设计（角色匹配 + 代码填充），响应速度提升约 50%
 - 简化输入数据：仅需 `portraitText` 和 `insightText`，移除对 `finalText` 和 `analyzerOutput` 的依赖
 
@@ -62,6 +63,7 @@ flowchart TB
 ```
 
 **关键设计**：
+
 - AI 画像模块可以独立运行，不强制依赖 AI 分析
 - 当需要基于分析结果生成时，通过 `analysis_id` 外键关联
 - 画像生成流程：Prompt 生成 → 图片生成 → R2 上传
@@ -174,14 +176,16 @@ error?: string;
 ### 4.1 目录结构（拆分后）
 
 ```
-src/services/ai-portrait/
-├── index.ts                    # 统一导出
-└── portrait-service.ts         # 主服务类（移除分析逻辑）
 
-src/services/portrait/          # 画像生成服务（已存在）
-├── image-service.ts            # 图片生成服务
-├── prompt-generator.ts         # Prompt 生成器
-└── quota-service.ts            # 画像配额服务
+src/services/ai-portrait/
+├── index.ts # 统一导出
+└── portrait-service.ts # 主服务类（移除分析逻辑）
+
+src/services/portrait/ # 画像生成服务（已存在）
+├── image-service.ts # 图片生成服务
+├── prompt-generator.ts # Prompt 生成器
+└── quota-service.ts # 画像配额服务
+
 ```
 
 **注意**：Pipeline 相关代码已移至 `src/services/ai-analysis/pipeline/`
@@ -213,10 +217,12 @@ src/services/portrait/          # 画像生成服务（已存在）
 **图片生成状态流转**：
 
 ```
+
 [not_generated] → [触发生成] → [generating_prompt] → [generating_image] → [uploading] → [done]
-                                                          ↓
-                                                     [failed]
-```
+↓
+[failed]
+
+````
 
 **状态说明**：
 
@@ -303,7 +309,7 @@ src/services/portrait/          # 画像生成服务（已存在）
   };
   error?: string;
 }
-```
+````
 
 **GET /api/ai/portrait/status**
 
@@ -378,6 +384,7 @@ src/client/components/ai-portrait/
 ```
 
 **已移除组件**（移至 `ai-analysis/`）：
+
 - `PortraitSummary.tsx` → `AnalysisSummary.tsx`
 - `AnalyzerResults.tsx` → `AnalyzerResults.tsx`（复用）
 - `InsightDisplay.tsx` → `InsightDisplay.tsx`（复用）
@@ -413,6 +420,7 @@ function usePortrait(options?: {
 ```
 
 **轮询机制**：
+
 - 当 `isGenerating=true` 且 `currentPortraitId` 存在时，每 **2s** 轮询一次 `GET /api/ai/portrait/status`
 - 停止条件：`status === "done"` 或 `status === "failed"`
 
@@ -512,17 +520,18 @@ function usePortrait(options?: {
 
 ### 10.1 错误类型（拆分后）
 
-| 类型                    | 说明                        |
-| ----------------------- | --------------------------- |
-| prompt_generation_error | Prompt 生成失败             |
-| image_generation_error  | 图片生成失败                |
-| r2_upload_error         | R2 上传失败                 |
-| validation_failed       | 验证失败                    |
-| timeout                 | 超时                        |
-| api_error               | API 错误                    |
-| quota_exhausted         | 配额用尽                    |
+| 类型                    | 说明            |
+| ----------------------- | --------------- |
+| prompt_generation_error | Prompt 生成失败 |
+| image_generation_error  | 图片生成失败    |
+| r2_upload_error         | R2 上传失败     |
+| validation_failed       | 验证失败        |
+| timeout                 | 超时            |
+| api_error               | API 错误        |
+| quota_exhausted         | 配额用尽        |
 
 **已移除错误类型**（移至 AI 分析模块）：
+
 - `analyzer_failed`, `insight_failed`, `gaze_failed`, `writer_failed` → AI 分析模块
 
 ### 10.2 容错策略
@@ -539,22 +548,22 @@ function usePortrait(options?: {
 
 ### 11.1 预期性能（拆分后）
 
-| 指标              | 目标值   |
-| ----------------- | -------- |
-| Prompt 生成时间   | 1-3 秒   |
-| 图片生成时间      | 5-15 秒  |
-| R2 上传时间       | 1-2 秒   |
-| 总处理时间        | 7-20 秒  |
+| 指标              | 目标值                   |
+| ----------------- | ------------------------ |
+| Prompt 生成时间   | 1-3 秒                   |
+| 图片生成时间      | 5-15 秒                  |
+| R2 上传时间       | 1-2 秒                   |
+| 总处理时间        | 7-20 秒                  |
 | LLM 调用次数      | 1 次（Prompt Generator） |
-| 图片生成 API 调用 | 1 次     |
+| 图片生成 API 调用 | 1 次                     |
 
 ### 11.2 资源消耗
 
-| 资源          | 估算值         |
-| ------------- | -------------- |
-| Prompt Tokens | ~1000-2000     |
+| 资源          | 估算值           |
+| ------------- | ---------------- |
+| Prompt Tokens | ~1000-2000       |
 | 图片生成成本  | ~$0.001-0.005/次 |
-| R2 存储成本   | ~$0.0001/次    |
+| R2 存储成本   | ~$0.0001/次      |
 
 ---
 
@@ -573,11 +582,13 @@ function usePortrait(options?: {
 ### 12.3 使用场景
 
 **场景 1：基于分析结果生成画像**
+
 1. 用户触发 AI 分析，获得分析结果
 2. 用户基于分析结果生成画像
 3. 画像记录通过 `analysis_id` 关联到分析记录
 
 **场景 2：独立生成画像**
+
 1. 用户直接生成画像（不依赖分析结果）
 2. 画像记录 `analysis_id` 为 `null`
 
@@ -625,6 +636,7 @@ flowchart TB
 **生成流程**（优化后的两阶段流程）：
 
 1. **第一阶段：角色匹配**
+
    - 输入：`portraitText`（凝视）和 `insightText`（洞察）
    - 使用简化的 prompt，让 LLM 仅返回 JSON 格式的电影和角色信息
    - 输出：`{ "movie": "电影名称", "role": "角色名称" }`
@@ -676,14 +688,15 @@ flowchart TB
 
 ### 12.4 LLM 配置
 
-| 用途             | 模型              | Temperature | Max Tokens | 预估耗时 | 说明                           |
-| ---------------- | ----------------- | ----------- | ---------- | -------- | ------------------------------ |
-| Prompt Generator | openai/gpt-5-nano | 0.7         | 8192       | 0.5-2 秒 | 仅返回 JSON（电影+角色），优化后更快 |
-| Image Generation | Gemini 3 Pro Image Preview | -           | -          | 5-15 秒  | -                              |
+| 用途             | 模型                       | Temperature | Max Tokens | 预估耗时 | 说明                                 |
+| ---------------- | -------------------------- | ----------- | ---------- | -------- | ------------------------------------ |
+| Prompt Generator | openai/gpt-5-nano          | 0.7         | 8192       | 0.5-2 秒 | 仅返回 JSON（电影+角色），优化后更快 |
+| Image Generation | Gemini 3 Pro Image Preview | -           | -          | 5-15 秒  | -                                    |
 
 **注意**：Prompt Generator 强制使用 `openai/gpt-5-nano` 模型，配置中的 `model` 参数会被忽略。
 
 **Prompt Generator 优化说明**（v1.3，2025-01-20）：
+
 - **两阶段流程**：第一阶段 LLM 仅返回简单的 JSON（电影和角色信息），第二阶段在代码中填充模板
 - **输入数据简化**：仅需 `portraitText` 和 `insightText`，不再需要 `finalText` 和 `analyzerOutput`
 - **性能提升**：响应时间从 1-3 秒优化到 0.5-2 秒，减少了 token 消耗和 API 调用成本
@@ -763,14 +776,14 @@ flowchart TB
 
 ## 14. 版本历史
 
-| 版本          | 日期       | 变更内容                                                 |
-| ------------- | ---------- | -------------------------------------------------------- |
-| portrait_v1   | 2025-12-16 | 初始版本，混合架构（分析+画像）                          |
-| portrait_v1.1 | 2025-12-17 | 移除 Critic 环节                                         |
-| portrait_v1.2 | 2025-01-20 | 扩展为四阶段流水线                                       |
-| portrait_v2   | 2025-12-16 | 新增 AI 生图功能                                         |
-| portrait_v2.1 | 2025-01-20 | 移除每日频次限制，添加数据版本提示功能                   |
-| portrait_v3.0 | 2025-01-15 | **模块拆分**：画像模块独立，移除分析逻辑，仅保留图片生成功能 |
+| 版本          | 日期       | 变更内容                                                                   |
+| ------------- | ---------- | -------------------------------------------------------------------------- |
+| portrait_v1   | 2025-12-16 | 初始版本，混合架构（分析+画像）                                            |
+| portrait_v1.1 | 2025-12-17 | 移除 Critic 环节                                                           |
+| portrait_v1.2 | 2025-01-20 | 扩展为四阶段流水线                                                         |
+| portrait_v2   | 2025-12-16 | 新增 AI 生图功能                                                           |
+| portrait_v2.1 | 2025-01-20 | 移除每日频次限制，添加数据版本提示功能                                     |
+| portrait_v3.0 | 2025-01-15 | **模块拆分**：画像模块独立，移除分析逻辑，仅保留图片生成功能               |
 | portrait_v3.1 | 2025-01-20 | 优化 Prompt Generator：两阶段流程（角色匹配 + 代码填充），响应速度提升 50% |
 
 ---
