@@ -2,9 +2,15 @@
 
 | 字段    | 值             |
 | ------- | -------------- |
-| Version | 2.0            |
-| Date    | 2025-01-20     |
+| Version | 3.2            |
+| Date    | 2025-12-22     |
 | Status  | 拆分后独立模块 |
+
+**v3.2 更新（2025-12-22）**：
+
+- **两阶段异步拆分**：将 prompt 生成和图片生成拆分成独立的 `waitUntil` 任务，避免 IoContext 超时
+- **Regenerate 随机性**：每次 Regenerate 强制重新生成 prompt 和创建新 portrait 记录，确保图片随机性
+- **死循环修复**：优化锁释放机制和前端错误处理，添加超时检测防止无限轮询
 
 **v2.0 更新（2025-01-20）**：
 
@@ -214,11 +220,11 @@ src/services/portrait/ # 画像生成服务（已存在）
 
 ### 4.3 状态流转（拆分后）
 
-**图片生成状态流转**：
+**图片生成状态流转**（v3.2 两阶段异步拆分）：
 
 ```
 
-[not_generated] → [触发生成] → [generating_prompt] → [generating_image] → [uploading] → [done]
+[not_generated] → [触发生成] → [generating_prompt] → [ready_prompt] → [generating_image] → [uploading] → [done]
 ↓
 [failed]
 
@@ -226,14 +232,22 @@ src/services/portrait/ # 画像生成服务（已存在）
 
 **状态说明**：
 
-| 状态              | 说明                 | 前端表现                     |
-| ----------------- | -------------------- | ---------------------------- |
-| not_generated     | 未生成               | 显示生成按钮和说明           |
-| generating_prompt | 正在生成 Prompt      | 步骤指示器高亮 Prompt 步骤   |
-| generating_image  | 正在生成图片         | 步骤指示器高亮 Image 步骤    |
-| uploading         | 正在上传到 R2        | 步骤指示器显示上传进度       |
-| done              | 已完成               | 显示生成的图片和相关操作按钮 |
-| failed            | 失败                 | 显示错误信息和重试按钮       |
+| 状态              | 说明                                    | 前端表现                     |
+| ----------------- | --------------------------------------- | ---------------------------- |
+| not_generated     | 未生成                                  | 显示生成按钮和说明           |
+| generating_prompt | 正在生成 Prompt（阶段1，独立 waitUntil） | 步骤指示器高亮 Prompt 步骤   |
+| ready_prompt      | Prompt 生成完成，等待图片生成（中间状态） | 前端自动触发阶段2            |
+| generating_image  | 正在生成图片（阶段2，独立 waitUntil）    | 步骤指示器高亮 Image 步骤    |
+| uploading         | 正在上传到 R2                           | 步骤指示器显示上传进度       |
+| done              | 已完成                                  | 显示生成的图片和相关操作按钮 |
+| failed            | 失败                                    | 显示错误信息和重试按钮       |
+
+**重要设计（v3.2）**：
+
+- **两阶段异步拆分**：prompt 生成（~5.7秒）和图片生成（~5-15秒）分别在独立的 `waitUntil` 任务中执行，避免单个任务超过 IoContext 超时限制（30秒）
+- **自动状态转换**：前端轮询检测到 `ready_prompt` 状态时，自动调用 `generateImage({ source: "portraitId" })` 触发第二阶段
+- **锁管理**：第一阶段（prompt 生成）完成后立即释放锁，允许第二阶段获取锁
+- **超时保护**：前端检测 `ready_prompt` 状态持续超过 30 秒时，自动重置状态并显示错误
 
 **注意**：拆分后，`ai_portraits.status` 仅用于图片生成状态，不再包含分析状态。
 
@@ -288,10 +302,13 @@ src/services/portrait/ # 画像生成服务（已存在）
 ```typescript
 // Request
 {
-  source: "analysis" | "portraitId"; // "analysis": 基于最新分析, "portraitId": 重新生成已有画像
-  analysisId?: string; // 可选，指定分析ID（source="analysis"时）
-  portraitId?: string; // 可选，指定画像ID（source="portraitId"时）
+  source: "brief" | "portraitId"; // v3.2: "brief": 基于最新分析并创建新portrait记录, "portraitId": 使用已有prompt重新生成
+  portraitId?: string; // 可选，指定画像ID（source="portraitId"时，用于前端自动触发的第二阶段）
 }
+
+// v3.2 更新说明：
+// - "brief": 总是创建新的 portrait 记录，强制重新生成 prompt（确保 Regenerate 时的随机性）
+// - "portraitId": 使用已有 prompt 直接生成图片（用于前端自动触发的第二阶段）
 
 // Response
 {
@@ -502,11 +519,23 @@ function usePortrait(options?: {
 - **配额检查**：检查画像配额（终生配额 + 月度配额）
 - **并发限制**：同一用户同时只能有 1 个生成任务进行中
 
-### 9.2 超时处理
+### 9.2 超时处理（v3.2 更新）
 
-- **超时时间**：30 秒（图片生成）+ 10 秒（上传）
-- **处理**：自动标记为 failed
-- **恢复**：允许重新触发
+**问题背景**：
+
+- Cloudflare Workers 的 IoContext 有 30 秒超时限制
+- 原本 prompt 生成（~5.7 秒）+ 图片生成（~5-15 秒）在同一个 `waitUntil` 中执行，总时间可能超过 30 秒导致超时
+
+**解决方案（v3.2）**：
+
+- **两阶段异步拆分**：将 prompt 生成和图片生成拆分成两个独立的 `waitUntil` 任务
+  - 阶段 1：prompt 生成（~5.7 秒），完成后释放锁，状态设为 `ready_prompt`
+  - 阶段 2：图片生成（~5-15 秒），前端检测到 `ready_prompt` 后自动触发
+- **超时保护**：
+  - 前端检测 `ready_prompt` 状态持续超过 30 秒时，自动重置状态并显示错误
+  - 后端每个 `waitUntil` 任务独立执行，各自在安全时间范围内
+- **锁管理**：第一阶段完成后立即释放锁，确保第二阶段可以获取锁，避免死锁
+- **错误处理**：429 错误（锁冲突）时前端会重置状态并重试，防止无限轮询
 
 ### 9.3 与 AI 分析的关系
 
@@ -656,35 +685,61 @@ flowchart TB
 
 ### 13.2 生图流程（拆分后）
 
-**状态流转**（仅图片生成状态）：
+**状态流转**（仅图片生成状态，v3.2 两阶段异步拆分）：
 
 ```
-[not_generated] → [触发生成] → [generating_prompt] → [generating_image] → [uploading] → [done]
-                                                          ↓
-                                                     [failed]
+[not_generated] → [触发生成] → [generating_prompt] → [ready_prompt] → [generating_image] → [uploading] → [done]
+                                          ↓
+                                     [failed]
 ```
 
-**处理步骤**：
+**关键设计（v3.2）**：
+
+- **两阶段异步拆分**：prompt 生成和图片生成分别在独立的 `waitUntil` 任务中执行
+- **`ready_prompt` 中间状态**：Prompt 生成完成后设置此状态，前端自动触发第二阶段
+- **锁的正确释放**：第一阶段完成后立即释放锁，确保第二阶段可以获取锁
+
+**处理步骤**（v3.2 两阶段异步拆分）：
+
+**阶段 1：Prompt 生成（独立 waitUntil 任务）**
 
 1. 检查配额 + 获取分布式锁
 2. 获取分析数据（可选）
-   - `source: "analysis"`：查询最新的分析结果（通过 `analysis_id` 或查询最新的 `ai_analyses` 记录）
+   - `source: "brief"`：总是创建新的 portrait 记录（v3.2 更新，确保 Regenerate 时的随机性）
    - `source: "portraitId"`：查询指定 `portraitId` 的记录，获取关联的 `analysis_id`（如果存在）
 3. 检查是否需要生成 Prompt
-   - 如果 `imagePrompt` 为空、`"pending"` 或空字符串，则需要生成
-   - 否则使用缓存的 `imagePrompt`
-4. 生成 Prompt（如需要）
+   - `source: "brief"`：强制重新生成 prompt（v3.2 更新，确保随机性）
+   - `source: "portraitId"`：如果 `imagePrompt` 有效，则复用；否则重新生成
+4. 如果需要生成 Prompt：
    - 更新 `status` 为 `generating_prompt`
-   - 调用 Prompt Generator 生成生图 Prompt
-     - **优化后的流程**：LLM 仅返回 JSON（电影和角色），代码填充模板
-     - **输入数据**：仅需 `portraitText` 和 `insightText`，不再需要 `finalText` 和 `analyzerOutput`
-   - 将生成的 Prompt 缓存到数据库
-5. 更新 `status` 为 `generating_image`
-6. 调用 Gemini 生图 API（通过 OpenRouter/AI Gateway，支持 fallback）
-7. 更新 `status` 为 `uploading`
-8. 上传图片到 R2 存储
-9. 消耗配额，更新 `status` 为 `done`，保存 `imageUrl`
-10. 释放分布式锁
+   - 在独立的 `waitUntil` 任务中执行 `runPromptGeneration`
+     - 调用 Prompt Generator 生成生图 Prompt
+       - **优化后的流程**：LLM 仅返回 JSON（电影和角色），代码填充模板
+       - **输入数据**：仅需 `portraitText` 和 `insightText`，不再需要 `finalText` 和 `analyzerOutput`
+     - 将生成的 Prompt 保存到数据库
+     - 更新 `status` 为 `ready_prompt`
+   - **立即释放锁**（v3.2 关键更新，允许阶段 2 获取锁）
+   - 立即返回，不等待 prompt 生成完成
+
+**阶段 2：图片生成（独立 waitUntil 任务）**
+
+5. 前端轮询检测到 `ready_prompt` 状态，自动调用 `generateImage({ source: "portraitId", portraitId })`
+6. 后端检测到 prompt 已存在，直接进入图片生成：
+   - 重新获取分布式锁
+   - 更新 `status` 为 `generating_image`
+   - 在独立的 `waitUntil` 任务中执行 `runImageGeneration`
+     - 调用 Gemini 生图 API（通过 OpenRouter/AI Gateway，支持 fallback）
+     - 更新 `status` 为 `uploading`
+     - 上传图片到 R2 存储
+     - 消耗配额，更新 `status` 为 `done`，保存 `imageUrl`
+   - 释放分布式锁
+
+**关键设计（v3.2）**：
+
+- **两个独立的 waitUntil**：每个阶段在独立的 `waitUntil` 中执行，避免单个任务超过 30 秒超时限制
+- **锁的正确释放**：第一阶段完成后立即释放锁，确保第二阶段可以获取锁
+- **前端自动触发**：前端检测到 `ready_prompt` 状态时自动触发第二阶段，用户无感知
+- **错误处理**：429 错误（锁冲突）时前端会重置状态并重试，添加超时检测防止无限轮询
 
 ### 12.4 LLM 配置
 
@@ -702,16 +757,26 @@ flowchart TB
 - **性能提升**：响应时间从 1-3 秒优化到 0.5-2 秒，减少了 token 消耗和 API 调用成本
 - **可控性增强**：模板填充改为代码实现，避免了 LLM 生成的不确定性
 
-### 12.6 前端轮询机制
+### 12.6 前端轮询机制（v3.2 更新）
+
+**AI 画像状态轮询**（`usePortrait`，v3.2 更新）：
+
+- **轮询端点**：`GET /api/ai/portrait/status/:id`
+- **轮询条件**：`isGenerating === true`
+- **轮询间隔**：默认 5 秒（可通过 `pollingInterval` 配置）
+- **状态处理**（v3.2 更新）：
+  - `generating_prompt`、`generating_image`、`uploading`、`ready_prompt`：继续轮询
+  - `ready_prompt`：**自动触发第二阶段** `generateImage({ source: "portraitId", portraitId })`
+  - `done`：停止轮询，显示图片
+  - `failed`：停止轮询，显示错误
+- **超时保护**（v3.2 新增）：
+  - 检测 `ready_prompt` 状态持续超过 30 秒时，自动重置状态并显示错误
+  - 429 错误（锁冲突）时重置 `hasTriggeredStage2` 以便重试
+- **防死循环机制**（v3.2 新增）：
+  - 使用 `hasTriggeredStage2` 标记防止重复触发第二阶段
+  - 使用 `readyPromptDetectedAt` 跟踪状态持续时间
 
 **AI 分析状态轮询**（`useAIPortrait`）：
-
-- 端点：`GET /api/ai/portrait/status`
-- 条件：`isGenerating === true`
-- 间隔：默认 5 秒（可通过 `pollingInterval` 配置）
-- 停止条件：`status === "done"` 或 `status === "failed"`
-
-**AI 生图状态轮询**（`usePortrait`）：
 
 - 端点：`GET /api/ai/portrait/status/:id`
 - 条件：`isGenerating === true` 且 `currentPortraitId` 存在
@@ -776,15 +841,16 @@ flowchart TB
 
 ## 14. 版本历史
 
-| 版本          | 日期       | 变更内容                                                                   |
-| ------------- | ---------- | -------------------------------------------------------------------------- |
-| portrait_v1   | 2025-12-16 | 初始版本，混合架构（分析+画像）                                            |
-| portrait_v1.1 | 2025-12-17 | 移除 Critic 环节                                                           |
-| portrait_v1.2 | 2025-01-20 | 扩展为四阶段流水线                                                         |
-| portrait_v2   | 2025-12-16 | 新增 AI 生图功能                                                           |
-| portrait_v2.1 | 2025-01-20 | 移除每日频次限制，添加数据版本提示功能                                     |
-| portrait_v3.0 | 2025-01-15 | **模块拆分**：画像模块独立，移除分析逻辑，仅保留图片生成功能               |
-| portrait_v3.1 | 2025-01-20 | 优化 Prompt Generator：两阶段流程（角色匹配 + 代码填充），响应速度提升 50% |
+| 版本          | 日期       | 变更内容                                                                                                                                                                                                 |
+| ------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| portrait_v1   | 2025-12-16 | 初始版本，混合架构（分析+画像）                                                                                                                                                                          |
+| portrait_v1.1 | 2025-12-17 | 移除 Critic 环节                                                                                                                                                                                         |
+| portrait_v1.2 | 2025-01-20 | 扩展为四阶段流水线                                                                                                                                                                                       |
+| portrait_v2   | 2025-12-16 | 新增 AI 生图功能                                                                                                                                                                                         |
+| portrait_v2.1 | 2025-01-20 | 移除每日频次限制，添加数据版本提示功能                                                                                                                                                                   |
+| portrait_v3.0 | 2025-01-15 | **模块拆分**：画像模块独立，移除分析逻辑，仅保留图片生成功能                                                                                                                                             |
+| portrait_v3.1 | 2025-01-20 | 优化 Prompt Generator：两阶段流程（角色匹配 + 代码填充），响应速度提升 50%                                                                                                                               |
+| portrait_v3.2 | 2025-12-22 | **两阶段异步拆分**：prompt 生成和图片生成拆分成独立 waitUntil 任务，解决超时问题<br/>**Regenerate 随机性**：强制重新生成 prompt，确保每次生成不同的图片<br/>**死循环修复**：优化锁释放机制和前端错误处理 |
 
 ---
 

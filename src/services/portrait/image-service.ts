@@ -982,7 +982,6 @@ export class PortraitImageService {
           writerText: aiAnalyses.writerText,
           pipelineVersion: aiAnalyses.pipelineVersion,
           processingTime: aiAnalyses.processingTime,
-          locale: aiPortraits.locale,
         })
         .from(aiAnalyses)
         .where(eq(aiAnalyses.id, p.analysisId))
@@ -1007,6 +1006,7 @@ export class PortraitImageService {
           writerText: analysis.writerText || undefined,
           pipelineVersion: analysis.pipelineVersion || undefined,
           processingTime: analysis.processingTime || undefined,
+          locale: p.locale || undefined,
         };
       }
     }
