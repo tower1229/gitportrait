@@ -5,7 +5,7 @@
  *
  * Flow:
  * 1. 输入 AI 分析数据（finalText, insightText, analyzerOutput）
- * 2. 调用 openai/gpt-5-nano 模型构造结构化生图 prompt
+ * 2. 调用 openai/gpt-4.1-nano 模型构造结构化生图 prompt
  * 3. 输出符合 Gemini 生图模型要求的 prompt
  */
 
@@ -61,7 +61,7 @@ export interface PromptGenerationResult {
 export interface PromptGeneratorConfig {
   /** LLM 配置 */
   llmConfig: AIBriefConfig;
-  /** 模型（已强制使用 openai/gpt-5-nano，此参数将被忽略） */
+  /** 模型（已强制使用 openai/gpt-4.1-nano，此参数将被忽略） */
   model?: string;
   /** Temperature（默认 0.7） */
   temperature?: number;
@@ -73,9 +73,15 @@ export interface PromptGeneratorConfig {
 // Constants
 // =================================================================
 
-const DEFAULT_MODEL = "openai/gpt-5-nano";
+const DEFAULT_MODEL = "openai/gpt-4.1-nano";
 const DEFAULT_TEMPERATURE = 0.7;
-const DEFAULT_MAX_TOKENS = 8192; // 增加 max_tokens，流式响应可以处理更大的输出
+const DEFAULT_MAX_TOKENS = 512; // 优化：只需要返回 JSON，减少 token 数量以加快响应速度
+const PROMPT_GENERATION_TIMEOUT_MS = 25000; // 25秒超时，确保在 IoContext 30秒超时之前完成或失败
+
+// 输入数据验证常量
+const MIN_FINAL_TEXT_LENGTH = 10; // 最小长度：至少需要一些有意义的内容
+const MAX_FINAL_TEXT_LENGTH = 10000; // 最大长度：防止过长的输入导致问题
+const MAX_INSIGHT_TEXT_LENGTH = 5000; // 最大长度：insightText 应该相对简短
 
 // =================================================================
 // Prompt Generator
@@ -112,9 +118,18 @@ export class PortraitPromptGenerator {
       `[PromptGenerator] Starting prompt generation, locale: ${locale}`
     );
 
+    // 验证输入数据
+    this.validateInputData(data);
+
     // 第一步：使用简化的 prompt 获取电影和角色信息（JSON 格式）
     const userPrompt = this.buildUserPrompt(data, locale);
     const messages: ChatMessage[] = [{ role: "user", content: userPrompt }];
+
+    // 创建超时控制器，确保在 IoContext 30秒超时之前完成
+    const timeoutController = new AbortController();
+    const timeoutId = setTimeout(() => {
+      timeoutController.abort();
+    }, PROMPT_GENERATION_TIMEOUT_MS);
 
     try {
       // 使用流式响应来获取完整内容
@@ -126,13 +141,33 @@ export class PortraitPromptGenerator {
       await LLMClientFactory.executeWithFallback(
         this.config.llmConfig,
         async (client: ILLMClient) => {
-          // 使用流式响应
+          // 检查超时
+          if (timeoutController.signal.aborted) {
+            throw new LLMClientError(
+              `Prompt generation timeout after ${PROMPT_GENERATION_TIMEOUT_MS}ms`,
+              this.config.llmConfig.llm.provider,
+              "timeout",
+              true
+            );
+          }
+
+          // 使用流式响应，添加超时保护
           for await (const chunk of client.chatStream({
             messages,
             model: this.model,
             temperature: this.temperature,
             max_tokens: this.maxTokens,
+            timeout: PROMPT_GENERATION_TIMEOUT_MS, // 传递超时参数给 LLM 客户端
           })) {
+            // 检查超时
+            if (timeoutController.signal.aborted) {
+              throw new LLMClientError(
+                `Prompt generation timeout after ${PROMPT_GENERATION_TIMEOUT_MS}ms`,
+                this.config.llmConfig.llm.provider,
+                "timeout",
+                true
+              );
+            }
             // 累积内容（流式响应使用 delta.content）
             if (chunk.choices && chunk.choices.length > 0) {
               const content = chunk.choices[0]?.delta?.content;
@@ -166,6 +201,9 @@ export class PortraitPromptGenerator {
           }
         }
       );
+
+      // 清除超时定时器
+      clearTimeout(timeoutId);
 
       const rawContent = accumulatedContent.trim();
 
@@ -234,6 +272,23 @@ export class PortraitPromptGenerator {
         model: finalModel || this.model,
       };
     } catch (error) {
+      // 清除超时定时器（如果还在运行）
+      clearTimeout(timeoutId);
+
+      // 检查是否是超时错误
+      if (timeoutController.signal.aborted) {
+        const elapsed = Date.now() - startTime;
+        console.error(
+          `[PromptGenerator] Prompt generation timeout after ${elapsed}ms (limit: ${PROMPT_GENERATION_TIMEOUT_MS}ms)`
+        );
+        throw new LLMClientError(
+          `Prompt generation timeout after ${PROMPT_GENERATION_TIMEOUT_MS}ms`,
+          this.config.llmConfig.llm.provider,
+          "timeout",
+          true
+        );
+      }
+
       console.error(
         `[PromptGenerator] Failed to generate prompt: ` +
           `error=${error instanceof Error ? error.message : String(error)}, ` +
@@ -256,6 +311,163 @@ export class PortraitPromptGenerator {
   }
 
   /**
+   * 验证输入数据
+   *
+   * 在调用 LLM 之前验证输入数据的有效性和完整性
+   */
+  private validateInputData(data: PortraitAnalysisData): void {
+    // 验证 finalText（必需字段）
+    if (!data.finalText || typeof data.finalText !== "string") {
+      throw new LLMClientError(
+        "finalText is required and must be a string",
+        this.config.llmConfig.llm.provider,
+        "validation_failed",
+        false
+      );
+    }
+
+    const trimmedFinalText = data.finalText.trim();
+    if (trimmedFinalText.length === 0) {
+      throw new LLMClientError(
+        "finalText cannot be empty or contain only whitespace",
+        this.config.llmConfig.llm.provider,
+        "validation_failed",
+        false
+      );
+    }
+
+    if (trimmedFinalText.length < MIN_FINAL_TEXT_LENGTH) {
+      throw new LLMClientError(
+        `finalText is too short (minimum ${MIN_FINAL_TEXT_LENGTH} characters, got ${trimmedFinalText.length})`,
+        this.config.llmConfig.llm.provider,
+        "validation_failed",
+        false
+      );
+    }
+
+    if (trimmedFinalText.length > MAX_FINAL_TEXT_LENGTH) {
+      console.warn(
+        `[PromptGenerator] finalText is very long (${trimmedFinalText.length} characters), ` +
+          `may cause issues. Maximum recommended: ${MAX_FINAL_TEXT_LENGTH}`
+      );
+      // 不抛出错误，只记录警告，允许继续处理
+    }
+
+    // 验证 insightText（可选字段）
+    if (data.insightText !== undefined && data.insightText !== null) {
+      if (typeof data.insightText !== "string") {
+        throw new LLMClientError(
+          "insightText must be a string if provided",
+          this.config.llmConfig.llm.provider,
+          "validation_failed",
+          false
+        );
+      }
+
+      const trimmedInsightText = data.insightText.trim();
+      if (trimmedInsightText.length === 0) {
+        // 如果 insightText 为空字符串，记录警告但不修改原始数据
+        // buildUserPrompt 会检查 data.insightText 是否存在且非空
+        console.warn(
+          "[PromptGenerator] insightText is empty, it will be ignored in prompt generation"
+        );
+      } else if (trimmedInsightText.length > MAX_INSIGHT_TEXT_LENGTH) {
+        console.warn(
+          `[PromptGenerator] insightText is very long (${trimmedInsightText.length} characters), ` +
+            `may cause issues. Maximum recommended: ${MAX_INSIGHT_TEXT_LENGTH}`
+        );
+        // 不抛出错误，只记录警告，允许继续处理
+      }
+    }
+
+    // 验证 analyzerOutput（可选字段）
+    if (data.analyzerOutput !== undefined && data.analyzerOutput !== null) {
+      if (typeof data.analyzerOutput === "string") {
+        // 如果是字符串，尝试解析为 JSON
+        try {
+          const parsed = JSON.parse(data.analyzerOutput);
+          // 验证解析后的结构
+          if (!Array.isArray(parsed)) {
+            throw new LLMClientError(
+              "analyzerOutput must be a JSON array if provided as string",
+              this.config.llmConfig.llm.provider,
+              "validation_failed",
+              false
+            );
+          }
+          // 验证数组中的每个元素是否符合 AnalysisItem 结构
+          for (const item of parsed) {
+            if (
+              typeof item !== "object" ||
+              !item.name ||
+              !item.value ||
+              typeof item.name !== "string" ||
+              typeof item.value !== "string"
+            ) {
+              throw new LLMClientError(
+                "analyzerOutput array items must have 'name' and 'value' string fields",
+                this.config.llmConfig.llm.provider,
+                "validation_failed",
+                false
+              );
+            }
+          }
+        } catch (parseError) {
+          if (parseError instanceof LLMClientError) {
+            throw parseError;
+          }
+          throw new LLMClientError(
+            `analyzerOutput is not valid JSON: ${
+              parseError instanceof Error
+                ? parseError.message
+                : String(parseError)
+            }`,
+            this.config.llmConfig.llm.provider,
+            "validation_failed",
+            false
+          );
+        }
+      } else if (Array.isArray(data.analyzerOutput)) {
+        // 如果是数组，验证结构
+        for (const item of data.analyzerOutput) {
+          if (
+            typeof item !== "object" ||
+            !item.name ||
+            !item.value ||
+            typeof item.name !== "string" ||
+            typeof item.value !== "string"
+          ) {
+            throw new LLMClientError(
+              "analyzerOutput array items must have 'name' and 'value' string fields",
+              this.config.llmConfig.llm.provider,
+              "validation_failed",
+              false
+            );
+          }
+        }
+      } else {
+        throw new LLMClientError(
+          "analyzerOutput must be a string or an array if provided",
+          this.config.llmConfig.llm.provider,
+          "validation_failed",
+          false
+        );
+      }
+    }
+
+    console.log(
+      `[PromptGenerator] Input data validation passed: ` +
+        `finalText length: ${trimmedFinalText.length}, ` +
+        `insightText: ${
+          data.insightText
+            ? `present (${data.insightText.trim().length} chars)`
+            : "not provided"
+        }, ` +
+        `analyzerOutput: ${data.analyzerOutput ? "present" : "not provided"}`
+    );
+  }
+
+  /**
    * 构建 User Prompt
    */
   private buildUserPrompt(
@@ -270,10 +482,10 @@ export class PortraitPromptGenerator {
 
     parts.push(`\n-------------\n`);
 
-    // 洞察
-    if (data.insightText) {
+    // 洞察（只有当 insightText 存在且非空时才包含）
+    if (data.insightText && data.insightText.trim().length > 0) {
       parts.push(`【洞察】`);
-      parts.push(data.insightText);
+      parts.push(data.insightText.trim());
       parts.push(`\n`);
     }
 

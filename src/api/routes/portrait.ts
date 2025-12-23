@@ -228,6 +228,7 @@ portrait.get("/status", authMiddleware, async (c) => {
         tagline: aiPortraits.tagline,
         taglineZh: aiPortraits.taglineZh,
         errorMessage: aiPortraits.errorMessage,
+        createdAt: aiPortraits.createdAt,
       })
       .from(aiPortraits)
       .where(
@@ -240,6 +241,31 @@ portrait.get("/status", authMiddleware, async (c) => {
       .limit(1);
 
     let portrait = inProgressPortraits[0];
+
+    // Check for timeout: if generating_prompt status persists for more than 5 minutes, mark as failed
+    if (portrait && portrait.status === "generating_prompt" && portrait.createdAt) {
+      const GENERATING_PROMPT_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+      const age = Date.now() - portrait.createdAt;
+      if (age > GENERATING_PROMPT_TIMEOUT_MS) {
+        console.log(
+          `[Portrait API] Detected timeout for portrait ${portrait.id}, ` +
+            `age: ${age}ms, marking as failed`
+        );
+        // Update status to failed directly in database
+        await db
+          .update(aiPortraits)
+          .set({
+            status: "failed",
+            imageStatus: "failed",
+            errorMessage: "Prompt generation timeout (exceeded 5 minutes)",
+            updatedAt: Date.now(),
+          })
+          .where(eq(aiPortraits.id, portrait.id));
+        // Update local portrait object
+        portrait.status = "failed";
+        portrait.errorMessage = "Prompt generation timeout (exceeded 5 minutes)";
+      }
+    }
 
     // If no in-progress portrait, get the latest portrait (by createdAt)
     if (!portrait) {

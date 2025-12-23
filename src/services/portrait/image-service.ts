@@ -226,6 +226,9 @@ interface PortraitDataForGeneration {
 /** Lock TTL in seconds */
 const LOCK_TTL_SECONDS = 120; // Increased for prompt generation + image generation
 
+/** Timeout for prompt generation (5 minutes) */
+const GENERATING_PROMPT_TIMEOUT_MS = 5 * 60 * 1000;
+
 /** Lock key prefix */
 const LOCK_KEY_PREFIX = "portrait:generating:";
 
@@ -284,7 +287,7 @@ export class PortraitImageService {
     // Initialize Prompt Generator
     this.promptGenerator = new PortraitPromptGenerator({
       llmConfig: this.llmConfig,
-      model: "gpt-4o-mini", // 会被强制覆盖为 openai/gpt-5-nano
+      model: "gpt-4o-mini", // 会被强制覆盖为 openai/gpt-4.1-nano
       temperature: 0.7,
       maxTokens: 8192, // 使用流式响应，支持更大的输出（默认值，可被覆盖）
     });

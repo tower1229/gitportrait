@@ -173,7 +173,8 @@ export class OpenRouterClient implements ILLMClient {
         signal: controller.signal,
       });
 
-      clearTimeout(timeoutId);
+      // 不清除超时定时器，让它在流式读取过程中继续工作
+      // clearTimeout(timeoutId);
 
       if (!response.ok) {
         throw new LLMClientError(
@@ -197,9 +198,32 @@ export class OpenRouterClient implements ILLMClient {
 
       const decoder = new TextDecoder();
       let buffer = "";
+      const streamStartTime = Date.now();
 
       try {
         while (true) {
+          // 检查超时（在流式读取过程中也要检查）
+          if (controller.signal.aborted) {
+            throw new LLMClientError(
+              `OpenRouter streaming timeout after ${timeout}ms`,
+              "openrouter",
+              "timeout",
+              true
+            );
+          }
+
+          // 检查是否超过超时时间（额外保护，防止 AbortController 未触发）
+          const elapsed = Date.now() - streamStartTime;
+          if (elapsed > timeout) {
+            controller.abort();
+            throw new LLMClientError(
+              `OpenRouter streaming timeout after ${elapsed}ms (limit: ${timeout}ms)`,
+              "openrouter",
+              "timeout",
+              true
+            );
+          }
+
           const { done, value } = await reader.read();
           if (done) break;
 
@@ -226,6 +250,7 @@ export class OpenRouterClient implements ILLMClient {
         }
       } finally {
         reader.releaseLock();
+        clearTimeout(timeoutId);
       }
     } catch (error) {
       clearTimeout(timeoutId);
