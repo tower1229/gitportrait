@@ -55,7 +55,7 @@ export class PortraitWriterModule extends PortraitBaseModule<
         temperature: 0.5,
         max_tokens: 1024,
       },
-      "openai/gpt-4o"
+      "anthropic/claude-3.5-sonnet"
     );
 
     // 调试日志：打印 LLM 返回的原始内容
@@ -78,7 +78,7 @@ export class PortraitWriterModule extends PortraitBaseModule<
       usedTemplate: "lisp_perspective",
       templateBased: true,
       templatePath: "prompts/writer.ts",
-      llmModel: "openai/gpt-4o",
+      llmModel: "anthropic/claude-3.5-sonnet",
     };
 
     return {
