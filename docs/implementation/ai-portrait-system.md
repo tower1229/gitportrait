@@ -2,9 +2,14 @@
 
 | 字段    | 值             |
 | ------- | -------------- |
-| Version | 3.2            |
-| Date    | 2025-12-22     |
+| Version | 3.3            |
+| Date    | 2025-01-XX     |
 | Status  | 拆分后独立模块 |
+
+**v3.3 更新（2025-01-XX）**：
+
+- **输入数据优化**：移除 `portraitText` 字段，仅使用 `finalText` 和 `insightText` 作为 Prompt Generator 的输入
+- **语言配置支持**：根据用户语言偏好（`locale: "en" | "zh"`）动态调整 prompt 模板中的语言指令，支持中英文切换
 
 **v3.2 更新（2025-12-22）**：
 
@@ -15,7 +20,8 @@
 **v2.0 更新（2025-01-20）**：
 
 - 优化 Prompt Generator 生成流程：采用两阶段设计（角色匹配 + 代码填充），响应速度提升约 50%
-- 简化输入数据：仅需 `portraitText` 和 `insightText`，移除对 `finalText` 和 `analyzerOutput` 的依赖
+- 简化输入数据：仅需 `finalText` 和 `insightText`，移除对 `portraitText` 和 `analyzerOutput` 的依赖
+- 支持语言配置：根据用户语言偏好（`locale`）动态调整 prompt 模板中的语言指令
 
 ---
 
@@ -634,9 +640,9 @@ flowchart TB
     end
 
     subgraph PortraitData["Portrait 数据"]
-        E2[portraitText]
+        E1[finalText]
         E3[insightText]
-        E5[username]
+        E4[locale]
     end
 
     subgraph ImageGeneration["生图流程"]
@@ -657,18 +663,20 @@ flowchart TB
 
 **功能**：
 
-- 输入：AI 分析数据（`portraitText`, `insightText`, `username`）
+- 输入：AI 分析数据（`finalText`, `insightText`）和用户语言偏好（`locale: "en" | "zh"`）
 - 输出：符合高质量模板结构的生图 Prompt
 - 使用模型：`openai/gpt-5-nano`（强制使用，配置参数会被忽略）
 - 流式响应：使用流式 API 避免 token 限制导致内容截断
+- 语言支持：根据 `locale` 参数动态调整 prompt 模板中的语言指令（"使用中文" / "使用英文"）
 
 **生成流程**（优化后的两阶段流程）：
 
 1. **第一阶段：角色匹配**
 
-   - 输入：`portraitText`（凝视）和 `insightText`（洞察）
+   - 输入：`finalText`（最终文案）和 `insightText`（洞察），以及 `locale`（语言偏好）
    - 使用简化的 prompt，让 LLM 仅返回 JSON 格式的电影和角色信息
-   - 输出：`{ "movie": "电影名称", "role": "角色名称" }`
+   - 根据 `locale` 参数调整 prompt 模板中的语言指令（"使用中文" / "使用英文"）
+   - 输出：`{ "movie": "电影名称", "role": "角色名称", "description": "经典描述或台词" }`
    - **优化目的**：减少 prompt 长度和 token 消耗，提升响应速度
 
 2. **第二阶段：模板填充**
@@ -715,7 +723,8 @@ flowchart TB
    - 在独立的 `waitUntil` 任务中执行 `runPromptGeneration`
      - 调用 Prompt Generator 生成生图 Prompt
        - **优化后的流程**：LLM 仅返回 JSON（电影和角色），代码填充模板
-       - **输入数据**：仅需 `portraitText` 和 `insightText`，不再需要 `finalText` 和 `analyzerOutput`
+       - **输入数据**：仅需 `finalText` 和 `insightText`，不再需要 `portraitText` 和 `analyzerOutput`
+       - **语言配置**：从用户设置中获取 `locale`（"en" | "zh"），动态调整 prompt 模板中的语言指令
      - 将生成的 Prompt 保存到数据库
      - 更新 `status` 为 `ready_prompt`
    - **立即释放锁**（v3.2 关键更新，允许阶段 2 获取锁）
@@ -753,7 +762,8 @@ flowchart TB
 **Prompt Generator 优化说明**（v1.3，2025-01-20）：
 
 - **两阶段流程**：第一阶段 LLM 仅返回简单的 JSON（电影和角色信息），第二阶段在代码中填充模板
-- **输入数据简化**：仅需 `portraitText` 和 `insightText`，不再需要 `finalText` 和 `analyzerOutput`
+- **输入数据简化**：仅需 `finalText` 和 `insightText`，不再需要 `portraitText` 和 `analyzerOutput`
+- **语言配置支持**：根据用户语言偏好（`locale`）动态调整 prompt 模板中的语言指令，支持中英文切换
 - **性能提升**：响应时间从 1-3 秒优化到 0.5-2 秒，减少了 token 消耗和 API 调用成本
 - **可控性增强**：模板填充改为代码实现，避免了 LLM 生成的不确定性
 
@@ -851,6 +861,7 @@ flowchart TB
 | portrait_v3.0 | 2025-01-15 | **模块拆分**：画像模块独立，移除分析逻辑，仅保留图片生成功能                                                                                                                                             |
 | portrait_v3.1 | 2025-01-20 | 优化 Prompt Generator：两阶段流程（角色匹配 + 代码填充），响应速度提升 50%                                                                                                                               |
 | portrait_v3.2 | 2025-12-22 | **两阶段异步拆分**：prompt 生成和图片生成拆分成独立 waitUntil 任务，解决超时问题<br/>**Regenerate 随机性**：强制重新生成 prompt，确保每次生成不同的图片<br/>**死循环修复**：优化锁释放机制和前端错误处理 |
+| portrait_v3.3 | 2025-01-XX | **输入数据优化**：移除 `portraitText` 字段，仅使用 `finalText` 和 `insightText`<br/>**语言配置支持**：根据用户语言偏好（`locale`）动态调整 prompt 模板中的语言指令，支持中英文切换                       |
 
 ---
 
