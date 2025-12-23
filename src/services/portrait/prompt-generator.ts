@@ -25,8 +25,6 @@ import { LLMClientFactory, LLMClientError } from "../llm-clients/clients";
  * AI 分析数据输入
  */
 export interface PortraitAnalysisData {
-  /** 开发者用户名 */
-  username: string;
   /** 优化后的最终文案 */
   finalText: string;
   /** 凝视画像文本 */
@@ -107,10 +105,13 @@ export class PortraitPromptGenerator {
   /**
    * 生成生图 Prompt
    */
-  async generate(data: PortraitAnalysisData): Promise<PromptGenerationResult> {
+  async generate(
+    data: PortraitAnalysisData,
+    locale: "en" | "zh" = "zh"
+  ): Promise<PromptGenerationResult> {
     const startTime = Date.now();
     console.log(
-      `[PromptGenerator] Starting prompt generation for user: ${data.username}`
+      `[PromptGenerator] Starting prompt generation, locale: ${locale}`
     );
 
     // 第一步：使用简化的 prompt 获取电影和角色信息（JSON 格式）
@@ -210,7 +211,7 @@ export class PortraitPromptGenerator {
       const generatedPrompt = this.buildFinalPrompt(
         movieRoleData.movie,
         movieRoleData.role,
-        data.username
+        locale
       );
 
       const processingTime = Date.now() - startTime;
@@ -252,23 +253,16 @@ export class PortraitPromptGenerator {
   }
 
   /**
-   * 构建 User Prompt（简化版，只获取电影和角色信息）
+   * 构建 User Prompt
    */
   private buildUserPrompt(data: PortraitAnalysisData): string {
     const parts: string[] = [];
 
     parts.push(
-      `分析下面这份对一个开发者的 GitHub 行为数据的凝视和洞察结果，利用你的知识库检索与该开发者有相似之处的影视剧/小说角色，并输出影视剧/小说名称、角色名称，以json格式输出。`
+      `分析下面这份对一个开发者的 GitHub 行为数据的洞察结果，利用你的知识库检索与该开发者有相似之处的影视剧/小说角色，并输出电影/小说名称、角色名称、一句原著中关于该角色的经典描写或台词，以json格式输出。`
     );
 
     parts.push(`\n-------------\n`);
-
-    // 凝视
-    if (data.portraitText) {
-      parts.push(`【凝视】`);
-      parts.push(data.portraitText);
-      parts.push(`\n`);
-    }
 
     // 洞察
     if (data.insightText) {
@@ -283,12 +277,13 @@ export class PortraitPromptGenerator {
     parts.push(`【json 输出模板】`);
     parts.push(`{
   "movie": "电影名称",
-  "role": "角色名称"
+  "role": "角色名称",
+  "description":"经典描述或台词"
 }`);
 
     parts.push(`\n-----------------\n`);
 
-    parts.push(`直接输出填充之后的 json 数据，不要有任何前缀说明`);
+    parts.push(`直接输出填充之后的 json 数据，不要有任何前缀说明，使用中文`);
 
     return parts.join("\n");
   }
@@ -299,15 +294,18 @@ export class PortraitPromptGenerator {
   private buildFinalPrompt(
     movie: string,
     role: string,
-    username: string
+    locale: "en" | "zh" = "zh"
   ): string {
+    const textInstruction =
+      locale === "zh" ? "请生成中文文字" : "Please generate text in English";
+
     return `请为影视剧/小说《${movie}》中的著名角色【${role}】设计一张高品质的3D 竖版海报，需要先检索影视剧/小说信息和著名的片段场景。
 
 首先，请利用你的知识库检索这个电影的内容，找出一个包含目标角色的最具代表性的名场面或核心地点。在画面中央，将这个场景构建为一个精致的轴侧视角3D微缩模型。风格要采用梦工厂动画那种细腻、柔和的渲染风格。你需要还原当时的建筑细节、人物动态以及环境氛围，无论是暴风雨还是宁静的午后，都要自然地融合在模型的光影里。
 
 关于背景，不要使用简单的纯白底。请在模型周围营造一种带有淡淡水墨晕染和流动光雾的虚空环境，色调雅致，让画面看起来有呼吸感和纵深感，衬托出中央模型的珍贵。
 
-最后是底部的排版，请生成中文文字。居中写上角色最广为人知的称谓， 并用冒号拼接字符"${username}"，字体要有与原著风格匹配的设计感。在称谓下方，自动检索并排版一句原著中关于该角色的经典描写或台词，字体使用优雅的衬线体。整体布局要像一个高级的博物馆藏品铭牌那样精致平衡。`;
+最后是底部的排版，${textInstruction}。居中写上角色最广为人知的称谓，字体要有与原著风格匹配的设计感。在称谓下方，自动检索并排版一句原著中关于该角色的经典描写或台词，字体使用优雅的衬线体。整体布局要像一个高级的博物馆藏品铭牌那样精致平衡。`;
   }
 
   /**

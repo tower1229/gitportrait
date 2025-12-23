@@ -16,8 +16,13 @@
  */
 
 import { drizzle } from "drizzle-orm/d1";
-import { eq, desc, and, sql } from "drizzle-orm";
-import { aiPortraits, contributeDatas, aiAnalyses } from "../db/schema";
+import { eq, desc, and, sql, isNotNull } from "drizzle-orm";
+import {
+  aiPortraits,
+  contributeDatas,
+  aiAnalyses,
+  userSettings,
+} from "../db/schema";
 import { QuotaService } from "./quota-service";
 import {
   PortraitPromptGenerator,
@@ -444,10 +449,19 @@ export class PortraitImageService {
     portrait: PortraitDataForGeneration
   ): Promise<void> {
     try {
+      // Get user language preference
+      const userSettingsResult = await this.db
+        .select({ locale: userSettings.locale })
+        .from(userSettings)
+        .where(eq(userSettings.userId, userId))
+        .limit(1);
+
+      const locale = (userSettingsResult[0]?.locale as "en" | "zh") || "zh";
+
       console.log(
         `[PortraitImageService] Starting prompt generation (stage 1) for portrait: ${portrait.id}, ` +
           `userId: ${userId}, ` +
-          `username: ${portrait.username}, ` +
+          `locale: ${locale}, ` +
           `finalText length: ${portrait.finalText?.length || 0}, ` +
           `portraitText: ${portrait.portraitText ? "present" : "null"}, ` +
           `insightText: ${portrait.insightText ? "present" : "null"}, ` +
@@ -462,7 +476,6 @@ export class PortraitImageService {
       );
 
       const analysisData: PortraitAnalysisData = {
-        username: portrait.username,
         finalText: portrait.finalText,
         portraitText: portrait.portraitText || undefined,
         insightText: portrait.insightText || undefined,
@@ -474,7 +487,10 @@ export class PortraitImageService {
         `[PortraitImageService] Calling promptGenerator.generate() for portrait: ${portrait.id}`
       );
 
-      const promptResult = await this.promptGenerator.generate(analysisData);
+      const promptResult = await this.promptGenerator.generate(
+        analysisData,
+        locale
+      );
       const imagePrompt = promptResult.prompt;
 
       const promptElapsed = Date.now() - promptStartTime;
@@ -796,12 +812,8 @@ export class PortraitImageService {
         );
       } else if (statusFilter === "done") {
         // done means status is done and has imageUrl
-        conditions.push(
-          and(
-            eq(aiPortraits.status, "done"),
-            sql`${aiPortraits.imageUrl} IS NOT NULL`
-          )
-        );
+        conditions.push(eq(aiPortraits.status, "done"));
+        conditions.push(isNotNull(aiPortraits.imageUrl));
       } else if (statusFilter === "failed") {
         conditions.push(eq(aiPortraits.status, "failed"));
       }
@@ -1010,6 +1022,7 @@ export class PortraitImageService {
           writerText?: string;
           pipelineVersion?: string;
           processingTime?: number;
+          locale?: string;
         }
       | undefined;
 
@@ -1312,12 +1325,11 @@ export class PortraitImageService {
     // When source is "brief", always create a new portrait record for randomness
     // When source is "portraitId", reuse existing portrait (handled in the if block above)
     // This ensures each regeneration creates a new portrait with a new prompt
-    let portraitId: string;
-    let imagePrompt: string | null = null;
+    const imagePrompt: string | null = null;
 
     // Always create a new portrait record when source is "brief" for randomness
     // This allows users to regenerate multiple times and see different results in history
-    portraitId = crypto.randomUUID();
+    const portraitId = crypto.randomUUID();
     const now = Date.now();
     // Generate a placeholder prompt (will be regenerated during image generation)
     const placeholderPrompt = `Generate a 3D movie poster style portrait for ${username} based on their GitHub activity analysis.`;
