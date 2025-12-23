@@ -86,7 +86,7 @@ export type AnalysisItemName =
   | "commit_density"
   | "commit_consistency"
   | "commit_activity_type"
-  | "commit_sentiment"
+  | "personality_analysis"
   | "active_hours"
   | "weekend_dev"
   | "long_pause_gaps"
@@ -638,7 +638,7 @@ export const DEFAULT_ANALYZER_CONFIG_TEMPLATE: AnalyzerConfig = {
 /**
  * Analysis items that require LLM
  */
-export const LLM_REQUIRED_ITEMS: AnalysisItemName[] = ["commit_sentiment"];
+export const LLM_REQUIRED_ITEMS: AnalysisItemName[] = ["personality_analysis"];
 
 /**
  * Algorithm-based analysis items

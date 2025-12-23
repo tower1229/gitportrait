@@ -150,6 +150,27 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
   }
 
   /**
+   * Call LLM with specific model and get text response
+   * Supports runtime model selection for multi-model analysis
+   */
+  protected async callLLMForTextWithModel(
+    options: ChatOptions,
+    model: string
+  ): Promise<string> {
+    const response = await this.callLLM({
+      ...options,
+      model, // 覆盖默认模型
+    });
+
+    const content = response.choices[0]?.message?.content;
+    if (!content) {
+      throw new Error("Empty response from LLM");
+    }
+
+    return content.trim();
+  }
+
+  /**
    * Call LLM and parse JSON response
    */
   protected async callLLMWithJSON<T>(options: ChatOptions): Promise<T> {

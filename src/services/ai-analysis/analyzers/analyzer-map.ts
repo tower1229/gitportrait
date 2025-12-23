@@ -5,7 +5,13 @@
  * 10 项算法分析 + 2 项 LLM 分析
  */
 
-import type { AnalysisItemName, AnalyzerConfigMap } from "@/shared/types/ai/portrait";
+import type {
+  AnalysisItemName,
+  AnalyzerMapConfig,
+} from "@/shared/types/debug/modules";
+
+// 使用 AnalyzerMapConfig 作为 AnalyzerConfigMap 的别名，保持向后兼容
+export type AnalyzerConfigMap = AnalyzerMapConfig;
 
 /**
  * 分析项配置映射
@@ -27,27 +33,18 @@ export const ANALYZER_MAP: AnalyzerConfigMap = {
     source: "extendedData.commits",
     extractor: "统计活跃月份数量和提交分布密度，分析活跃度类型",
     requiresLLM: false,
-    values: ["steady_output", "burst_active", "early_productive", "sporadic_updates"],
-  },
-  commit_sentiment: {
-    source: "commits.message",
-    extractor: "使用LLM分析提交消息的情感风格和语言特征",
-    requiresLLM: true,
     values: [
-      "neutral",
-      "joking",
-      "dramatic",
-      "professional",
-      "casual",
-      "witty",
-      "poetic",
-      "technical",
-      "playful",
-      "expressive",
-      "quirky",
-      "straightforward",
-      "{custom_style_description}",
+      "steady_output",
+      "burst_active",
+      "early_productive",
+      "sporadic_updates",
     ],
+  },
+  personality_analysis: {
+    source: "extendedData.readmes",
+    extractor: "使用两阶段LLM分析README内容，提取人格特质和整体印象",
+    requiresLLM: true,
+    values: ["JSON格式: {traits: string[], overall: string}"],
   },
   active_hours: {
     source: "events.timestamp",
@@ -114,12 +111,16 @@ export const ANALYZER_MAP: AnalyzerConfigMap = {
   },
   tech_stack_list: {
     source: "extendedData.techStackAnalysis",
-    extractor: "使用LLM筛选技术栈列表，从已存储的技术栈分析结果中筛选出流行的核心技术栈",
+    extractor:
+      "使用LLM筛选技术栈列表，从已存储的技术栈分析结果中筛选出流行的核心技术栈",
     requiresLLM: true,
-    values: ['筛选后的核心技术栈名称数组，如 ["React", "TypeScript", "Node.js"]'],
+    values: [
+      '筛选后的核心技术栈名称数组，如 ["React", "TypeScript", "Node.js"]',
+    ],
   },
   open_source_contribution: {
-    source: "userData.totalStars, userData.publicRepos, userData.pullRequests, extendedData.commits",
+    source:
+      "userData.totalStars, userData.publicRepos, userData.pullRequests, extendedData.commits",
     extractor: "计算具体的开源贡献指标，提供量化的贡献数据",
     requiresLLM: false,
     values: [
@@ -155,4 +156,3 @@ export function getLLMItems(): AnalysisItemName[] {
 export function getAllItems(): AnalysisItemName[] {
   return Object.keys(ANALYZER_MAP) as AnalysisItemName[];
 }
-

@@ -104,7 +104,7 @@ type AnalysisItemName =
 | "star_to_follower_ratio"
 | "project_type"
 | "open_source_contribution"
-| "commit_sentiment"
+| "personality_analysis"
 | "tech_stack_list";
 
 // 分析项结果

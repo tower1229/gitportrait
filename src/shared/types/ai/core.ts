@@ -63,6 +63,8 @@ export interface AnalysisItem {
     dataCompleteness: number;
     /** 错误信息（如果有） */
     error?: string;
+    /** 额外元数据字段（用于特定分析项） */
+    [key: string]: unknown;
   };
 }
 

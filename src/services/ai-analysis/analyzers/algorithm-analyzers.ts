@@ -530,7 +530,7 @@ export const ALGORITHM_ANALYZERS: Record<
   project_type: analyzeProjectType,
   open_source_contribution: analyzeOpenSourceContribution,
   // LLM 分析项设为 null
-  commit_sentiment: null,
+  personality_analysis: null,
   tech_stack_list: null,
 };
 

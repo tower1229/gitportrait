@@ -18,7 +18,7 @@ const ITEM_LABELS: Record<string, { en: string; zh: string }> = {
   commit_density: { en: "Commit Density", zh: "提交密度" },
   commit_consistency: { en: "Commit Consistency", zh: "提交一致性" },
   commit_activity_type: { en: "Activity Type", zh: "活动类型" },
-  commit_sentiment: { en: "Commit Sentiment", zh: "提交情感" },
+  personality_analysis: { en: "Personality Analysis", zh: "人格分析" },
   active_hours: { en: "Active Hours", zh: "活跃时间" },
   weekend_dev: { en: "Weekend Dev", zh: "周末开发" },
   long_pause_gaps: { en: "Pause Gaps", zh: "间隔分析" },
@@ -42,8 +42,26 @@ function getItemLabel(name: string, locale: string): string {
 /**
  * 格式化分析值
  */
-function formatValue(value: string): string {
-  // 尝试解析 JSON 数组
+function formatValue(value: string, itemName: string): string {
+  // 特殊处理 personality_analysis
+  if (itemName === "personality_analysis") {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed && typeof parsed === "object" && parsed.traits && parsed.overall) {
+        // 格式化展示：traits 列表 + overall
+        const traitsList = Array.isArray(parsed.traits)
+          ? parsed.traits.map((t: string) => `• ${t}`).join("\n")
+          : "";
+        const overall = parsed.overall || "";
+        return traitsList + (traitsList && overall ? "\n\n" : "") + overall;
+      }
+    } catch {
+      // JSON 解析失败，返回原始值或默认提示
+      return value || "暂无数据";
+    }
+  }
+
+  // 其他项的处理逻辑（原有逻辑）
   try {
     const parsed = JSON.parse(value);
     if (Array.isArray(parsed)) {
@@ -58,9 +76,12 @@ function formatValue(value: string): string {
 export function AnalyzerResults({ items }: AnalyzerResultsProps) {
   const { t, i18n } = useTranslation();
 
+  // 过滤掉没有标签映射的项（如旧的 commit_sentiment）
+  const validItems = items.filter((item) => ITEM_LABELS[item.name] !== undefined);
+
   // 分组：算法分析 vs LLM 分析
-  const algorithmItems = items.filter((item) => !item.usedLLM);
-  const llmItems = items.filter((item) => item.usedLLM);
+  const algorithmItems = validItems.filter((item) => !item.usedLLM);
+  const llmItems = validItems.filter((item) => item.usedLLM);
 
   return (
     <div className="bg-base-200 rounded-lg p-4">
@@ -80,8 +101,8 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
                   <span className="text-xs text-base-content/50">
                     {getItemLabel(item.name, i18n.language)}
                   </span>
-                  <span className="font-medium text-base-content truncate" title={formatValue(item.value)}>
-                    {formatValue(item.value)}
+                  <span className="font-medium text-base-content truncate" title={formatValue(item.value, item.name)}>
+                    {formatValue(item.value, item.name)}
                   </span>
                 </div>
               ))}
@@ -105,8 +126,8 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
                   <span className="text-xs text-base-content/50 block">
                     {getItemLabel(item.name, i18n.language)}
                   </span>
-                  <span className="font-medium text-base-content">
-                    {formatValue(item.value)}
+                  <span className="font-medium text-base-content whitespace-pre-line">
+                    {formatValue(item.value, item.name)}
                   </span>
                 </div>
               ))}

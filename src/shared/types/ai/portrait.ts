@@ -344,6 +344,8 @@ export interface PortraitAnalyzerMetadata {
     totalCount: number;
     dataQuality: "excellent" | "good" | "fair" | "poor";
   };
+  /** 各项分析的处理时间（毫秒） */
+  itemTimings?: Record<string, number>;
 }
 
 /**
