@@ -22,7 +22,10 @@ import { errorResponse, HttpStatus, handleError } from "../utils/response";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { aiPortraits } from "../../services/db/schema";
-import type { PortraitStatusResponse } from "@/shared/types/ai/portrait";
+import type {
+  PortraitStatusResponse,
+  PortraitStatus,
+} from "@/shared/types/ai/portrait";
 
 // =================================================================
 // Helper Functions
@@ -214,7 +217,7 @@ portrait.get("/status", authMiddleware, async (c) => {
     const db = drizzle(c.env.DB);
 
     // First, try to find in-progress portraits (prioritize generating states)
-    const inProgressStatuses = [
+    const inProgressStatuses: PortraitStatus[] = [
       "generating_prompt",
       "ready_prompt",
       "generating_image",
@@ -243,7 +246,11 @@ portrait.get("/status", authMiddleware, async (c) => {
     let portrait = inProgressPortraits[0];
 
     // Check for timeout: if generating_prompt status persists for more than 5 minutes, mark as failed
-    if (portrait && portrait.status === "generating_prompt" && portrait.createdAt) {
+    if (
+      portrait &&
+      portrait.status === "generating_prompt" &&
+      portrait.createdAt
+    ) {
       const GENERATING_PROMPT_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
       const age = Date.now() - portrait.createdAt;
       if (age > GENERATING_PROMPT_TIMEOUT_MS) {
@@ -263,7 +270,8 @@ portrait.get("/status", authMiddleware, async (c) => {
           .where(eq(aiPortraits.id, portrait.id));
         // Update local portrait object
         portrait.status = "failed";
-        portrait.errorMessage = "Prompt generation timeout (exceeded 5 minutes)";
+        portrait.errorMessage =
+          "Prompt generation timeout (exceeded 5 minutes)";
       }
     }
 
@@ -277,6 +285,7 @@ portrait.get("/status", authMiddleware, async (c) => {
           tagline: aiPortraits.tagline,
           taglineZh: aiPortraits.taglineZh,
           errorMessage: aiPortraits.errorMessage,
+          createdAt: aiPortraits.createdAt,
         })
         .from(aiPortraits)
         .where(eq(aiPortraits.userId, user.id))
@@ -300,10 +309,10 @@ portrait.get("/status", authMiddleware, async (c) => {
     const response: PortraitStatusResponse = {
       portraitId: portrait.id,
       status: portrait.status || "not_generated",
-      imageUrl: portrait.imageUrl || null,
-      tagline: portrait.tagline || null,
-      taglineZh: portrait.taglineZh || null,
-      error: portrait.errorMessage || null,
+      imageUrl: portrait.imageUrl ?? undefined,
+      tagline: portrait.tagline ?? undefined,
+      taglineZh: portrait.taglineZh ?? undefined,
+      error: portrait.errorMessage ?? undefined,
       remainingQuota: remainingQuota,
     };
 
@@ -359,10 +368,10 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
     const response: PortraitStatusResponse = {
       portraitId: portrait.id,
       status: portrait.status || "not_generated",
-      imageUrl: portrait.imageUrl || null,
-      tagline: portrait.tagline || null,
-      taglineZh: portrait.taglineZh || null,
-      error: portrait.errorMessage || null,
+      imageUrl: portrait.imageUrl ?? undefined,
+      tagline: portrait.tagline ?? undefined,
+      taglineZh: portrait.taglineZh ?? undefined,
+      error: portrait.errorMessage ?? undefined,
       remainingQuota: remainingQuota,
     };
 
@@ -416,7 +425,6 @@ portrait.get("/quota", authMiddleware, async (c) => {
     return handleError(c, error, "Failed to get quota info");
   }
 });
-
 
 /**
  * GET /api/ai/portrait/detail/:id (PRD-08)
@@ -531,19 +539,34 @@ portrait.get("/view/:id", authMiddleware, async (c) => {
       const url = new URL(portrait.imageUrl);
       r2Key = url.pathname.substring(1); // Remove leading slash
     } catch (error) {
-      console.error("[Portrait API] Invalid imageUrl format:", portrait.imageUrl);
-      return errorResponse(c, HttpStatus.BAD_REQUEST, "Invalid image URL format");
+      console.error(
+        "[Portrait API] Invalid imageUrl format:",
+        portrait.imageUrl
+      );
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Invalid image URL format"
+      );
     }
 
     // Get image directly from R2 bucket
     if (!c.env.R2) {
-      return errorResponse(c, HttpStatus.SERVICE_UNAVAILABLE, "R2 bucket not configured");
+      return errorResponse(
+        c,
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "R2 bucket not configured"
+      );
     }
 
     const object = await c.env.R2.get(r2Key);
     if (!object) {
       console.error(`[Portrait API] R2 object not found: ${r2Key}`);
-      return errorResponse(c, HttpStatus.NOT_FOUND, "Image not found in storage");
+      return errorResponse(
+        c,
+        HttpStatus.NOT_FOUND,
+        "Image not found in storage"
+      );
     }
 
     const contentType = object.httpMetadata?.contentType || "image/png";
@@ -599,19 +622,34 @@ portrait.get("/download/:id", authMiddleware, async (c) => {
       const url = new URL(portrait.imageUrl);
       r2Key = url.pathname.substring(1); // Remove leading slash
     } catch (error) {
-      console.error("[Portrait API] Invalid imageUrl format:", portrait.imageUrl);
-      return errorResponse(c, HttpStatus.BAD_REQUEST, "Invalid image URL format");
+      console.error(
+        "[Portrait API] Invalid imageUrl format:",
+        portrait.imageUrl
+      );
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Invalid image URL format"
+      );
     }
 
     // Get image directly from R2 bucket
     if (!c.env.R2) {
-      return errorResponse(c, HttpStatus.SERVICE_UNAVAILABLE, "R2 bucket not configured");
+      return errorResponse(
+        c,
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "R2 bucket not configured"
+      );
     }
 
     const object = await c.env.R2.get(r2Key);
     if (!object) {
       console.error(`[Portrait API] R2 object not found: ${r2Key}`);
-      return errorResponse(c, HttpStatus.NOT_FOUND, "Image not found in storage");
+      return errorResponse(
+        c,
+        HttpStatus.NOT_FOUND,
+        "Image not found in storage"
+      );
     }
 
     const contentType = object.httpMetadata?.contentType || "image/png";

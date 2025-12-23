@@ -219,7 +219,9 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   // Track if we've already triggered stage 2 (image generation) for ready_prompt status
   const [hasTriggeredStage2, setHasTriggeredStage2] = useState(false);
   // Track when ready_prompt status was first detected (for timeout detection)
-  const [readyPromptDetectedAt, setReadyPromptDetectedAt] = useState<number | null>(null);
+  const [readyPromptDetectedAt, setReadyPromptDetectedAt] = useState<
+    number | null
+  >(null);
   // Ref to store generateImage function to avoid circular dependency in useEffect
   const generateImageRef = useRef<
     | ((request: {
@@ -258,7 +260,9 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     if (timeRangeFilter !== "all") {
       params.set("timeRange", timeRangeFilter);
     }
-    return `/api/ai/portrait/history${params.toString() ? `?${params.toString()}` : ""}`;
+    return `/api/ai/portrait/history${
+      params.toString() ? `?${params.toString()}` : ""
+    }`;
   }, [enabled, fetchHistory, statusFilter, timeRangeFilter]);
 
   // Debug: Log key changes
@@ -449,8 +453,13 @@ export function usePortrait(options: UsePortraitOptions = {}) {
               );
               // Check if it's a 429 error (concurrent generation) - reset to allow retry
               const errorMessage =
-                err instanceof Error ? err.message : "Failed to start image generation";
-              if (errorMessage.includes("concurrent") || errorMessage.includes("429")) {
+                err instanceof Error
+                  ? err.message
+                  : "Failed to start image generation";
+              if (
+                errorMessage.includes("concurrent") ||
+                errorMessage.includes("429")
+              ) {
                 // Lock conflict - reset hasTriggeredStage2 to allow retry after a delay
                 console.log(
                   "[usePortrait] Lock conflict detected, will retry on next poll"

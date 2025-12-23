@@ -7,6 +7,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { relations } from "drizzle-orm";
 import { sql } from "drizzle-orm";
+import type { PortraitStatus } from "../../shared/types/ai/portrait";
 
 // 用户表 - Better Auth 兼容
 export const users = sqliteTable("users", {
@@ -746,9 +747,7 @@ export const aiAnalyses = sqliteTable("ai_analyses", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   // Status tracking
-  status: text("status")
-    .notNull()
-    .default("idle"), // idle|generating|analyzer|insight|gaze|writer|done|failed
+  status: text("status").notNull().default("idle"), // idle|generating|analyzer|insight|gaze|writer|done|failed
   stage: text("stage"), // Current stage: analyzer|insight|gaze|writer
   // Analysis results (4-stage pipeline output)
   analyzerOutput: text("analyzer_output"), // JSON: Array of AnalysisItem
@@ -806,8 +805,11 @@ export const aiPortraits = sqliteTable("ai_portraits", {
   // Image generation status only (no analysis status)
   status: text("status")
     .notNull()
-    .default("not_generated"), // not_generated|ready_prompt|generating_prompt|generating_image|uploading|done|failed
-  imageStatus: text("image_status").default("not_generated"), // Alias for status, kept for backward compatibility
+    .default("not_generated")
+    .$type<PortraitStatus>(), // not_generated|ready_prompt|generating_prompt|generating_image|uploading|done|failed
+  imageStatus: text("image_status")
+    .default("not_generated")
+    .$type<PortraitStatus>(), // Alias for status, kept for backward compatibility
   errorMessage: text("error_message"),
   // Timestamps
   createdAt: integer("created_at")
