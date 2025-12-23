@@ -6,7 +6,7 @@
  *
  * Flow:
  * 1. Check quota + acquire distributed lock
- * 2. Get AI analysis data (finalText, portraitText, etc.)
+ * 2. Get AI analysis data (finalText, insightText, etc.)
  * 3. Generate image prompt via LLM (Prompt Generator)
  * 4. Update status to generating_image
  * 5. Call Image API (via OpenRouter or AI Gateway)
@@ -463,7 +463,6 @@ export class PortraitImageService {
           `userId: ${userId}, ` +
           `locale: ${locale}, ` +
           `finalText length: ${portrait.finalText?.length || 0}, ` +
-          `portraitText: ${portrait.portraitText ? "present" : "null"}, ` +
           `insightText: ${portrait.insightText ? "present" : "null"}, ` +
           `analyzerOutput type: ${typeof portrait.analyzerOutput}, ` +
           `analyzerOutput length: ${
@@ -477,7 +476,6 @@ export class PortraitImageService {
 
       const analysisData: PortraitAnalysisData = {
         finalText: portrait.finalText,
-        portraitText: portrait.portraitText || undefined,
         insightText: portrait.insightText || undefined,
         analyzerOutput: portrait.analyzerOutput || undefined,
       };

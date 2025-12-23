@@ -4,7 +4,7 @@
  * 基于 AI Portrait 分析数据动态生成高质量生图 Prompt。
  *
  * Flow:
- * 1. 输入 AI 分析数据（finalText, portraitText, insightText, analyzerOutput）
+ * 1. 输入 AI 分析数据（finalText, insightText, analyzerOutput）
  * 2. 调用 openai/gpt-5-nano 模型构造结构化生图 prompt
  * 3. 输出符合 Gemini 生图模型要求的 prompt
  */
@@ -27,8 +27,6 @@ import { LLMClientFactory, LLMClientError } from "../llm-clients/clients";
 export interface PortraitAnalysisData {
   /** 优化后的最终文案 */
   finalText: string;
-  /** 凝视画像文本 */
-  portraitText?: string;
   /** 洞见分析文本 */
   insightText?: string;
   /** 12项分析结果 (JSON string or parsed array) */
@@ -115,7 +113,7 @@ export class PortraitPromptGenerator {
     );
 
     // 第一步：使用简化的 prompt 获取电影和角色信息（JSON 格式）
-    const userPrompt = this.buildUserPrompt(data);
+    const userPrompt = this.buildUserPrompt(data, locale);
     const messages: ChatMessage[] = [{ role: "user", content: userPrompt }];
 
     try {
@@ -255,7 +253,10 @@ export class PortraitPromptGenerator {
   /**
    * 构建 User Prompt
    */
-  private buildUserPrompt(data: PortraitAnalysisData): string {
+  private buildUserPrompt(
+    data: PortraitAnalysisData,
+    locale: "en" | "zh" = "zh"
+  ): string {
     const parts: string[] = [];
 
     parts.push(
@@ -283,7 +284,11 @@ export class PortraitPromptGenerator {
 
     parts.push(`\n-----------------\n`);
 
-    parts.push(`直接输出填充之后的 json 数据，不要有任何前缀说明，使用中文`);
+    // 根据语言配置替换"使用中文"为"使用英文"
+    const languageInstruction = locale === "en" ? "使用英文" : "使用中文";
+    parts.push(
+      `直接输出填充之后的 json 数据，不要有任何前缀说明，${languageInstruction}`
+    );
 
     return parts.join("\n");
   }
