@@ -2,7 +2,6 @@ import { useParams, Link } from "react-router-dom";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import { apiGet } from "@/lib/api-client";
 import Loading from "../components/loading";
-import { GenerateMineButton } from "../components/auth/GenerateMineButton";
 
 // Types
 interface SharedCardResponse {
@@ -278,7 +277,6 @@ export function SharedCard() {
           <span className="text-sm text-base-content/70 hidden sm:inline">
             Create your own GitPortrait card
           </span>
-          <GenerateMineButton variant="primary" size="sm" />
         </div>
       </div>
     </>

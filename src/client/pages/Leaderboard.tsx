@@ -7,8 +7,6 @@ import { Suspense, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "@/lib/api-client";
 import { LeaderboardSkeleton } from "../components/leaderboard/LeaderboardSkeleton";
-import { CheckMyRankButton } from "../components/leaderboard/CheckMyRankButton";
-import { GenerateMineButton } from "../components/auth/GenerateMineButton";
 
 // Leaderboard data types
 interface LeaderboardEntry {
@@ -121,10 +119,6 @@ function LeaderboardList() {
         <div className="alert alert-warning mb-4">
           <span>{error}</span>
         </div>
-        {/* CTA still visible on error per PRD */}
-        <div className="flex justify-center gap-4">
-          <GenerateMineButton variant="primary" />
-        </div>
       </div>
     );
   }
@@ -134,10 +128,6 @@ function LeaderboardList() {
       <div className="p-8">
         <div className="text-center text-neutral-content mb-4">
           {t("leaderboard.empty", "No rankings available yet. Be the first!")}
-        </div>
-        {/* CTA still visible on empty per PRD */}
-        <div className="flex justify-center gap-4">
-          <GenerateMineButton variant="primary" />
         </div>
       </div>
     );
@@ -207,11 +197,6 @@ export default function LeaderboardPage() {
             )}
           </p>
 
-          {/* PRD-03: CTA Buttons - always visible */}
-          <div className="flex flex-wrap justify-center gap-4 mb-8">
-            <CheckMyRankButton />
-            <GenerateMineButton variant="outline" size="md" />
-          </div>
 
           {/* Stats Preview */}
           <div className="flex justify-center items-center gap-8 text-sm text-base-content/70">

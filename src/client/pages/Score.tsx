@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
@@ -17,6 +18,7 @@ import type { CompleteUserResponse } from "@/types";
 export default function ScorePage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { settings } = useSettings();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [data, setData] = useState<CompleteUserResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -112,8 +114,14 @@ export default function ScorePage() {
           {/* Dimension Template Score Display (from git-card?template=dimension) */}
           <GradeSection
             multiDimensionScore={data.multiDimensionScore}
-            className="mb-12"
+            className="mb-4"
           />
+          {/* Leaderboard Entry Button */}
+          <div className="mb-12">
+            <Link to="/leaderboard" className="btn btn-sm btn-outline btn-primary">
+              {t("cta.viewRankings", "View Rankings")}
+            </Link>
+          </div>
           {/* Data Version Annotation - PRD: GitHub数据版本管理与配额体系 */}
           <div className="text-center mb-4">
             <p className="text-xs text-base-content/50">

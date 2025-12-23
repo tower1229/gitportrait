@@ -2,7 +2,6 @@
  * Leaderboard components barrel export
  */
 
-export { CheckMyRankButton } from "./CheckMyRankButton";
 export { CurrentUserRank } from "./CurrentUserRank";
 export { LeaderboardClient } from "./LeaderboardClient";
 export { LeaderboardClientWrapper } from "./LeaderboardClientWrapper";

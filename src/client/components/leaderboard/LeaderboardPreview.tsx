@@ -8,7 +8,6 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { fetcher, swrConfigs } from "@/lib/swr-config";
-import { CheckMyRankButton } from "./CheckMyRankButton";
 
 /** PRD-03 API response format */
 interface LeaderboardPreviewItem {
@@ -130,7 +129,6 @@ export function LeaderboardPreview() {
             {t("leaderboard.cta.viewLeaderboard", "View Leaderboard")}
             <ArrowRight className="ml-2 h-4 w-4" />
           </Link>
-          <CheckMyRankButton />
         </div>
       </div>
     </section>

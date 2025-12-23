@@ -40,11 +40,6 @@ const PUBLIC_NAV_LINKS: NavLink[] = [
     labelKey: "nav.insights",
     fallback: "Git Insights",
   },
-  {
-    href: "/leaderboard",
-    labelKey: "nav.leaderboard",
-    fallback: "Leaderboard",
-  },
 ];
 
 const languageConfig: Record<
