@@ -24,12 +24,24 @@ export function Subscription() {
 
   const isPaid = isPro || isPremium;
 
-  const proMonthly = plans.find(
-    (p) => normalizePlanId(p.id) === "pro" && p.interval === "month"
-  );
-  const proYearly = plans.find(
-    (p) => normalizePlanId(p.id) === "pro" && p.interval === "year"
-  );
+  // Prioritize plans with stripePriceId (valid Stripe plans)
+  const proMonthly = plans
+    .filter((p) => normalizePlanId(p.id) === "pro" && p.interval === "month")
+    .sort((a, b) => {
+      // Plans with stripePriceId come first
+      if (a.stripePriceId && !b.stripePriceId) return -1;
+      if (!a.stripePriceId && b.stripePriceId) return 1;
+      return 0;
+    })[0];
+
+  const proYearly = plans
+    .filter((p) => normalizePlanId(p.id) === "pro" && p.interval === "year")
+    .sort((a, b) => {
+      // Plans with stripePriceId come first
+      if (a.stripePriceId && !b.stripePriceId) return -1;
+      if (!a.stripePriceId && b.stripePriceId) return 1;
+      return 0;
+    })[0];
 
   const displayedProPlan = billingInterval === "year" ? proYearly : proMonthly;
   const displayedProPrice = displayedProPlan?.price ?? (billingInterval === "year" ? 3600 : 900);

@@ -15,9 +15,12 @@ subscription.get("/plans", async (c) => {
       c.env.STRIPE_SECRET_KEY
     );
 
-    const plans = await subscriptionService.getPlans();
+    let plans = await subscriptionService.getPlans();
 
-    // If no plans in database, return default plans (prices in cents)
+    // Filter out plans without stripePriceId (legacy/invalid plans)
+    plans = plans.filter((plan) => plan.stripePriceId != null);
+
+    // If no valid plans in database, return default plans (prices in cents)
     if (!plans.length) {
       return c.json({
         success: true,
