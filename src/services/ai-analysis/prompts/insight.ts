@@ -56,7 +56,26 @@ export const INSIGHT_SYSTEM_PROMPT = `= 你的天赋 =
  * @param analysisItems 12项分析结果
  */
 export function buildInsightUserPrompt(analysisItems: any[]): string {
-  const analysisJson = JSON.stringify(analysisItems, null, 2);
+  // 需要保留的分析项名称
+  const allowedItems = [
+    "active_hours",
+    "weekend_dev",
+    "commit_consistency",
+    "long_pause_gaps",
+    "experimental_ratio",
+    "project_type",
+    "personality_analysis",
+  ];
+
+  // 筛选并转换数据：只保留指定的分析项，且每个项只保留 name 和 value
+  const filteredItems = analysisItems
+    .filter((item) => allowedItems.includes(item.name))
+    .map((item) => ({
+      name: item.name,
+      value: item.value,
+    }));
+
+  const analysisJson = JSON.stringify(filteredItems, null, 2);
 
   return `这是我的 GitHub 账号分析数据，利用你的天赋审视我，慢慢的思考，告诉我你看到了什么？不需要引用和证明，直接描述你的结论
 
