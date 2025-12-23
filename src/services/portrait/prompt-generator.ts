@@ -82,6 +82,7 @@ const PROMPT_GENERATION_TIMEOUT_MS = 25000; // 25秒超时，确保在 IoContext
 const MIN_FINAL_TEXT_LENGTH = 10; // 最小长度：至少需要一些有意义的内容
 const MAX_FINAL_TEXT_LENGTH = 10000; // 最大长度：防止过长的输入导致问题
 const MAX_INSIGHT_TEXT_LENGTH = 5000; // 最大长度：insightText 应该相对简短
+const TEMPLERATURE = 0.6; // 温度：0.6 比 0.7 更保守，更符合生成 JSON 的场景
 
 // =================================================================
 // Prompt Generator
@@ -104,6 +105,7 @@ export class PortraitPromptGenerator {
     this.model = DEFAULT_MODEL;
     this.temperature = config.temperature ?? DEFAULT_TEMPERATURE;
     this.maxTokens = config.maxTokens ?? DEFAULT_MAX_TOKENS;
+    this.temperature = TEMPLERATURE;
   }
 
   /**
@@ -216,22 +218,18 @@ export class PortraitPromptGenerator {
       }
 
       // 解析 JSON 响应
-      let movieRoleData: { movie: string; role: string; description: string };
+      let movieRoleData: { work: string; role: string };
       try {
         // 尝试提取 JSON（可能包含 markdown 代码块或其他格式）
         const jsonMatch = rawContent.match(
-          /\{[\s\S]*"movie"[\s\S]*"role"[\s\S]*"description"[\s\S]*\}/
+          /\{[\s\S]*"work"[\s\S]*"role"[\s\S]*\}/
         );
         const jsonText = jsonMatch ? jsonMatch[0] : rawContent;
         movieRoleData = JSON.parse(jsonText);
 
-        if (
-          !movieRoleData.movie ||
-          !movieRoleData.role ||
-          !movieRoleData.description
-        ) {
+        if (!movieRoleData.work || !movieRoleData.role) {
           throw new Error(
-            "JSON response missing required fields: movie or role or description"
+            "JSON response missing required fields: work or role"
           );
         }
       } catch (parseError) {
@@ -249,9 +247,8 @@ export class PortraitPromptGenerator {
 
       // 第二步：在代码中填充最终的 prompt 模板
       const generatedPrompt = this.buildFinalPrompt(
-        movieRoleData.movie,
+        movieRoleData.work,
         movieRoleData.role,
-        movieRoleData.description,
         locale
       );
 
@@ -262,7 +259,7 @@ export class PortraitPromptGenerator {
       console.log(
         `[PromptGenerator] Prompt generated successfully in ${processingTime}ms, ` +
           `tokens: ${totalTokens}, ` +
-          `movie="${movieRoleData.movie}", role="${movieRoleData.role}", ` +
+          `work="${movieRoleData.work}", role="${movieRoleData.role}", ` +
           `prompt_length=${generatedPrompt.length}`
       );
 
@@ -475,12 +472,11 @@ export class PortraitPromptGenerator {
     locale: "en" | "zh" = "zh"
   ): string {
     const parts: string[] = [];
-
+    const languageInstruction = locale === "en" ? "英文" : "中文";
     parts.push(
-      `分析下面这份对一个开发者的 GitHub 行为数据的洞察结果，利用你的知识库检索与该开发者有相似之处的电影/小说角色，并输出电影/小说名称、角色名称、一句原著中关于该角色的经典描写或台词，以json格式输出。`
+      `任务：
+根据人物洞察标签，从文学或影视作品中类比一个气质最接近的角色。`
     );
-
-    parts.push(`\n-------------\n`);
 
     // 洞察（只有当 insightText 存在且非空时才包含）
     if (data.insightText && data.insightText.trim().length > 0) {
@@ -489,24 +485,19 @@ export class PortraitPromptGenerator {
       parts.push(`\n`);
     }
 
-    parts.push(`--------------\n`);
-
-    // JSON 输出模板
-    parts.push(`【json 输出模板】`);
-    parts.push(`{
-  "movie": "电影名称",
-  "role": "角色名称",
-  "description":"经典描述或台词"
+    parts.push(`类比原则】
+关注人物气质、价值观与行为节奏
+可跨时代、跨职业
+优先选择具象征意义的角色
+【输出要求】
+仅 1 个角色
+${languageInstruction}
+仅允许以下 JSON 结构：
+不得输出任何前缀或说明：
+{
+"work": "",
+"role": ""
 }`);
-
-    parts.push(`\n-----------------\n`);
-
-    // 根据语言配置替换"使用中文"为"使用英文"
-    const languageInstruction = locale === "en" ? "使用英文" : "使用中文";
-    parts.push(
-      `直接输出填充之后的 json 数据，不要有任何前缀说明，${languageInstruction}`
-    );
-
     return parts.join("\n");
   }
 
@@ -514,21 +505,20 @@ export class PortraitPromptGenerator {
    * 构建最终的生图 Prompt
    */
   private buildFinalPrompt(
-    movie: string,
+    work: string,
     role: string,
-    description: string,
     locale: "en" | "zh" = "zh"
   ): string {
     const textInstruction =
       locale === "zh" ? "请生成中文文字" : "Please generate text in English";
 
-    return `请为电影/小说《${movie}》中的著名角色【${role}】设计一张高品质的3D 竖版海报，需要先检索电影/小说信息和著名的片段场景。
+    return `请为电影/小说《${work}》中的著名角色【${role}】设计一张高品质的3D 竖版海报，需要先检索电影/小说信息和著名的片段场景。
 
 首先，请利用你的知识库检索这个电影的内容，找出一个包含目标角色的最具代表性的名场面或核心地点。在画面中央，将这个场景构建为一个精致的轴侧视角3D微缩模型。风格要采用梦工厂动画那种细腻、柔和的渲染风格。你需要还原当时的建筑细节、人物动态以及环境氛围，无论是暴风雨还是宁静的午后，都要自然地融合在模型的光影里。
 
 关于背景，不要使用简单的纯白底。请在模型周围营造一种带有淡淡水墨晕染和流动光雾的虚空环境，色调雅致，让画面看起来有呼吸感和纵深感，衬托出中央模型的珍贵。
 
-最后是底部的排版，${textInstruction}。居中写上角色名称【${role}】，字体要有与原著风格匹配的设计感。在名称下方，排版描述或台词【${description}】，字体使用优雅的衬线体。整体布局要像一个高级的博物馆藏品铭牌那样精致平衡。
+最后是底部的排版，${textInstruction}。居中写上角色名称【${role}】，字体要有与原著风格匹配的设计感。在名称下方，排版作品名称【${work}】，字体使用优雅的衬线体。整体布局要像一个高级的博物馆藏品铭牌那样精致平衡。
 
 直接输出图片，不要有任何前置说明`;
   }
