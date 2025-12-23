@@ -293,8 +293,8 @@ export async function analyzePersonality(
   }
 
   // 第一阶段：线索提取（使用 Claude 3.5 Sonnet）
-  const clues: string[] = [];
-  for (const readme of readmes) {
+  // 并行处理所有 README，提高执行效率
+  const cluePromises = readmes.map(async (readme) => {
     try {
       const prompt = buildPersonalityAnalysisPrompt(readme);
       const response = await client.chat({
@@ -307,13 +307,17 @@ export async function analyzePersonality(
       const readmeClues = parsePersonalityCluesResponse(
         response.choices[0]?.message?.content || ""
       );
-      clues.push(...readmeClues);
+      return readmeClues;
     } catch (error) {
       console.error("Failed to extract clues from README:", error);
-      // 继续处理其他 README
-      continue;
+      // 返回空数组，不影响其他 README 的处理
+      return [];
     }
-  }
+  });
+
+  // 等待所有 README 分析完成
+  const clueArrays = await Promise.all(cluePromises);
+  const clues = clueArrays.flat();
 
   // 如果第一阶段没有提取到线索，返回默认结果
   if (clues.length === 0) {

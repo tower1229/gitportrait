@@ -52,8 +52,8 @@ export function AnalysisHeader({
         )}
       </div>
 
-      {/* Regenerate button (Pro only) */}
-      {isPro && onRegenerate && (
+      {/* Regenerate button */}
+      {onRegenerate && (
         <button
           className="btn btn-outline btn-sm"
           onClick={onRegenerate}
