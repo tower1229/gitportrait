@@ -4,8 +4,8 @@
  * 基于 AI Portrait 分析数据动态生成高质量生图 Prompt。
  *
  * Flow:
- * 1. 输入 AI 分析数据（insightText, analyzerOutput）
- * 2. 调用 openai/gpt-4.1-mini 模型构造结构化生图 prompt
+ * 1. 输入 AI 分析数据（portraitText, analyzerOutput）
+ * 2. 调用 openai/gpt-4o 模型构造结构化生图 prompt
  * 3. 输出符合 Gemini 生图模型要求的 prompt
  */
 
@@ -25,8 +25,8 @@ import { LLMClientFactory, LLMClientError } from "../llm-clients/clients";
  * AI 分析数据输入
  */
 export interface PortraitAnalysisData {
-  /** 洞见分析文本 */
-  insightText?: string;
+  /** 凝视画像文本 */
+  portraitText?: string;
   /** 12项分析结果 (JSON string or parsed array) */
   analyzerOutput?: string | AnalysisItem[];
 }
@@ -59,7 +59,7 @@ export interface PromptGenerationResult {
 export interface PromptGeneratorConfig {
   /** LLM 配置 */
   llmConfig: AIBriefConfig;
-  /** 模型（已强制使用 openai/gpt-4.1-mini，此参数将被忽略） */
+  /** 模型（已强制使用 openai/gpt-4o，此参数将被忽略） */
   model?: string;
   /** Temperature（默认 0.7） */
   temperature?: number;
@@ -71,7 +71,7 @@ export interface PromptGeneratorConfig {
 // Constants
 // =================================================================
 
-const DEFAULT_MODEL = "openai/gpt-4.1-mini";
+const DEFAULT_MODEL = "openai/gpt-4o";
 const DEFAULT_TEMPERATURE = 0.7;
 const DEFAULT_MAX_TOKENS = 512; // 优化：只需要返回 JSON，减少 token 数量以加快响应速度
 const PROMPT_GENERATION_TIMEOUT_MS = 25000; // 25秒超时，确保在 IoContext 30秒超时之前完成或失败
@@ -97,7 +97,6 @@ export class PortraitPromptGenerator {
 
   constructor(config: PromptGeneratorConfig) {
     this.config = config;
-    // 强制使用 gpt5-nano 模型
     this.model = DEFAULT_MODEL;
     this.temperature = config.temperature ?? DEFAULT_TEMPERATURE;
     this.maxTokens = config.maxTokens ?? DEFAULT_MAX_TOKENS;
@@ -121,7 +120,18 @@ export class PortraitPromptGenerator {
 
     // 第一步：使用简化的 prompt 获取电影和角色信息（JSON 格式）
     const userPrompt = this.buildUserPrompt(data, locale);
-    const messages: ChatMessage[] = [{ role: "user", content: userPrompt }];
+    const messages: ChatMessage[] = [
+      {
+        role: "system",
+        content: `你擅长从人物内在结构出发，
+将现实中的人格画像，
+类比到电影或小说中的具体角色。
+你优先选择最具代表性的单一角色，
+而不是罗列多个相似选项。
+`,
+      },
+      { role: "user", content: userPrompt },
+    ];
 
     // 创建超时控制器，确保在 IoContext 30秒超时之前完成
     const timeoutController = new AbortController();
@@ -309,27 +319,27 @@ export class PortraitPromptGenerator {
    * 在调用 LLM 之前验证输入数据的有效性和完整性
    */
   private validateInputData(data: PortraitAnalysisData): void {
-    // 验证 insightText（可选字段）
-    if (data.insightText !== undefined && data.insightText !== null) {
-      if (typeof data.insightText !== "string") {
+    // 验证 portraitText（可选字段）
+    if (data.portraitText !== undefined && data.portraitText !== null) {
+      if (typeof data.portraitText !== "string") {
         throw new LLMClientError(
-          "insightText must be a string if provided",
+          "portraitText must be a string if provided",
           this.config.llmConfig.llm.provider,
           "validation_failed",
           false
         );
       }
 
-      const trimmedInsightText = data.insightText.trim();
-      if (trimmedInsightText.length === 0) {
-        // 如果 insightText 为空字符串，记录警告但不修改原始数据
-        // buildUserPrompt 会检查 data.insightText 是否存在且非空
+      const trimmedPortraitText = data.portraitText.trim();
+      if (trimmedPortraitText.length === 0) {
+        // 如果 portraitText 为空字符串，记录警告但不修改原始数据
+        // buildUserPrompt 会检查 data.portraitText 是否存在且非空
         console.warn(
-          "[PromptGenerator] insightText is empty, it will be ignored in prompt generation"
+          "[PromptGenerator] portraitText is empty, it will be ignored in prompt generation"
         );
-      } else if (trimmedInsightText.length > MAX_INSIGHT_TEXT_LENGTH) {
+      } else if (trimmedPortraitText.length > MAX_INSIGHT_TEXT_LENGTH) {
         console.warn(
-          `[PromptGenerator] insightText is very long (${trimmedInsightText.length} characters), ` +
+          `[PromptGenerator] portraitText is very long (${trimmedPortraitText.length} characters), ` +
             `may cause issues. Maximum recommended: ${MAX_INSIGHT_TEXT_LENGTH}`
         );
         // 不抛出错误，只记录警告，允许继续处理
@@ -413,9 +423,9 @@ export class PortraitPromptGenerator {
 
     console.log(
       `[PromptGenerator] Input data validation passed: ` +
-        `insightText: ${
-          data.insightText
-            ? `present (${data.insightText.trim().length} chars)`
+        `portraitText: ${
+          data.portraitText
+            ? `present (${data.portraitText.trim().length} chars)`
             : "not provided"
         }, ` +
         `analyzerOutput: ${data.analyzerOutput ? "present" : "not provided"}`
@@ -432,30 +442,30 @@ export class PortraitPromptGenerator {
     const parts: string[] = [];
     const languageInstruction = locale === "en" ? "英文" : "中文";
     parts.push(
-      `任务：
-根据人物洞察标签，从文学或影视作品中类比一个气质最接近的角色。`
+      `下面是一份对某位开发者的凝视画像。
+
+请完成一件事：
+联想【一个】电影或小说角色，并输出 JSON，格式如下：
+{
+  "work": "",
+  "role": ""
+}
+
+要求：
+- 不是表层相似（职业、情节）
+- 只基于内在动机、冲突和气质
+- 不要列出多个候选
+- 使用${languageInstruction}输出
+
+凝视画像如下：
+`
     );
 
-    // 洞察（只有当 insightText 存在且非空时才包含）
-    if (data.insightText && data.insightText.trim().length > 0) {
-      parts.push(`【洞察】`);
-      parts.push(data.insightText.trim());
-      parts.push(`\n`);
+    // 凝视画像（只有当 portraitText 存在且非空时才包含）
+    if (data.portraitText && data.portraitText.trim().length > 0) {
+      parts.push(data.portraitText.trim());
     }
 
-    parts.push(`类比原则】
-关注人物气质、价值观与行为节奏
-可跨时代、跨职业
-优先选择具象征意义的角色
-【输出要求】
-仅 1 个角色
-${languageInstruction}
-仅允许以下 JSON 结构：
-不得输出任何前缀或说明：
-{
-"work": "",
-"role": ""
-}`);
     return parts.join("\n");
   }
 

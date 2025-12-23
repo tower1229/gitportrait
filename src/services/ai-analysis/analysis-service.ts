@@ -510,6 +510,52 @@ export class AnalysisService {
   }
 
   /**
+   * 删除指定的分析记录
+   */
+  async deleteAnalysis(
+    userId: string,
+    analysisId: string
+  ): Promise<boolean> {
+    console.log(
+      `[AnalysisService] deleteAnalysis called for user: ${userId}, analysisId: ${analysisId}`
+    );
+
+    // 先查询记录是否存在且属于该用户
+    const existing = await this.db
+      .select({ id: aiAnalyses.id })
+      .from(aiAnalyses)
+      .where(
+        and(
+          eq(aiAnalyses.id, analysisId),
+          eq(aiAnalyses.userId, userId)
+        )
+      )
+      .limit(1);
+
+    if (existing.length === 0) {
+      console.log(
+        `[AnalysisService] Analysis ${analysisId} not found or not owned by user ${userId}`
+      );
+      return false;
+    }
+
+    // 删除记录
+    await this.db
+      .delete(aiAnalyses)
+      .where(
+        and(
+          eq(aiAnalyses.id, analysisId),
+          eq(aiAnalyses.userId, userId)
+        )
+      );
+
+    console.log(
+      `[AnalysisService] Analysis ${analysisId} deleted successfully for user ${userId}`
+    );
+    return true;
+  }
+
+  /**
    * 运行 Pipeline
    */
   private async runPipeline(

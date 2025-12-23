@@ -460,7 +460,7 @@ export class PortraitImageService {
         `[PortraitImageService] Starting prompt generation (stage 1) for portrait: ${portrait.id}, ` +
           `userId: ${userId}, ` +
           `locale: ${locale}, ` +
-          `insightText: ${portrait.insightText ? "present" : "null"}, ` +
+          `portraitText: ${portrait.portraitText ? "present" : "null"}, ` +
           `analyzerOutput type: ${typeof portrait.analyzerOutput}, ` +
           `analyzerOutput length: ${
             portrait.analyzerOutput
@@ -472,7 +472,7 @@ export class PortraitImageService {
       );
 
       const analysisData: PortraitAnalysisData = {
-        insightText: portrait.insightText || undefined,
+        portraitText: portrait.portraitText || undefined,
         analyzerOutput: portrait.analyzerOutput || undefined,
       };
 
