@@ -178,18 +178,22 @@ export class PortraitPromptGenerator {
       }
 
       // 解析 JSON 响应
-      let movieRoleData: { movie: string; role: string };
+      let movieRoleData: { movie: string; role: string; description: string };
       try {
         // 尝试提取 JSON（可能包含 markdown 代码块或其他格式）
         const jsonMatch = rawContent.match(
-          /\{[\s\S]*"movie"[\s\S]*"role"[\s\S]*\}/
+          /\{[\s\S]*"movie"[\s\S]*"role"[\s\S]*"description"[\s\S]*\}/
         );
         const jsonText = jsonMatch ? jsonMatch[0] : rawContent;
         movieRoleData = JSON.parse(jsonText);
 
-        if (!movieRoleData.movie || !movieRoleData.role) {
+        if (
+          !movieRoleData.movie ||
+          !movieRoleData.role ||
+          !movieRoleData.description
+        ) {
           throw new Error(
-            "JSON response missing required fields: movie or role"
+            "JSON response missing required fields: movie or role or description"
           );
         }
       } catch (parseError) {
@@ -209,6 +213,7 @@ export class PortraitPromptGenerator {
       const generatedPrompt = this.buildFinalPrompt(
         movieRoleData.movie,
         movieRoleData.role,
+        movieRoleData.description,
         locale
       );
 
@@ -260,7 +265,7 @@ export class PortraitPromptGenerator {
     const parts: string[] = [];
 
     parts.push(
-      `分析下面这份对一个开发者的 GitHub 行为数据的洞察结果，利用你的知识库检索与该开发者有相似之处的影视剧/小说角色，并输出电影/小说名称、角色名称、一句原著中关于该角色的经典描写或台词，以json格式输出。`
+      `分析下面这份对一个开发者的 GitHub 行为数据的洞察结果，利用你的知识库检索与该开发者有相似之处的电影/小说角色，并输出电影/小说名称、角色名称、一句原著中关于该角色的经典描写或台词，以json格式输出。`
     );
 
     parts.push(`\n-------------\n`);
@@ -299,66 +304,19 @@ export class PortraitPromptGenerator {
   private buildFinalPrompt(
     movie: string,
     role: string,
+    description: string,
     locale: "en" | "zh" = "zh"
   ): string {
     const textInstruction =
       locale === "zh" ? "请生成中文文字" : "Please generate text in English";
 
-    return `请为影视剧/小说《${movie}》中的著名角色【${role}】设计一张高品质的3D 竖版海报，需要先检索影视剧/小说信息和著名的片段场景。
+    return `请为电影/小说《${movie}》中的著名角色【${role}】设计一张高品质的3D 竖版海报，需要先检索电影/小说信息和著名的片段场景。
 
 首先，请利用你的知识库检索这个电影的内容，找出一个包含目标角色的最具代表性的名场面或核心地点。在画面中央，将这个场景构建为一个精致的轴侧视角3D微缩模型。风格要采用梦工厂动画那种细腻、柔和的渲染风格。你需要还原当时的建筑细节、人物动态以及环境氛围，无论是暴风雨还是宁静的午后，都要自然地融合在模型的光影里。
 
 关于背景，不要使用简单的纯白底。请在模型周围营造一种带有淡淡水墨晕染和流动光雾的虚空环境，色调雅致，让画面看起来有呼吸感和纵深感，衬托出中央模型的珍贵。
 
-最后是底部的排版，${textInstruction}。居中写上角色最广为人知的称谓，字体要有与原著风格匹配的设计感。在称谓下方，自动检索并排版一句原著中关于该角色的经典描写或台词，字体使用优雅的衬线体。整体布局要像一个高级的博物馆藏品铭牌那样精致平衡。`;
-  }
-
-  /**
-   * 格式化分析输出
-   */
-  private formatAnalyzerOutput(
-    analyzerOutput?: string | AnalysisItem[]
-  ): string {
-    if (!analyzerOutput) {
-      return "";
-    }
-
-    let items: AnalysisItem[] | null = null;
-
-    if (typeof analyzerOutput === "string") {
-      try {
-        const parsed = JSON.parse(analyzerOutput);
-        // Ensure parsed result is an array
-        if (Array.isArray(parsed)) {
-          items = parsed;
-        } else {
-          // If not an array, return the original string
-          return analyzerOutput;
-        }
-      } catch {
-        return analyzerOutput;
-      }
-    } else {
-      // If it's already an array, use it directly
-      if (Array.isArray(analyzerOutput)) {
-        items = analyzerOutput;
-      } else {
-        return "";
-      }
-    }
-
-    // Safety check: ensure items is an array before mapping
-    if (!items || !Array.isArray(items)) {
-      return "";
-    }
-
-    // Filter out null/undefined items and format
-    return items
-      .filter(
-        (item) => item && typeof item === "object" && item.name && item.value
-      )
-      .map((item) => `${item.name}: ${item.value}`)
-      .join("\n");
+最后是底部的排版，${textInstruction}。居中写上角色名称【${role}】，字体要有与原著风格匹配的设计感。在名称下方，排版描述或台词【${description}】，字体使用优雅的衬线体。整体布局要像一个高级的博物馆藏品铭牌那样精致平衡。`;
   }
 }
 
