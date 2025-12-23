@@ -248,27 +248,9 @@ export const DEFAULT_CONFIG = {
   TIMEOUT: 60000,
   MAX_TOKENS: 2048,
   TEMPERATURE: 0.7,
-  OPENROUTER_MODEL: "openai/gpt-4o",
-  AIGATEWAY_MODEL: "gpt-4o",
+  OPENROUTER_MODEL: "openai/gpt-4.1-mini",
+  AIGATEWAY_MODEL: "openai/gpt-4.1-mini",
   OPENROUTER_BASE_URL: "https://openrouter.ai/api/v1",
   AIGATEWAY_BASE_URL: "https://api.vercel.ai/v1",
   APP_NAME: "GitPortrait",
 } as const;
-
-/**
- * Supported models by provider
- */
-export const SUPPORTED_MODELS = {
-  OPENROUTER: {
-    GPT_4O: "openai/gpt-4o",
-    GPT_4O_MINI: "openai/gpt-4o-mini",
-    CLAUDE_3_HAIKU: "anthropic/claude-3-haiku",
-    CLAUDE_3_5_SONNET: "anthropic/claude-3-5-sonnet",
-    DEEPSEEK_CHAT: "deepseek/deepseek-chat",
-  },
-  AIGATEWAY: {
-    GPT_4O: "gpt-4o",
-    GPT_4O_MINI: "gpt-4o-mini",
-  },
-} as const;
-

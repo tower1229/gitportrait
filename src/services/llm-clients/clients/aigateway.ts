@@ -28,7 +28,7 @@ import { DEFAULT_CONFIG, LLMClientError } from "./types";
  * const config: LLMConfig = {
  *   provider: "aigateway",
  *   apiKey: c.env.AI_GATEWAY_API_KEY,
- *   model: "gpt-4o-mini",
+ *   model: "openai/gpt-4.1-mini",
  * };
  * const client = new AIGatewayClient(config);
  * const response = await client.chat({ messages: [...] });

@@ -71,7 +71,7 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
       insightConfidence,
       portraitConfidence,
       analysisItemsCount: analyzerOutput.content.length,
-      llmModel: "gpt-4o",
+      llmModel: "openai/gpt-4.1-mini",
     };
 
     return {
@@ -179,4 +179,3 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
     return Math.min(1, score);
   }
 }
-

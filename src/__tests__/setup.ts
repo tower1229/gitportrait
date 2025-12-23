@@ -31,7 +31,7 @@ export const createMockContext = () => ({
     KV: {} as KVNamespace,
     R2: {} as R2Bucket,
     OPENROUTER_API_KEY: "test-key",
-    AI_BRIEF_MODEL: "openai/gpt-4o-mini",
+    AI_BRIEF_MODEL: "openai/gpt-4.1-mini",
     AI_BRIEF_PROVIDER: "openrouter",
     APP_URL: "https://test.example.com",
     STRIPE_SECRET_KEY: "sk_test_xxx",

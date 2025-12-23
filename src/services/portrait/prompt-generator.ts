@@ -4,8 +4,8 @@
  * 基于 AI Portrait 分析数据动态生成高质量生图 Prompt。
  *
  * Flow:
- * 1. 输入 AI 分析数据（finalText, insightText, analyzerOutput）
- * 2. 调用 openai/gpt-4.1-nano 模型构造结构化生图 prompt
+ * 1. 输入 AI 分析数据（insightText, analyzerOutput）
+ * 2. 调用 openai/gpt-4.1-mini 模型构造结构化生图 prompt
  * 3. 输出符合 Gemini 生图模型要求的 prompt
  */
 
@@ -25,8 +25,6 @@ import { LLMClientFactory, LLMClientError } from "../llm-clients/clients";
  * AI 分析数据输入
  */
 export interface PortraitAnalysisData {
-  /** 优化后的最终文案 */
-  finalText: string;
   /** 洞见分析文本 */
   insightText?: string;
   /** 12项分析结果 (JSON string or parsed array) */
@@ -61,7 +59,7 @@ export interface PromptGenerationResult {
 export interface PromptGeneratorConfig {
   /** LLM 配置 */
   llmConfig: AIBriefConfig;
-  /** 模型（已强制使用 openai/gpt-4.1-nano，此参数将被忽略） */
+  /** 模型（已强制使用 openai/gpt-4.1-mini，此参数将被忽略） */
   model?: string;
   /** Temperature（默认 0.7） */
   temperature?: number;
@@ -73,14 +71,12 @@ export interface PromptGeneratorConfig {
 // Constants
 // =================================================================
 
-const DEFAULT_MODEL = "openai/gpt-4.1-nano";
+const DEFAULT_MODEL = "openai/gpt-4.1-mini";
 const DEFAULT_TEMPERATURE = 0.7;
 const DEFAULT_MAX_TOKENS = 512; // 优化：只需要返回 JSON，减少 token 数量以加快响应速度
 const PROMPT_GENERATION_TIMEOUT_MS = 25000; // 25秒超时，确保在 IoContext 30秒超时之前完成或失败
 
 // 输入数据验证常量
-const MIN_FINAL_TEXT_LENGTH = 10; // 最小长度：至少需要一些有意义的内容
-const MAX_FINAL_TEXT_LENGTH = 10000; // 最大长度：防止过长的输入导致问题
 const MAX_INSIGHT_TEXT_LENGTH = 5000; // 最大长度：insightText 应该相对简短
 const TEMPLERATURE = 0.6; // 温度：0.6 比 0.7 更保守，更符合生成 JSON 的场景
 
@@ -313,43 +309,6 @@ export class PortraitPromptGenerator {
    * 在调用 LLM 之前验证输入数据的有效性和完整性
    */
   private validateInputData(data: PortraitAnalysisData): void {
-    // 验证 finalText（必需字段）
-    if (!data.finalText || typeof data.finalText !== "string") {
-      throw new LLMClientError(
-        "finalText is required and must be a string",
-        this.config.llmConfig.llm.provider,
-        "validation_failed",
-        false
-      );
-    }
-
-    const trimmedFinalText = data.finalText.trim();
-    if (trimmedFinalText.length === 0) {
-      throw new LLMClientError(
-        "finalText cannot be empty or contain only whitespace",
-        this.config.llmConfig.llm.provider,
-        "validation_failed",
-        false
-      );
-    }
-
-    if (trimmedFinalText.length < MIN_FINAL_TEXT_LENGTH) {
-      throw new LLMClientError(
-        `finalText is too short (minimum ${MIN_FINAL_TEXT_LENGTH} characters, got ${trimmedFinalText.length})`,
-        this.config.llmConfig.llm.provider,
-        "validation_failed",
-        false
-      );
-    }
-
-    if (trimmedFinalText.length > MAX_FINAL_TEXT_LENGTH) {
-      console.warn(
-        `[PromptGenerator] finalText is very long (${trimmedFinalText.length} characters), ` +
-          `may cause issues. Maximum recommended: ${MAX_FINAL_TEXT_LENGTH}`
-      );
-      // 不抛出错误，只记录警告，允许继续处理
-    }
-
     // 验证 insightText（可选字段）
     if (data.insightText !== undefined && data.insightText !== null) {
       if (typeof data.insightText !== "string") {
@@ -454,7 +413,6 @@ export class PortraitPromptGenerator {
 
     console.log(
       `[PromptGenerator] Input data validation passed: ` +
-        `finalText length: ${trimmedFinalText.length}, ` +
         `insightText: ${
           data.insightText
             ? `present (${data.insightText.trim().length} chars)`

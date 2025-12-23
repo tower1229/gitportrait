@@ -439,7 +439,7 @@ export class AIConfigFactory {
     }
     return {
       provider: "openrouter",
-      model: model || this.env.AI_BRIEF_MODEL || "openai/gpt-4o-mini",
+      model: model || this.env.AI_BRIEF_MODEL || "openai/gpt-4.1-mini",
       apiKey,
     };
   }
@@ -454,7 +454,7 @@ export class AIConfigFactory {
     }
     return {
       provider: "aigateway",
-      model: model || this.env.AI_BRIEF_MODEL || "openai/gpt-4o",
+      model: model || this.env.AI_BRIEF_MODEL || "openai/gpt-4.1-mini",
       apiKey,
     };
   }
@@ -1095,7 +1095,7 @@ Add to `wrangler.toml`:
 
 ```toml
 [vars]
-AI_BRIEF_MODEL = "openai/gpt-4o-mini"
+AI_BRIEF_MODEL = "openai/gpt-4.1-mini"
 AI_BRIEF_PROVIDER = "openrouter"
 GEMINI_IMAGE_MODEL = "gemini-2.5-flash-image"
 IMAGE_GENERATION_TIMEOUT = "30000"
@@ -1115,7 +1115,7 @@ export type Bindings = {
   // AI Text Generation (Multi-Provider)
   OPENROUTER_API_KEY?: string; // OpenRouter - recommended for multi-model access
   AI_GATEWAY_API_KEY?: string; // Vercel AI Gateway - OpenAI compatible
-  AI_BRIEF_MODEL?: string; // Optional, defaults to openai/gpt-4o-mini
+  AI_BRIEF_MODEL?: string; // Optional, defaults to openai/gpt-4.1-mini
   AI_BRIEF_PROVIDER?: string; // Optional, defaults to "openrouter"
 
   // AI Image Generation (Gemini / Nano Banana) - PRD-06
@@ -1131,7 +1131,7 @@ export type Bindings = {
 | -------- | -------------------------- | ------ | ---- | --------------------------- |
 | 文本生成 | `OPENROUTER_API_KEY`       | Secret | ⭐   | 推荐 - 300+ 模型，智能路由  |
 | 文本生成 | `AI_GATEWAY_API_KEY`       | Secret | ⭐   | Vercel AI Gateway           |
-| 文本生成 | `AI_BRIEF_MODEL`           | Var    | ❌   | 默认 openai/gpt-4o-mini     |
+| 文本生成 | `AI_BRIEF_MODEL`           | Var    | ❌   | 默认 openai/gpt-4.1-mini    |
 | 文本生成 | `AI_BRIEF_PROVIDER`        | Var    | ❌   | 默认 openrouter             |
 | 图片生成 | `GEMINI_API_KEY`           | Secret | ✅   | Gemini/Nano Banana (PRD-06) |
 | 图片生成 | `GEMINI_IMAGE_MODEL`       | Var    | ❌   | 默认 gemini-2.5-flash-image |

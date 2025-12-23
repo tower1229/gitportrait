@@ -88,7 +88,7 @@ export interface Bindings {
   OPENROUTER_API_KEY?: string;
   /** Vercel AI Gateway API Key (OpenAI compatible) */
   AI_GATEWAY_API_KEY?: string;
-  /** AI Brief Model (default: openai/gpt-4o-mini) */
+  /** AI Brief Model (default: openai/gpt-4.1-mini) */
   AI_BRIEF_MODEL?: string;
   /** AI Brief Provider (default: openrouter | aigateway) */
   AI_BRIEF_PROVIDER?: string;

@@ -22,7 +22,7 @@ export type {
   AIBriefConfig,
 } from "./types";
 
-export { LLMClientError, DEFAULT_CONFIG, SUPPORTED_MODELS } from "./types";
+export { LLMClientError, DEFAULT_CONFIG } from "./types";
 
 // =================================================================
 // LLM Clients

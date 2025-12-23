@@ -21,7 +21,6 @@ export {
   type AIBriefConfig,
   LLMClientError,
   DEFAULT_CONFIG,
-  SUPPORTED_MODELS,
   LLMClientFactory,
   OpenRouterClient,
   AIGatewayClient,

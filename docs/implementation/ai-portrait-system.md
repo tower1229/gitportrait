@@ -646,7 +646,7 @@ flowchart TB
     end
 
     subgraph ImageGeneration["生图流程"]
-        F1[Prompt Generator] -->|"openai/gpt-4.1-nano"| F1A[角色匹配 JSON]
+        F1[Prompt Generator] -->|"openai/gpt-4.1-mini"| F1A[角色匹配 JSON]
         F1A --> F1B[代码填充模板]
         F1B --> F2[生图 Prompt]
         F2 --> F3[Gemini Image Model]
@@ -665,7 +665,7 @@ flowchart TB
 
 - 输入：AI 分析数据（`finalText`, `insightText`）和用户语言偏好（`locale: "en" | "zh"`）
 - 输出：符合高质量模板结构的生图 Prompt
-- 使用模型：`openai/gpt-4.1-nano`（强制使用，配置参数会被忽略）
+- 使用模型：`openai/gpt-4.1-mini`（强制使用，配置参数会被忽略）
 - 流式响应：使用流式 API 避免 token 限制导致内容截断
 - 语言支持：根据 `locale` 参数动态调整 prompt 模板中的语言指令（"使用中文" / "使用英文"）
 
@@ -754,10 +754,10 @@ flowchart TB
 
 | 用途             | 模型                       | Temperature | Max Tokens | 预估耗时 | 说明                                 |
 | ---------------- | -------------------------- | ----------- | ---------- | -------- | ------------------------------------ |
-| Prompt Generator | openai/gpt-4.1-nano        | 0.7         | 8192       | 0.5-2 秒 | 仅返回 JSON（电影+角色），优化后更快 |
+| Prompt Generator | openai/gpt-4.1-mini        | 0.7         | 8192       | 0.5-2 秒 | 仅返回 JSON（电影+角色），优化后更快 |
 | Image Generation | Gemini 3 Pro Image Preview | -           | -          | 5-15 秒  | -                                    |
 
-**注意**：Prompt Generator 强制使用 `openai/gpt-4.1-nano` 模型，配置中的 `model` 参数会被忽略。
+**注意**：Prompt Generator 强制使用 `openai/gpt-4.1-mini` 模型，配置中的 `model` 参数会被忽略。
 
 **Prompt Generator 优化说明**（v1.3，2025-01-20）：
 

@@ -47,7 +47,7 @@ interface OpenRouterRequest {
  * const config: LLMConfig = {
  *   provider: "openrouter",
  *   apiKey: c.env.OPENROUTER_API_KEY,
- *   model: "openai/gpt-4o-mini",
+ *   model: "openai/gpt-4.1-mini",
  * };
  * const client = new OpenRouterClient(config);
  * const response = await client.chat({ messages: [...] });

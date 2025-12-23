@@ -226,9 +226,6 @@ interface PortraitDataForGeneration {
 /** Lock TTL in seconds */
 const LOCK_TTL_SECONDS = 120; // Increased for prompt generation + image generation
 
-/** Timeout for prompt generation (5 minutes) */
-const GENERATING_PROMPT_TIMEOUT_MS = 5 * 60 * 1000;
-
 /** Lock key prefix */
 const LOCK_KEY_PREFIX = "portrait:generating:";
 
@@ -287,7 +284,7 @@ export class PortraitImageService {
     // Initialize Prompt Generator
     this.promptGenerator = new PortraitPromptGenerator({
       llmConfig: this.llmConfig,
-      model: "gpt-4o-mini", // 会被强制覆盖为 openai/gpt-4.1-nano
+      model: "openai/gpt-4.1-mini", // 会被强制覆盖为 openai/gpt-4.1-mini
       temperature: 0.7,
       maxTokens: 8192, // 使用流式响应，支持更大的输出（默认值，可被覆盖）
     });
@@ -348,8 +345,6 @@ export class PortraitImageService {
     const shouldRegeneratePrompt =
       request.source === "brief" || !this.isPromptValid(portrait.imagePrompt);
     // If regenerating prompt, treat it as invalid for logic purposes
-    const hasValidPrompt =
-      !shouldRegeneratePrompt && this.isPromptValid(portrait.imagePrompt);
 
     // Get remaining quota for response
     const remainingQuota = await this.quotaService.getRemainingQuota(
@@ -465,7 +460,6 @@ export class PortraitImageService {
         `[PortraitImageService] Starting prompt generation (stage 1) for portrait: ${portrait.id}, ` +
           `userId: ${userId}, ` +
           `locale: ${locale}, ` +
-          `finalText length: ${portrait.finalText?.length || 0}, ` +
           `insightText: ${portrait.insightText ? "present" : "null"}, ` +
           `analyzerOutput type: ${typeof portrait.analyzerOutput}, ` +
           `analyzerOutput length: ${
@@ -478,7 +472,6 @@ export class PortraitImageService {
       );
 
       const analysisData: PortraitAnalysisData = {
-        finalText: portrait.finalText,
         insightText: portrait.insightText || undefined,
         analyzerOutput: portrait.analyzerOutput || undefined,
       };
@@ -1083,73 +1076,6 @@ export class PortraitImageService {
       analysisStatus: hasAnalysis ? "done" : ("unknown" as AnalysisStatus),
       imageStatus,
     };
-  }
-
-  /**
-   * Derive analysis/image status from raw DB status (PRD-08)
-   *
-   * 状态映射逻辑：
-   * - analysisStatus: 基于 status 和 finalText 推断
-   * - analysisStage: 仅在分析进行中时返回具体阶段
-   * - imageStatus: 基于 status 和 imageUrl 推断
-   */
-  private deriveStatusFields(
-    status: string,
-    finalText: string | null,
-    analyzerOutput: string | null,
-    imageUrl: string | null
-  ): {
-    analysisStatus: AnalysisStatus;
-    analysisStage?: AnalysisStage;
-    imageStatus: ImageStatus;
-  } {
-    // Analysis stages (Portrait pipeline)
-    const analysisStages: AnalysisStage[] = [
-      "analyzer",
-      "deepAnalysis",
-      "writer",
-    ];
-    // Image generation stages
-    const imageGenStages = [
-      "generating_prompt",
-      "generating_image",
-      "uploading",
-    ];
-
-    let analysisStatus: AnalysisStatus = "unknown";
-    let analysisStage: AnalysisStage | undefined;
-    let imageStatus: ImageStatus = "not_generated";
-
-    // Determine analysisStatus
-    if (
-      analysisStages.includes(status as AnalysisStage) ||
-      status === "generating"
-    ) {
-      analysisStatus = "generating";
-      if (analysisStages.includes(status as AnalysisStage)) {
-        analysisStage = status as AnalysisStage;
-      }
-    } else if (finalText || analyzerOutput) {
-      // Has analysis result
-      analysisStatus = "done";
-    } else if (status === "failed") {
-      analysisStatus = "failed";
-    }
-
-    // Determine imageStatus
-    if (imageUrl) {
-      imageStatus = "done";
-    } else if (imageGenStages.includes(status)) {
-      imageStatus = "generating";
-    } else if (status === "failed" && analysisStatus === "done") {
-      // Analysis done but failed during image generation
-      imageStatus = "failed";
-    } else if (status === "done" || analysisStatus === "done") {
-      // Analysis complete but no image generated yet
-      imageStatus = "not_generated";
-    }
-
-    return { analysisStatus, analysisStage, imageStatus };
   }
 
   /**

@@ -57,7 +57,11 @@ export class PortraitWriterModule extends PortraitBaseModule<
 
     // 调试日志：打印 LLM 返回的原始内容
     console.log(
-      `[Analysis Writer] Raw LLM output (${generatedText.length} chars): "${generatedText.slice(0, 200)}${generatedText.length > 200 ? "..." : ""}"`
+      `[Analysis Writer] Raw LLM output (${
+        generatedText.length
+      } chars): "${generatedText.slice(0, 200)}${
+        generatedText.length > 200 ? "..." : ""
+      }"`
     );
 
     this.reportProgress(80, "Validating output...");
@@ -73,7 +77,7 @@ export class PortraitWriterModule extends PortraitBaseModule<
       usedTemplate: "lisp_perspective",
       templateBased: true,
       templatePath: "prompts/writer.ts",
-      llmModel: "gpt-4o",
+      llmModel: "openai/gpt-4.1-mini",
     };
 
     return {
@@ -124,4 +128,3 @@ export class PortraitWriterModule extends PortraitBaseModule<
     }
   }
 }
-
