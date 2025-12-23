@@ -379,6 +379,19 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   }, [fetchQuota]);
 
   // Poll for status while generating
+  // Use refs to track hasTriggeredStage2 and readyPromptDetectedAt to avoid triggering useEffect
+  const hasTriggeredStage2Ref = useRef(false);
+  const readyPromptDetectedAtRef = useRef<number | null>(null);
+
+  // Sync refs with state
+  useEffect(() => {
+    hasTriggeredStage2Ref.current = hasTriggeredStage2;
+  }, [hasTriggeredStage2]);
+
+  useEffect(() => {
+    readyPromptDetectedAtRef.current = readyPromptDetectedAt;
+  }, [readyPromptDetectedAt]);
+
   useEffect(() => {
     if (!isGenerating || !currentPortraitId) {
       return;
@@ -410,16 +423,18 @@ export function usePortrait(options: UsePortraitOptions = {}) {
 
         // Handle ready_prompt status: automatically trigger stage 2 (image generation)
         if (status === "ready_prompt") {
-          // Track when we first detected ready_prompt status
-          if (readyPromptDetectedAt === null) {
-            setReadyPromptDetectedAt(Date.now());
+          // Track when we first detected ready_prompt status (use ref to avoid triggering useEffect)
+          if (readyPromptDetectedAtRef.current === null) {
+            const now = Date.now();
+            setReadyPromptDetectedAt(now);
+            readyPromptDetectedAtRef.current = now;
           }
 
           // Check for timeout (30 seconds) - if ready_prompt persists too long, something went wrong
           const readyPromptTimeout = 30000; // 30 seconds
           if (
-            readyPromptDetectedAt !== null &&
-            Date.now() - readyPromptDetectedAt > readyPromptTimeout
+            readyPromptDetectedAtRef.current !== null &&
+            Date.now() - readyPromptDetectedAtRef.current > readyPromptTimeout
           ) {
             console.error(
               `[usePortrait] ready_prompt status persisted for more than ${readyPromptTimeout}ms, resetting state`
@@ -430,16 +445,18 @@ export function usePortrait(options: UsePortraitOptions = {}) {
             setIsGenerating(false);
             setHasTriggeredStage2(false);
             setReadyPromptDetectedAt(null);
+            readyPromptDetectedAtRef.current = null;
             return;
           }
 
-          // Trigger stage 2 if not already triggered
-          if (!hasTriggeredStage2 && generateImageRef.current) {
+          // Trigger stage 2 if not already triggered (use ref to avoid triggering useEffect)
+          if (!hasTriggeredStage2Ref.current && generateImageRef.current) {
             // Stage 1 (prompt generation) complete, automatically trigger stage 2 (image generation)
             console.log(
               `[usePortrait] Prompt ready, automatically triggering image generation for portrait: ${currentPortraitId}`
             );
             setHasTriggeredStage2(true);
+            hasTriggeredStage2Ref.current = true;
             // Trigger stage 2: generate image using existing prompt
             try {
               await generateImageRef.current({
@@ -465,18 +482,21 @@ export function usePortrait(options: UsePortraitOptions = {}) {
                   "[usePortrait] Lock conflict detected, will retry on next poll"
                 );
                 setHasTriggeredStage2(false);
-                setReadyPromptDetectedAt(null); // Reset timeout timer
+                hasTriggeredStage2Ref.current = false;
+                setReadyPromptDetectedAt(null);
+                readyPromptDetectedAtRef.current = null; // Reset timeout timer
               } else {
                 // Other error - stop generation
                 setGenerationError(errorMessage);
                 setIsGenerating(false);
                 setHasTriggeredStage2(false);
+                hasTriggeredStage2Ref.current = false;
                 setReadyPromptDetectedAt(null);
+                readyPromptDetectedAtRef.current = null;
               }
             }
             // Continue polling - status will change to generating_image
             // Schedule next poll after interval (wait after request completes)
-            // 使用 isGeneratingStatus 而不是闭包中的 isGenerating
             if (!isCancelled && isGeneratingStatus) {
               timeoutId = setTimeout(pollStatus, pollingInterval);
             }
@@ -485,15 +505,15 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           // If already triggered but still in ready_prompt, continue polling
           // (might be waiting for lock to be released or status to update)
           // Schedule next poll after interval (wait after request completes)
-          // 使用 isGeneratingStatus 而不是闭包中的 isGenerating
           if (!isCancelled && isGeneratingStatus) {
             timeoutId = setTimeout(pollStatus, pollingInterval);
           }
           return;
         } else {
           // Status changed from ready_prompt, reset tracking
-          if (readyPromptDetectedAt !== null) {
+          if (readyPromptDetectedAtRef.current !== null) {
             setReadyPromptDetectedAt(null);
+            readyPromptDetectedAtRef.current = null;
           }
         }
 
@@ -518,7 +538,9 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           setIsGenerating(false);
           setGenerationError(null);
           setHasTriggeredStage2(false); // Reset for next generation
+          hasTriggeredStage2Ref.current = false;
           setReadyPromptDetectedAt(null); // Reset timeout tracking
+          readyPromptDetectedAtRef.current = null;
           // Refresh quota and history
           mutateQuota();
           mutateHistory();
@@ -527,14 +549,18 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           setCurrentImageUrl(null);
           setIsGenerating(false);
           setHasTriggeredStage2(false); // Reset for retry
+          hasTriggeredStage2Ref.current = false;
           setReadyPromptDetectedAt(null); // Reset timeout tracking
+          readyPromptDetectedAtRef.current = null;
         } else {
           // Other status (e.g., "not_generated")
           setCurrentImageUrl(null);
           setIsGenerating(false);
           setGenerationError(null);
           setHasTriggeredStage2(false); // Reset
+          hasTriggeredStage2Ref.current = false;
           setReadyPromptDetectedAt(null); // Reset timeout tracking
+          readyPromptDetectedAtRef.current = null;
         }
       } catch (err) {
         console.error("[usePortrait] Polling error:", err);
@@ -561,8 +587,9 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     pollingInterval,
     mutateQuota,
     mutateHistory,
-    hasTriggeredStage2,
-    readyPromptDetectedAt,
+    // Removed hasTriggeredStage2 and readyPromptDetectedAt from dependencies
+    // to avoid triggering useEffect when these states change, which causes duplicate polling requests
+    // These states are now tracked via refs inside the polling function
   ]);
 
   /**
@@ -583,7 +610,9 @@ export function usePortrait(options: UsePortraitOptions = {}) {
       // Reset stage 2 trigger flag and timeout tracking when starting new generation
       if (request.source === "brief") {
         setHasTriggeredStage2(false);
+        hasTriggeredStage2Ref.current = false;
         setReadyPromptDetectedAt(null);
+        readyPromptDetectedAtRef.current = null;
       }
 
       try {
@@ -593,6 +622,8 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           request
         );
 
+        // Update states in the correct order to ensure polling starts
+        // Set currentPortraitId first, then status, so polling useEffect can detect both states
         setCurrentPortraitId(result.portraitId);
         setCurrentStatus(result.status);
 
@@ -601,17 +632,21 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           setCurrentImageUrl(result.imageUrl);
           setIsGenerating(false);
           setHasTriggeredStage2(false);
+          hasTriggeredStage2Ref.current = false;
           setReadyPromptDetectedAt(null);
+          readyPromptDetectedAtRef.current = null;
           mutateQuota();
           mutateHistory();
         } else if (result.status === "failed") {
           setIsGenerating(false);
           setHasTriggeredStage2(false);
+          hasTriggeredStage2Ref.current = false;
           setReadyPromptDetectedAt(null);
+          readyPromptDetectedAtRef.current = null;
           setGenerationError("Generation failed");
         }
         // If status is generating_prompt, ready_prompt, generating_image, or uploading,
-        // isGenerating is already true (set at the start), and polling will handle updates
+        // isGenerating is already true (set at the start), and polling useEffect will handle updates
 
         return result;
       } catch (err) {
@@ -622,7 +657,9 @@ export function usePortrait(options: UsePortraitOptions = {}) {
         setCurrentStatus("failed");
         setIsGenerating(false);
         setHasTriggeredStage2(false);
+        hasTriggeredStage2Ref.current = false;
         setReadyPromptDetectedAt(null);
+        readyPromptDetectedAtRef.current = null;
         return null;
       }
     },
