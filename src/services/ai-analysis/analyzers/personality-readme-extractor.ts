@@ -12,9 +12,7 @@ import type { GitHubExtendedData } from "@/shared/types/core";
  * @param extendedData - GitHub 扩展数据
  * @returns 解码后的 README 内容字符串数组（最多 5 份）
  */
-export function extractTopReadmes(
-  extendedData: GitHubExtendedData
-): string[] {
+export function extractTopReadmes(extendedData: GitHubExtendedData): string[] {
   const { readmes, popularRepositories } = extendedData;
 
   if (!readmes || readmes.length === 0) {
@@ -69,4 +67,3 @@ export function extractTopReadmes(
   // 选择前 5 份，如果不足 5 份则返回所有符合条件的 README
   return readmesWithStars.slice(0, 5).map((item) => item.content);
 }
-

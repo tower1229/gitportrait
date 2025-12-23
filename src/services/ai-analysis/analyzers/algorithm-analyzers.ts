@@ -210,13 +210,17 @@ export function analyzeActiveHours(
   }
 
   const peakHour = hours[0].hour;
-  const activeHours = hours.filter((h) => h.count > hours[0].count * 0.3).length;
+  const activeHours = hours.filter(
+    (h) => h.count > hours[0].count * 0.3
+  ).length;
 
   // 判断时段
   if (peakHour >= 9 && peakHour <= 17) {
     return `peak: ${peakHour}:00-${peakHour + 2}:00, active: ${activeHours}hrs`;
   } else if (peakHour >= 22 || peakHour <= 2) {
-    return `night: ${peakHour}:00-${(peakHour + 4) % 24}:00, active: ${activeHours}hrs`;
+    return `night: ${peakHour}:00-${
+      (peakHour + 4) % 24
+    }:00, active: ${activeHours}hrs`;
   } else {
     return `peak: ${peakHour}:00-${peakHour + 2}:00, active: ${activeHours}hrs`;
   }
@@ -463,7 +467,10 @@ export function analyzeProjectType(
     .map(([lang]) => lang.toLowerCase());
 
   // 基于主要语言推断项目类型
-  if (topLanguages.includes("javascript") || topLanguages.includes("typescript")) {
+  if (
+    topLanguages.includes("javascript") ||
+    topLanguages.includes("typescript")
+  ) {
     return "web_application";
   } else if (topLanguages.includes("python")) {
     return "data_science";
@@ -494,10 +501,10 @@ export function analyzeOpenSourceContribution(
   const impactScore = Math.min(
     100,
     Math.round(
-      (Math.log10(stars + 1) * 15) +
-      (Math.log10(repos + 1) * 10) +
-      (Math.log10(prs + 1) * 20) +
-      (Math.log10(commits + 1) * 10)
+      Math.log10(stars + 1) * 15 +
+        Math.log10(repos + 1) * 10 +
+        Math.log10(prs + 1) * 20 +
+        Math.log10(commits + 1) * 10
     )
   );
 
@@ -533,4 +540,3 @@ export const ALGORITHM_ANALYZERS: Record<
   personality_analysis: null,
   tech_stack_list: null,
 };
-

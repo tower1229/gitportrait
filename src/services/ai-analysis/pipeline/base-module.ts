@@ -11,7 +11,11 @@
  * - Progress reporting: callback-based progress updates
  */
 
-import type { ILLMClient, ChatOptions, ChatResponse } from "../../llm-clients/clients/types";
+import type {
+  ILLMClient,
+  ChatOptions,
+  ChatResponse,
+} from "../../llm-clients/clients/types";
 import { LLMClientError } from "../../llm-clients/clients/types";
 import type {
   PortraitPipelineStage,
@@ -96,21 +100,30 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
     let lastError: Error | undefined;
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      console.log(`[Analysis ${this.name}] Calling LLM (attempt ${attempt}/${maxRetries})...`);
+      console.log(
+        `[Analysis ${this.name}] Calling LLM (attempt ${attempt}/${maxRetries})...`
+      );
       try {
         const response = await this.client.chat(options);
         console.log(
-          `[Analysis ${this.name}] LLM call successful, tokens used: ${response.usage?.total_tokens || "N/A"}`
+          `[Analysis ${this.name}] LLM call successful, tokens used: ${
+            response.usage?.total_tokens || "N/A"
+          }`
         );
         return response;
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
-        console.error(`[Analysis ${this.name}] LLM call failed (attempt ${attempt}):`, lastError.message);
+        console.error(
+          `[Analysis ${this.name}] LLM call failed (attempt ${attempt}):`,
+          lastError.message
+        );
 
         // Check if error is retryable
-        const isRetryable = error instanceof LLMClientError
-          ? error.retryable
-          : lastError.message.includes("Network") || lastError.message.includes("timeout");
+        const isRetryable =
+          error instanceof LLMClientError
+            ? error.retryable
+            : lastError.message.includes("Network") ||
+              lastError.message.includes("timeout");
 
         if (!isRetryable || attempt === maxRetries) {
           break;
@@ -119,7 +132,7 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
         // Wait before retry with exponential backoff
         const delay = retryDelay * Math.pow(2, attempt - 1);
         console.log(`[Analysis ${this.name}] Retrying in ${delay}ms...`);
-        await new Promise(resolve => setTimeout(resolve, delay));
+        await new Promise((resolve) => setTimeout(resolve, delay));
       }
     }
 
@@ -128,7 +141,9 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
       throw lastError;
     }
     throw new LLMClientError(
-      `LLM call failed after ${maxRetries} attempts: ${lastError?.message || "Unknown error"}`,
+      `LLM call failed after ${maxRetries} attempts: ${
+        lastError?.message || "Unknown error"
+      }`,
       this.client.getProviderType(),
       "llm_call_error",
       false
@@ -245,4 +260,3 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
     return this.stage;
   }
 }
-

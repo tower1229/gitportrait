@@ -20,9 +20,7 @@ export interface PersonalityAnalysisResult {
 /**
  * 构建人格分析第一阶段 prompt（线索提取）
  */
-export function buildPersonalityAnalysisPrompt(
-  readmeContent: string
-): string {
+export function buildPersonalityAnalysisPrompt(readmeContent: string): string {
   return `以下是某位开发者的单个 GitHub README。
 
 请在心中基于语言、结构和叙述方式进行判断,
@@ -138,9 +136,7 @@ export const LLM_PROMPT_BUILDERS = {
 /**
  * 解析人格分析第一阶段响应（线索提取）
  */
-export function parsePersonalityCluesResponse(
-  llmResponse: string
-): string[] {
+export function parsePersonalityCluesResponse(llmResponse: string): string[] {
   try {
     // 尝试解析 JSON 数组
     const cleaned = llmResponse.trim();
@@ -368,4 +364,3 @@ export async function analyzePersonality(
     };
   }
 }
-

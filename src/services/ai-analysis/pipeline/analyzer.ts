@@ -54,10 +54,14 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
     let items = getAllItems();
 
     if (analyzerConfig?.includeItems) {
-      items = items.filter((item) => analyzerConfig.includeItems!.includes(item));
+      items = items.filter((item) =>
+        analyzerConfig.includeItems!.includes(item)
+      );
     }
     if (analyzerConfig?.excludeItems) {
-      items = items.filter((item) => !analyzerConfig.excludeItems!.includes(item));
+      items = items.filter(
+        (item) => !analyzerConfig.excludeItems!.includes(item)
+      );
     }
 
     this.reportProgress(5, `Analyzing ${items.length} items...`);
@@ -68,8 +72,13 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
     let llmCallCount = 0;
 
     // 执行算法分析（快速）
-    const algorithmItems = items.filter((item) => getAlgorithmItems().includes(item));
-    this.reportProgress(10, `Running ${algorithmItems.length} algorithm analyses...`);
+    const algorithmItems = items.filter((item) =>
+      getAlgorithmItems().includes(item)
+    );
+    this.reportProgress(
+      10,
+      `Running ${algorithmItems.length} algorithm analyses...`
+    );
 
     for (const itemName of algorithmItems) {
       const itemStart = Date.now();
@@ -89,7 +98,11 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
           });
         }
       } catch (error) {
-        errors.push(`${itemName}: ${error instanceof Error ? error.message : "Unknown error"}`);
+        errors.push(
+          `${itemName}: ${
+            error instanceof Error ? error.message : "Unknown error"
+          }`
+        );
         results.push({
           name: itemName,
           value: "analysis_failed",
@@ -134,10 +147,7 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
               });
             } else {
               // 如果分析失败（traits 为空且 overall 为"分析失败"），返回 llm_analysis_failed
-              if (
-                result.traits.length === 0 &&
-                result.overall === "分析失败"
-              ) {
+              if (result.traits.length === 0 && result.overall === "分析失败") {
                 results.push({
                   name: itemName,
                   value: "llm_analysis_failed",
@@ -158,8 +168,7 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
                   usedLLM: true,
                   metadata: {
                     processingTime: Date.now() - itemStart,
-                    dataCompleteness:
-                      analysisMetadata.readmeCount > 0 ? 1 : 0,
+                    dataCompleteness: analysisMetadata.readmeCount > 0 ? 1 : 0,
                     readmeCount: analysisMetadata.readmeCount,
                     clueCount: analysisMetadata.clueCount,
                   },
@@ -169,13 +178,9 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
           } else {
             // 标准 LLM 分析流程（tech_stack_list 等）
             const promptBuilder =
-              LLM_PROMPT_BUILDERS[
-                itemName as keyof typeof LLM_PROMPT_BUILDERS
-              ];
+              LLM_PROMPT_BUILDERS[itemName as keyof typeof LLM_PROMPT_BUILDERS];
             const resultParser =
-              LLM_RESULT_PARSERS[
-                itemName as keyof typeof LLM_RESULT_PARSERS
-              ];
+              LLM_RESULT_PARSERS[itemName as keyof typeof LLM_RESULT_PARSERS];
 
             if (promptBuilder && resultParser) {
               const prompt = promptBuilder(userData, extendedData);
@@ -216,7 +221,9 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
           }
         } catch (error) {
           errors.push(
-            `${itemName}: ${error instanceof Error ? error.message : "Unknown error"}`
+            `${itemName}: ${
+              error instanceof Error ? error.message : "Unknown error"
+            }`
           );
           results.push({
             name: itemName,
@@ -275,4 +282,3 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
     return "poor";
   }
 }
-
