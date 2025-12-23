@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -9,9 +9,7 @@ import { useExtendedData } from "../hooks/use-extended-data";
 import { usePortrait } from "../hooks/use-portrait";
 import { useSubscription } from "../hooks/use-subscription";
 import { useSettings } from "../hooks/use-settings";
-import { useResponsive } from "../hooks/use-responsive";
 import { Navbar } from "../components/layout/Navbar";
-import { MultiDimensionScore } from "../components/git-insights/MultiDimensionScore";
 import { AnalysisSection } from "../components/ai-analysis";
 import { PortraitSection } from "../components/ai-portrait";
 import Loading from "../components/loading";
@@ -21,7 +19,6 @@ export default function GitInsightsPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { isPro } = useSubscription();
   const { settings } = useSettings();
-  const { isMobile, isTablet, width } = useResponsive();
   const navigate = useNavigate();
   const [data, setData] = useState<CompleteUserResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -184,25 +181,6 @@ export default function GitInsightsPage() {
       <Navbar />
       <div className="container mx-auto pt-10 pb-8 px-4">
         <div className="flex flex-col items-center justify-center">
-          {/* Page title and description */}
-          <div className="text-center">
-            <h1 className="text-2xl font-bold mb-4">{t("insights.title", "Multi-dimensional Scoring")}</h1>
-            {/* Data Version Annotation - PRD: GitHub数据版本管理与配额体系 */}
-            <div className="text-center mt-2">
-              <p className="text-xs text-base-content/50">
-                Analysis based on: <span className="font-mono text-primary/70">{settings?.dataVersionLabel || "Initial Data"}</span>
-              </p>
-            </div>
-          </div>
-
-          {/* 移动端显示表格，桌面端显示桑基图 */}
-          {/* 多维评分模块 (已整合桑基图、评分表和基础数据) */}
-          <MultiDimensionScore
-            userData={data.userData}
-            scores={data.multiDimensionScore}
-            className="w-full mt-4"
-          />
-
           {/* AI Analysis Section (Four-stage Pipeline) */}
           <div className="w-full max-w-4xl mt-8">
             <AnalysisSection

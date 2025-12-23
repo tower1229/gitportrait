@@ -26,6 +26,11 @@ const PUBLIC_NAV_LINKS: NavLink[] = [
     fallback: "Home",
   },
   {
+    href: "/score",
+    labelKey: "nav.score",
+    fallback: "Score",
+  },
+  {
     href: "/git-card",
     labelKey: "nav.gitCard",
     fallback: "Git Card",

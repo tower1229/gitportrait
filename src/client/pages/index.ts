@@ -4,6 +4,7 @@ export { default as About } from "./About";
 export { default as Leaderboard } from "./Leaderboard";
 export { default as GitCard } from "./GitCard";
 export { default as GitInsights } from "./GitInsights";
+export { default as Score } from "./Score";
 
 // Pages with named exports
 export { MySpace } from "./MySpace";

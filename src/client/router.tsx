@@ -7,6 +7,7 @@ import {
   Leaderboard,
   GitCard,
   GitInsights,
+  Score,
   MySpace,
   Settings,
   Subscription,
@@ -57,6 +58,14 @@ export function AppRouter() {
         <Route path="/auth/error" element={<AuthError />} />
 
         {/* Protected Routes */}
+        <Route
+          path="/score"
+          element={
+            <ProtectedRoute>
+              <Score />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/git-insights"
           element={
