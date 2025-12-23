@@ -71,7 +71,7 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
       insightConfidence,
       portraitConfidence,
       analysisItemsCount: analyzerOutput.content.length,
-      llmModel: "openai/gpt-4.1-mini",
+      llmModel: "openai/gpt-4o",
     };
 
     return {
@@ -94,14 +94,17 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
 
     const userPrompt = buildInsightUserPrompt(analysisItems);
 
-    const response = await this.callLLMForText({
-      messages: [
-        { role: "system", content: INSIGHT_SYSTEM_PROMPT },
-        { role: "user", content: userPrompt },
-      ],
-      temperature: 0.5,
-      max_tokens: 1024,
-    });
+    const response = await this.callLLMForTextWithModel(
+      {
+        messages: [
+          { role: "system", content: INSIGHT_SYSTEM_PROMPT },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.5,
+        max_tokens: 1024,
+      },
+      "openai/gpt-4o"
+    );
 
     // 验证输出
     if (!response || response.length < 100) {
@@ -121,14 +124,17 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
 
     const userPrompt = buildGazeUserPrompt(insightText);
 
-    const response = await this.callLLMForText({
-      messages: [
-        { role: "system", content: GAZE_SYSTEM_PROMPT },
-        { role: "user", content: userPrompt },
-      ],
-      temperature: 0.5,
-      max_tokens: 1024,
-    });
+    const response = await this.callLLMForTextWithModel(
+      {
+        messages: [
+          { role: "system", content: GAZE_SYSTEM_PROMPT },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.5,
+        max_tokens: 1024,
+      },
+      "openai/gpt-4o"
+    );
 
     // 验证输出
     if (!response || response.length < 100) {

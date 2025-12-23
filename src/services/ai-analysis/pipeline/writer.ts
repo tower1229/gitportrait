@@ -46,14 +46,17 @@ export class PortraitWriterModule extends PortraitBaseModule<
     // 调用 LLM 生成文案
     const userPrompt = buildWriterUserPrompt(portraitText);
 
-    const generatedText = await this.callLLMForText({
-      messages: [
-        { role: "system", content: WRITER_SYSTEM_PROMPT },
-        { role: "user", content: userPrompt },
-      ],
-      temperature: 0.5,
-      max_tokens: 1024,
-    });
+    const generatedText = await this.callLLMForTextWithModel(
+      {
+        messages: [
+          { role: "system", content: WRITER_SYSTEM_PROMPT },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.5,
+        max_tokens: 1024,
+      },
+      "openai/gpt-4o"
+    );
 
     // 调试日志：打印 LLM 返回的原始内容
     console.log(
@@ -70,20 +73,22 @@ export class PortraitWriterModule extends PortraitBaseModule<
     this.validateOutput(generatedText);
 
     const metadata: PortraitWriterMetadata = {
-      totalProcessingTime: Date.now() - startTime,
-      dataVersion: "portrait_v1",
-      llmCallCount: 1,
+      processingTime: Date.now() - startTime,
       timestamp: Date.now(),
       usedTemplate: "lisp_perspective",
       templateBased: true,
       templatePath: "prompts/writer.ts",
-      llmModel: "openai/gpt-4.1-mini",
+      llmModel: "openai/gpt-4o",
     };
 
     return {
       status: "success",
       content: {
         generatedText,
+        tagline: generatedText.slice(0, 50),
+        imagePrompt: `A developer portrait: ${generatedText.slice(0, 100)}`,
+        locale: "zh",
+        promptVersion: "portrait_v1",
         usedTemplate: "lisp_perspective",
         iterations: 1,
       },
