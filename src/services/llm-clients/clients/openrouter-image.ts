@@ -206,6 +206,10 @@ export class OpenRouterImageClient implements IImageClient {
 
   /**
    * Extract image data from OpenAI-compatible response
+   *
+   * Supports multiple response formats:
+   * 1. message.images array (legacy format)
+   * 2. message.content array with image_url objects (multimodal format)
    */
   private extractImageFromResponse(
     response: OpenAICompatibleImageResponse
@@ -215,17 +219,37 @@ export class OpenRouterImageClient implements IImageClient {
     }
 
     const message = response.choices[0].message;
-    if (!message?.images || message.images.length === 0) {
+    if (!message) {
       return null;
     }
 
-    // Get the first image
-    const imageUrl = message.images[0].image_url?.url;
-    if (!imageUrl) {
-      return null;
+    // Try format 1: message.images array (legacy)
+    if (message.images && message.images.length > 0) {
+      const imageUrl = message.images[0].image_url?.url;
+      if (imageUrl) {
+        return this.parseImageUrl(imageUrl);
+      }
     }
 
-    // Parse data URL: data:image/png;base64,<data>
+    // Try format 2: message.content array (multimodal)
+    if (Array.isArray(message.content)) {
+      for (const part of message.content) {
+        if (part.type === "image_url" && part.image_url?.url) {
+          const result = this.parseImageUrl(part.image_url.url);
+          if (result) {
+            return result;
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Parse image URL (data URL format: data:image/png;base64,<data>)
+   */
+  private parseImageUrl(imageUrl: string): ImageGenerationResult | null {
     const match = imageUrl.match(/^data:([^;]+);base64,(.+)$/);
     if (!match) {
       console.error(

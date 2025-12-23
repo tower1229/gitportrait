@@ -380,12 +380,19 @@ export function usePortrait(options: UsePortraitOptions = {}) {
       return;
     }
 
+    let isCancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
     const pollStatus = async () => {
+      if (isCancelled) return;
+
       try {
         // apiGet unwraps response, so we get PortraitStatusData directly
         const statusData = await apiGet<PortraitStatusData>(
           `/api/ai/portrait/status/${currentPortraitId}`
         );
+
+        if (isCancelled) return;
 
         const { status, imageUrl, error } = statusData;
         setCurrentStatus(status);
@@ -459,10 +466,20 @@ export function usePortrait(options: UsePortraitOptions = {}) {
               }
             }
             // Continue polling - status will change to generating_image
+            // Schedule next poll after interval (wait after request completes)
+            // 使用 isGeneratingStatus 而不是闭包中的 isGenerating
+            if (!isCancelled && isGeneratingStatus) {
+              timeoutId = setTimeout(pollStatus, pollingInterval);
+            }
             return;
           }
           // If already triggered but still in ready_prompt, continue polling
           // (might be waiting for lock to be released or status to update)
+          // Schedule next poll after interval (wait after request completes)
+          // 使用 isGeneratingStatus 而不是闭包中的 isGenerating
+          if (!isCancelled && isGeneratingStatus) {
+            timeoutId = setTimeout(pollStatus, pollingInterval);
+          }
           return;
         } else {
           // Status changed from ready_prompt, reset tracking
@@ -477,6 +494,11 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           setCurrentImageUrl(null);
           setIsGenerating(true);
           setGenerationError(null);
+          // Schedule next poll after interval (wait after request completes)
+          // 使用 isGeneratingStatus 而不是闭包中的 isGenerating
+          if (!isCancelled && isGeneratingStatus) {
+            timeoutId = setTimeout(pollStatus, pollingInterval);
+          }
         } else if (status === "done") {
           // Generation completed
           if (imageUrl) {
@@ -507,13 +529,23 @@ export function usePortrait(options: UsePortraitOptions = {}) {
         }
       } catch (err) {
         console.error("[usePortrait] Polling error:", err);
+        // On error, still schedule next poll after interval (wait after request completes)
+        // 错误情况下，如果仍然在生成中，继续轮询（使用 effect 中的 isGenerating 和 currentPortraitId 检查）
+        if (!isCancelled && isGenerating && currentPortraitId) {
+          timeoutId = setTimeout(pollStatus, pollingInterval);
+        }
       }
     };
 
-    // Execute immediately, then set up interval
+    // Execute immediately
     pollStatus();
-    const intervalId = setInterval(pollStatus, pollingInterval);
-    return () => clearInterval(intervalId);
+
+    return () => {
+      isCancelled = true;
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
+    };
   }, [
     isGenerating,
     currentPortraitId,

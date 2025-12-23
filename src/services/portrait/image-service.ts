@@ -1182,6 +1182,8 @@ export class PortraitImageService {
 
   /**
    * Acquire distributed lock for user
+   *
+   * If a lock exists but is stale (older than TTL), it will be forcefully released.
    */
   private async acquireLock(userId: string): Promise<boolean> {
     const lockKey = `${LOCK_KEY_PREFIX}${userId}`;
@@ -1189,10 +1191,27 @@ export class PortraitImageService {
     // Try to get existing lock
     const existing = await this.kv.get(lockKey);
     if (existing) {
-      console.log(
-        `[PortraitImageService] Lock already held for user: ${userId}`
-      );
-      return false;
+      // Check if lock is stale (older than TTL)
+      const lockTimestamp = parseInt(existing, 10);
+      const lockAge = Date.now() - lockTimestamp;
+      const lockAgeSeconds = lockAge / 1000;
+
+      if (lockAgeSeconds > LOCK_TTL_SECONDS) {
+        // Lock is stale, force release it
+        console.log(
+          `[PortraitImageService] Stale lock detected for user: ${userId}, ` +
+            `age: ${lockAgeSeconds.toFixed(1)}s (TTL: ${LOCK_TTL_SECONDS}s), ` +
+            `force releasing...`
+        );
+        await this.kv.delete(lockKey);
+      } else {
+        // Lock is still valid
+        console.log(
+          `[PortraitImageService] Lock already held for user: ${userId}, ` +
+            `age: ${lockAgeSeconds.toFixed(1)}s`
+        );
+        return false;
+      }
     }
 
     // Set lock with TTL

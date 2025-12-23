@@ -6,7 +6,7 @@
  */
 
 import useSWR from "swr";
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { apiGet, apiPost } from "../lib/api-client";
 import type {
   PortraitStatusResponse,
@@ -75,6 +75,8 @@ export function useAIPortrait(
   const [isGeneratingState, setIsGeneratingState] = useState(false);
   // 跟踪已获取详情的 portraitId，避免重复获取
   const [fetchedPortraitId, setFetchedPortraitId] = useState<string | null>(null);
+  // 使用 ref 保存最新的生成状态，避免闭包问题
+  const isGeneratingStateRef = useRef(false);
 
   // 获取状态
   const {
@@ -98,17 +100,56 @@ export function useAIPortrait(
         analysisDataVersion: response.analysisDataVersion ?? null,
       };
       // 更新生成状态用于轮询控制
-      setIsGeneratingState(status.status === "generating");
+      const isGenerating = status.status === "generating";
+      setIsGeneratingState(isGenerating);
+      isGeneratingStateRef.current = isGenerating;
       return status;
     },
     {
-      // 生成中时启用轮询
-      refreshInterval: isGeneratingState ? pollingInterval : 0,
+      // 禁用 SWR 的自动轮询，改用自定义递归轮询
+      refreshInterval: 0,
       revalidateOnFocus: true,
-      // Avoid extra duplicate requests during polling window
-      dedupingInterval: pollingInterval,
     }
   );
+
+  // 自定义轮询：上一次请求完成后再等待 5s 发起下一次
+  useEffect(() => {
+    if (!enabled || !isGeneratingState) {
+      return;
+    }
+
+    let isCancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const poll = async () => {
+      if (isCancelled) return;
+
+      try {
+        // 触发 SWR 重新验证
+        await refetch();
+        // 请求完成后，等待指定间隔再发起下一次（使用 ref 获取最新状态）
+        if (!isCancelled && isGeneratingStateRef.current) {
+          timeoutId = setTimeout(poll, pollingInterval);
+        }
+      } catch (err) {
+        console.error("[useAIPortrait] Polling error:", err);
+        // 即使出错也继续轮询（使用 ref 获取最新状态）
+        if (!isCancelled && isGeneratingStateRef.current) {
+          timeoutId = setTimeout(poll, pollingInterval);
+        }
+      }
+    };
+
+    // 开始轮询
+    poll();
+
+    return () => {
+      isCancelled = true;
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
+    };
+  }, [enabled, isGeneratingState, pollingInterval, refetch]);
 
   // 触发生成
   const trigger = useCallback(

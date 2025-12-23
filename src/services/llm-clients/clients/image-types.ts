@@ -114,12 +114,22 @@ export interface ImageBindings {
 
 /**
  * OpenAI-compatible response structure (OpenRouter/AI Gateway)
+ *
+ * Note: For multimodal models like Gemini 2.5 Flash Image, content can be:
+ * - A string (text-only response)
+ * - An array of content parts (multimodal: text + image)
  */
 export interface OpenAICompatibleImageResponse {
   choices?: Array<{
     message?: {
       role?: string;
-      content?: string;
+      content?: string | Array<{
+        type: "text" | "image_url";
+        text?: string;
+        image_url?: {
+          url: string;
+        };
+      }>;
       images?: Array<{
         image_url?: {
           url?: string;
