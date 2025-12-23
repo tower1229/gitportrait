@@ -382,6 +382,10 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   // Use refs to track hasTriggeredStage2 and readyPromptDetectedAt to avoid triggering useEffect
   const hasTriggeredStage2Ref = useRef(false);
   const readyPromptDetectedAtRef = useRef<number | null>(null);
+  // Track if polling has been started for the current portraitId to avoid duplicate starts
+  const pollingStartedRef = useRef<string | null>(null);
+  // Use ref to store currentPortraitId to avoid closure issues in polling function
+  const currentPortraitIdRef = useRef<string | null>(null);
 
   // Sync refs with state
   useEffect(() => {
@@ -392,10 +396,44 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     readyPromptDetectedAtRef.current = readyPromptDetectedAt;
   }, [readyPromptDetectedAt]);
 
+  // Sync currentPortraitId to ref
+  useEffect(() => {
+    currentPortraitIdRef.current = currentPortraitId;
+  }, [currentPortraitId]);
+
+  // Reset polling started flag when portraitId changes or generation stops
+  useEffect(() => {
+    if (!isGenerating || !currentPortraitId) {
+      pollingStartedRef.current = null;
+      return;
+    }
+    // If portraitId changed, reset the flag to allow polling to restart
+    if (pollingStartedRef.current !== currentPortraitId) {
+      pollingStartedRef.current = null;
+      console.log(
+        `[usePortrait] PortraitId changed from ${pollingStartedRef.current} to ${currentPortraitId}, resetting polling flag`
+      );
+    }
+  }, [isGenerating, currentPortraitId]);
+
   useEffect(() => {
     if (!isGenerating || !currentPortraitId) {
       return;
     }
+
+    // Prevent duplicate polling starts for the same portraitId
+    if (pollingStartedRef.current === currentPortraitId) {
+      console.log(
+        `[usePortrait] Polling already started for portrait: ${currentPortraitId}, skipping`
+      );
+      return;
+    }
+
+    // Mark polling as started for this portraitId
+    pollingStartedRef.current = currentPortraitId;
+    console.log(
+      `[usePortrait] Starting polling for portrait: ${currentPortraitId}, isGenerating: ${isGenerating}`
+    );
 
     let isCancelled = false;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -403,10 +441,17 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     const pollStatus = async () => {
       if (isCancelled) return;
 
+      // Use ref to get the latest currentPortraitId to avoid closure issues
+      const portraitIdToPoll = currentPortraitIdRef.current;
+      if (!portraitIdToPoll) {
+        console.warn("[usePortrait] No portraitId to poll, cancelling");
+        return;
+      }
+
       try {
         // apiGet unwraps response, so we get PortraitStatusData directly
         const statusData = await apiGet<PortraitStatusData>(
-          `/api/ai/portrait/status/${currentPortraitId}`
+          `/api/ai/portrait/status/${portraitIdToPoll}`
         );
 
         if (isCancelled) return;
@@ -453,7 +498,7 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           if (!hasTriggeredStage2Ref.current && generateImageRef.current) {
             // Stage 1 (prompt generation) complete, automatically trigger stage 2 (image generation)
             console.log(
-              `[usePortrait] Prompt ready, automatically triggering image generation for portrait: ${currentPortraitId}`
+              `[usePortrait] Prompt ready, automatically triggering image generation for portrait: ${portraitIdToPoll}`
             );
             setHasTriggeredStage2(true);
             hasTriggeredStage2Ref.current = true;
@@ -461,7 +506,7 @@ export function usePortrait(options: UsePortraitOptions = {}) {
             try {
               await generateImageRef.current({
                 source: "portraitId",
-                portraitId: currentPortraitId,
+                portraitId: portraitIdToPoll,
               });
             } catch (err) {
               console.error(
@@ -565,8 +610,8 @@ export function usePortrait(options: UsePortraitOptions = {}) {
       } catch (err) {
         console.error("[usePortrait] Polling error:", err);
         // On error, still schedule next poll after interval (wait after request completes)
-        // 错误情况下，如果仍然在生成中，继续轮询（使用 effect 中的 isGenerating 和 currentPortraitId 检查）
-        if (!isCancelled && isGenerating && currentPortraitId) {
+        // 错误情况下，如果仍然在生成中，继续轮询（使用 ref 获取最新的 currentPortraitId）
+        if (!isCancelled && isGenerating && currentPortraitIdRef.current) {
           timeoutId = setTimeout(pollStatus, pollingInterval);
         }
       }
@@ -622,10 +667,24 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           request
         );
 
-        // Update states in the correct order to ensure polling starts
-        // Set currentPortraitId first, then status, so polling useEffect can detect both states
+        // Update states to ensure polling starts
+        // Use a single state update batch to ensure both isGenerating and currentPortraitId
+        // are set before useEffect checks them
+        // Note: React 18 auto-batches all state updates, but we need to ensure
+        // currentPortraitId is set before the next render cycle
         setCurrentPortraitId(result.portraitId);
         setCurrentStatus(result.status);
+
+        // Ensure isGenerating is true for generating states
+        // (it's already set to true at the start, but ensure it stays true)
+        const isGeneratingStatus =
+          result.status === "generating_prompt" ||
+          result.status === "ready_prompt" ||
+          result.status === "generating_image" ||
+          result.status === "uploading";
+        if (isGeneratingStatus) {
+          setIsGenerating(true);
+        }
 
         // Check if generation is complete
         if (result.status === "done" && result.imageUrl) {
