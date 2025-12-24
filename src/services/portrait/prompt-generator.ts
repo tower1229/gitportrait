@@ -78,7 +78,6 @@ const PROMPT_GENERATION_TIMEOUT_MS = 25000; // 25秒超时，确保在 IoContext
 
 // 输入数据验证常量
 const MAX_INSIGHT_TEXT_LENGTH = 5000; // 最大长度：insightText 应该相对简短
-const TEMPLERATURE = 0.6; // 温度：0.6 比 0.7 更保守，更符合生成 JSON 的场景
 
 // =================================================================
 // Prompt Generator
@@ -98,9 +97,8 @@ export class PortraitPromptGenerator {
   constructor(config: PromptGeneratorConfig) {
     this.config = config;
     this.model = DEFAULT_MODEL;
-    this.temperature = config.temperature ?? DEFAULT_TEMPERATURE;
-    this.maxTokens = config.maxTokens ?? DEFAULT_MAX_TOKENS;
-    this.temperature = TEMPLERATURE;
+    this.temperature = DEFAULT_TEMPERATURE;
+    this.maxTokens = DEFAULT_MAX_TOKENS;
   }
 
   /**
