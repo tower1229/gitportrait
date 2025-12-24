@@ -55,7 +55,9 @@ export interface IImageClient {
   /**
    * Generate an image from a text prompt
    */
-  generateImage(options: ImageGenerationOptions): Promise<ImageGenerationResult>;
+  generateImage(
+    options: ImageGenerationOptions
+  ): Promise<ImageGenerationResult>;
 
   /**
    * Check if the provider is available
@@ -123,13 +125,15 @@ export interface OpenAICompatibleImageResponse {
   choices?: Array<{
     message?: {
       role?: string;
-      content?: string | Array<{
-        type: "text" | "image_url";
-        text?: string;
-        image_url?: {
-          url: string;
-        };
-      }>;
+      content?:
+        | string
+        | Array<{
+            type: "text" | "image_url";
+            text?: string;
+            image_url?: {
+              url: string;
+            };
+          }>;
       images?: Array<{
         image_url?: {
           url?: string;
@@ -174,8 +178,8 @@ export class ImageClientError extends Error {
  */
 export const IMAGE_DEFAULT_CONFIG = {
   TIMEOUT: 60000,
-  OPENROUTER_MODEL: "google/gemini-2.5-flash-image",
-  AIGATEWAY_MODEL: "google/gemini-2.5-flash-image",
+  OPENROUTER_MODEL: "google/gemini-3-pro-image-preview",
+  AIGATEWAY_MODEL: "google/gemini-3-pro-image-preview",
   OPENROUTER_BASE_URL: "https://openrouter.ai/api/v1",
   AIGATEWAY_BASE_URL: "https://ai-gateway.vercel.sh/v1",
   APP_NAME: "GitPortrait",
@@ -195,4 +199,3 @@ export const IMAGE_PROVIDER_CONFIG = {
     defaultModel: IMAGE_DEFAULT_CONFIG.AIGATEWAY_MODEL,
   },
 } as const;
-
