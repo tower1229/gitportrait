@@ -177,7 +177,7 @@ export class ImageClientError extends Error {
  * Default configuration values
  */
 export const IMAGE_DEFAULT_CONFIG = {
-  TIMEOUT: 60000,
+  TIMEOUT: 28000, // 28秒 - 略小于 waitUntil 的 30 秒限制，避免任务被中断
   OPENROUTER_MODEL: "google/gemini-3-pro-image-preview",
   AIGATEWAY_MODEL: "google/gemini-3-pro-image-preview",
   OPENROUTER_BASE_URL: "https://openrouter.ai/api/v1",
