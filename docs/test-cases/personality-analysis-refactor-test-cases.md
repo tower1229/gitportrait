@@ -18,9 +18,9 @@
 - **数据准备**：
   - 用户 A 和 B 各有一条 `ai_analyses` 记录
   - 用户 B 的 `extendedData` 中包含：
-    - `readmes`: 至少 5 份 README（Base64 编码）
-    - `popularRepositories`: 至少 5 个仓库（包含 star 数）
-  - 用户 A 的 `extendedData` 中 README 数据不足（< 5 份）
+    - `readmes`: 至少 3 份 README（Base64 编码）
+    - `popularRepositories`: 至少 3 个仓库（包含 star 数）
+  - 用户 A 的 `extendedData` 中 README 数据不足（< 3 份）
   - 用户 B 已有旧的 `commit_sentiment` 分析结果（用于验证清理）
 - **LLM 服务**：
   - OpenRouter 或 AI Gateway 配置正确
@@ -73,19 +73,19 @@
 
 ## 4. 后端服务测试用例
 
-### PA-BACKEND-001 README 提取：正常情况（5 份以上）
+### PA-BACKEND-001 README 提取：正常情况（3 份以上）
 
 - **前置**：用户 B 的 `extendedData` 包含 10 份 README，其中 8 份长度 >= 100 字符
 - **步骤**：
   1. 调用 README 提取函数
   2. 验证提取结果
 - **期望**：
-  - 返回 5 份 README（按 star 数降序）
+  - 返回 3 份 README（按 star 数降序）
   - 所有 README 内容长度 >= 100 字符
   - README 内容已正确 Base64 解码
   - 返回的 README 对应的仓库 star 数最多
 
-### PA-BACKEND-002 README 提取：不足 5 份
+### PA-BACKEND-002 README 提取：不足 3 份
 
 - **前置**：用户 A 的 `extendedData` 包含 3 份 README，长度均 >= 100 字符
 - **步骤**：
@@ -105,7 +105,7 @@
 - **期望**：
   - 只返回长度 >= 100 字符的 README
   - 长度 < 100 字符的 README 被过滤
-  - 如果过滤后不足 5 份，返回所有符合条件的
+  - 如果过滤后不足 3 份，返回所有符合条件的
 
 ### PA-BACKEND-004 README 提取：无数据情况
 
@@ -146,7 +146,7 @@
 
 ### PA-LLM-001 第一阶段分析：线索提取成功
 
-- **前置**：已提取 5 份有效 README
+- **前置**：已提取 3 份有效 README
 - **步骤**：
   1. 对每份 README 调用第一阶段 LLM 分析
   2. 验证响应解析
@@ -184,7 +184,7 @@
 
 ### PA-LLM-004 第二阶段分析：人格收敛成功
 
-- **前置**：第一阶段分析返回 15 条线索（5 份 README × 3 条）
+- **前置**：第一阶段分析返回 9 条线索（3 份 README × 3 条）
 - **步骤**：
   1. 调用第二阶段 LLM 分析
   2. 验证响应解析
@@ -233,12 +233,12 @@
 
 ### PA-LLM-008 两阶段分析：完整流程
 
-- **前置**：用户 B 有 5 份高质量 README
+- **前置**：用户 B 有 3 份高质量 README
 - **步骤**：
   1. 执行完整的两阶段分析流程
   2. 验证中间结果和最终结果
 - **期望**：
-  - 第一阶段：5 份 README 各返回 2-3 条线索，总计 10-15 条
+  - 第一阶段：3 份 README 各返回 2-3 条线索，总计 6-9 条
   - 第二阶段：将线索收敛为 3-4 条人格特质和一句整体印象
   - 总处理时间在合理范围内（< 30 秒）
   - 结果正确存储到数据库
@@ -494,12 +494,12 @@
 
 ### PA-PERF-001 分析耗时验证
 
-- **前置**：用户 B 有 5 份高质量 README
+- **前置**：用户 B 有 3 份高质量 README
 - **步骤**：
   1. 触发人格分析
   2. 记录各阶段耗时
 - **期望**：
-  - 第一阶段（5 份 README 线索提取）：< 15 秒
+  - 第一阶段（3 份 README 线索提取）：< 10 秒
   - 第二阶段（人格收敛）：< 5 秒
   - 总耗时：< 30 秒
   - 在可接受范围内
@@ -621,7 +621,7 @@
 
 ### 12.1 后端检查项
 
-- [ ] README 提取逻辑正确实现（按 star 数排序，选择前 5 份）
+- [ ] README 提取逻辑正确实现（按 star 数排序，选择前 3 份）
 - [ ] Base64 解码逻辑正确处理异常情况
 - [ ] 第一阶段 LLM 分析正确调用 Claude 3.5 Sonnet 模型
 - [ ] 线索提取结果正确解析为字符串数组
@@ -661,7 +661,7 @@
 **用户 B（Pro，有完整数据）**：
 
 - `extendedData.readmes`: 10 份 README，其中 8 份长度 >= 100 字符
-- `extendedData.popularRepositories`: 10 个仓库，star 数从 100 到 10000
+- `extendedData.popularRepositories`: 10 个仓库，star 数从 100 到 10000（将选择前 3 份）
 - 已有旧的 `commit_sentiment` 分析结果
 
 **用户 A（Free，数据不足）**：

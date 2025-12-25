@@ -7,10 +7,10 @@
 import type { GitHubExtendedData } from "@/shared/types/core";
 
 /**
- * 提取前 5 份高质量的 README 内容
+ * 提取前 3 份高质量的 README 内容
  *
  * @param extendedData - GitHub 扩展数据
- * @returns 解码后的 README 内容字符串数组（最多 5 份）
+ * @returns 解码后的 README 内容字符串数组（最多 3 份）
  */
 export function extractTopReadmes(extendedData: GitHubExtendedData): string[] {
   const { readmes, popularRepositories } = extendedData;
@@ -64,6 +64,6 @@ export function extractTopReadmes(extendedData: GitHubExtendedData): string[] {
   // 按 star 数降序排序
   readmesWithStars.sort((a, b) => b.stars - a.stars);
 
-  // 选择前 5 份，如果不足 5 份则返回所有符合条件的 README
-  return readmesWithStars.slice(0, 5).map((item) => item.content);
+  // 选择前 3 份，如果不足 3 份则返回所有符合条件的 README
+  return readmesWithStars.slice(0, 3).map((item) => item.content);
 }

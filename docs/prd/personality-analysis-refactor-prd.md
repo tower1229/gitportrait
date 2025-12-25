@@ -34,7 +34,7 @@
 
 将 `commit_sentiment` 分析项**完全替换**为 `personality_analysis`,采用两阶段 LLM 分析流程:
 
-1. **第一阶段(线索提取)**: 从 5 份高质量 README 中提取性格线索,使用 `anthropic/claude-3.5-sonnet` 模型
+1. **第一阶段(线索提取)**: 从 3 份高质量 README 中提取性格线索,使用 `anthropic/claude-3.5-sonnet` 模型
 2. **第二阶段(人格收敛)**: 将多条线索合并收敛为结构化的人格特质,使用 `openai/gpt-4.1` 模型
 3. **结果存储**: 将人格分析结果(包含 traits 数组和 overall 整体印象)存储到 `analyzerOutput` 中
 4. **前端适配**: 更新前端展示组件,适配新的人格分析结果格式
@@ -49,7 +49,7 @@
 
 | 编号 | 目标                                       | 优先级   |
 | ---- | ------------------------------------------ | -------- |
-| G1   | 从 extend 数据中提取 5 份高质量 README     | 必须实现 |
+| G1   | 从 extend 数据中提取 3 份高质量 README     | 必须实现 |
 | G2   | 实现两阶段 LLM 分析流程(线索提取+人格收敛) | 必须实现 |
 | G3   | 将人格分析结果存储到数据库                 | 必须实现 |
 | G4   | 前端展示适配新的人格分析结果格式           | 必须实现 |
@@ -68,7 +68,7 @@
 
 | 标准           | 描述                                               | 验证方式                  |
 | -------------- | -------------------------------------------------- | ------------------------- |
-| 数据提取准确性 | 正确提取 star 数多且 README 内容丰富的 5 份 README | 单元测试验证提取逻辑      |
+| 数据提取准确性 | 正确提取 star 数多且 README 内容丰富的 3 份 README | 单元测试验证提取逻辑      |
 | 线索提取质量   | 输出为纯数组格式                                   | 集成测试验证 LLM 响应格式 |
 | 人格收敛准确性 | 输出符合 JSON 格式,包含 traits(3-4 条)和 overall   | 集成测试验证 JSON 结构    |
 | 前端展示正确性 | 人格分析结果正确展示在 Analyzer 标签页             | 手动测试验证 UI 展示      |
@@ -116,7 +116,7 @@
 
 | 编号 | 需求描述                               | 优先级   | 备注                           |
 | ---- | -------------------------------------- | -------- | ------------------------------ |
-| F1   | 从 extend 数据中提取 5 份高质量 README | 必须实现 | 需要关联仓库 star 数           |
+| F1   | 从 extend 数据中提取 3 份高质量 README | 必须实现 | 需要关联仓库 star 数           |
 | F2   | 实现第一阶段 LLM 分析(线索提取)        | 必须实现 | 使用 Claude 3.5 Sonnet         |
 | F3   | 实现第二阶段 LLM 分析(人格收敛)        | 必须实现 | 使用 GPT-4.1                   |
 | F4   | 存储人格分析结果到 analyzerOutput      | 必须实现 | JSON 格式存储                  |
@@ -127,15 +127,15 @@
 
 ### F1: README 数据提取
 
-- **描述：** 从 `extendedData.readmes` 和 `extendedData.popularRepositories` 中提取 5 份高质量 README
+- **描述：** 从 `extendedData.readmes` 和 `extendedData.popularRepositories` 中提取 3 份高质量 README
 - **输入：** `GitHubExtendedData` 对象
-- **输出：** 5 份 README 内容的数组(已解码 Base64)
+- **输出：** 3 份 README 内容的数组(已解码 Base64)
 - **提取规则：**
   1. 优先从 `popularRepositories` 中选择 star 数较多的仓库
   2. 匹配对应的 README(通过 `repository` 字段关联)
-  3. 按 star 数降序排序,选择前 5 份
+  3. 按 star 数降序排序,选择前 3 份
   4. 如果 README 内容长度 < 100 字符,跳过该 README
-  5. 如果不足 5 份,使用所有可用的 README
+  5. 如果不足 3 份,使用所有可用的 README
 - **异常处理：**
   - 如果没有 README 数据,返回空数组(后续分析会跳过)
   - 如果 README 内容解码失败,跳过该 README
@@ -422,7 +422,7 @@ interface PersonalityAnalysisItem extends AnalysisItem {
 
    - 从 `extendedData.readmes` 和 `extendedData.popularRepositories` 中提取数据
    - 通过 `repository` 字段关联 README 和仓库信息
-   - 按 star 数排序,选择前 5 份
+   - 按 star 数排序,选择前 3 份
    - Base64 解码 README 内容
 
 2. **两阶段 LLM 分析：**
@@ -449,7 +449,7 @@ interface PersonalityAnalysisItem extends AnalysisItem {
 ```
 extendedData.readmes (ReadmeDetailData[])
   ↓
-提取 5 份高质量 README
+提取 3 份高质量 README
   ↓
 Base64 解码 → README 内容字符串[]
   ↓
@@ -493,7 +493,7 @@ PersonalityAnalysisResult { traits, overall }
 
 ### 10.1 后端检查项
 
-- [ ] README 提取逻辑正确实现(按 star 数排序,选择前 5 份)
+- [ ] README 提取逻辑正确实现(按 star 数排序,选择前 3 份)
 - [ ] Base64 解码逻辑正确处理异常情况
 - [ ] 第一阶段 LLM 分析正确调用 Claude 3.5 Sonnet 模型
 - [ ] 线索提取结果正确解析为字符串数组
@@ -567,7 +567,7 @@ PersonalityAnalysisResult { traits, overall }
 - **不选原因**:
   - 方案 A: 单阶段分析无法满足深度要求
   - 方案 C: 并行分析可能导致线索质量不一致,且实现复杂度较高
-- **后续演进**: 可以考虑增加 README 数量(从 5 份增加到 10 份),或增加第三阶段分析(人格验证)
+- **后续演进**: 可以考虑增加 README 数量(从 3 份增加到 5 份),或增加第三阶段分析(人格验证)
 
 ### 12.2 术语表
 
@@ -753,7 +753,7 @@ function extractTopReadmes(extendedData: GitHubExtendedData): string[] {
       return content.length >= 100;
     })
     .sort((a, b) => b.stars - a.stars)
-    .slice(0, 5); // 4. 选择前 5 份
+    .slice(0, 3); // 4. 选择前 3 份
 
   // 5. 解码 Base64 内容
   return readmesWithStars.map((item) => decodeBase64(item.readme.content));
