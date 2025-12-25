@@ -228,7 +228,7 @@ interface PortraitDataForGeneration {
 // =================================================================
 
 /** Lock TTL in seconds */
-const LOCK_TTL_SECONDS = 120; // Increased for prompt generation + image generation
+const LOCK_TTL_SECONDS = 60; // Minimum allowed by KV (60s), covers single stage execution (25s prompt gen + 28s image gen) with safety margin
 
 /** Lock key prefix */
 const LOCK_KEY_PREFIX = "portrait:generating:";
@@ -337,11 +337,7 @@ export class PortraitImageService {
         .limit(1);
 
       if (currentPortrait.length === 0) {
-        throw new PortraitServiceError(
-          "Portrait not found",
-          "not_found",
-          404
-        );
+        throw new PortraitServiceError("Portrait not found", "not_found", 404);
       }
 
       currentStatus = currentPortrait[0].status as PortraitStatus;
@@ -358,79 +354,48 @@ export class PortraitImageService {
           remainingQuota,
         };
       }
+    }
 
-      // If status is generating_image, check if task is interrupted
+    // Step 3: Acquire lock (unified logic for all paths)
+    // Handle state recovery logic: release stale lock if task is interrupted
+    if (
+      request.source === "portraitId" &&
+      request.portraitId &&
+      currentStatus
+    ) {
       const TASK_INTERRUPTED_THRESHOLD = 30 * 1000; // 30 seconds
       if (currentStatus === "generating_image") {
-        const startedAt = currentPortrait[0].imageGenerationStartedAt;
+        const currentPortrait = await this.db
+          .select({
+            imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
+          })
+          .from(aiPortraits)
+          .where(eq(aiPortraits.id, request.portraitId))
+          .limit(1);
+
+        const startedAt = currentPortrait[0]?.imageGenerationStartedAt;
         if (startedAt) {
           const elapsed = Date.now() - startedAt;
-          if (elapsed <= TASK_INTERRUPTED_THRESHOLD) {
-            // Task may still be running, check lock
-            const lockAcquired = await this.acquireLock(userId);
-            if (!lockAcquired) {
-              throw new PortraitServiceError(
-                "Image generation is still in progress",
-                "concurrent_generation",
-                429
-              );
-            }
-            // Lock acquired, continue with normal flow
-          } else {
+          if (elapsed > TASK_INTERRUPTED_THRESHOLD) {
             // Task is interrupted (exceeded threshold), allow retry
             console.log(
               `[PortraitImageService] Task interrupted for portrait ${request.portraitId}, ` +
                 `elapsed: ${elapsed}ms, allowing retry`
             );
-            // Release lock if exists (stale lock)
+            // Release stale lock if exists
             await this.releaseLock(userId);
-            // Acquire lock for retry
-            const lockAcquired = await this.acquireLock(userId);
-            if (!lockAcquired) {
-              throw new PortraitServiceError(
-                "Failed to acquire lock for retry",
-                "lock_failed",
-                429
-              );
-            }
-            // Continue with normal flow to retry image generation
           }
-        } else {
-          // imageGenerationStartedAt is null (backward compatibility), check lock
-          const lockAcquired = await this.acquireLock(userId);
-          if (!lockAcquired) {
-            throw new PortraitServiceError(
-              "Image generation is still in progress",
-              "concurrent_generation",
-              429
-            );
-          }
-        }
-      } else if (currentStatus === "ready_prompt") {
-        // Status is ready_prompt, acquire lock and proceed with stage 2 (image generation)
-        const lockAcquired = await this.acquireLock(userId);
-        if (!lockAcquired) {
-          throw new PortraitServiceError(
-            "Another image generation is in progress",
-            "concurrent_generation",
-            429
-          );
-        }
-        // Continue with normal flow - will trigger stage 2 (image generation)
-      } else {
-        // Other status (e.g., generating_prompt), acquire lock normally
-        const lockAcquired = await this.acquireLock(userId);
-        if (!lockAcquired) {
-          throw new PortraitServiceError(
-            "Another image generation is in progress",
-            "concurrent_generation",
-            429
-          );
         }
       }
-    } else {
-      // Step 2 (normal flow): Try to acquire lock
-      const lockAcquired = await this.acquireLock(userId);
+    }
+
+    // Acquire lock with try-finally to ensure release on synchronous errors
+    let lockAcquired = false;
+    let asyncTaskStarted = false; // Track if async task has started (lock should be released by async task's finally)
+
+    try {
+      // Acquire lock
+      lockAcquired = await this.acquireLock(userId);
       if (!lockAcquired) {
         throw new PortraitServiceError(
           "Another image generation is in progress",
@@ -438,118 +403,131 @@ export class PortraitImageService {
           429
         );
       }
-    }
 
-    // Step 3: Get portrait with AI analysis data
-    const portrait = await this.getPortraitDataForGeneration(userId, request);
-    if (!portrait) {
-      // Release lock if acquired
-      await this.releaseLock(userId);
-      throw new PortraitServiceError(
-        "No ready portrait found for image generation",
-        "no_ready_portrait",
-        400
+      // Step 4: Get portrait with AI analysis data
+      const portrait = await this.getPortraitDataForGeneration(userId, request);
+      if (!portrait) {
+        throw new PortraitServiceError(
+          "No ready portrait found for image generation",
+          "no_ready_portrait",
+          400
+        );
+      }
+
+      // Step 5: Check if prompt already exists, update status accordingly
+      // When source is "brief", always regenerate prompt for randomness
+      // When source is "portraitId", reuse existing prompt
+      const shouldRegeneratePrompt =
+        request.source === "brief" || !this.isPromptValid(portrait.imagePrompt);
+
+      // Get remaining quota for response
+      const remainingQuota = await this.quotaService.getRemainingQuota(
+        userId,
+        isPro
       );
-    }
 
-    // Step 4: Check if prompt already exists, update status accordingly
-    // When source is "brief", always regenerate prompt for randomness
-    // When source is "portraitId", reuse existing prompt
-    const shouldRegeneratePrompt =
-      request.source === "brief" || !this.isPromptValid(portrait.imagePrompt);
-    // If regenerating prompt, treat it as invalid for logic purposes
+      if (shouldRegeneratePrompt) {
+        // Stage 1: Prompt doesn't exist, generate prompt only
+        // This is the first stage of two-stage async splitting to avoid timeout
+        const initialStatus = "generating_prompt";
+        await this.updatePortraitStatus(portrait.id, initialStatus);
 
-    // Get remaining quota for response
-    const remainingQuota = await this.quotaService.getRemainingQuota(
-      userId,
-      isPro
-    );
+        // Run prompt generation asynchronously in a separate waitUntil
+        const runPromptGen = async () => {
+          await this.runPromptGeneration(userId, portrait.id, portrait);
+        };
 
-    if (shouldRegeneratePrompt) {
-      // When source is "brief", force regeneration of prompt for randomness
-      // We don't update the database here - the prompt will be regenerated in runPromptGeneration
-      // and saved then. This ensures each generation creates a new random prompt.
-      // Stage 1: Prompt doesn't exist, generate prompt only
-      // This is the first stage of two-stage async splitting to avoid timeout
-      const initialStatus = "generating_prompt";
-      await this.updatePortraitStatus(portrait.id, initialStatus);
-
-      // Run prompt generation asynchronously in a separate waitUntil
-      const runPromptGen = async () => {
-        await this.runPromptGeneration(userId, portrait.id, portrait);
-      };
-
-      if (syncMode) {
-        // Sync mode: wait for completion (for testing)
-        await runPromptGen();
-      } else {
-        // Async mode: use waitUntil to attach to request lifecycle
-        if (waitUntil) {
-          waitUntil(runPromptGen());
+        if (syncMode) {
+          // Sync mode: wait for completion (for testing)
+          // Lock will be released by runPromptGeneration's finally block
+          asyncTaskStarted = true;
+          await runPromptGen();
         } else {
-          // If no waitUntil, run in background (not recommended, but keep compatibility)
-          runPromptGen().catch((error) => {
-            console.error(
-              `[PortraitImageService] Prompt generation error for portraitId: ${portrait.id}`,
-              error
-            );
-          });
+          // Async mode: use waitUntil to attach to request lifecycle
+          asyncTaskStarted = true;
+          if (waitUntil) {
+            waitUntil(runPromptGen());
+          } else {
+            // If no waitUntil, run in background (not recommended, but keep compatibility)
+            runPromptGen().catch((error) => {
+              console.error(
+                `[PortraitImageService] Prompt generation error for portraitId: ${portrait.id}`,
+                error
+              );
+            });
+          }
         }
-      }
 
-      // Return immediately with ready_prompt status (will be set by runPromptGeneration)
-      // Frontend will poll and detect ready_prompt status, then call generateImage again
-      return {
-        portraitId: portrait.id,
-        status: initialStatus, // Will change to "ready_prompt" when prompt generation completes
-        remainingQuota,
-      };
-    } else {
-      // Stage 2: Prompt exists, proceed with image generation directly
-      const initialStatus = "generating_image";
-      await this.updatePortraitStatus(portrait.id, initialStatus);
-
-      // Run image generation asynchronously in a separate waitUntil
-      const runImageGen = async () => {
-        await this.runImageGeneration(userId, isPro, portrait.id, portrait);
-      };
-
-      if (syncMode) {
-        // Sync mode: wait for completion (for testing)
-        await runImageGen();
+        // Return immediately - lock will be released by async task's finally block
+        return {
+          portraitId: portrait.id,
+          status: initialStatus, // Will change to "ready_prompt" when prompt generation completes
+          remainingQuota,
+        };
       } else {
-        // Async mode: use waitUntil to attach to request lifecycle
-        if (waitUntil) {
-          waitUntil(runImageGen());
+        // Stage 2: Prompt exists, proceed with image generation directly
+        const initialStatus = "generating_image";
+        await this.updatePortraitStatus(portrait.id, initialStatus);
+
+        // Run image generation asynchronously in a separate waitUntil
+        const runImageGen = async () => {
+          await this.runImageGeneration(userId, isPro, portrait.id, portrait);
+        };
+
+        if (syncMode) {
+          // Sync mode: wait for completion (for testing)
+          // Lock will be released by runImageGeneration's finally block
+          asyncTaskStarted = true;
+          await runImageGen();
         } else {
-          // If no waitUntil, run in background (not recommended, but keep compatibility)
-          runImageGen().catch((error) => {
-            console.error(
-              `[PortraitImageService] Image generation error for portraitId: ${portrait.id}`,
-              error
-            );
-          });
+          // Async mode: use waitUntil to attach to request lifecycle
+          asyncTaskStarted = true;
+          if (waitUntil) {
+            waitUntil(runImageGen());
+          } else {
+            // If no waitUntil, run in background (not recommended, but keep compatibility)
+            runImageGen().catch((error) => {
+              console.error(
+                `[PortraitImageService] Image generation error for portraitId: ${portrait.id}`,
+                error
+              );
+            });
+          }
         }
+
+        // Determine if this is a resume operation
+        const isResume =
+          request.source === "portraitId" &&
+          currentStatus !== null &&
+          (currentStatus === "generating_image" ||
+            currentStatus === "ready_prompt");
+        const resumeFrom: "prompt" | "image" | undefined =
+          currentStatus === "ready_prompt"
+            ? "image"
+            : currentStatus === "generating_image"
+            ? "image"
+            : undefined;
+
+        // Return immediately - lock will be released by async task's finally block
+        return {
+          portraitId: portrait.id,
+          status: initialStatus,
+          remainingQuota,
+          ...(isResume && {
+            canResume: true,
+            resumeFrom,
+          }),
+        };
       }
-
-      // Determine if this is a resume operation
-      const isResume =
-        request.source === "portraitId" &&
-        currentStatus !== null &&
-        (currentStatus === "generating_image" || currentStatus === "ready_prompt");
-      const resumeFrom: "prompt" | "image" | undefined =
-        currentStatus === "ready_prompt" ? "image" : currentStatus === "generating_image" ? "image" : undefined;
-
-      return {
-        portraitId: portrait.id,
-        status: initialStatus,
-        remainingQuota,
-        ...(isResume && {
-          canResume: true,
-          resumeFrom,
-        }),
-      };
+    } catch (error) {
+      // Synchronous error occurred - release lock if acquired and async task hasn't started
+      if (lockAcquired && !asyncTaskStarted) {
+        await this.releaseLock(userId);
+      }
+      throw error;
     }
+    // Note: If asyncTaskStarted is true, lock will be released by the async task's finally block
+    // (runPromptGeneration or runImageGeneration)
   }
 
   /**
