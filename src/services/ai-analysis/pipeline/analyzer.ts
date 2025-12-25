@@ -27,6 +27,9 @@ import {
   LLM_RESULT_PARSERS,
   analyzePersonality,
 } from "../analyzers/llm-analyzers";
+import type { AnalysisComputationService } from "../../github/architecture/analysis-computation-service";
+import { RepositoryArchitectureService } from "../../github/architecture/repository-analysis-service";
+import type { RuleEngineResult, TechStackFileData } from "@shared/types/core/github";
 
 /**
  * Analysis Analyzer Module
@@ -39,8 +42,13 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
   PortraitPipelineInput,
   PortraitAnalyzerOutput
 > {
-  constructor(client: ILLMClient) {
+  private computationService?: AnalysisComputationService;
+  private repositoryService: RepositoryArchitectureService;
+
+  constructor(client: ILLMClient, computationService?: AnalysisComputationService) {
     super("Portrait Analyzer", "analyzer", client);
+    this.computationService = computationService;
+    this.repositoryService = new RepositoryArchitectureService();
   }
 
   protected async process(
@@ -49,6 +57,29 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
     const startTime = Date.now();
     const { userData, extendedData, config } = input;
     const analyzerConfig = config?.analyzer;
+
+    // 先计算仓库分析结果（如果启用了新的运行时计算）
+    let repositoryResults: Map<string, RuleEngineResult> | null = null;
+    if (this.computationService && extendedData.techStackFiles.length > 0) {
+      try {
+        this.reportProgress(2, "Computing repository architecture analysis...");
+
+        // 按仓库分组技术栈文件
+        const repoFilesMap = new Map<string, TechStackFileData[]>();
+        for (const file of extendedData.techStackFiles) {
+          const files = repoFilesMap.get(file.repository) || [];
+          files.push(file);
+          repoFilesMap.set(file.repository, files);
+        }
+
+        // 批量分析仓库
+        repositoryResults = await this.repositoryService.analyzeRepositories(repoFilesMap);
+        this.reportProgress(5, `Analyzed ${repositoryResults.size} repositories`);
+      } catch (error) {
+        console.error("Failed to compute repository analysis:", error);
+        // 继续使用降级逻辑
+      }
+    }
 
     // 确定要执行的分析项
     let items = getAllItems();
@@ -83,6 +114,37 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
     for (const itemName of algorithmItems) {
       const itemStart = Date.now();
       try {
+        // 特殊处理 project_type：使用新的运行时计算服务
+        if (itemName === "project_type" && this.computationService && repositoryResults) {
+          try {
+            // 使用 userId（如果可用）或 login 作为用户标识符（用于缓存键）
+            const userIdentifier = input.userId || userData.login || "";
+            const projectTypeResult = await this.computationService.getProjectType(
+              userIdentifier,
+              repositoryResults
+            );
+
+            // 格式化返回值为字符串数组的 JSON
+            const value = JSON.stringify(projectTypeResult.project_type);
+            results.push({
+              name: itemName,
+              value,
+              source: ANALYZER_MAP[itemName].source,
+              usedLLM: false,
+              metadata: {
+                processingTime: Date.now() - itemStart,
+                dataCompleteness: projectTypeResult.status === "success" ? 1 : 0.5,
+                status: projectTypeResult.status,
+              },
+            });
+            itemTimings[itemName] = Date.now() - itemStart;
+            continue;
+          } catch (error) {
+            console.error("Failed to compute project type with new service:", error);
+            // 降级到旧逻辑
+          }
+        }
+
         const analyzer = ALGORITHM_ANALYZERS[itemName];
         if (analyzer) {
           const value = analyzer(userData, extendedData);
@@ -176,7 +238,38 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
               }
             }
           } else {
-            // 标准 LLM 分析流程（tech_stack_list 等）
+            // 特殊处理 tech_stack_list：使用新的运行时计算服务
+            if (itemName === "tech_stack_list" && this.computationService && repositoryResults) {
+              try {
+                // 使用 userId（如果可用）或 login 作为用户标识符（用于缓存键）
+                const userIdentifier = input.userId || userData.login || "";
+                const techStack = await this.computationService.getTechStack(
+                  userIdentifier,
+                  repositoryResults
+                );
+
+                // 格式化为 JSON 数组字符串
+                const value = JSON.stringify(techStack);
+                results.push({
+                  name: itemName,
+                  value,
+                  source: ANALYZER_MAP[itemName].source,
+                  usedLLM: true, // tech_stack_list 使用 LLM
+                  metadata: {
+                    processingTime: Date.now() - itemStart,
+                    dataCompleteness: techStack.length > 0 ? 1 : 0.5,
+                  },
+                });
+                llmCallCount++;
+                itemTimings[itemName] = Date.now() - itemStart;
+                continue;
+              } catch (error) {
+                console.error("Failed to compute tech stack with new service:", error);
+                // 降级到旧逻辑
+              }
+            }
+
+            // 标准 LLM 分析流程（其他 LLM 分析项）
             const promptBuilder =
               LLM_PROMPT_BUILDERS[itemName as keyof typeof LLM_PROMPT_BUILDERS];
             const resultParser =

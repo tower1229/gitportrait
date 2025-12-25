@@ -262,6 +262,8 @@ export interface PortraitError {
  * 用于 AI Analysis 流水线的输入数据
  */
 export interface PortraitPipelineInput {
+  /** 用户ID（用于缓存和版本检查） */
+  userId?: string;
   /** GitHub 用户基础数据 */
   userData: UserData;
   /** GitHub 扩展数据 */

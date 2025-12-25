@@ -136,11 +136,6 @@ interface GitHubExtendedData {
   readmes: ReadmeDetailData[]; // Repository README contents
   techStackFiles: TechStackFileData[]; // package.json, Cargo.toml, etc.
   timeStats: TimeStatsData[]; // Commit time distribution
-
-  // Analysis Results
-  projectTypeAnalysis: ProjectTypeResult; // Detected project types
-  techStackAnalysis: TechStackResult; // Detected tech stack
-  analysisMetadata: AnalysisMetadata; // Analysis quality info
 }
 
 interface RepositoryDetailData {
@@ -282,11 +277,6 @@ CREATE TABLE github_extended_datas (
   readme_data TEXT,
   tech_stack_files_data TEXT,
   time_stats_data TEXT,
-
-  -- Analysis results
-  project_type_data TEXT,
-  tech_stack_data TEXT,
-  analysis_metadata TEXT,
 
   -- Metadata
   data_version TEXT DEFAULT '1.0.0',
@@ -613,8 +603,105 @@ function calculateScore(data: GitHubExtendedData): number {
 }
 ```
 
+## Repository Architecture Analysis
+
+### Runtime Computation Mechanism
+
+Repository architecture analysis results are computed at runtime, not stored in the database:
+
+```typescript
+// Architecture analysis flow
+techStackFiles → File Parsers → Rule Engine → Architecture Signals
+                                                      ↓
+                                    Analysis Computation Service
+                                                      ↓
+                                    project_type (runtime, no cache)
+                                    tech_stack_list (runtime + KV cache)
+```
+
+**Key Components:**
+
+1. **File Parsers** (`src/services/github/architecture/parsers/`)
+   - Parse `package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`, `go.mod`
+   - Extract dependencies, devDependencies, scripts, file paths
+
+2. **Rule Engine** (`src/services/github/architecture/rule-engine.ts`)
+   - Load rules from `src/shared/config/rules.json`
+   - Match rules against parsed files
+   - Generate architecture signals with categories
+
+3. **Repository Analysis Service** (`src/services/github/architecture/repository-analysis-service.ts`)
+   - Analyze individual repositories
+   - Batch parallel analysis for multiple repositories
+   - Returns `RuleEngineResult` with signals and evidence
+
+4. **Analysis Computation Service** (`src/services/github/architecture/analysis-computation-service.ts`)
+   - `getProjectType()`: Runtime computation, no caching
+   - `getTechStack()`: Runtime computation + KV caching (7 days TTL)
+
+### KV Cache for Analysis Results
+
+**Cache Strategy:**
+
+- **`tech_stack_list`**: Cached in KV (involves LLM calls, expensive)
+- **`project_type`**: Not cached (pure algorithm, fast computation)
+
+**Cache Structure:**
+
+```typescript
+interface AnalysisCacheData {
+  techStackList: string[]; // Only tech_stack_list is cached
+  extendedDataVersion: string; // Data version dependency
+  analysisVersion: string; // Analysis logic version
+  expiresAt: number; // Expiration timestamp
+}
+```
+
+**Cache Key Format:**
+
+```
+analysis_result:{userId}:{extendedDataVersion}
+```
+
+**Version Dependency Check:**
+
+- Cache is invalidated if `extendedDataVersion` or `analysisVersion` mismatch
+- Cache is invalidated if expired (`expiresAt` check)
+- Automatic cache deletion on version mismatch
+
+**Configuration:**
+
+```typescript
+// src/shared/constants/analysis-cache.ts
+export const ANALYSIS_CACHE_CONFIG = {
+  KEY_PREFIX: "analysis_result:",
+  TTL_SECONDS: 604800, // 7 days
+};
+```
+
+### Analysis Result Formats
+
+**`project_type` Format:**
+
+```typescript
+// New format: string[] (Top 2 project types)
+["web_application", "mobile_application"]
+
+// Status: "success" | "insufficient_signals" | "fallback"
+```
+
+**`tech_stack_list` Format:**
+
+```typescript
+// New format: string[] (3-8 core technologies)
+["React", "TypeScript", "Node.js", "Vite"]
+```
+
+Both formats are returned as JSON strings in the analysis results, compatible with existing frontend code.
+
 ## Related Documentation
 
 - [Backend Architecture](../architecture/backend.md)
 - [Data Flow](../architecture/data-flow.md)
 - [API Reference](../api/api-reference.md)
+- [Repository Architecture Analysis PRD](../prd/repository-architecture-storage-and-analysis-prd.md)

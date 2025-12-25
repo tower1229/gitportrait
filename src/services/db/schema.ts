@@ -533,14 +533,6 @@ export const githubExtendedDatas = sqliteTable("github_extended_datas", {
   techStackFilesData: text("tech_stack_files_data"), // 技术栈文件内容
   timeStatsData: text("time_stats_data"), // 时间分布统计
 
-  // ==================== 新增分析结果存储字段 ====================
-  /** 项目类型分析结果 (JSON字符串) */
-  projectTypeData: text("project_type_data"),
-  /** 技术栈分析结果 (JSON字符串) */
-  techStackData: text("tech_stack_data"),
-  /** 分析元数据 (JSON字符串) */
-  analysisMetadata: text("analysis_metadata"),
-
   // 数据元信息
   dataVersion: text("data_version").notNull().default("1.0.0"),
   fetchedAt: integer("fetched_at").notNull(), // 数据获取时间戳
@@ -549,12 +541,6 @@ export const githubExtendedDatas = sqliteTable("github_extended_datas", {
   // 状态管理
   updateStatus: text("update_status").notNull().default("completed"), // pending/updating/completed/failed
   errorMessage: text("error_message"), // 错误信息
-
-  // ==================== 新增分析状态字段 ====================
-  /** 分析版本 */
-  analysisVersion: text("analysis_version").notNull().default("1.0.0"),
-  /** 最后分析时间戳 */
-  lastAnalyzedAt: integer("last_analyzed_at"),
 
   // 统计信息
   repositoriesCount: integer("repositories_count").notNull().default(0),

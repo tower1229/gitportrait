@@ -80,27 +80,16 @@ ${clues.join("\n")}`;
 
 /**
  * 构建 tech stack 分析 prompt
+ * 注意：此函数签名将在后续重构中更新，接收 repositoryResults 参数
  */
 export function buildTechStackPrompt(
   userData: UserData,
   extendedData: GitHubExtendedData
 ): string {
-  const techStack = extendedData.techStackAnalysis;
+  // 降级逻辑：基于语言统计（后续将被新逻辑替换）
   const languageStats = userData.languageStats;
 
   const techInfo: string[] = [];
-
-  if (techStack) {
-    // 使用 primaryStack 和 supportingTools 结构
-    if (techStack.primaryStack && techStack.primaryStack.length > 0) {
-      const primaryNames = techStack.primaryStack.map((item) => item.name);
-      techInfo.push(`Primary Stack: ${primaryNames.join(", ")}`);
-    }
-    if (techStack.supportingTools && techStack.supportingTools.length > 0) {
-      const toolNames = techStack.supportingTools.map((item) => item.name);
-      techInfo.push(`Supporting Tools: ${toolNames.join(", ")}`);
-    }
-  }
 
   if (languageStats) {
     const topLangs = Object.entries(languageStats)

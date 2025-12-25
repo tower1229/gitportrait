@@ -308,6 +308,38 @@ export interface TimeStatsData {
   }>;
 }
 
+// ==================== 运行时计算类型定义 ====================
+
+/**
+ * 架构信号
+ * 规则引擎输出的架构信号
+ */
+export interface ArchitectureSignal {
+  /** 信号名称 */
+  name: string;
+  /** 信号得分 (0-1) */
+  score: number;
+  /** 信号分类（只能由 rules.json 产生） */
+  category: string;
+  /** 分类版本 */
+  taxonomyVersion: string;
+}
+
+/**
+ * 规则引擎结果
+ * 单个仓库的规则引擎分析结果
+ */
+export interface RuleEngineResult {
+  /** 架构信号列表 */
+  signals: ArchitectureSignal[];
+  /** 证据列表（匹配的规则和文件） */
+  evidence: Array<{
+    ruleId: string;
+    matchedFiles: string[];
+    matchedConditions: string[];
+  }>;
+}
+
 // ==================== 项目类型和技术栈分析类型 ====================
 
 /**
@@ -547,14 +579,6 @@ export interface GitHubExtendedData {
   techStackFiles: TechStackFileData[];
   /** 时间分布统计数据 */
   timeStats: TimeStatsData[];
-
-  // ==================== 新增分析结果字段 ====================
-  /** 项目类型分析结果 */
-  projectTypeAnalysis: ProjectTypeResult;
-  /** 技术栈分析结果 */
-  techStackAnalysis: TechStackResult;
-  /** 分析元数据 */
-  analysisMetadata: AnalysisMetadata;
 }
 
 // ==================== API响应类型 ====================
@@ -589,12 +613,6 @@ export interface ExtendedDataFetchResponse {
       techStackFiles: number;
       /** 时间统计数量 */
       timeStats: number;
-      /** 是否包含项目类型分析 */
-      hasProjectTypeAnalysis: boolean;
-      /** 是否包含技术栈分析 */
-      hasTechStackAnalysis: boolean;
-      /** 是否包含分析元数据 */
-      hasAnalysisMetadata: boolean;
     };
   };
 }
@@ -634,14 +652,6 @@ export interface GitHubExtendedDataRecord {
   /** 时间统计数据 (JSON字符串) */
   timeStatsData: string | null;
 
-  // ==================== 新增分析结果存储字段 ====================
-  /** 项目类型分析结果 (JSON字符串) */
-  projectTypeData: string | null;
-  /** 技术栈分析结果 (JSON字符串) */
-  techStackData: string | null;
-  /** 分析元数据 (JSON字符串) */
-  analysisMetadata: string | null;
-
   // 元数据
   /** 数据版本 */
   dataVersion: string;
@@ -653,12 +663,6 @@ export interface GitHubExtendedDataRecord {
   updateStatus: ExtendedDataStatus;
   /** 错误信息 */
   errorMessage: string | null;
-
-  // ==================== 新增分析状态字段 ====================
-  /** 分析版本 */
-  analysisVersion: string;
-  /** 最后分析时间戳 */
-  lastAnalyzedAt: number | null;
 
   // 统计信息
   /** 仓库总数量 */
@@ -756,43 +760,6 @@ export function parseExtendedDataRecord(
       ? JSON.parse(record.popularRepositoriesData)
       : [];
 
-    // 解析新增的分析结果字段 - 提供默认值以确保类型安全
-    const projectTypeAnalysis = record.projectTypeData
-      ? JSON.parse(record.projectTypeData)
-      : {
-          primaryType: "web_application" as ProjectType,
-          secondaryTypes: [],
-          confidence: 0.5,
-          sources: {
-            techStackFiles: 0,
-            languageStats: 0,
-            topics: 0,
-            readme: 0,
-            description: 0,
-          },
-        };
-
-    const techStackAnalysis = record.techStackData
-      ? JSON.parse(record.techStackData)
-      : {
-          primaryStack: [],
-          supportingTools: [],
-          confidence: 0.5,
-          sources: {
-            techStackFiles: 0,
-            readme: 0,
-          },
-        };
-
-    const analysisMetadata = record.analysisMetadata
-      ? JSON.parse(record.analysisMetadata)
-      : {
-          version: "1.0.0",
-          analyzedAt: Date.now(),
-          processingTime: 0,
-          dataQuality: 0.5,
-        };
-
     return {
       version: record.dataVersion,
       fetchedAt: record.fetchedAt,
@@ -803,10 +770,6 @@ export function parseExtendedDataRecord(
       readmes: JSON.parse(record.readmeData || "[]"),
       techStackFiles: JSON.parse(record.techStackFilesData || "[]"),
       timeStats: JSON.parse(record.timeStatsData || "[]"),
-      // 新增分析结果字段
-      projectTypeAnalysis,
-      techStackAnalysis,
-      analysisMetadata,
     };
   } catch (error) {
     console.error("Failed to parse extended data record:", error);
@@ -830,18 +793,11 @@ export function serializeExtendedData(
     readmeData: JSON.stringify(data.readmes),
     techStackFilesData: JSON.stringify(data.techStackFiles),
     timeStatsData: JSON.stringify(data.timeStats),
-    // 新增分析结果字段序列化 - 必需字段总是序列化
-    projectTypeData: JSON.stringify(data.projectTypeAnalysis),
-    techStackData: JSON.stringify(data.techStackAnalysis),
-    analysisMetadata: JSON.stringify(data.analysisMetadata),
     dataVersion: data.version,
     fetchedAt: data.fetchedAt,
     expiresAt,
     updateStatus: "completed",
     errorMessage: null,
-    // 新增分析状态字段
-    analysisVersion: data.analysisMetadata?.version || "1.0.0",
-    lastAnalyzedAt: data.analysisMetadata?.analyzedAt || null,
     repositoriesCount:
       data.recentRepositories.length + data.popularRepositories.length,
     commitsCount: data.commits.length,

@@ -31,6 +31,10 @@ import type {
   PortraitPipelineInput,
   PortraitPipelineOutput,
 } from "@/shared/types/ai/portrait";
+import { RepositoryArchitectureService } from "../github/architecture/repository-analysis-service";
+import { AnalysisCacheService } from "../github/architecture/analysis-cache-service";
+import { AnalysisComputationService } from "../github/architecture/analysis-computation-service";
+import type { AnyKVNamespace } from "../cloudflare/kv-service";
 
 /**
  * Analysis 状态值
@@ -72,12 +76,28 @@ export class AnalysisService {
   private readonly config: AIBriefConfig;
   private readonly quotaService: AnalysisQuotaService;
   private readonly dataVersionService: DataVersionService;
+  private readonly repositoryService: RepositoryArchitectureService;
+  private readonly cacheService: AnalysisCacheService;
+  private readonly computationService: AnalysisComputationService;
 
   constructor(d1: D1Database, bindings: AIBindings) {
     this.db = drizzle(d1);
     this.config = AIConfigFactory.createConfig(bindings);
     this.quotaService = new AnalysisQuotaService(d1);
     this.dataVersionService = new DataVersionService(d1);
+
+    // 初始化架构分析服务
+    this.repositoryService = new RepositoryArchitectureService();
+    this.cacheService = new AnalysisCacheService(bindings.KV as AnyKVNamespace | undefined);
+
+    // 初始化 LLM 客户端用于计算服务
+    const llmClient = LLMClientFactory.createPrimary(this.config);
+    this.computationService = new AnalysisComputationService(
+      this.cacheService,
+      this.repositoryService,
+      llmClient,
+      this.dataVersionService
+    );
   }
 
   /**
@@ -116,6 +136,7 @@ export class AnalysisService {
 
     // 转换输入格式（AnalysisPipelineInput -> PortraitPipelineInput）
     const portraitInput: PortraitPipelineInput = {
+      userId,
       userData: input.userData,
       extendedData: input.extendedData,
       locale: input.locale,
@@ -131,7 +152,7 @@ export class AnalysisService {
 
     // 运行 Pipeline（异步）
     const runPipeline = async () => {
-      await this.runPipeline(analysisId, portraitInput);
+      await this.runPipeline(analysisId, userId, portraitInput);
     };
 
     if (syncMode) {
@@ -544,6 +565,7 @@ export class AnalysisService {
    */
   private async runPipeline(
     analysisId: string,
+    userId: string,
     input: PortraitPipelineInput
   ): Promise<void> {
     console.log(
@@ -579,7 +601,7 @@ export class AnalysisService {
       // 运行 Pipeline
       console.log(`[AnalysisService] Starting pipeline execution...`);
       try {
-        const orchestrator = new AnalysisOrchestrator(client);
+        const orchestrator = new AnalysisOrchestrator(client, this.computationService);
         // Persist stage changes to DB so frontend can reflect real stage during generation.
         let lastStage: AnalysisStage | null = null;
         orchestrator.setProgressCallback((progress) => {

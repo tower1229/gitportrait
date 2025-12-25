@@ -276,9 +276,6 @@ github.get("/extended", authMiddleware, async (c) => {
           readmes: extendedData.readmes.length,
           techStackFiles: extendedData.techStackFiles.length,
           timeStats: extendedData.timeStats.length,
-          hasProjectTypeAnalysis: !!extendedData.projectTypeAnalysis,
-          hasTechStackAnalysis: !!extendedData.techStackAnalysis,
-          hasAnalysisMetadata: !!extendedData.analysisMetadata,
         },
       },
     });

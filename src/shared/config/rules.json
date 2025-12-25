@@ -1,0 +1,108 @@
+{
+  "version": "1.0.0",
+  "taxonomyVersion": "1.0.0",
+  "rules": [
+    {
+      "id": "typescript",
+      "signal": {
+        "name": "TypeScript",
+        "category": "programming_language",
+        "taxonomyVersion": "1.0.0"
+      },
+      "conditions": {
+        "dependencies_any": ["typescript"],
+        "devDependencies_any": ["typescript"]
+      }
+    },
+    {
+      "id": "react",
+      "signal": {
+        "name": "React",
+        "category": "ui_library",
+        "taxonomyVersion": "1.0.0"
+      },
+      "conditions": {
+        "dependencies_any": ["react", "react-dom"]
+      }
+    },
+    {
+      "id": "vite",
+      "signal": {
+        "name": "Vite",
+        "category": "build_tool",
+        "taxonomyVersion": "1.0.0"
+      },
+      "conditions": {
+        "dependencies_any": ["vite"],
+        "devDependencies_any": ["vite"]
+      }
+    },
+    {
+      "id": "docker",
+      "signal": {
+        "name": "Docker",
+        "category": "deployment_tool",
+        "taxonomyVersion": "1.0.0"
+      },
+      "conditions": {
+        "files_exist": ["Dockerfile", "docker-compose.yml"]
+      }
+    },
+    {
+      "id": "nextjs",
+      "signal": {
+        "name": "Next.js",
+        "category": "web_framework",
+        "taxonomyVersion": "1.0.0"
+      },
+      "conditions": {
+        "dependencies_any": ["next"]
+      }
+    },
+    {
+      "id": "nodejs",
+      "signal": {
+        "name": "Node.js",
+        "category": "programming_language",
+        "taxonomyVersion": "1.0.0"
+      },
+      "conditions": {
+        "files_exist": ["package.json"]
+      }
+    },
+    {
+      "id": "python",
+      "signal": {
+        "name": "Python",
+        "category": "programming_language",
+        "taxonomyVersion": "1.0.0"
+      },
+      "conditions": {
+        "files_exist": ["requirements.txt", "pyproject.toml", "Pipfile"]
+      }
+    },
+    {
+      "id": "rust",
+      "signal": {
+        "name": "Rust",
+        "category": "programming_language",
+        "taxonomyVersion": "1.0.0"
+      },
+      "conditions": {
+        "files_exist": ["Cargo.toml"]
+      }
+    },
+    {
+      "id": "go",
+      "signal": {
+        "name": "Go",
+        "category": "programming_language",
+        "taxonomyVersion": "1.0.0"
+      },
+      "conditions": {
+        "files_exist": ["go.mod"]
+      }
+    }
+  ]
+}
+

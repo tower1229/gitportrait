@@ -182,26 +182,7 @@ Get extended GitHub data for AI analysis. This includes detailed repository info
         "commitActivity": [...],
         "contributors": [...]
       }
-    ],
-    "projectTypeAnalysis": {
-      "primaryType": "web_application",
-      "secondaryTypes": ["library_framework"],
-      "confidence": 0.85,
-      "sources": {...}
-    },
-    "techStackAnalysis": {
-      "primaryStack": [
-        { "name": "React", "category": "web_framework", "importance": "primary" }
-      ],
-      "supportingTools": [...],
-      "confidence": 0.9
-    },
-    "analysisMetadata": {
-      "version": "1.0.0",
-      "analyzedAt": 1702339200000,
-      "processingTime": 5432,
-      "dataQuality": 0.85
-    }
+    ]
   },
   "metadata": {
     "processingTime": 150,
@@ -211,10 +192,7 @@ Get extended GitHub data for AI analysis. This includes detailed repository info
       "commits": 500,
       "readmes": 18,
       "techStackFiles": 12,
-      "timeStats": 5,
-      "hasProjectTypeAnalysis": true,
-      "hasTechStackAnalysis": true,
-      "hasAnalysisMetadata": true
+      "timeStats": 5
     }
   }
 }
@@ -308,6 +286,49 @@ Check extended data processing status (lightweight endpoint).
 ---
 
 ## AI Analysis
+
+### Analysis Result Formats
+
+The AI analysis system generates structured analysis results, including `project_type` and `tech_stack_list`:
+
+**`project_type` Format:**
+
+```json
+{
+  "name": "project_type",
+  "value": "[\"web_application\", \"mobile_application\"]",
+  "source": "extendedData.techStackFiles, languageStats (运行时计算)",
+  "usedLLM": false,
+  "metadata": {
+    "status": "success",
+    "dataCompleteness": 1
+  }
+}
+```
+
+- **Format**: JSON array string containing 1-2 project types
+- **Computation**: Runtime calculation (not cached)
+- **Status**: `"success"` | `"insufficient_signals"` | `"fallback"`
+
+**`tech_stack_list` Format:**
+
+```json
+{
+  "name": "tech_stack_list",
+  "value": "[\"React\", \"TypeScript\", \"Node.js\", \"Vite\"]",
+  "source": "extendedData.techStackFiles (运行时计算 + KV缓存)",
+  "usedLLM": true,
+  "metadata": {
+    "dataCompleteness": 1
+  }
+}
+```
+
+- **Format**: JSON array string containing 3-8 core technologies
+- **Computation**: Runtime calculation + KV cache (7 days TTL)
+- **Cache**: Stored in KV with version dependency checks
+
+**Note:** Both `project_type` and `tech_stack_list` are computed at runtime from `techStackFiles` using a rule engine. They are not stored in the database.
 
 ### POST /ai/stream
 

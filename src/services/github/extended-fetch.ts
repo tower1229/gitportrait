@@ -185,33 +185,6 @@ export class ExtendedFetchService {
       readmes: [],
       techStackFiles: [],
       timeStats: [],
-      projectTypeAnalysis: {
-        primaryType: "web_application",
-        secondaryTypes: [],
-        confidence: 0.5,
-        sources: {
-          techStackFiles: 0,
-          languageStats: 0,
-          topics: 0,
-          readme: 0,
-          description: 0,
-        },
-      },
-      techStackAnalysis: {
-        primaryStack: [],
-        supportingTools: [],
-        confidence: 0.5,
-        sources: {
-          techStackFiles: 0,
-          readme: 0,
-        },
-      },
-      analysisMetadata: {
-        version: "1.0.0",
-        analyzedAt: Date.now(),
-        processingTime: 0,
-        dataQuality: 0.5,
-      },
     };
 
     try {
@@ -266,7 +239,6 @@ export class ExtendedFetchService {
       }
 
       const processingTime = Date.now() - startTime;
-      extendedData.analysisMetadata.processingTime = processingTime;
 
       console.log(`✅ [ExtendedFetch] Completed in ${processingTime}ms`);
       console.log(`📊 Data summary:`);

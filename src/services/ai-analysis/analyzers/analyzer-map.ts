@@ -88,8 +88,8 @@ export const ANALYZER_MAP: AnalyzerConfigMap = {
     values: ["stealthy", "popular", "asymmetrical"],
   },
   project_type: {
-    source: "extendedData.projectTypeAnalysis",
-    extractor: "从已存储的项目类型分析结果中提取主要项目类型",
+    source: "extendedData.techStackFiles, languageStats (运行时计算)",
+    extractor: "基于规则引擎和信号聚合进行运行时计算",
     requiresLLM: false,
     values: [
       "web_application",
@@ -110,9 +110,9 @@ export const ANALYZER_MAP: AnalyzerConfigMap = {
     ],
   },
   tech_stack_list: {
-    source: "extendedData.techStackAnalysis",
+    source: "extendedData.techStackFiles (运行时计算 + KV缓存)",
     extractor:
-      "使用LLM筛选技术栈列表，从已存储的技术栈分析结果中筛选出流行的核心技术栈",
+      "基于规则引擎信号聚合，使用LLM转换，结果缓存到KV",
     requiresLLM: true,
     values: [
       '筛选后的核心技术栈名称数组，如 ["React", "TypeScript", "Node.js"]',

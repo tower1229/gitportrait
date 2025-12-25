@@ -35,7 +35,6 @@ import type {
   GitHubExtendedData,
   ExtendedDataStatusInfo,
   ExtendedDataStatus,
-  ExpansionAnalysisResult,
 } from "../../shared/types";
 
 // ==================== Serialization Utils ====================
@@ -62,34 +61,6 @@ function serializeExtendedData(data: GitHubExtendedData): {
 }
 
 /**
- * Serialize analysis result for storage
- */
-function serializeAnalysisResult(result: ExpansionAnalysisResult | null): {
-  projectType: string | null;
-  techStack: string | null;
-  metadata: string | null;
-  version: string;
-  analyzedAt: number | null;
-} {
-  if (!result) {
-    return {
-      projectType: null,
-      techStack: null,
-      metadata: null,
-      version: "1.0.0",
-      analyzedAt: null,
-    };
-  }
-  return {
-    projectType: JSON.stringify(result.projectType),
-    techStack: JSON.stringify(result.techStack),
-    metadata: JSON.stringify(result.metadata),
-    version: "1.0.0",
-    analyzedAt: Date.now(),
-  };
-}
-
-/**
  * Deserialize extended data from database record
  */
 function deserializeExtendedData(record: any): GitHubExtendedData | null {
@@ -104,36 +75,6 @@ function deserializeExtendedData(record: any): GitHubExtendedData | null {
       readmes: JSON.parse(record.readmeData || "[]"),
       techStackFiles: JSON.parse(record.techStackFilesData || "[]"),
       timeStats: JSON.parse(record.timeStatsData || "[]"),
-      projectTypeAnalysis: record.projectTypeData
-        ? JSON.parse(record.projectTypeData)
-        : {
-            primaryType: "web_application",
-            secondaryTypes: [],
-            confidence: 0.5,
-            sources: {
-              techStackFiles: 0,
-              languageStats: 0,
-              topics: 0,
-              readme: 0,
-              description: 0,
-            },
-          },
-      techStackAnalysis: record.techStackData
-        ? JSON.parse(record.techStackData)
-        : {
-            primaryStack: [],
-            supportingTools: [],
-            confidence: 0.5,
-            sources: { techStackFiles: 0, readme: 0 },
-          },
-      analysisMetadata: record.analysisMetadata
-        ? JSON.parse(record.analysisMetadata)
-        : {
-            version: "1.0.0",
-            analyzedAt: Date.now(),
-            processingTime: 0,
-            dataQuality: 0.5,
-          },
     };
   } catch (error) {
     console.error("Failed to deserialize extended data:", error);
@@ -235,7 +176,6 @@ export class GitHubExtendedService {
         fetchedAt: 0,
         expiresAt: 0,
         dataVersion: "1.0.0",
-        analysisVersion: "1.0.0",
       });
     }
   }
@@ -265,14 +205,12 @@ export class GitHubExtendedService {
    */
   private async saveExtendedData(
     userId: string,
-    extendedData: GitHubExtendedData,
-    analysisResult?: ExpansionAnalysisResult | null
+    extendedData: GitHubExtendedData
   ): Promise<void> {
     const now = Date.now();
     const expiresAt = calculateExpirationTimestamp(now);
 
     const serializedData = serializeExtendedData(extendedData);
-    const serializedAnalysis = serializeAnalysisResult(analysisResult || null);
 
     const dataToSave = {
       userId,
@@ -282,16 +220,11 @@ export class GitHubExtendedService {
       readmeData: serializedData.readmes,
       techStackFilesData: serializedData.techStackFiles,
       timeStatsData: serializedData.timeStats,
-      projectTypeData: serializedAnalysis.projectType,
-      techStackData: serializedAnalysis.techStack,
-      analysisMetadata: serializedAnalysis.metadata,
       dataVersion: extendedData.version,
       fetchedAt: now,
       expiresAt,
       updateStatus: "completed" as const,
       errorMessage: null,
-      analysisVersion: serializedAnalysis.version,
-      lastAnalyzedAt: serializedAnalysis.analyzedAt,
       repositoriesCount:
         extendedData.recentRepositories.length +
         extendedData.popularRepositories.length,

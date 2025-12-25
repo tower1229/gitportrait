@@ -40,9 +40,124 @@ function getItemLabel(name: string, locale: string): string {
 }
 
 /**
+ * 项目类型翻译映射
+ */
+const PROJECT_TYPE_TRANSLATIONS: Record<string, { en: string; zh: string }> = {
+  web_application: { en: "Web Application", zh: "Web 应用" },
+  mobile_application: { en: "Mobile Application", zh: "移动应用" },
+  desktop_application: { en: "Desktop Application", zh: "桌面应用" },
+  library_framework: { en: "Library/Framework", zh: "库/框架" },
+  cli_tool: { en: "CLI Tool", zh: "命令行工具" },
+  api_service: { en: "API Service", zh: "API 服务" },
+  data_science: { en: "Data Science", zh: "数据科学" },
+  machine_learning: { en: "Machine Learning", zh: "机器学习" },
+  game_development: { en: "Game Development", zh: "游戏开发" },
+  blockchain: { en: "Blockchain", zh: "区块链" },
+  iot_embedded: { en: "IoT/Embedded", zh: "物联网/嵌入式" },
+  devops_infrastructure: { en: "DevOps/Infrastructure", zh: "DevOps/基础设施" },
+  documentation: { en: "Documentation", zh: "文档" },
+  educational: { en: "Educational", zh: "教育" },
+  experimental: { en: "Experimental", zh: "实验性" },
+};
+
+/**
+ * 格式化项目类型
+ */
+function formatProjectType(value: string, locale: string): React.ReactNode {
+  let types: string[] = [];
+
+  try {
+    // 尝试解析为新格式（JSON 数组）
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) {
+      types = parsed;
+    } else {
+      // 降级处理：旧格式可能是单个字符串
+      types = [parsed];
+    }
+  } catch {
+    // 不是 JSON，可能是旧格式的单个字符串
+    if (value && value !== "analysis_failed" && value !== "insufficient_data") {
+      types = [value];
+    }
+  }
+
+  if (types.length === 0) {
+    return <span className="text-base-content/50">{locale.startsWith("zh") ? "暂无数据" : "No data"}</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-1">
+      {types.map((type, index) => {
+        const translation = PROJECT_TYPE_TRANSLATIONS[type] || { en: type, zh: type };
+        const label = locale.startsWith("zh") ? translation.zh : translation.en;
+        const isPrimary = index === 0;
+
+        return (
+          <span
+            key={type}
+            className={`badge ${isPrimary ? "badge-primary" : "badge-outline"}`}
+          >
+            {label}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * 格式化技术栈列表
+ */
+function formatTechStack(value: string, locale: string): React.ReactNode {
+  let stack: string[] = [];
+
+  try {
+    // 尝试解析为新格式（JSON 数组）
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) {
+      stack = parsed;
+    }
+  } catch {
+    // 降级处理：旧格式可能是 JSON 字符串或其他格式
+    if (value && value !== "[]" && value !== "analysis_failed" && value !== "insufficient_data") {
+      // 尝试按逗号分割
+      const parts = value.split(",").map(s => s.trim()).filter(Boolean);
+      if (parts.length > 0) {
+        stack = parts;
+      }
+    }
+  }
+
+  if (stack.length === 0) {
+    return <span className="text-base-content/50">{locale.startsWith("zh") ? "暂无数据" : "No data"}</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-1">
+      {stack.map((tech) => (
+        <span key={tech} className="badge badge-outline">
+          {tech}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
  * 格式化分析值
  */
-function formatValue(value: string, itemName: string): string {
+function formatValue(value: string, itemName: string, locale: string): React.ReactNode {
+  // 特殊处理 project_type
+  if (itemName === "project_type") {
+    return formatProjectType(value, locale);
+  }
+
+  // 特殊处理 tech_stack_list
+  if (itemName === "tech_stack_list") {
+    return formatTechStack(value, locale);
+  }
+
   // 特殊处理 personality_analysis
   if (itemName === "personality_analysis") {
     try {
@@ -53,11 +168,15 @@ function formatValue(value: string, itemName: string): string {
           ? parsed.traits.map((t: string) => `• ${t}`).join("\n")
           : "";
         const overall = parsed.overall || "";
-        return traitsList + (traitsList && overall ? "\n\n" : "") + overall;
+        return (
+          <span className="whitespace-pre-line">
+            {traitsList + (traitsList && overall ? "\n\n" : "") + overall}
+          </span>
+        );
       }
     } catch {
       // JSON 解析失败，返回原始值或默认提示
-      return value || "暂无数据";
+      return value || (locale.startsWith("zh") ? "暂无数据" : "No data");
     }
   }
 
@@ -101,9 +220,9 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
                   <span className="text-xs text-base-content/50">
                     {getItemLabel(item.name, i18n.language)}
                   </span>
-                  <span className="font-medium text-base-content truncate" title={formatValue(item.value, item.name)}>
-                    {formatValue(item.value, item.name)}
-                  </span>
+                  <div className="font-medium text-base-content">
+                    {formatValue(item.value, item.name, i18n.language)}
+                  </div>
                 </div>
               ))}
             </div>
@@ -126,9 +245,9 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
                   <span className="text-xs text-base-content/50 block">
                     {getItemLabel(item.name, i18n.language)}
                   </span>
-                  <span className="font-medium text-base-content whitespace-pre-line">
-                    {formatValue(item.value, item.name)}
-                  </span>
+                  <div className="font-medium text-base-content whitespace-pre-line">
+                    {formatValue(item.value, item.name, i18n.language)}
+                  </div>
                 </div>
               ))}
             </div>

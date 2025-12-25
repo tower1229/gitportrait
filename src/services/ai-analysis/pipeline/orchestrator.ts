@@ -21,6 +21,7 @@ import type { PortraitPipelineStage } from "@/shared/types/ai/portrait";
 import { PortraitAnalyzerModule } from "./analyzer";
 import { PortraitDeepAnalysisModule } from "./deep-analysis";
 import { PortraitWriterModule } from "./writer";
+import type { AnalysisComputationService } from "../../github/architecture/analysis-computation-service";
 
 /**
  * Analysis Pipeline Orchestrator
@@ -30,10 +31,12 @@ import { PortraitWriterModule } from "./writer";
  */
 export class AnalysisOrchestrator {
   private readonly client: ILLMClient;
+  private readonly computationService?: AnalysisComputationService;
   private onProgress?: PortraitProgressCallback;
 
-  constructor(client: ILLMClient) {
+  constructor(client: ILLMClient, computationService?: AnalysisComputationService) {
     this.client = client;
+    this.computationService = computationService;
   }
 
   /**
@@ -120,7 +123,7 @@ export class AnalysisOrchestrator {
   private async runAnalyzer(
     input: PortraitPipelineInput
   ): Promise<PortraitAnalyzerOutput | null> {
-    const analyzer = new PortraitAnalyzerModule(this.client);
+    const analyzer = new PortraitAnalyzerModule(this.client, this.computationService);
 
     if (this.onProgress) {
       analyzer.setProgressCallback((progress) => {

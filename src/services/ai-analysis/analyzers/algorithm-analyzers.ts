@@ -5,8 +5,16 @@
  * 基于 GitHub 数据进行算法计算，不需要 LLM
  */
 
-import type { UserData, GitHubExtendedData } from "@/shared/types/core";
+import type {
+  UserData,
+  GitHubExtendedData,
+  RuleEngineResult,
+} from "@/shared/types/core";
 import type { AnalysisItemName } from "@/shared/types/ai/portrait";
+import type {
+  AnalysisComputationService,
+  ProjectTypeResult,
+} from "../../github/architecture/analysis-computation-service";
 
 /**
  * 提交密度分析
@@ -449,17 +457,15 @@ export function analyzeStarToFollowerRatio(
 
 /**
  * 项目类型分析
+ *
+ * 注意：此函数签名将在分析管道中更新，接收 repositoryResults 和 computationService
+ * 当前保留降级逻辑以保持兼容性
  */
 export function analyzeProjectType(
   userData: UserData,
   extendedData: GitHubExtendedData
 ): string {
-  // 如果有预分析的项目类型数据
-  if (extendedData.projectTypeAnalysis?.primaryType) {
-    return extendedData.projectTypeAnalysis.primaryType;
-  }
-
-  // 基于语言和仓库特征推断
+  // 降级逻辑：基于语言和仓库特征推断（后续将被新逻辑替换）
   const languageStats = userData.languageStats || {};
   const topLanguages = Object.entries(languageStats)
     .sort(([, a], [, b]) => (b as number) - (a as number))
@@ -534,7 +540,7 @@ export const ALGORITHM_ANALYZERS: Record<
   language_diversity: analyzeLanguageDiversity,
   experimental_ratio: analyzeExperimentalRatio,
   star_to_follower_ratio: analyzeStarToFollowerRatio,
-  project_type: analyzeProjectType,
+  project_type: analyzeProjectType, // 注意：将在分析管道中更新为使用新的运行时计算服务
   open_source_contribution: analyzeOpenSourceContribution,
   // LLM 分析项设为 null
   personality_analysis: null,
