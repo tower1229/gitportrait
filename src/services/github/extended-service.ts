@@ -122,14 +122,21 @@ export class GitHubExtendedService {
         .where(eq(githubExtendedDatas.userId, userId))
         .get();
 
-      console.log(`[ExtendedService] checkExtendedDataStatus query result for ${userId}:`, {
-        recordFound: !!record,
-        recordType: typeof record,
-        record: record ? { userId: record.userId, updateStatus: record.updateStatus } : null,
-      });
+      console.log(
+        `[ExtendedService] checkExtendedDataStatus query result for ${userId}:`,
+        {
+          recordFound: !!record,
+          recordType: typeof record,
+          record: record
+            ? { userId: record.userId, updateStatus: record.updateStatus }
+            : null,
+        }
+      );
 
       if (!record) {
-        console.log(`[ExtendedService] checkExtendedDataStatus: No record found for ${userId}, returning exists: false`);
+        console.log(
+          `[ExtendedService] checkExtendedDataStatus: No record found for ${userId}, returning exists: false`
+        );
         return {
           exists: false,
           expired: true,
@@ -168,12 +175,20 @@ export class GitHubExtendedService {
             issues.push(`${fieldName} 字段为空数组`);
             return false;
           }
-          if (typeof parsed === "object" && parsed !== null && Object.keys(parsed).length === 0) {
+          if (
+            typeof parsed === "object" &&
+            parsed !== null &&
+            Object.keys(parsed).length === 0
+          ) {
             issues.push(`${fieldName} 字段为空对象`);
             return false;
           }
         } catch (error) {
-          issues.push(`${fieldName} 字段 JSON 格式错误: ${error instanceof Error ? error.message : String(error)}`);
+          issues.push(
+            `${fieldName} 字段 JSON 格式错误: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
           return false;
         }
         return true;
@@ -189,34 +204,34 @@ export class GitHubExtendedService {
       // 添加详细的调试日志
       const fieldValues = {
         recentRepositoriesData: record.recentRepositoriesData
-          ? (record.recentRepositoriesData.length > 100
+          ? record.recentRepositoriesData.length > 100
             ? record.recentRepositoriesData.substring(0, 100) + "..."
-            : record.recentRepositoriesData)
+            : record.recentRepositoriesData
           : "null",
         popularRepositoriesData: record.popularRepositoriesData
-          ? (record.popularRepositoriesData.length > 100
+          ? record.popularRepositoriesData.length > 100
             ? record.popularRepositoriesData.substring(0, 100) + "..."
-            : record.popularRepositoriesData)
+            : record.popularRepositoriesData
           : "null",
         commitsData: record.commitsData
-          ? (record.commitsData.length > 100
+          ? record.commitsData.length > 100
             ? record.commitsData.substring(0, 100) + "..."
-            : record.commitsData)
+            : record.commitsData
           : "null",
         readmeData: record.readmeData
-          ? (record.readmeData.length > 100
+          ? record.readmeData.length > 100
             ? record.readmeData.substring(0, 100) + "..."
-            : record.readmeData)
+            : record.readmeData
           : "null",
         techStackFilesData: record.techStackFilesData
-          ? (record.techStackFilesData.length > 100
+          ? record.techStackFilesData.length > 100
             ? record.techStackFilesData.substring(0, 100) + "..."
-            : record.techStackFilesData)
+            : record.techStackFilesData
           : "null",
         timeStatsData: record.timeStatsData
-          ? (record.timeStatsData.length > 100
+          ? record.timeStatsData.length > 100
             ? record.timeStatsData.substring(0, 100) + "..."
-            : record.timeStatsData)
+            : record.timeStatsData
           : "null",
       };
 
@@ -230,9 +245,7 @@ export class GitHubExtendedService {
       });
 
       // 判断数据是否有效
-      const valid =
-        record.updateStatus === "completed" &&
-        issues.length === 0;
+      const valid = record.updateStatus === "completed" && issues.length === 0;
 
       return {
         exists: true,
@@ -262,7 +275,7 @@ export class GitHubExtendedService {
   /**
    * Mark user's data as updating
    */
-  private async markAsUpdating(userId: string): Promise<void> {
+  async markAsUpdating(userId: string): Promise<void> {
     try {
       await this.db
         .update(githubExtendedDatas)
@@ -286,7 +299,10 @@ export class GitHubExtendedService {
   /**
    * Mark update as failed
    */
-  private async markAsFailed(userId: string, errorMessage: string): Promise<void> {
+  private async markAsFailed(
+    userId: string,
+    errorMessage: string
+  ): Promise<void> {
     try {
       await this.db
         .update(githubExtendedDatas)
@@ -432,10 +448,29 @@ export class GitHubExtendedService {
   // ==================== Update Management ====================
 
   /**
-   * Update extended data in background
+   * Update extended data in background with timeout protection
    */
-  private async updateExtendedDataInBackground(userId: string): Promise<void> {
-    console.log(`🚀 [ExtendedService] Starting background update for ${userId}`);
+  private async updateExtendedDataInBackground(
+    userId: string,
+    timeoutMs: number = 28000
+  ): Promise<void> {
+    console.log(
+      `🚀 [ExtendedService] Starting background update for ${userId} (timeout: ${timeoutMs}ms)`
+    );
+
+    const startTime = Date.now();
+
+    // Create timeout promise
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => {
+        const elapsed = Date.now() - startTime;
+        reject(
+          new Error(
+            `Extended data update timeout after ${elapsed}ms (limit: ${timeoutMs}ms)`
+          )
+        );
+      }, timeoutMs);
+    });
 
     try {
       // Step 1: Get user info
@@ -456,17 +491,24 @@ export class GitHubExtendedService {
       const reposResponse = await this.fetchService.fetchWithAuth(reposUrl);
 
       if (!reposResponse.ok) {
-        throw new Error(`Failed to fetch repositories: ${reposResponse.status}`);
+        throw new Error(
+          `Failed to fetch repositories: ${reposResponse.status}`
+        );
       }
 
       const repos = (await reposResponse.json()) as any[];
       console.log(`📦 [ExtendedService] Found ${repos.length} repositories`);
 
-      // Step 3: Fetch extended data
-      const extendedData = await this.fetchService.fetchExtendedGitHubData(
+      // Step 3: Fetch extended data (with timeout protection)
+      const fetchPromise = this.fetchService.fetchExtendedGitHubData(
         user.username,
         repos
       );
+
+      const extendedData = await Promise.race([
+        fetchPromise,
+        timeoutPromise,
+      ]);
 
       // Step 4: Save to database
       await this.saveExtendedData(userId, extendedData);
@@ -474,11 +516,25 @@ export class GitHubExtendedService {
       // Step 5: Update cache async
       this.updateCacheAsync(userId, extendedData);
 
+      const elapsed = Date.now() - startTime;
       console.log(
-        `✅ [ExtendedService] Background update completed for ${userId}`
+        `✅ [ExtendedService] Background update completed for ${userId} in ${elapsed}ms`
       );
     } catch (error) {
-      console.error(`❌ [ExtendedService] Background update failed:`, error);
+      const elapsed = Date.now() - startTime;
+      const isTimeout =
+        error instanceof Error && error.message.includes("timeout");
+
+      if (isTimeout) {
+        console.error(
+          `⏱️ [ExtendedService] Background update timeout for ${userId} after ${elapsed}ms (limit: ${timeoutMs}ms)`
+        );
+      } else {
+        console.error(
+          `❌ [ExtendedService] Background update failed for ${userId} after ${elapsed}ms:`,
+          error
+        );
+      }
 
       await this.markAsFailed(
         userId,
@@ -508,7 +564,7 @@ export class GitHubExtendedService {
 
       console.log(`🔄 [ExtendedService] Starting update for ${userId}`);
       await this.markAsUpdating(userId);
-      await this.updateExtendedDataInBackground(userId);
+      await this.updateExtendedDataInBackground(userId, 28000);
     } catch (error) {
       console.error(`❌ [ExtendedService] Silent update error:`, error);
       throw error;
@@ -516,20 +572,29 @@ export class GitHubExtendedService {
   }
 
   /**
+   * Trigger background update (assumes markAsUpdating has already been called)
+   * This method returns a Promise for the background update.
+   * The caller should use waitUntil to bind the Promise to the request lifecycle.
+   * Includes 28s timeout protection to prevent waitUntil silent interruption.
+   */
+  async triggerBackgroundUpdate(userId: string): Promise<void> {
+    console.log(
+      `🚀 [ExtendedService] Triggering background update for ${userId}`
+    );
+    return this.updateExtendedDataInBackground(userId, 28000);
+  }
+
+  /**
    * Force update extended data
-   * Note: This method waits for markAsUpdating to complete, but triggers background update asynchronously
+   * Note: This method waits for markAsUpdating to complete, then returns the background update Promise.
+   * The caller should use waitUntil to bind the Promise to the request lifecycle.
    */
   async forceUpdateExtendedData(userId: string): Promise<void> {
     console.log(`🔄 [ExtendedService] Force update for ${userId}`);
     // Wait for markAsUpdating to complete so that status check can find the record
     await this.markAsUpdating(userId);
-    // Trigger background update asynchronously (don't wait for completion)
-    this.updateExtendedDataInBackground(userId).catch((error) => {
-      console.error(
-        `[ExtendedService] Background update failed for ${userId}:`,
-        error
-      );
-    });
+    // Return the background update Promise so caller can use waitUntil
+    return this.updateExtendedDataInBackground(userId);
   }
 
   /**
@@ -615,4 +680,3 @@ export function createGitHubExtendedService(
 ): GitHubExtendedService {
   return new GitHubExtendedService(d1Binding, kvBinding, githubTokens);
 }
-

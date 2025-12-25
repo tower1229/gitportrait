@@ -204,20 +204,27 @@ github.post("/data", authMiddleware, async (c) => {
     );
 
     // 触发 Extended 数据更新（直接调用 service 层方法，不通过 API，不消耗额外配额）
-    // 不等待 Extended 数据更新完成，采用后台异步模式（避免 waitUntil 30 秒超时限制）
+    // 使用 waitUntil 绑定后台更新任务到请求生命周期
+    // 即使任务可能超过 30 秒，至少能确保任务开始执行
     const extendedService = createGitHubExtendedService(
       c.env.DB,
       c.env.KV,
       c.env.GITHUB_TOKENS
     );
 
-    // 后台异步更新 Extended 数据，不等待完成
-    extendedService.forceUpdateExtendedData(user.id).catch((error) => {
-      console.error(
-        `[GitHub Data Refresh] Extended data update failed for user ${user.id}:`,
-        error
-      );
-    });
+    // 先标记为 updating（确保状态检查时记录已存在）
+    await extendedService.markAsUpdating(user.id);
+
+    // 使用 waitUntil 绑定后台更新任务
+    const updatePromise = extendedService
+      .triggerBackgroundUpdate(user.id)
+      .catch((error: Error) => {
+        console.error(
+          `[GitHub Data Refresh] Extended data update failed for user ${user.id}:`,
+          error
+        );
+      });
+    c.executionCtx.waitUntil(updatePromise);
 
     const processingTime = Date.now() - startTime;
 
@@ -261,13 +268,13 @@ github.get("/data/validity", authMiddleware, async (c) => {
 
     // 调用增强后的检测方法获取数据完整性状态
     const basicDataStatus = await userDataService.checkDataStatus(user.id);
-    const extendedDataStatus =
-      await extendedService.checkExtendedDataStatus(user.id);
+    const extendedDataStatus = await extendedService.checkExtendedDataStatus(
+      user.id
+    );
 
     // 判断整体完整性
     const isComplete =
-      (basicDataStatus.valid ?? false) &&
-      (extendedDataStatus.valid ?? false);
+      (basicDataStatus.valid ?? false) && (extendedDataStatus.valid ?? false);
     const requiresRetry = !isComplete;
 
     return c.json({
@@ -314,8 +321,9 @@ github.post("/data/retry", authMiddleware, async (c) => {
 
     // 先检测数据完整性，获取当前状态
     const basicDataStatus = await userDataService.checkDataStatus(user.id);
-    const extendedDataStatus =
-      await extendedService.checkExtendedDataStatus(user.id);
+    const extendedDataStatus = await extendedService.checkExtendedDataStatus(
+      user.id
+    );
 
     // 记录修复前的状态
     const beforeFix = {
@@ -381,10 +389,21 @@ github.post("/data/retry", authMiddleware, async (c) => {
       !beforeFix.extendedDataValid
     ) {
       // 不调用 assertManualRefreshAllowed，不消耗配额
-      // forceUpdateExtendedData 会等待 markAsUpdating 完成（确保状态检查时记录已存在），
-      // 但后台更新是异步的，不会阻塞响应
-      await extendedService.forceUpdateExtendedData(user.id);
+      // 先标记为 updating（确保状态检查时记录已存在）
+      await extendedService.markAsUpdating(user.id);
       extendedDataFixed = true;
+
+      // 使用 waitUntil 绑定后台更新任务到请求生命周期
+      // 即使任务可能超过 30 秒，至少能确保任务开始执行
+      const updatePromise = extendedService
+        .triggerBackgroundUpdate(user.id)
+        .catch((error: Error) => {
+          console.error(
+            `[Data Retry] Extended data update failed for user ${user.id}:`,
+            error
+          );
+        });
+      c.executionCtx.waitUntil(updatePromise);
     }
 
     const processingTime = Date.now() - startTime;

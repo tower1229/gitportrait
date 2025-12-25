@@ -611,8 +611,8 @@ export class ExtendedFetchService {
           contributors: [],
         };
 
-        // Fetch punch card
-        await this.smartDelay(300);
+        // Fetch punch card (最重要的活跃度数据)
+        await this.smartDelay(200);
         const punchCardResponse = await this.fetchWithAuth(
           `https://api.github.com/repos/${repo.full_name}/stats/punch_card`
         );
@@ -620,8 +620,8 @@ export class ExtendedFetchService {
           timeStats.punchCard = await punchCardResponse.json();
         }
 
-        // Fetch commit activity
-        await this.smartDelay(300);
+        // Fetch commit activity (优化：减少延迟以提升性能)
+        await this.smartDelay(200);
         const commitActivityResponse = await this.fetchWithAuth(
           `https://api.github.com/repos/${repo.full_name}/stats/commit_activity`
         );
@@ -629,8 +629,8 @@ export class ExtendedFetchService {
           timeStats.commitActivity = await commitActivityResponse.json();
         }
 
-        // Fetch contributors
-        await this.smartDelay(300);
+        // Fetch contributors (优化：减少延迟以提升性能)
+        await this.smartDelay(200);
         const contributorsResponse = await this.fetchWithAuth(
           `https://api.github.com/repos/${repo.full_name}/stats/contributors`
         );

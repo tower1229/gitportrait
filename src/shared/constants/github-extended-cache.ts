@@ -91,6 +91,8 @@ export const EXTENDED_FETCH_CONFIG = {
   maxPopularRepositories: 10,
   /** 最大commit总数 */
   maxCommitsTotal: 500,
+  /** 最大时间统计仓库数（优化：减少以提升性能） */
+  maxTimeStatsRepos: 5,
   /** 是否获取README内容 */
   includeReadme: true,
   /** 是否获取技术栈文件 */

@@ -106,8 +106,8 @@
       "statusValid": "正常",
       "statusInvalid": "异常",
       "issuesFound": "发现数据问题",
-      "retry": "重试（免费）",
-      "retrying": "重试中...",
+      "retry": "修复数据",
+      "retrying": "修复中...",
       "retrySuccess": "数据重试修复成功",
       "retryError": "数据重试修复失败",
       "alreadyComplete": "数据已完整，无需重试。"
