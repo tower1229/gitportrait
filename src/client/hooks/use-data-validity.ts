@@ -38,7 +38,7 @@ export function useDataValidity(): UseDataValidityReturn {
     mutate: swrMutate,
   } = useSWR<APIContracts.DataValidity.Response["data"]>(
     isAuthenticated && user?.id ? "/api/github/data/validity" : null,
-    (url: string) => apiGet<APIContracts.DataValidity.Response>(url).then((res) => res.data),
+    (url: string) => apiGet<APIContracts.DataValidity.Response["data"]>(url),
     {
       revalidateOnFocus: false, // 避免焦点切换时重复检测
       refreshInterval: 0, // 不自动刷新
