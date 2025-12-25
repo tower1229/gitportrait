@@ -5,7 +5,7 @@
  * Reset rate limit quotas for development testing.
  *
  * Usage:
- *   yarn quota:reset-brief   # Reset AI Brief cooldown + AI Portrait quota
+ *   yarn quota:reset-brief   # Reset AI Brief cooldown + AI Portrait quota + AI Analysis quota
  *   yarn quota:reset-refresh # Reset GitHub refresh quota (can refresh immediately)
  *   yarn quota:reset-all     # Reset all quotas (Brief, Portrait, Analysis, Refresh)
  *   yarn quota:status        # Show current quota status
@@ -181,17 +181,17 @@ function resetBriefQuota(userId: string): void {
   const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60 * 1000;
 
   if (existing) {
-    // Reset AI Brief cooldown + AI Portrait quota
+    // Reset AI Brief cooldown + AI Portrait quota + AI Analysis quota
     execD1(
-      `UPDATE user_quotas SET brief_gen_last_at = ${twoDaysAgo}, image_gen_lifetime_used = 0, image_gen_monthly_used = 0, updated_at = ${Date.now()} WHERE user_id = '${userId}';`
+      `UPDATE user_quotas SET brief_gen_last_at = ${twoDaysAgo}, image_gen_lifetime_used = 0, image_gen_monthly_used = 0, ai_analysis_lifetime_used = 0, ai_analysis_monthly_used = 0, updated_at = ${Date.now()} WHERE user_id = '${userId}';`
     );
   } else {
     execD1(
-      `INSERT INTO user_quotas (user_id, image_gen_used, image_gen_lifetime_used, image_gen_monthly_used, brief_gen_last_at, updated_at) VALUES ('${userId}', 0, 0, 0, ${twoDaysAgo}, ${Date.now()});`
+      `INSERT INTO user_quotas (user_id, image_gen_used, image_gen_lifetime_used, image_gen_monthly_used, ai_analysis_lifetime_used, ai_analysis_monthly_used, brief_gen_last_at, updated_at) VALUES ('${userId}', 0, 0, 0, 0, 0, ${twoDaysAgo}, ${Date.now()});`
     );
   }
 
-  log("AI Brief cooldown + AI Portrait quota reset", "success");
+  log("AI Brief cooldown + AI Portrait quota + AI Analysis quota reset", "success");
 }
 
 function resetAnalysisQuota(userId: string): void {
@@ -258,7 +258,7 @@ function main(): void {
     default:
       showStatus(user);
       console.log("Usage:");
-      console.log("  yarn quota:reset-brief   # Reset AI Brief cooldown + AI Portrait quota");
+      console.log("  yarn quota:reset-brief   # Reset AI Brief cooldown + AI Portrait quota + AI Analysis quota");
       console.log("  yarn quota:reset-refresh # Reset GitHub refresh quota");
       console.log("  yarn quota:reset-all     # Reset all quotas (Brief, Portrait, Analysis, Refresh)");
       console.log("  yarn quota:status        # Show current status\n");

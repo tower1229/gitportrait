@@ -5,6 +5,7 @@
  */
 
 import { useTranslation } from "react-i18next";
+import { useState, useEffect, useRef } from "react";
 import type { AnalysisItem } from "@/shared/types/ai/core";
 
 interface AnalyzerResultsProps {
@@ -61,9 +62,73 @@ const PROJECT_TYPE_TRANSLATIONS: Record<string, { en: string; zh: string }> = {
 };
 
 /**
+ * Repository Analysis 类型定义
+ */
+interface RepositoryAnalysis {
+  repositories: Array<{
+    name: string;
+    signals: Array<{
+      name: string;
+      score: number;
+      category: string;
+    }>;
+  }>;
+  totalRepositories: number;
+}
+
+/**
+ * Project Type Tooltip 组件
+ */
+function ProjectTypeTooltip({
+  repositoryAnalysis,
+  locale,
+}: {
+  repositoryAnalysis: RepositoryAnalysis;
+  locale: string;
+}) {
+  const isZh = locale.startsWith("zh");
+
+  return (
+    <div className="max-w-md max-h-96 overflow-auto">
+      <table className="table table-xs">
+        <thead>
+          <tr>
+            <th>{isZh ? "仓库" : "Repository"}</th>
+            <th>{isZh ? "架构信息" : "Architecture"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {repositoryAnalysis.repositories.map((repo) => (
+            <tr key={repo.name}>
+              <td className="font-mono text-xs">{repo.name}</td>
+              <td>
+                <div className="flex flex-wrap gap-1">
+                  {repo.signals.map((signal) => (
+                    <span
+                      key={signal.name}
+                      className="badge badge-outline badge-sm"
+                    >
+                      {signal.name}
+                    </span>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
  * 格式化项目类型
  */
-function formatProjectType(value: string, locale: string): React.ReactNode {
+function formatProjectType(
+  value: string,
+  locale: string,
+  item?: AnalysisItem
+): React.ReactNode {
   let types: string[] = [];
 
   try {
@@ -86,7 +151,12 @@ function formatProjectType(value: string, locale: string): React.ReactNode {
     return <span className="text-base-content/50">{locale.startsWith("zh") ? "暂无数据" : "No data"}</span>;
   }
 
-  return (
+  // 检查是否有 repositoryAnalysis 数据
+  const repositoryAnalysis = item?.metadata?.repositoryAnalysis as
+    | RepositoryAnalysis
+    | undefined;
+
+  const badges = (
     <div className="flex flex-wrap gap-1">
       {types.map((type, index) => {
         const translation = PROJECT_TYPE_TRANSLATIONS[type] || { en: type, zh: type };
@@ -102,6 +172,103 @@ function formatProjectType(value: string, locale: string): React.ReactNode {
           </span>
         );
       })}
+    </div>
+  );
+
+  // 如果有 repositoryAnalysis 数据，添加信息图标和 tooltip
+  if (repositoryAnalysis) {
+    return (
+      <ProjectTypeWithTooltip
+        badges={badges}
+        repositoryAnalysis={repositoryAnalysis}
+        locale={locale}
+      />
+    );
+  }
+
+  return badges;
+}
+
+/**
+ * Project Type with Tooltip 组件（支持移动端点击）
+ */
+function ProjectTypeWithTooltip({
+  badges,
+  repositoryAnalysis,
+  locale,
+}: {
+  badges: React.ReactNode;
+  repositoryAnalysis: RepositoryAnalysis;
+  locale: string;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // 点击外部区域关闭 tooltip（移动端）
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        tooltipRef.current &&
+        !tooltipRef.current.contains(event.target as Node) &&
+        buttonRef.current &&
+        !buttonRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    // 延迟添加监听器，避免立即触发
+    const timeoutId = setTimeout(() => {
+      document.addEventListener("mousedown", handleClickOutside);
+    }, 0);
+
+    return () => {
+      clearTimeout(timeoutId);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [isOpen]);
+
+  const tooltipContent = (
+    <ProjectTypeTooltip
+      repositoryAnalysis={repositoryAnalysis}
+      locale={locale}
+    />
+  );
+
+  return (
+    <div className="flex items-center gap-1">
+      {badges}
+      <div className="relative">
+        <button
+          ref={buttonRef}
+          type="button"
+          className="inline-flex items-center cursor-pointer"
+          onClick={() => setIsOpen(!isOpen)}
+          onMouseEnter={() => setIsOpen(true)}
+          onMouseLeave={() => {
+            // 延迟关闭，避免快速移动时闪烁
+            setTimeout(() => setIsOpen(false), 100);
+          }}
+          aria-label="Show analysis details"
+        >
+          <InfoIcon />
+        </button>
+        {isOpen && (
+          <div
+            ref={tooltipRef}
+            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 w-max"
+            onMouseEnter={() => setIsOpen(true)}
+            onMouseLeave={() => setIsOpen(false)}
+          >
+            <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-2">
+              {tooltipContent}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -147,10 +314,15 @@ function formatTechStack(value: string, locale: string): React.ReactNode {
 /**
  * 格式化分析值
  */
-function formatValue(value: string, itemName: string, locale: string): React.ReactNode {
+function formatValue(
+  value: string,
+  itemName: string,
+  locale: string,
+  item?: AnalysisItem
+): React.ReactNode {
   // 特殊处理 project_type
   if (itemName === "project_type") {
-    return formatProjectType(value, locale);
+    return formatProjectType(value, locale, item);
   }
 
   // 特殊处理 tech_stack_list
@@ -221,7 +393,7 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
                     {getItemLabel(item.name, i18n.language)}
                   </span>
                   <div className="font-medium text-base-content">
-                    {formatValue(item.value, item.name, i18n.language)}
+                    {formatValue(item.value, item.name, i18n.language, item)}
                   </div>
                 </div>
               ))}
@@ -246,7 +418,7 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
                     {getItemLabel(item.name, i18n.language)}
                   </span>
                   <div className="font-medium text-base-content whitespace-pre-line">
-                    {formatValue(item.value, item.name, i18n.language)}
+                    {formatValue(item.value, item.name, i18n.language, item)}
                   </div>
                 </div>
               ))}
@@ -273,6 +445,25 @@ function SparklesIcon() {
         strokeLinecap="round"
         strokeLinejoin="round"
         d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"
+      />
+    </svg>
+  );
+}
+
+function InfoIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-3 w-3 text-base-content/50 hover:text-base-content/70 transition-colors"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
       />
     </svg>
   );

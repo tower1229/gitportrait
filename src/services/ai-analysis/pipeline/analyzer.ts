@@ -29,7 +29,10 @@ import {
 } from "../analyzers/llm-analyzers";
 import type { AnalysisComputationService } from "../../github/architecture/analysis-computation-service";
 import { RepositoryArchitectureService } from "../../github/architecture/repository-analysis-service";
-import type { RuleEngineResult, TechStackFileData } from "@shared/types/core/github";
+import type {
+  RuleEngineResult,
+  TechStackFileData,
+} from "@shared/types/core/github";
 
 /**
  * Analysis Analyzer Module
@@ -45,7 +48,10 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
   private computationService?: AnalysisComputationService;
   private repositoryService: RepositoryArchitectureService;
 
-  constructor(client: ILLMClient, computationService?: AnalysisComputationService) {
+  constructor(
+    client: ILLMClient,
+    computationService?: AnalysisComputationService
+  ) {
     super("Portrait Analyzer", "analyzer", client);
     this.computationService = computationService;
     this.repositoryService = new RepositoryArchitectureService();
@@ -73,8 +79,13 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
         }
 
         // 批量分析仓库
-        repositoryResults = await this.repositoryService.analyzeRepositories(repoFilesMap);
-        this.reportProgress(5, `Analyzed ${repositoryResults.size} repositories`);
+        repositoryResults = await this.repositoryService.analyzeRepositories(
+          repoFilesMap
+        );
+        this.reportProgress(
+          5,
+          `Analyzed ${repositoryResults.size} repositories`
+        );
       } catch (error) {
         console.error("Failed to compute repository analysis:", error);
         // 继续使用降级逻辑
@@ -115,32 +126,66 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
       const itemStart = Date.now();
       try {
         // 特殊处理 project_type：使用新的运行时计算服务
-        if (itemName === "project_type" && this.computationService && repositoryResults) {
+        if (
+          itemName === "project_type" &&
+          this.computationService &&
+          repositoryResults
+        ) {
           try {
             // 使用 userId（如果可用）或 login 作为用户标识符（用于缓存键）
             const userIdentifier = input.userId || userData.login || "";
-            const projectTypeResult = await this.computationService.getProjectType(
-              userIdentifier,
-              repositoryResults
-            );
+            const projectTypeResult =
+              await this.computationService.getProjectType(
+                userIdentifier,
+                repositoryResults
+              );
 
             // 格式化返回值为字符串数组的 JSON
             const value = JSON.stringify(projectTypeResult.project_type);
+
+            // 构建 metadata，包含 repositoryAnalysis 摘要
+            const metadata: AnalysisItem["metadata"] = {
+              processingTime: Date.now() - itemStart,
+              dataCompleteness:
+                projectTypeResult.status === "success" ? 1 : 0.5,
+              status: projectTypeResult.status,
+            };
+
+            // 保存 repositoryResults 摘要到 metadata
+            if (repositoryResults && repositoryResults.size > 0) {
+              const repositories = Array.from(repositoryResults.entries()).map(
+                ([name, result]) => ({
+                  name,
+                  signals: result.signals
+                    .sort((a, b) => b.score - a.score)
+                    .map((signal) => ({
+                      name: signal.name,
+                      score: signal.score,
+                      category: signal.category,
+                    })),
+                })
+              );
+
+              metadata.repositoryAnalysis = {
+                repositories,
+                totalRepositories: repositoryResults.size,
+              };
+            }
+
             results.push({
               name: itemName,
               value,
               source: ANALYZER_MAP[itemName].source,
               usedLLM: false,
-              metadata: {
-                processingTime: Date.now() - itemStart,
-                dataCompleteness: projectTypeResult.status === "success" ? 1 : 0.5,
-                status: projectTypeResult.status,
-              },
+              metadata,
             });
             itemTimings[itemName] = Date.now() - itemStart;
             continue;
           } catch (error) {
-            console.error("Failed to compute project type with new service:", error);
+            console.error(
+              "Failed to compute project type with new service:",
+              error
+            );
             // 降级到旧逻辑
           }
         }
@@ -239,7 +284,11 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
             }
           } else {
             // 特殊处理 tech_stack_list：使用新的运行时计算服务
-            if (itemName === "tech_stack_list" && this.computationService && repositoryResults) {
+            if (
+              itemName === "tech_stack_list" &&
+              this.computationService &&
+              repositoryResults
+            ) {
               try {
                 // 使用 userId（如果可用）或 login 作为用户标识符（用于缓存键）
                 const userIdentifier = input.userId || userData.login || "";
@@ -264,7 +313,10 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
                 itemTimings[itemName] = Date.now() - itemStart;
                 continue;
               } catch (error) {
-                console.error("Failed to compute tech stack with new service:", error);
+                console.error(
+                  "Failed to compute tech stack with new service:",
+                  error
+                );
                 // 降级到旧逻辑
               }
             }
