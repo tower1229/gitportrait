@@ -118,7 +118,7 @@
 - [ ] 能聚合多个仓库的架构信号
 - [ ] 通过信号到项目类型的映射规则，计算每个项目类型的权重
 - [ ] 输出权重最高的 2 个项目类型
-- [ ] 结果格式与现有 `analyzeProjectType` 函数兼容
+- [ ] 返回格式为结构化数组 `string[]`（如 `["web_application", "mobile_application"]`）
 
 **优先级：** 必须
 
@@ -260,7 +260,14 @@ class RepositoryArchitectureService {
 - `extendedData: GitHubExtendedData`
 - `repositoryAnalyses: Map<string, RuleEngineResult>`（运行时计算得到）
 
-**输出：** 项目类型字符串（与现有格式兼容）
+**输出：** 包含项目类型数组和状态的对象
+
+```typescript
+interface ProjectTypeAnalysisResult {
+  project_type: string[]; // 项目类型数组，如 ["web_application", "mobile_application"]
+  status: "success" | "insufficient_signals" | "fallback"; // 分析状态
+}
+```
 
 **分析逻辑：**
 
@@ -302,15 +309,18 @@ class RepositoryArchitectureService {
 
 **输出格式：**
 
-- **后端返回**：结构化数组 `string[]`，如 `["web_application", "mobile_application"]`
-- **兼容性**：前端降级处理仅用于旧数据（JSON 字符串格式）
+- **后端返回**：包含 `project_type` 数组和 `status` 的对象
+  - `project_type: string[]`：项目类型数组，如 `["web_application", "mobile_application"]`
+  - `status: "success" | "insufficient_signals" | "fallback"`：分析状态
 - **格式说明**：主项目类型为数组第一个元素，次项目类型为第二个元素（如果存在）
+- **兼容性**：前端降级处理仅用于旧数据（JSON 字符串格式）
 
 **边界情况：**
 
-- 没有分析结果时，降级使用原有逻辑
-- 只有一个项目类型时，只返回一个
-- **空信号画像兜底**：当 `techStackFiles` 缺失或 rules 全部 miss 时，返回明确的空结果标识（见附录 12.6）
+- **成功分析**：`status: "success"`，`project_type` 包含 1-2 个项目类型
+- **信号不足**：`status: "insufficient_signals"`，`project_type: []`（空数组）
+- **降级处理**：`status: "fallback"`，使用原有逻辑（基于语言统计等）
+- **空信号画像兜底**：当 `techStackFiles` 缺失或 rules 全部 miss 时，返回 `{ project_type: [], status: "insufficient_signals" }`
 
 **Confidence 计算优化：**
 
@@ -580,10 +590,19 @@ interface CachedAnalysisResult {
 const cacheKey = `analysis_result:${userId}:${extendedDataVersion}`;
 ```
 
+**设计说明：**
+
+- 缓存键仅包含 `extendedDataVersion`，用于快速定位缓存
+- 版本检查在读取时进行，同时检查 `extendedDataVersion` 和 `analysisVersion`
+- 如果 `extendedDataVersion` 变化，缓存键自然变化，旧缓存自动失效
+- 如果仅 `analysisVersion` 变化，读取时会检查并失效，确保分析结果与当前逻辑一致
+
 **版本检查逻辑：**
 
-1. 读取缓存时，检查 `cachedAnalysisResult.extendedDataVersion === currentExtendedDataVersion`
-2. 版本不匹配 → 缓存失效，触发重新计算
+1. 读取缓存时，检查两个版本：
+   - `cachedAnalysisResult.extendedDataVersion === currentExtendedDataVersion`（数据版本）
+   - `cachedAnalysisResult.analysisVersion === currentAnalysisVersion`（分析逻辑版本）
+2. 任一版本不匹配 → 缓存失效，触发重新计算
 3. 缓存过期 → 触发重新计算
 
 **缓存策略：**
@@ -836,7 +855,8 @@ export class AnalysisCacheService {
    */
   async get(
     userId: string,
-    currentExtendedDataVersion: string
+    currentExtendedDataVersion: string,
+    currentAnalysisVersion: string
   ): Promise<CachedAnalysisResult | null> {
     const cacheKey = this.getCacheKey(userId, currentExtendedDataVersion);
     const cached = await this.kv.get<CachedAnalysisResult>(cacheKey, "json");
@@ -845,9 +865,20 @@ export class AnalysisCacheService {
       return null;
     }
 
-    // 检查版本一致性
+    // 检查 extendedData 版本一致性
     if (cached.extendedDataVersion !== currentExtendedDataVersion) {
-      console.log(`[AnalysisCache] Version mismatch, invalidating cache`);
+      console.log(
+        `[AnalysisCache] ExtendedData version mismatch, invalidating cache`
+      );
+      await this.kv.delete(cacheKey);
+      return null;
+    }
+
+    // 检查分析逻辑版本一致性
+    if (cached.analysisVersion !== currentAnalysisVersion) {
+      console.log(
+        `[AnalysisCache] Analysis version mismatch, invalidating cache`
+      );
       await this.kv.delete(cacheKey);
       return null;
     }
@@ -1023,10 +1054,19 @@ export class AnalysisComputationService {
     const repoCoverage = totalRepos > 0 ? validRepos / totalRepos : 0;
     const confidence = signalCoverage * 0.6 + repoCoverage * 0.4;
 
+    // 判断分析状态
+    let status: "success" | "insufficient_signals" | "fallback";
+    if (sortedTypes.length === 0) {
+      status = "insufficient_signals";
+    } else {
+      status = "success";
+    }
+
     return {
-      primaryType: sortedTypes[0] || "experimental",
+      primaryType: sortedTypes.length > 0 ? sortedTypes[0] : "", // 空字符串，不返回误导性值
       secondaryTypes: sortedTypes.slice(1),
       confidence,
+      status, // 新增状态字段，区分"状态"和"评价"
       sources: {
         techStackFiles: 0.4,
         languageStats: 0.15,
@@ -1045,8 +1085,13 @@ export class AnalysisComputationService {
     extendedData: GitHubExtendedData,
     repositoryResults: Map<string, RuleEngineResult> // 运行时计算得到
   ): Promise<TechStackResult> {
-    // 检查缓存
-    const cached = await this.cacheService.get(userId, extendedData.version);
+    // 检查缓存（传入当前分析逻辑版本）
+    const currentAnalysisVersion = "1.0.0"; // 从配置或常量获取
+    const cached = await this.cacheService.get(
+      userId,
+      extendedData.version,
+      currentAnalysisVersion
+    );
     if (cached) {
       return cached.techStack;
     }
@@ -1231,7 +1276,7 @@ export async function analyzeProjectType(
   extendedData: GitHubExtendedData,
   repositoryResults: Map<string, RuleEngineResult>, // 运行时计算得到
   computationService: AnalysisComputationService // 新增参数
-): Promise<string> {
+): Promise<{ project_type: string[]; status: string }> {
   // 使用新的计算服务
   const result = await computationService.getProjectType(
     userData.id,
@@ -1239,11 +1284,19 @@ export async function analyzeProjectType(
     repositoryResults
   );
 
-  // 返回格式：主类型，或 "主类型,次类型"
-  if (result.secondaryTypes.length > 0) {
-    return `${result.primaryType},${result.secondaryTypes[0]}`;
+  // 返回格式：包含 project_type 数组和 status
+  const types: string[] = [];
+  if (result.primaryType) {
+    types.push(result.primaryType);
   }
-  return result.primaryType;
+  if (result.secondaryTypes.length > 0) {
+    types.push(result.secondaryTypes[0]);
+  }
+
+  return {
+    project_type: types,
+    status: result.status || "success",
+  };
 }
 ```
 
@@ -1330,13 +1383,15 @@ ${signalsText}
 
 ### 10.2 KV 缓存检查项
 
-- [ ] 缓存键格式正确（`analysis_result:{userId}:{version}`）
-- [ ] 缓存结构包含版本依赖信息
-- [ ] 版本一致性检查正确实现
+- [ ] 缓存键格式正确（`analysis_result:{userId}:{extendedDataVersion}`）
+- [ ] 缓存结构包含版本依赖信息（extendedDataVersion、analysisVersion、taxonomyVersion）
+- [ ] extendedDataVersion 一致性检查正确实现
+- [ ] analysisVersion 一致性检查正确实现（新增）
+- [ ] 版本不匹配时缓存正确失效
 - [ ] 缓存过期检查正确实现
 - [ ] 缓存 TTL 设置合理（7 天）
 - [ ] 缓存写入和读取逻辑正确
-- [ ] 缓存失效机制正确实现
+- [ ] 缓存失效机制正确实现（数据版本 + 分析逻辑版本）
 
 ### 10.3 历史代码清理检查项
 
@@ -1356,8 +1411,9 @@ ${signalsText}
 - [ ] 运行时计算的仓库分析结果格式正确（RuleEngineResult）
 - [ ] 信号数据完整（signals, evidence）
 - [ ] 规则引擎计算正确
-- [ ] project_type 输出格式与现有系统兼容（运行时计算）
-- [ ] tech_stack_list 输出格式为有效的 JSON 数组（运行时计算 + 缓存）
+- [ ] project_type 输出格式为包含 `project_type` 数组和 `status` 的对象（运行时计算）
+- [ ] 空结果返回 `{ project_type: [], status: "insufficient_signals" }`，不返回误导性值
+- [ ] tech_stack_list 输出格式为结构化数组 `string[]`（运行时计算 + 缓存）
 - [ ] 降级逻辑正确（数据缺失时使用原有逻辑）
 
 ### 10.5 性能检查项
@@ -1650,9 +1706,17 @@ const version = createHash("sha256")
 
 #### 缓存失效策略
 
-1. **版本不一致**：读取时检查 `cached.extendedDataVersion !== currentExtendedDataVersion`，不一致则删除缓存
-2. **过期失效**：设置 TTL 为 7 天，过期后自动删除
-3. **主动失效**：数据更新时，可以主动删除旧版本的缓存（可选优化）
+1. **数据版本不一致**：读取时检查 `cached.extendedDataVersion !== currentExtendedDataVersion`，不一致则删除缓存
+2. **分析逻辑版本不一致**：读取时检查 `cached.analysisVersion !== currentAnalysisVersion`，不一致则删除缓存
+3. **过期失效**：设置 TTL 为 7 天，过期后自动删除
+4. **主动失效**：数据更新或分析逻辑更新时，可以主动删除旧版本的缓存（可选优化）
+
+**版本检查说明：**
+
+- **extendedDataVersion**：标识底层数据版本，数据更新时变更
+- **analysisVersion**：标识分析逻辑版本，分析算法、映射规则、Prompt 等变更时需更新
+- **taxonomyVersion**：标识信号分类版本（未来演进），规则引擎 taxonomy 变更时需更新
+- 任一版本不匹配都会导致缓存失效，确保分析结果与当前逻辑一致
 
 #### 性能考虑
 
@@ -1683,18 +1747,16 @@ const EMPTY_SIGNAL_RESULT: RuleEngineResult = {
   },
 };
 
-// 空项目类型结果
-const EMPTY_PROJECT_TYPE_RESULT: ProjectTypeResult = {
-  primaryType: "experimental",
-  secondaryTypes: [],
-  confidence: 0,
-  sources: {
-    techStackFiles: 0,
-    languageStats: 0,
-    topics: 0,
-    readme: 0,
-    description: 0,
-  },
+// 空项目类型结果（信号不足）
+const EMPTY_PROJECT_TYPE_RESULT = {
+  project_type: [],
+  status: "insufficient_signals" as const,
+};
+
+// 降级处理结果
+const FALLBACK_PROJECT_TYPE_RESULT = {
+  project_type: [], // 或基于语言统计的结果
+  status: "fallback" as const,
 };
 
 // 空技术栈结果
@@ -1711,8 +1773,10 @@ const EMPTY_TECH_STACK_RESULT: TechStackResult = {
 
 **前端展示：**
 
-- 当 `confidence === 0` 时，前端显示 "数据不足，无法分析" 或类似的占位文本
-- 避免显示误导性的默认值（如 "experimental"）
+- 当 `status === "insufficient_signals"` 时，前端显示 "数据不足，无法分析" 或类似的占位文本
+- 当 `status === "fallback"` 时，前端可以显示降级分析结果，并标注来源
+- 当 `status === "success"` 时，正常展示 `project_type` 数组
+- **重要**：避免显示误导性的默认值（如 "experimental"），使用明确的 `status` 字段区分状态
 
 ---
 
