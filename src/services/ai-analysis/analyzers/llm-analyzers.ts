@@ -154,7 +154,7 @@ export function parsePersonalityCluesResponse(llmResponse: string): string[] {
     const lines = cleaned
       .split("\n")
       .map((line) => line.trim())
-      .filter((line) => line.length > 0 && !line.match(/^[\[\],\s]*$/));
+      .filter((line) => line.length > 0 && !line.match(/^[[\],\s]*$/));
 
     if (lines.length > 0) {
       return lines.slice(0, 3);

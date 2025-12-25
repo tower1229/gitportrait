@@ -13,7 +13,6 @@ import { aiAnalyses } from "../db/schema";
 import type { AIBriefConfig, ILLMClient } from "../llm-clients/clients/types";
 import type {
   AnalysisPipelineInput,
-  AnalysisPipelineOutput,
   AnalysisStatus,
   AnalysisStage,
   AnalysisResult,
@@ -21,7 +20,6 @@ import type {
   AnalysisDetailResponse,
   AnalysisHistoryItem,
   AnalysisHistoryResponse,
-  AnalysisStageProgress,
 } from "@/shared/types/ai/analysis";
 import { AnalysisOrchestrator } from "./pipeline/orchestrator";
 import { LLMClientFactory } from "../llm-clients/clients/factory";
@@ -322,7 +320,9 @@ export class AnalysisService {
     analysisId?: string
   ): Promise<AnalysisDetailResponse | null> {
     console.log(
-      `[AnalysisService] getDetail called for user: ${userId}, analysisId: ${analysisId || "latest"}`
+      `[AnalysisService] getDetail called for user: ${userId}, analysisId: ${
+        analysisId || "latest"
+      }`
     );
 
     let analysis;
@@ -332,10 +332,7 @@ export class AnalysisService {
         .select()
         .from(aiAnalyses)
         .where(
-          and(
-            eq(aiAnalyses.id, analysisId),
-            eq(aiAnalyses.userId, userId)
-          )
+          and(eq(aiAnalyses.id, analysisId), eq(aiAnalyses.userId, userId))
         )
         .limit(1);
       analysis = results[0];
@@ -380,7 +377,7 @@ export class AnalysisService {
           portraitText: analysis.portraitText || "",
           writerText: analysis.writerText || "",
           finalText: analysis.finalText,
-          pipelineVersion: analysis.pipelineVersion || undefined,
+          pipelineVersion: analysis.pipelineVersion || "",
           processingTime: analysis.processingTime || 0,
           analysisDataVersion: analysis.analysisDataVersion || null,
         };
@@ -413,7 +410,9 @@ export class AnalysisService {
     timeRangeFilter: "all" | "7d" | "30d" | "90d" = "all"
   ): Promise<AnalysisHistoryResponse> {
     console.log(
-      `[AnalysisService] getHistory called for user: ${userId}, cursor: ${cursor || "none"}, status: ${statusFilter}, timeRange: ${timeRangeFilter}`
+      `[AnalysisService] getHistory called for user: ${userId}, cursor: ${
+        cursor || "none"
+      }, status: ${statusFilter}, timeRange: ${timeRangeFilter}`
     );
 
     // Build where conditions
@@ -452,7 +451,7 @@ export class AnalysisService {
       conditions.push(sql`${aiAnalyses.createdAt} < ${cursorTime}`);
     }
 
-    let query = this.db
+    const query = this.db
       .select({
         id: aiAnalyses.id,
         status: aiAnalyses.status,
@@ -482,7 +481,7 @@ export class AnalysisService {
           analysisDataVersion: row.analysisDataVersion || null,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
-        }) as AnalysisHistoryItem
+        } as AnalysisHistoryItem)
     );
 
     const nextCursor = hasMore
@@ -502,9 +501,7 @@ export class AnalysisService {
     console.log(`[AnalysisService] reset called for user: ${userId}`);
 
     // 删除所有分析记录
-    await this.db
-      .delete(aiAnalyses)
-      .where(eq(aiAnalyses.userId, userId));
+    await this.db.delete(aiAnalyses).where(eq(aiAnalyses.userId, userId));
 
     console.log(`[AnalysisService] Reset completed for user: ${userId}`);
   }
@@ -512,10 +509,7 @@ export class AnalysisService {
   /**
    * 删除指定的分析记录
    */
-  async deleteAnalysis(
-    userId: string,
-    analysisId: string
-  ): Promise<boolean> {
+  async deleteAnalysis(userId: string, analysisId: string): Promise<boolean> {
     console.log(
       `[AnalysisService] deleteAnalysis called for user: ${userId}, analysisId: ${analysisId}`
     );
@@ -524,12 +518,7 @@ export class AnalysisService {
     const existing = await this.db
       .select({ id: aiAnalyses.id })
       .from(aiAnalyses)
-      .where(
-        and(
-          eq(aiAnalyses.id, analysisId),
-          eq(aiAnalyses.userId, userId)
-        )
-      )
+      .where(and(eq(aiAnalyses.id, analysisId), eq(aiAnalyses.userId, userId)))
       .limit(1);
 
     if (existing.length === 0) {
@@ -542,12 +531,7 @@ export class AnalysisService {
     // 删除记录
     await this.db
       .delete(aiAnalyses)
-      .where(
-        and(
-          eq(aiAnalyses.id, analysisId),
-          eq(aiAnalyses.userId, userId)
-        )
-      );
+      .where(and(eq(aiAnalyses.id, analysisId), eq(aiAnalyses.userId, userId)));
 
     console.log(
       `[AnalysisService] Analysis ${analysisId} deleted successfully for user ${userId}`
@@ -722,15 +706,18 @@ export class AnalysisService {
     const writerText = result.writer?.content.generatedText || null;
 
     // Log the data being saved for debugging
-    console.log(`[AnalysisService] Updating analysis result for ${analysisId}:`, {
-      hasAnalyzer: !!result.analyzer,
-      hasDeepAnalysis: !!result.deepAnalysis,
-      hasWriter: !!result.writer,
-      insightTextLength: insightText?.length || 0,
-      portraitTextLength: portraitText?.length || 0,
-      writerTextLength: writerText?.length || 0,
-      finalTextLength: finalText.length,
-    });
+    console.log(
+      `[AnalysisService] Updating analysis result for ${analysisId}:`,
+      {
+        hasAnalyzer: !!result.analyzer,
+        hasDeepAnalysis: !!result.deepAnalysis,
+        hasWriter: !!result.writer,
+        insightTextLength: insightText?.length || 0,
+        portraitTextLength: portraitText?.length || 0,
+        writerTextLength: writerText?.length || 0,
+        finalTextLength: finalText.length,
+      }
+    );
 
     await this.db
       .update(aiAnalyses)
@@ -742,7 +729,8 @@ export class AnalysisService {
         portraitText,
         writerText,
         finalText,
-        pipelineVersion: result.writer?.metadata.writerModuleVersion || undefined,
+        pipelineVersion:
+          result.writer?.metadata.writerModuleVersion || undefined,
         processingTime: result.processingTime,
         updatedAt: Date.now(),
       })
@@ -781,4 +769,3 @@ export class AnalysisService {
     }
   }
 }
-
