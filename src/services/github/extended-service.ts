@@ -122,7 +122,14 @@ export class GitHubExtendedService {
         .where(eq(githubExtendedDatas.userId, userId))
         .get();
 
+      console.log(`[ExtendedService] checkExtendedDataStatus query result for ${userId}:`, {
+        recordFound: !!record,
+        recordType: typeof record,
+        record: record ? { userId: record.userId, updateStatus: record.updateStatus } : null,
+      });
+
       if (!record) {
+        console.log(`[ExtendedService] checkExtendedDataStatus: No record found for ${userId}, returning exists: false`);
         return {
           exists: false,
           expired: true,
@@ -138,27 +145,89 @@ export class GitHubExtendedService {
         record.updateStatus === "failed" ||
         record.updateStatus === "pending";
 
-      // 检查所有关键字段是否为 null
+      // 检查所有关键字段是否为 null 或空内容
       const issues: string[] = [];
 
-      if (record.recentRepositoriesData === null) {
-        issues.push("recentRepositoriesData 字段为 null");
-      }
-      if (record.popularRepositoriesData === null) {
-        issues.push("popularRepositoriesData 字段为 null");
-      }
-      if (record.commitsData === null) {
-        issues.push("commitsData 字段为 null");
-      }
-      if (record.readmeData === null) {
-        issues.push("readmeData 字段为 null");
-      }
-      if (record.techStackFilesData === null) {
-        issues.push("techStackFilesData 字段为 null");
-      }
-      if (record.timeStatsData === null) {
-        issues.push("timeStatsData 字段为 null");
-      }
+      // 辅助函数：检查字段是否为 null 或空内容
+      const checkField = (
+        fieldName: string,
+        fieldValue: string | null
+      ): boolean => {
+        if (fieldValue === null) {
+          issues.push(`${fieldName} 字段为 null`);
+          return false;
+        }
+        if (fieldValue.trim() === "") {
+          issues.push(`${fieldName} 字段为空字符串`);
+          return false;
+        }
+        try {
+          const parsed = JSON.parse(fieldValue);
+          // 检查是否为空数组或空对象
+          if (Array.isArray(parsed) && parsed.length === 0) {
+            issues.push(`${fieldName} 字段为空数组`);
+            return false;
+          }
+          if (typeof parsed === "object" && parsed !== null && Object.keys(parsed).length === 0) {
+            issues.push(`${fieldName} 字段为空对象`);
+            return false;
+          }
+        } catch (error) {
+          issues.push(`${fieldName} 字段 JSON 格式错误: ${error instanceof Error ? error.message : String(error)}`);
+          return false;
+        }
+        return true;
+      };
+
+      checkField("recentRepositoriesData", record.recentRepositoriesData);
+      checkField("popularRepositoriesData", record.popularRepositoriesData);
+      checkField("commitsData", record.commitsData);
+      checkField("readmeData", record.readmeData);
+      checkField("techStackFilesData", record.techStackFilesData);
+      checkField("timeStatsData", record.timeStatsData);
+
+      // 添加详细的调试日志
+      const fieldValues = {
+        recentRepositoriesData: record.recentRepositoriesData
+          ? (record.recentRepositoriesData.length > 100
+            ? record.recentRepositoriesData.substring(0, 100) + "..."
+            : record.recentRepositoriesData)
+          : "null",
+        popularRepositoriesData: record.popularRepositoriesData
+          ? (record.popularRepositoriesData.length > 100
+            ? record.popularRepositoriesData.substring(0, 100) + "..."
+            : record.popularRepositoriesData)
+          : "null",
+        commitsData: record.commitsData
+          ? (record.commitsData.length > 100
+            ? record.commitsData.substring(0, 100) + "..."
+            : record.commitsData)
+          : "null",
+        readmeData: record.readmeData
+          ? (record.readmeData.length > 100
+            ? record.readmeData.substring(0, 100) + "..."
+            : record.readmeData)
+          : "null",
+        techStackFilesData: record.techStackFilesData
+          ? (record.techStackFilesData.length > 100
+            ? record.techStackFilesData.substring(0, 100) + "..."
+            : record.techStackFilesData)
+          : "null",
+        timeStatsData: record.timeStatsData
+          ? (record.timeStatsData.length > 100
+            ? record.timeStatsData.substring(0, 100) + "..."
+            : record.timeStatsData)
+          : "null",
+      };
+
+      console.log(`[ExtendedService] checkExtendedDataStatus for ${userId}:`, {
+        exists: !!record,
+        updateStatus: record.updateStatus,
+        issuesCount: issues.length,
+        issues,
+        valid: record.updateStatus === "completed" && issues.length === 0,
+        fieldValues,
+      });
 
       // 判断数据是否有效
       const valid =

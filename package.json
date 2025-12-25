@@ -31,6 +31,7 @@
         "db:push-remote": "wrangler d1 migrations apply github-card-db --remote",
         "db:reset-data": "npx tsx scripts/reset-dev-db.ts",
         "db:reset-user": "npx tsx scripts/reset-dev-db.ts --user",
+        "db:clear-extended": "npx tsx scripts/clear-extended-data.ts",
         "sub:status": "npx tsx scripts/switch-subscription.ts status",
         "sub:pro": "npx tsx scripts/switch-subscription.ts pro",
         "sub:premium": "npx tsx scripts/switch-subscription.ts premium",
