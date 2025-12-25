@@ -10,7 +10,8 @@ import { useSettings } from "../hooks/use-settings";
 import { useQuota } from "../hooks/use-quota";
 import { useDataValidity } from "../hooks/use-data-validity";
 import { useTranslation } from "react-i18next";
-import { apiPost } from "@/lib/api-client";
+import { apiPost, apiGet } from "@/lib/api-client";
+import type { APIContracts } from "@/types";
 import { redirectToBillingPortal } from "@/lib/stripe-client";
 import toast from "react-hot-toast";
 import { useState, useRef } from "react";
@@ -93,9 +94,47 @@ export function Settings() {
     try {
       setIsRetrying(true);
       await apiPost("/api/github/data/retry");
-      // 重试完成后自动重新检测数据完整性
+
+      // 轮询检查数据更新状态，直到完成或失败
+      const POLL_INTERVAL = 2000; // 2 秒轮询一次
+      const MAX_POLL_ATTEMPTS = 60; // 最多轮询 60 次（2 分钟）
+      let pollAttempts = 0;
+      let isComplete = false;
+
+      while (pollAttempts < MAX_POLL_ATTEMPTS && !isComplete) {
+        // 等待轮询间隔
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL));
+
+        // 获取最新的状态数据
+        const currentStatus = await apiGet<APIContracts.DataValidity.Response["data"]>(
+          "/api/github/data/validity"
+        );
+
+        // 检查更新状态
+        const updateStatus = currentStatus?.extendedData?.updateStatus;
+
+        if (updateStatus === "completed") {
+          isComplete = true;
+          toast.success(t("settings.data.retrySuccess"));
+          break;
+        } else if (updateStatus === "failed") {
+          isComplete = true;
+          toast.error(t("settings.data.retryError"));
+          break;
+        }
+
+        pollAttempts++;
+      }
+
+      // 如果超时仍未完成，显示提示
+      if (!isComplete && pollAttempts >= MAX_POLL_ATTEMPTS) {
+        console.warn("Data retry polling timeout");
+        // 仍然显示成功提示，因为任务可能仍在后台进行
+        toast.success(t("settings.data.retrySuccess"));
+      }
+
+      // 最终刷新一次状态（更新 UI）
       await mutateValidity();
-      toast.success(t("settings.data.retrySuccess"));
     } catch (e) {
       const message =
         e instanceof Error ? e.message : t("settings.data.retryError");

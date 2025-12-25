@@ -298,22 +298,46 @@ export class GitHubExtendedService {
 
   /**
    * Mark update as failed
+   * Creates a record if it doesn't exist, ensuring the failed status can be detected
    */
   private async markAsFailed(
     userId: string,
     errorMessage: string
   ): Promise<void> {
     try {
+      const now = Date.now();
+
+      // Use upsert to ensure record exists (update if exists, insert if not)
+      // This is critical for timeout cases where the record might not exist
       await this.db
-        .update(githubExtendedDatas)
-        .set({
+        .insert(githubExtendedDatas)
+        .values({
+          userId,
           updateStatus: "failed",
           errorMessage,
-          updatedAt: Date.now(),
+          fetchedAt: 0,
+          expiresAt: 0,
+          dataVersion: "1.0.0",
+          createdAt: now,
+          updatedAt: now,
         })
-        .where(eq(githubExtendedDatas.userId, userId));
+        .onConflictDoUpdate({
+          target: githubExtendedDatas.userId,
+          set: {
+            updateStatus: "failed",
+            errorMessage,
+            updatedAt: now,
+          },
+        });
+
+      console.log(
+        `✅ [ExtendedService] Marked as failed for ${userId}: ${errorMessage}`
+      );
     } catch (error) {
-      console.error(`❌ [ExtendedService] Failed to mark as failed:`, error);
+      console.error(
+        `❌ [ExtendedService] Failed to mark as failed for ${userId}:`,
+        error
+      );
     }
   }
 
