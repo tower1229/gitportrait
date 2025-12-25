@@ -381,13 +381,9 @@ github.post("/data/retry", authMiddleware, async (c) => {
       !beforeFix.extendedDataValid
     ) {
       // 不调用 assertManualRefreshAllowed，不消耗配额
-      // 后台异步更新 Extended 数据，不等待完成
-      extendedService.forceUpdateExtendedData(user.id).catch((error) => {
-        console.error(
-          `[Data Retry] Extended data update failed for user ${user.id}:`,
-          error
-        );
-      });
+      // forceUpdateExtendedData 会等待 markAsUpdating 完成（确保状态检查时记录已存在），
+      // 但后台更新是异步的，不会阻塞响应
+      await extendedService.forceUpdateExtendedData(user.id);
       extendedDataFixed = true;
     }
 

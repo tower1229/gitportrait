@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import { apiPost } from "@/lib/api-client";
 import { redirectToBillingPortal } from "@/lib/stripe-client";
 import toast from "react-hot-toast";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import useSWR from "swr";
 import { fetcher, swrConfigs } from "@/lib/swr-config";
@@ -51,6 +51,9 @@ export function Settings() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
   const [isOpeningBilling, setIsOpeningBilling] = useState(false);
+  const [showRetryTooltip, setShowRetryTooltip] = useState(false);
+  const retryTooltipRef = useRef<HTMLDivElement>(null);
+  const retryButtonRef = useRef<HTMLButtonElement>(null);
 
   // Fetch data update history
   const { data: historyData } = useSWR<DataUpdateHistory>(
@@ -391,7 +394,7 @@ export function Settings() {
               </div>
 
               <div className="space-y-4">
-                {/* Refresh Policy & Button */}
+                {/* Refresh Policy & Buttons */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
                     <p className="font-medium">{t("settings.data.refreshPolicy")}</p>
@@ -401,102 +404,17 @@ export function Settings() {
                         : t("settings.data.freePolicy")}
                     </p>
                   </div>
-                  <div
-                    className="tooltip tooltip-left"
-                    data-tip={
-                      !isPro
-                        ? t("settings.data.proOnly")
-                        : !canRefresh && settings?.nextRefreshAt
-                          ? formatNextRefresh(settings.nextRefreshAt)
-                          : ""
-                    }
-                  >
-                    <button
-                      onClick={handleRefresh}
-                      className="btn btn-outline btn-sm gap-2"
-                      disabled={!isPro || !canRefresh || isRefreshing}
-                    >
-                      <RefreshCw
-                        className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`}
-                      />
-                      {isRefreshing
-                        ? t("settings.data.refreshing")
-                        : canRefresh
-                          ? t("settings.data.refresh")
-                          : formatNextRefresh(settings?.nextRefreshAt ?? null) ||
-                          t("settings.data.refresh")}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Data Integrity Status */}
-                {validityData && (
-                  <>
-                    <div className="divider my-2"></div>
-                    <div className="space-y-3">
-                      <p className="font-medium">{t("settings.data.integrityStatus")}</p>
-
-                      {/* Basic Data Status */}
-                      <div className="flex items-center justify-between p-2 bg-base-100 rounded">
-                        <div className="flex items-center gap-2">
-                          {validityData.basicData.valid ? (
-                            <CheckCircle2 className="w-4 h-4 text-success" />
-                          ) : (
-                            <AlertCircle className="w-4 h-4 text-warning" />
-                          )}
-                          <span className="text-sm">
-                            {t("settings.data.basicData")}
-                          </span>
-                        </div>
-                        <span className={`text-sm ${validityData.basicData.valid ? "text-success" : "text-warning"}`}>
-                          {validityData.basicData.valid
-                            ? t("settings.data.statusValid")
-                            : t("settings.data.statusInvalid")}
-                        </span>
-                      </div>
-
-                      {/* Extended Data Status */}
-                      <div className="flex items-center justify-between p-2 bg-base-100 rounded">
-                        <div className="flex items-center gap-2">
-                          {validityData.extendedData.valid ? (
-                            <CheckCircle2 className="w-4 h-4 text-success" />
-                          ) : (
-                            <AlertCircle className="w-4 h-4 text-warning" />
-                          )}
-                          <span className="text-sm">
-                            {t("settings.data.extendedData")}
-                          </span>
-                        </div>
-                        <span className={`text-sm ${validityData.extendedData.valid ? "text-success" : "text-warning"}`}>
-                          {validityData.extendedData.valid
-                            ? t("settings.data.statusValid")
-                            : t("settings.data.statusInvalid")}
-                        </span>
-                      </div>
-
-                      {/* Issues Display */}
-                      {(validityData.basicData.issues?.length || validityData.extendedData.issues?.length) && (
-                        <div className="p-3 bg-warning/10 rounded border border-warning/20">
-                          <p className="text-sm font-medium text-warning mb-2">
-                            {t("settings.data.issuesFound")}
-                          </p>
-                          <ul className="text-sm text-base-content/70 space-y-1">
-                            {validityData.basicData.issues?.map((issue, idx) => (
-                              <li key={`basic-${idx}`}>• {t("settings.data.basicData")}: {issue}</li>
-                            ))}
-                            {validityData.extendedData.issues?.map((issue, idx) => (
-                              <li key={`extended-${idx}`}>• {t("settings.data.extendedData")}: {issue}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-
-                      {/* Retry Button */}
-                      {validityData.requiresRetry && (
+                  <div className="flex items-center gap-2">
+                    {/* Retry Button with Custom Tooltip */}
+                    {validityData?.requiresRetry && (
+                      <div className="relative">
                         <button
+                          ref={retryButtonRef}
                           onClick={handleRetry}
-                          className="btn btn-outline btn-sm gap-2 w-full"
+                          className="btn btn-outline btn-sm gap-2"
                           disabled={isRetrying}
+                          onMouseEnter={() => setShowRetryTooltip(true)}
+                          onMouseLeave={() => setShowRetryTooltip(false)}
                         >
                           <RefreshCw
                             className={`w-4 h-4 ${isRetrying ? "animate-spin" : ""}`}
@@ -505,10 +423,105 @@ export function Settings() {
                             ? t("settings.data.retrying")
                             : t("settings.data.retry")}
                         </button>
-                      )}
+
+                        {/* Custom Tooltip */}
+                        {showRetryTooltip && validityData && (
+                          <div
+                            ref={retryTooltipRef}
+                            className="absolute bottom-full left-0 mb-2 w-64 p-3 bg-base-300 text-base-content shadow-lg rounded-lg border border-base-content/20 z-50"
+                            onMouseEnter={() => setShowRetryTooltip(true)}
+                            onMouseLeave={() => setShowRetryTooltip(false)}
+                          >
+                            <div className="space-y-2">
+                              {/* Basic Data Status in Tooltip */}
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  {validityData.basicData.valid ? (
+                                    <CheckCircle2 className="w-4 h-4 text-success" />
+                                  ) : (
+                                    <AlertCircle className="w-4 h-4 text-warning" />
+                                  )}
+                                  <span className="text-sm font-medium">
+                                    {t("settings.data.basicData")}
+                                  </span>
+                                </div>
+                                <span className={`text-xs ${validityData.basicData.valid ? "text-success" : "text-warning"}`}>
+                                  {validityData.basicData.valid
+                                    ? t("settings.data.statusValid")
+                                    : t("settings.data.statusInvalid")}
+                                </span>
+                              </div>
+
+                              {/* Extended Data Status in Tooltip */}
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  {validityData.extendedData.valid ? (
+                                    <CheckCircle2 className="w-4 h-4 text-success" />
+                                  ) : (
+                                    <AlertCircle className="w-4 h-4 text-warning" />
+                                  )}
+                                  <span className="text-sm font-medium">
+                                    {t("settings.data.extendedData")}
+                                  </span>
+                                </div>
+                                <span className={`text-xs ${validityData.extendedData.valid ? "text-success" : "text-warning"}`}>
+                                  {validityData.extendedData.valid
+                                    ? t("settings.data.statusValid")
+                                    : t("settings.data.statusInvalid")}
+                                </span>
+                              </div>
+
+                              {/* Issues in Tooltip */}
+                              {(validityData.basicData.issues?.length || validityData.extendedData.issues?.length) && (
+                                <div className="mt-2 pt-2 border-t border-base-content/10">
+                                  <p className="text-xs font-medium text-warning mb-1">
+                                    {t("settings.data.issuesFound")}
+                                  </p>
+                                  <ul className="text-xs text-base-content/70 space-y-0.5">
+                                    {validityData.basicData.issues?.map((issue, idx) => (
+                                      <li key={`basic-${idx}`}>• {t("settings.data.basicData")}: {issue}</li>
+                                    ))}
+                                    {validityData.extendedData.issues?.map((issue, idx) => (
+                                      <li key={`extended-${idx}`}>• {t("settings.data.extendedData")}: {issue}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Refresh Button */}
+                    <div
+                      className="tooltip tooltip-left"
+                      data-tip={
+                        !isPro
+                          ? t("settings.data.proOnly")
+                          : !canRefresh && settings?.nextRefreshAt
+                            ? formatNextRefresh(settings.nextRefreshAt)
+                            : ""
+                      }
+                    >
+                      <button
+                        onClick={handleRefresh}
+                        className="btn btn-outline btn-sm gap-2"
+                        disabled={!isPro || !canRefresh || isRefreshing}
+                      >
+                        <RefreshCw
+                          className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`}
+                        />
+                        {isRefreshing
+                          ? t("settings.data.refreshing")
+                          : canRefresh
+                            ? t("settings.data.refresh")
+                            : formatNextRefresh(settings?.nextRefreshAt ?? null) ||
+                            t("settings.data.refresh")}
+                      </button>
                     </div>
-                  </>
-                )}
+                  </div>
+                </div>
 
                 {/* Last Updated */}
                 <div className="divider my-2"></div>

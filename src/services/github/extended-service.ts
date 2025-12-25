@@ -517,11 +517,19 @@ export class GitHubExtendedService {
 
   /**
    * Force update extended data
+   * Note: This method waits for markAsUpdating to complete, but triggers background update asynchronously
    */
   async forceUpdateExtendedData(userId: string): Promise<void> {
     console.log(`🔄 [ExtendedService] Force update for ${userId}`);
+    // Wait for markAsUpdating to complete so that status check can find the record
     await this.markAsUpdating(userId);
-    await this.updateExtendedDataInBackground(userId);
+    // Trigger background update asynchronously (don't wait for completion)
+    this.updateExtendedDataInBackground(userId).catch((error) => {
+      console.error(
+        `[ExtendedService] Background update failed for ${userId}:`,
+        error
+      );
+    });
   }
 
   /**
