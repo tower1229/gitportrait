@@ -2,9 +2,18 @@
 
 | 字段    | 值             |
 | ------- | -------------- |
-| Version | 3.3            |
-| Date    | 2025-01-XX     |
+| Version | 3.4            |
+| Date    | 2025-01-27     |
 | Status  | 拆分后独立模块 |
+
+**v3.4 更新（2025-01-27）**：
+
+- **超时检测与重试机制优化**：实现多层面超时检测、状态恢复机制和用户友好的重试流程
+  - 新增 `imageGenerationStartedAt` 字段用于超时检测和状态恢复
+  - 后端在 status 接口中检测超时（30秒阈值）并自动标记失败
+  - 前端优先使用后端返回的 `isTimeout` 字段检测超时
+  - 支持状态恢复：刷新页面后能从中断位置继续执行
+  - 支持重试：超时后可以重试，避免重复执行已完成步骤
 
 **v3.3 更新（2025-01-XX）**：
 
@@ -169,8 +178,9 @@ error?: string;
 | locale       | TEXT    | 用户语言偏好                            |
 | pinned       | INTEGER | 是否置顶（boolean）                      |
 | error_message | TEXT  | 错误信息                                |
-| created_at   | INTEGER | 创建时间戳                              |
-| updated_at   | INTEGER | 更新时间戳                              |
+| created_at                     | INTEGER | 创建时间戳                              |
+| updated_at                     | INTEGER | 更新时间戳                              |
+| image_generation_started_at    | INTEGER | 图片生成开始时间（v3.4新增，用于超时检测和状态恢复） |
 
 **已移除字段**（移至 `ai_analyses` 表）：
 - `analyzerOutput`, `insightText`, `portraitText`, `writerText`, `finalText`
@@ -226,13 +236,15 @@ src/services/portrait/ # 画像生成服务（已存在）
 
 ### 4.3 状态流转（拆分后）
 
-**图片生成状态流转**（v3.2 两阶段异步拆分）：
+**图片生成状态流转**（v3.2 两阶段异步拆分，v3.4 超时检测优化）：
 
 ```
 
 [not_generated] → [触发生成] → [generating_prompt] → [ready_prompt] → [generating_image] → [uploading] → [done]
-↓
-[failed]
+↓                                                                     ↓
+[failed]                                                          [超时检测]
+                                                                     ↓
+                                                                [failed (超时)]
 
 ````
 
@@ -323,15 +335,21 @@ src/services/portrait/ # 画像生成服务（已存在）
     portraitId: string;
     status: PortraitStatus;
     imageUrl?: string | null;
-    quota: {
-      canGenerate: boolean;
-      lifetimeRemaining: number;
-      monthlyRemaining: number;
-      isPro: boolean;
-    };
+    remainingQuota: number; // v3.4 更新：改为 remainingQuota 字段
+    // v3.4 新增：状态恢复字段
+    canResume?: boolean; // 是否可以从中断位置继续
+    resumeFrom?: "prompt" | "image"; // 从哪个步骤继续
   };
   error?: string;
 }
+```
+
+**状态恢复**（v3.4 新增）：
+- 当 `source === "portraitId"` 时，支持状态恢复
+- 如果状态是 `done` 或 `failed`，直接返回当前状态，不获取锁
+- 如果状态是 `generating_image` 且任务已中断（`imageGenerationStartedAt` 超过 30 秒未更新），允许重试
+- 如果状态是 `ready_prompt`，自动触发第二阶段（图片生成）
+- 返回 `canResume` 和 `resumeFrom` 字段，前端可用于显示状态恢复信息
 ````
 
 **GET /api/ai/portrait/status**
@@ -346,11 +364,21 @@ src/services/portrait/ # 画像生成服务（已存在）
     stage?: "generating_prompt" | "generating_image" | "uploading"; // 当前步骤
     progress?: number; // 0-100，整体进度百分比
     error?: string;
+    // v3.4 新增：超时检测字段
+    startedAt?: number; // 任务开始时间（毫秒时间戳）
+    elapsed?: number; // 已耗时（毫秒）
+    timeoutThreshold?: number; // 超时阈值（毫秒，30秒）
+    isTimeout?: boolean; // 是否已超时（后端检测）
   };
 }
 ```
 
 **说明**：用于前端轮询更新步骤指示器。当检测到正在生成时（`portraitId !== null`），自动轮询状态更新直到完成或失败。
+
+**超时检测**（v3.4 新增）：
+- 当状态为 `generating_image` 且 `imageGenerationStartedAt` 存在时，后端自动检测超时
+- 如果 `elapsed > timeoutThreshold`（30秒），自动标记为失败并返回 `isTimeout: true`
+- 前端优先使用 `isTimeout` 字段检测超时，无需前端计算
 
 **GET /api/ai/portrait/status/:id**
 
@@ -365,9 +393,18 @@ src/services/portrait/ # 画像生成服务（已存在）
     progress?: number; // 0-100
     imageUrl?: string | null;
     error?: string;
+    // v3.4 新增：超时检测字段（与 GET /api/ai/portrait/status 相同）
+    startedAt?: number; // 任务开始时间（毫秒时间戳）
+    elapsed?: number; // 已耗时（毫秒）
+    timeoutThreshold?: number; // 超时阈值（毫秒，30秒）
+    isTimeout?: boolean; // 是否已超时（后端检测）
   };
 }
 ```
+
+**超时检测**（v3.4 新增）：
+- 与 `GET /api/ai/portrait/status` 相同的超时检测逻辑
+- 返回相同的超时检测字段
 
 **GET /api/ai/portrait/detail/:id**
 
@@ -824,9 +861,19 @@ flowchart TB
     status: "generating_prompt" | "generating_image" | "uploading" | "done" | "failed";
     imageUrl?: string;
     remainingQuota: number;
+    // v3.4 新增：状态恢复字段
+    canResume?: boolean; // 是否可以从中断位置继续
+    resumeFrom?: "prompt" | "image"; // 从哪个步骤继续
   };
 }
 ```
+
+**状态恢复**（v3.4 新增）：
+- 当 `source === "portraitId"` 时，后端会检查当前状态
+- 如果状态是 `done` 或 `failed`，直接返回当前状态，不执行恢复
+- 如果状态是 `generating_image` 且任务已中断（超过 30 秒未更新），允许重试
+- 如果状态是 `ready_prompt`，自动触发第二阶段（图片生成）
+- 返回 `canResume` 和 `resumeFrom` 字段，前端可用于显示状态恢复信息
 
 **GET /api/ai/portrait/status/:id**
 
@@ -837,6 +884,11 @@ flowchart TB
   success: true;
   data: {
     portraitId: string;
+    // v3.4 新增：超时检测字段
+    startedAt?: number; // 任务开始时间（毫秒时间戳）
+    elapsed?: number; // 已耗时（毫秒）
+    timeoutThreshold?: number; // 超时阈值（毫秒，30秒）
+    isTimeout?: boolean; // 是否已超时（后端检测）
     status: string;  // 向后兼容字段
     analysisStatus: string | null;  // AI 分析状态
     imageStatus: string;  // 图片生成状态

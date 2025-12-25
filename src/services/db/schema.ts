@@ -811,6 +811,8 @@ export const aiPortraits = sqliteTable("ai_portraits", {
     .default("not_generated")
     .$type<PortraitStatus>(), // Alias for status, kept for backward compatibility
   errorMessage: text("error_message"),
+  // Image generation start time (for timeout detection and state recovery)
+  imageGenerationStartedAt: integer("image_generation_started_at"),
   // Timestamps
   createdAt: integer("created_at")
     .notNull()

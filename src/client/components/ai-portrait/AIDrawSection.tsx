@@ -32,6 +32,8 @@ interface AIDrawSectionProps {
   onGenerate?: () => Promise<void>;
   /** 重新生成图片回调 */
   onRegenerate?: () => Promise<void>;
+  /** 重试图片生成回调（用于超时重试，支持状态恢复） */
+  onRetry?: (portraitId: string) => Promise<void>;
   /** 当前 Portrait ID */
   currentPortraitId?: string | null;
 }
@@ -49,6 +51,7 @@ export function AIDrawSection({
   generationError,
   onGenerate,
   onRegenerate,
+  onRetry,
   currentPortraitId,
 }: AIDrawSectionProps) {
   const { t } = useTranslation();
@@ -91,6 +94,27 @@ export function AIDrawSection({
       setIsActionLoading(false);
     }
   }, [onRegenerate]);
+
+  // Handle retry (for timeout/failed states, supports state recovery)
+  const handleRetry = useCallback(async () => {
+    // If currentPortraitId exists, use onRetry with portraitId for state recovery
+    // Otherwise, fallback to onGenerate for new generation
+    if (currentPortraitId && onRetry) {
+      setIsActionLoading(true);
+      try {
+        await onRetry(currentPortraitId);
+      } finally {
+        setIsActionLoading(false);
+      }
+    } else if (onGenerate) {
+      setIsActionLoading(true);
+      try {
+        await onGenerate();
+      } finally {
+        setIsActionLoading(false);
+      }
+    }
+  }, [currentPortraitId, onRetry, onGenerate]);
 
   // Handle copy
   const handleCopy = useCallback(async () => {
@@ -155,7 +179,7 @@ export function AIDrawSection({
       {isBriefReady && !isInProgress && !hasImage && isFailed && (
         <FailedState
           generationError={generationError}
-          onRetry={handleGenerate}
+          onRetry={handleRetry}
           isActionLoading={isActionLoading}
         />
       )}
@@ -312,7 +336,7 @@ function FailedState({
  */
 function DoneState({
   currentImageUrl,
-  currentPortraitId,
+  currentPortraitId: _currentPortraitId,
   canGenerate,
   isActionLoading,
   quota,

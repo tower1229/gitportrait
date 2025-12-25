@@ -106,6 +106,26 @@ export default function GitInsightsPage() {
     }
   }, [portrait]);
 
+  // Handle retry portrait image (for timeout/failed states, supports state recovery)
+  const handleRetryImage = useCallback(
+    async (portraitId: string) => {
+      try {
+        const result = await portrait.generateImage({
+          source: "portraitId",
+          portraitId,
+        });
+        if (result) {
+          toast.success("Retrying image generation...");
+        }
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to retry image generation"
+        );
+      }
+    },
+    [portrait]
+  );
+
   // Handle unauthenticated state
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -210,6 +230,7 @@ export default function GitInsightsPage() {
               portraitError={portrait.generationError}
               onGenerateImage={handleGenerateImage}
               onRegenerateImage={handleRegenerateImage}
+              onRetryImage={handleRetryImage}
               currentPortraitId={portrait.currentPortraitId}
               isPro={isPro}
             />

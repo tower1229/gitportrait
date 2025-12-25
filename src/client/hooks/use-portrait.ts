@@ -140,13 +140,14 @@ interface PortraitStatusData {
   taglineZh?: string;
   error?: string;
   remainingQuota?: number;
-}
-
-/**
- * Pin response data
- */
-interface PinResponse {
-  portraitId: string;
+  /** 任务开始时间（毫秒时间戳，用于超时检测） */
+  startedAt?: number;
+  /** 已耗时（毫秒，用于超时检测） */
+  elapsed?: number;
+  /** 超时阈值（毫秒，30秒） */
+  timeoutThreshold?: number;
+  /** 是否已超时（后端检测） */
+  isTimeout?: boolean;
 }
 
 // =================================================================
@@ -331,7 +332,16 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           setCurrentPortraitId(statusData.portraitId);
           setCurrentStatus(statusData.status);
 
-          if (statusData.status === "done" && statusData.imageUrl) {
+          // Check timeout for generating_image status
+          if (
+            statusData.status === "generating_image" &&
+            statusData.isTimeout === true
+          ) {
+            // Timeout detected, show error
+            setGenerationError("生图超时，请重试");
+            setCurrentImageUrl(null);
+            setIsGenerating(false);
+          } else if (statusData.status === "done" && statusData.imageUrl) {
             // Portrait is done, show the image
             setCurrentImageUrl(statusData.imageUrl);
             setIsGenerating(false);
@@ -456,8 +466,45 @@ export function usePortrait(options: UsePortraitOptions = {}) {
 
         if (isCancelled) return;
 
-        const { status, imageUrl, error } = statusData;
+        const {
+          status,
+          imageUrl,
+          error,
+          isTimeout,
+          startedAt,
+          elapsed,
+          timeoutThreshold,
+        } = statusData;
         setCurrentStatus(status);
+
+        // Check timeout for generating_image status
+        if (status === "generating_image") {
+          // Priority 1: Use backend isTimeout field if available
+          if (isTimeout === true) {
+            console.error(
+              `[usePortrait] Backend timeout detected: ${elapsed}ms (threshold: ${timeoutThreshold}ms)`
+            );
+            setGenerationError("生图超时，请重试");
+            setIsGenerating(false);
+            return;
+          }
+
+          // Fallback: If backend didn't return isTimeout (backward compatibility)
+          if (
+            startedAt !== undefined &&
+            timeoutThreshold !== undefined &&
+            elapsed !== undefined
+          ) {
+            if (elapsed > timeoutThreshold) {
+              console.error(
+                `[usePortrait] Frontend timeout detected: ${elapsed}ms (threshold: ${timeoutThreshold}ms)`
+              );
+              setGenerationError("生图超时，请重试");
+              setIsGenerating(false);
+              return;
+            }
+          }
+        }
 
         // Check if status indicates generation is in progress
         const isGeneratingStatus =

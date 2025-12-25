@@ -22,6 +22,7 @@ interface PortraitSectionProps {
   portraitError?: string | null;
   onGenerateImage?: () => Promise<void>;
   onRegenerateImage?: () => Promise<void>;
+  onRetryImage?: (portraitId: string) => Promise<void>;
   currentPortraitId?: string | null;
   isPro?: boolean;
 }
@@ -38,6 +39,7 @@ export function PortraitSection({
   portraitError,
   onGenerateImage,
   onRegenerateImage,
+  onRetryImage,
   currentPortraitId,
   isPro,
 }: PortraitSectionProps) {
@@ -61,6 +63,7 @@ export function PortraitSection({
           generationError={portraitError ?? null}
           onGenerate={onGenerateImage}
           onRegenerate={onRegenerateImage}
+          onRetry={onRetryImage}
           currentPortraitId={currentPortraitId}
         />
       </div>

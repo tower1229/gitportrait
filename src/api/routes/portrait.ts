@@ -53,6 +53,81 @@ async function checkProStatus(
 }
 
 /**
+ * Check timeout for generating_image status and add timeout detection fields to response
+ * @param portrait - Portrait record with imageGenerationStartedAt field
+ * @param db - Database instance
+ * @returns Timeout detection fields and updated portrait if timeout occurred
+ */
+async function checkImageGenerationTimeout(
+  portrait: {
+    id: string;
+    status: string;
+    imageGenerationStartedAt: number | null;
+  },
+  db: ReturnType<typeof drizzle>
+): Promise<{
+  startedAt?: number;
+  elapsed?: number;
+  timeoutThreshold: number;
+  isTimeout: boolean;
+  portrait?: { status: string; errorMessage?: string | null };
+}> {
+  const WAITUNTIL_TIMEOUT_MS = 30 * 1000; // 30 seconds - waitUntil maximum delay time
+
+  // Only check timeout for generating_image status
+  if (
+    portrait.status !== "generating_image" ||
+    !portrait.imageGenerationStartedAt
+  ) {
+    return {
+      timeoutThreshold: WAITUNTIL_TIMEOUT_MS,
+      isTimeout: false,
+    };
+  }
+
+  const startedAt = portrait.imageGenerationStartedAt;
+  const elapsed = Date.now() - startedAt;
+  const isTimeout = elapsed > WAITUNTIL_TIMEOUT_MS;
+
+  // If timeout, automatically mark as failed
+  if (isTimeout) {
+    const errorMessage = `Image generation timeout (waitUntil exceeded ${WAITUNTIL_TIMEOUT_MS}ms)`;
+    console.log(
+      `[Portrait API] Detected image generation timeout for portrait ${portrait.id}, ` +
+        `elapsed: ${elapsed}ms, marking as failed`
+    );
+
+    await db
+      .update(aiPortraits)
+      .set({
+        status: "failed",
+        imageStatus: "failed",
+        errorMessage,
+        updatedAt: Date.now(),
+      })
+      .where(eq(aiPortraits.id, portrait.id));
+
+    return {
+      startedAt,
+      elapsed,
+      timeoutThreshold: WAITUNTIL_TIMEOUT_MS,
+      isTimeout: true,
+      portrait: {
+        status: "failed",
+        errorMessage,
+      },
+    };
+  }
+
+  return {
+    startedAt,
+    elapsed,
+    timeoutThreshold: WAITUNTIL_TIMEOUT_MS,
+    isTimeout: false,
+  };
+}
+
+/**
  * Create portrait service from context
  *
  * Image provider priority:
@@ -232,6 +307,7 @@ portrait.get("/status", authMiddleware, async (c) => {
         taglineZh: aiPortraits.taglineZh,
         errorMessage: aiPortraits.errorMessage,
         createdAt: aiPortraits.createdAt,
+        imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
       })
       .from(aiPortraits)
       .where(
@@ -244,6 +320,25 @@ portrait.get("/status", authMiddleware, async (c) => {
       .limit(1);
 
     let portrait = inProgressPortraits[0];
+
+    // Check image generation timeout for generating_image status
+    let timeoutInfo:
+      | {
+          startedAt?: number;
+          elapsed?: number;
+          timeoutThreshold: number;
+          isTimeout: boolean;
+          portrait?: { status: string; errorMessage?: string | null };
+        }
+      | undefined;
+    if (portrait) {
+      timeoutInfo = await checkImageGenerationTimeout(portrait, db);
+      // If timeout occurred, update local portrait object
+      if (timeoutInfo.portrait) {
+        portrait.status = timeoutInfo.portrait.status as PortraitStatus;
+        portrait.errorMessage = timeoutInfo.portrait.errorMessage ?? null;
+      }
+    }
 
     // Check for timeout: if generating_prompt status persists for more than 5 minutes, mark as failed
     if (
@@ -286,6 +381,7 @@ portrait.get("/status", authMiddleware, async (c) => {
           taglineZh: aiPortraits.taglineZh,
           errorMessage: aiPortraits.errorMessage,
           createdAt: aiPortraits.createdAt,
+          imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
         })
         .from(aiPortraits)
         .where(eq(aiPortraits.userId, user.id))
@@ -304,6 +400,12 @@ portrait.get("/status", authMiddleware, async (c) => {
       }
 
       portrait = latestPortraits[0];
+      // Check timeout for the latest portrait as well
+      timeoutInfo = await checkImageGenerationTimeout(portrait, db);
+      if (timeoutInfo.portrait) {
+        portrait.status = timeoutInfo.portrait.status as typeof portrait.status; // type-safe cast
+        portrait.errorMessage = timeoutInfo.portrait.errorMessage ?? null;
+      }
     }
 
     const response: PortraitStatusResponse = {
@@ -314,6 +416,12 @@ portrait.get("/status", authMiddleware, async (c) => {
       taglineZh: portrait.taglineZh ?? undefined,
       error: portrait.errorMessage ?? undefined,
       remainingQuota: remainingQuota,
+      ...(timeoutInfo && {
+        startedAt: timeoutInfo.startedAt,
+        elapsed: timeoutInfo.elapsed,
+        timeoutThreshold: timeoutInfo.timeoutThreshold,
+        isTimeout: timeoutInfo.isTimeout,
+      }),
     };
 
     return c.json({
@@ -349,6 +457,7 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
         tagline: aiPortraits.tagline,
         taglineZh: aiPortraits.taglineZh,
         errorMessage: aiPortraits.errorMessage,
+        imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
       })
       .from(aiPortraits)
       .where(eq(aiPortraits.id, portraitId))
@@ -359,6 +468,14 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
     }
 
     const portrait = result[0];
+
+    // Check image generation timeout for generating_image status
+    const timeoutInfo = await checkImageGenerationTimeout(portrait, db);
+    if (timeoutInfo.portrait) {
+      // Cast to PortraitStatus to match type requirements
+      portrait.status = timeoutInfo.portrait.status as typeof portrait.status;
+      portrait.errorMessage = timeoutInfo.portrait.errorMessage ?? null;
+    }
 
     // Get remaining quota
     const isPro = await checkProStatus(c.env.DB, user.id);
@@ -373,6 +490,12 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
       taglineZh: portrait.taglineZh ?? undefined,
       error: portrait.errorMessage ?? undefined,
       remainingQuota: remainingQuota,
+      ...(timeoutInfo && {
+        startedAt: timeoutInfo.startedAt,
+        elapsed: timeoutInfo.elapsed,
+        timeoutThreshold: timeoutInfo.timeoutThreshold,
+        isTimeout: timeoutInfo.isTimeout,
+      }),
     };
 
     return c.json({
@@ -510,7 +633,6 @@ portrait.delete("/:id", authMiddleware, async (c) => {
  */
 portrait.get("/view/:id", authMiddleware, async (c) => {
   try {
-    const { user } = c.get("auth");
     const portraitId = c.req.param("id");
 
     const db = drizzle(c.env.DB);
@@ -593,7 +715,6 @@ portrait.get("/view/:id", authMiddleware, async (c) => {
  */
 portrait.get("/download/:id", authMiddleware, async (c) => {
   try {
-    const { user } = c.get("auth");
     const portraitId = c.req.param("id");
 
     const db = drizzle(c.env.DB);

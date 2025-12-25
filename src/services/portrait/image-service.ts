@@ -82,6 +82,10 @@ export interface GenerateImageResult {
   status: PortraitStatus;
   imageUrl?: string;
   remainingQuota: number;
+  /** 是否可以从中断位置继续（用于状态恢复） */
+  canResume?: boolean;
+  /** 从哪个步骤继续（用于状态恢复） */
+  resumeFrom?: "prompt" | "image";
 }
 
 /**
@@ -319,19 +323,128 @@ export class PortraitImageService {
       );
     }
 
-    // Step 2: Try to acquire lock
-    const lockAcquired = await this.acquireLock(userId);
-    if (!lockAcquired) {
-      throw new PortraitServiceError(
-        "Another image generation is in progress",
-        "concurrent_generation",
-        429
-      );
+    // Step 2: State recovery logic (when source is "portraitId")
+    // Check current state BEFORE acquiring lock to avoid unnecessary lock operations
+    let currentStatus: PortraitStatus | null = null;
+    if (request.source === "portraitId" && request.portraitId) {
+      const currentPortrait = await this.db
+        .select({
+          status: aiPortraits.status,
+          imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
+        })
+        .from(aiPortraits)
+        .where(eq(aiPortraits.id, request.portraitId))
+        .limit(1);
+
+      if (currentPortrait.length === 0) {
+        throw new PortraitServiceError(
+          "Portrait not found",
+          "not_found",
+          404
+        );
+      }
+
+      currentStatus = currentPortrait[0].status as PortraitStatus;
+
+      // If status is done or failed, return immediately without acquiring lock
+      if (currentStatus === "done" || currentStatus === "failed") {
+        const remainingQuota = await this.quotaService.getRemainingQuota(
+          userId,
+          isPro
+        );
+        return {
+          portraitId: request.portraitId,
+          status: currentStatus,
+          remainingQuota,
+        };
+      }
+
+      // If status is generating_image, check if task is interrupted
+      const TASK_INTERRUPTED_THRESHOLD = 30 * 1000; // 30 seconds
+      if (currentStatus === "generating_image") {
+        const startedAt = currentPortrait[0].imageGenerationStartedAt;
+        if (startedAt) {
+          const elapsed = Date.now() - startedAt;
+          if (elapsed <= TASK_INTERRUPTED_THRESHOLD) {
+            // Task may still be running, check lock
+            const lockAcquired = await this.acquireLock(userId);
+            if (!lockAcquired) {
+              throw new PortraitServiceError(
+                "Image generation is still in progress",
+                "concurrent_generation",
+                429
+              );
+            }
+            // Lock acquired, continue with normal flow
+          } else {
+            // Task is interrupted (exceeded threshold), allow retry
+            console.log(
+              `[PortraitImageService] Task interrupted for portrait ${request.portraitId}, ` +
+                `elapsed: ${elapsed}ms, allowing retry`
+            );
+            // Release lock if exists (stale lock)
+            await this.releaseLock(userId);
+            // Acquire lock for retry
+            const lockAcquired = await this.acquireLock(userId);
+            if (!lockAcquired) {
+              throw new PortraitServiceError(
+                "Failed to acquire lock for retry",
+                "lock_failed",
+                429
+              );
+            }
+            // Continue with normal flow to retry image generation
+          }
+        } else {
+          // imageGenerationStartedAt is null (backward compatibility), check lock
+          const lockAcquired = await this.acquireLock(userId);
+          if (!lockAcquired) {
+            throw new PortraitServiceError(
+              "Image generation is still in progress",
+              "concurrent_generation",
+              429
+            );
+          }
+        }
+      } else if (currentStatus === "ready_prompt") {
+        // Status is ready_prompt, acquire lock and proceed with stage 2 (image generation)
+        const lockAcquired = await this.acquireLock(userId);
+        if (!lockAcquired) {
+          throw new PortraitServiceError(
+            "Another image generation is in progress",
+            "concurrent_generation",
+            429
+          );
+        }
+        // Continue with normal flow - will trigger stage 2 (image generation)
+      } else {
+        // Other status (e.g., generating_prompt), acquire lock normally
+        const lockAcquired = await this.acquireLock(userId);
+        if (!lockAcquired) {
+          throw new PortraitServiceError(
+            "Another image generation is in progress",
+            "concurrent_generation",
+            429
+          );
+        }
+      }
+    } else {
+      // Step 2 (normal flow): Try to acquire lock
+      const lockAcquired = await this.acquireLock(userId);
+      if (!lockAcquired) {
+        throw new PortraitServiceError(
+          "Another image generation is in progress",
+          "concurrent_generation",
+          429
+        );
+      }
     }
 
     // Step 3: Get portrait with AI analysis data
     const portrait = await this.getPortraitDataForGeneration(userId, request);
     if (!portrait) {
+      // Release lock if acquired
+      await this.releaseLock(userId);
       throw new PortraitServiceError(
         "No ready portrait found for image generation",
         "no_ready_portrait",
@@ -419,10 +532,22 @@ export class PortraitImageService {
         }
       }
 
+      // Determine if this is a resume operation
+      const isResume =
+        request.source === "portraitId" &&
+        currentStatus !== null &&
+        (currentStatus === "generating_image" || currentStatus === "ready_prompt");
+      const resumeFrom: "prompt" | "image" | undefined =
+        currentStatus === "ready_prompt" ? "image" : currentStatus === "generating_image" ? "image" : undefined;
+
       return {
         portraitId: portrait.id,
         status: initialStatus,
         remainingQuota,
+        ...(isResume && {
+          canResume: true,
+          resumeFrom,
+        }),
       };
     }
   }
@@ -598,9 +723,20 @@ export class PortraitImageService {
         `[PortraitImageService] Status already set to generating_image for portrait: ${portrait.id}`
       );
 
+      // Record image generation start time for timeout detection and state recovery
+      const imageStartTime = Date.now();
+      await this.db
+        .update(aiPortraits)
+        .set({ imageGenerationStartedAt: imageStartTime })
+        .where(eq(aiPortraits.id, portraitId));
+
+      console.log(
+        `[PortraitImageService] Recorded image generation start time for portrait: ${portrait.id}, ` +
+          `startedAt: ${imageStartTime}`
+      );
+
       // Step 6: Generate image via OpenRouter/AI Gateway with fallback support
       let imageResult;
-      const imageStartTime = Date.now();
       try {
         console.log(
           `[PortraitImageService] Starting image generation for portrait: ${portrait.id}, ` +

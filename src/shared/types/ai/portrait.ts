@@ -96,6 +96,14 @@ export interface PortraitStatusResponse {
   error?: string;
   /** 剩余配额 */
   remainingQuota?: number;
+  /** 任务开始时间（毫秒时间戳，用于超时检测） */
+  startedAt?: number;
+  /** 已耗时（毫秒，用于超时检测） */
+  elapsed?: number;
+  /** 超时阈值（毫秒，30秒） */
+  timeoutThreshold?: number;
+  /** 是否已超时（后端检测） */
+  isTimeout?: boolean;
 }
 
 /**
@@ -214,6 +222,10 @@ export interface PortraitGenerateResult {
   imageUrl?: string;
   /** 剩余配额 */
   remainingQuota: number;
+  /** 是否可以从中断位置继续（用于状态恢复） */
+  canResume?: boolean;
+  /** 从哪个步骤继续（用于状态恢复） */
+  resumeFrom?: "prompt" | "image";
 }
 
 // =================================================================
