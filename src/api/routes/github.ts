@@ -144,6 +144,9 @@ github.post("/data", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
+    const startTime = Date.now();
+
+    // 只调用一次 assertManualRefreshAllowed 检查配额，基础数据和 Extended 数据共享配额
     const allowed = await assertManualRefreshAllowed(c, user.id);
     if (allowed instanceof Response) return allowed;
 
@@ -156,7 +159,7 @@ github.post("/data", authMiddleware, async (c) => {
     // Invalidate caches first
     await userDataService.invalidateUserCaches(user.id);
 
-    // Get fresh data
+    // 更新基础数据
     const result = await userDataService.getUserCompleteData(user.id, {
       forceRefresh: true,
     });
@@ -200,19 +203,224 @@ github.post("/data", authMiddleware, async (c) => {
       `[GitHub Data Refresh] Data refreshed for user ${user.id}, version: ${versionLabel}`
     );
 
+    // 触发 Extended 数据更新（直接调用 service 层方法，不通过 API，不消耗额外配额）
+    // 不等待 Extended 数据更新完成，采用后台异步模式（避免 waitUntil 30 秒超时限制）
+    const extendedService = createGitHubExtendedService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+
+    // 后台异步更新 Extended 数据，不等待完成
+    extendedService.forceUpdateExtendedData(user.id).catch((error) => {
+      console.error(
+        `[GitHub Data Refresh] Extended data update failed for user ${user.id}:`,
+        error
+      );
+    });
+
+    const processingTime = Date.now() - startTime;
+
     // NOTE: Auto AI Portrait trigger removed per PRD - GitHub数据版本管理与配额体系
     // Users should manually trigger AI analysis when they see "new version available" prompt
 
     return c.json({
       success: true,
-      message: "Data refreshed successfully",
+      message: "基础数据更新成功，扩展数据正在后台更新",
       data: {
         ...result.data,
         dataVersionLabel: versionLabel,
       },
+      metadata: {
+        processingTime,
+        extendedDataUpdated: "pending" as const,
+        extendedDataMessage:
+          "扩展数据更新可能需要几分钟，请稍后通过数据完整性检测查看状态",
+      },
     });
   } catch (error) {
     return handleError(c, error, "Failed to refresh data");
+  }
+});
+
+// GET /api/github/data/validity - Check data integrity
+github.get("/data/validity", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    const userDataService = createUserDataService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+    const extendedService = createGitHubExtendedService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+
+    // 调用增强后的检测方法获取数据完整性状态
+    const basicDataStatus = await userDataService.checkDataStatus(user.id);
+    const extendedDataStatus =
+      await extendedService.checkExtendedDataStatus(user.id);
+
+    // 判断整体完整性
+    const isComplete =
+      (basicDataStatus.valid ?? false) &&
+      (extendedDataStatus.valid ?? false);
+    const requiresRetry = !isComplete;
+
+    return c.json({
+      success: true,
+      data: {
+        basicData: {
+          exists: basicDataStatus.exists,
+          valid: basicDataStatus.valid ?? false,
+          updateStatus: basicDataStatus.updateStatus,
+          issues: basicDataStatus.issues,
+        },
+        extendedData: {
+          exists: extendedDataStatus.exists,
+          valid: extendedDataStatus.valid ?? false,
+          updateStatus: extendedDataStatus.updateStatus,
+          issues: extendedDataStatus.issues,
+        },
+        isComplete,
+        requiresRetry,
+      },
+    });
+  } catch (error) {
+    return handleError(c, error, "Failed to check data validity");
+  }
+});
+
+// POST /api/github/data/retry - Free retry for incomplete data (no quota consumed)
+github.post("/data/retry", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    const startTime = Date.now();
+
+    const userDataService = createUserDataService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+    const extendedService = createGitHubExtendedService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+
+    // 先检测数据完整性，获取当前状态
+    const basicDataStatus = await userDataService.checkDataStatus(user.id);
+    const extendedDataStatus =
+      await extendedService.checkExtendedDataStatus(user.id);
+
+    // 记录修复前的状态
+    const beforeFix = {
+      basicDataValid: basicDataStatus.valid ?? false,
+      extendedDataValid: extendedDataStatus.valid ?? false,
+      basicDataIssues: basicDataStatus.issues,
+      extendedDataIssues: extendedDataStatus.issues,
+    };
+
+    // 严格判断是否需要修复（防止滥用）
+    if (
+      beforeFix.basicDataValid === true &&
+      beforeFix.extendedDataValid === true
+    ) {
+      return c.json(
+        {
+          success: false,
+          error: "Data is already complete. No retry needed.",
+          data: {
+            basicData: { valid: true },
+            extendedData: { valid: true },
+          },
+        },
+        HttpStatus.BAD_REQUEST
+      );
+    }
+
+    // 解析请求体（可选：指定要修复的数据类型）
+    let fixBasicData: boolean | undefined;
+    let fixExtendedData: boolean | undefined;
+    try {
+      const body = await c.req.json();
+      fixBasicData = body.fixBasicData;
+      fixExtendedData = body.fixExtendedData;
+    } catch {
+      // 如果请求体为空或解析失败，使用默认逻辑（修复所有不完整的数据）
+    }
+
+    // 分别修复数据（只修复有问题的数据，节省资源）
+    let basicDataFixed = false;
+    let extendedDataFixed = false;
+
+    // 修复基础数据
+    if (
+      (fixBasicData === true ||
+        (fixBasicData === undefined && !beforeFix.basicDataValid)) &&
+      !beforeFix.basicDataValid
+    ) {
+      // 不调用 assertManualRefreshAllowed，不消耗配额
+      await userDataService.invalidateUserCaches(user.id);
+      const result = await userDataService.getUserCompleteData(user.id, {
+        forceRefresh: true,
+      });
+      if (result.success) {
+        basicDataFixed = true;
+      }
+    }
+
+    // 修复 Extended 数据
+    if (
+      (fixExtendedData === true ||
+        (fixExtendedData === undefined && !beforeFix.extendedDataValid)) &&
+      !beforeFix.extendedDataValid
+    ) {
+      // 不调用 assertManualRefreshAllowed，不消耗配额
+      // 后台异步更新 Extended 数据，不等待完成
+      extendedService.forceUpdateExtendedData(user.id).catch((error) => {
+        console.error(
+          `[Data Retry] Extended data update failed for user ${user.id}:`,
+          error
+        );
+      });
+      extendedDataFixed = true;
+    }
+
+    const processingTime = Date.now() - startTime;
+
+    // 获取修复后的状态（如果修复成功）
+    const afterBasicDataStatus = basicDataFixed
+      ? await userDataService.checkDataStatus(user.id)
+      : basicDataStatus;
+    const afterExtendedDataStatus = extendedDataFixed
+      ? await extendedService.checkExtendedDataStatus(user.id)
+      : extendedDataStatus;
+
+    const afterFix = {
+      basicDataValid: afterBasicDataStatus.valid ?? false,
+      extendedDataValid: afterExtendedDataStatus.valid ?? false,
+    };
+
+    return c.json({
+      success: true,
+      message: "Data retry completed",
+      data: {
+        basicDataFixed,
+        extendedDataFixed,
+        beforeFix,
+        afterFix,
+      },
+      metadata: {
+        processingTime,
+      },
+    });
+  } catch (error) {
+    return handleError(c, error, "Failed to retry data fix");
   }
 });
 

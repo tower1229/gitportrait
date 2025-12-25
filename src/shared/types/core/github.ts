@@ -699,6 +699,10 @@ export interface ExtendedDataStatusInfo {
   expiresAt?: number;
   /** 当前更新状态 */
   updateStatus?: ExtendedDataStatus;
+  /** 数据是否完整（包含关键字段验证） */
+  valid?: boolean;
+  /** 具体问题描述数组 */
+  issues?: string[];
 }
 
 // ==================== 分析错误处理类型 ====================

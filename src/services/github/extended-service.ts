@@ -115,6 +115,7 @@ export class GitHubExtendedService {
     userId: string
   ): Promise<ExtendedDataStatusInfo> {
     try {
+      // 查询完整的 githubExtendedDatas 记录，用于关键字段完整性检查
       const record = await this.db
         .select()
         .from(githubExtendedDatas)
@@ -126,6 +127,8 @@ export class GitHubExtendedService {
           exists: false,
           expired: true,
           needsUpdate: true,
+          valid: false,
+          issues: ["数据不存在"],
         };
       }
 
@@ -135,6 +138,33 @@ export class GitHubExtendedService {
         record.updateStatus === "failed" ||
         record.updateStatus === "pending";
 
+      // 检查所有关键字段是否为 null
+      const issues: string[] = [];
+
+      if (record.recentRepositoriesData === null) {
+        issues.push("recentRepositoriesData 字段为 null");
+      }
+      if (record.popularRepositoriesData === null) {
+        issues.push("popularRepositoriesData 字段为 null");
+      }
+      if (record.commitsData === null) {
+        issues.push("commitsData 字段为 null");
+      }
+      if (record.readmeData === null) {
+        issues.push("readmeData 字段为 null");
+      }
+      if (record.techStackFilesData === null) {
+        issues.push("techStackFilesData 字段为 null");
+      }
+      if (record.timeStatsData === null) {
+        issues.push("timeStatsData 字段为 null");
+      }
+
+      // 判断数据是否有效
+      const valid =
+        record.updateStatus === "completed" &&
+        issues.length === 0;
+
       return {
         exists: true,
         expired,
@@ -142,6 +172,8 @@ export class GitHubExtendedService {
         lastFetchedAt: record.fetchedAt,
         expiresAt: record.expiresAt,
         updateStatus: record.updateStatus as ExtendedDataStatus,
+        valid,
+        issues: issues.length > 0 ? issues : undefined,
       };
     } catch (error) {
       console.error(
@@ -152,6 +184,8 @@ export class GitHubExtendedService {
         exists: false,
         expired: true,
         needsUpdate: true,
+        valid: false,
+        issues: ["数据状态检查失败"],
       };
     }
   }

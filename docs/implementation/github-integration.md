@@ -96,6 +96,100 @@ Checks extended data status:
 }
 ```
 
+### POST /api/github/data
+
+Force refresh user's GitHub data (Pro users only, consumes quota):
+
+- Updates both basic data and extended data
+- Basic data is updated synchronously
+- Extended data is updated asynchronously in the background (to avoid Cloudflare Worker 30s timeout)
+- Only one quota check is performed for both data types
+
+```typescript
+// Response
+{
+  success: true,
+  message: "基础数据更新成功，扩展数据正在后台更新",
+  data: {
+    // Complete user data with dataVersionLabel
+    userData: UserData,
+    multiDimensionScore: MultiDimensionScore,
+    dataVersionLabel: string
+  },
+  metadata: {
+    processingTime: number,
+    extendedDataUpdated: "pending" | "completed" | "failed",
+    extendedDataMessage: string
+  }
+}
+```
+
+### GET /api/github/data/validity
+
+Checks data integrity for both basic and extended data:
+
+```typescript
+// Response
+{
+  success: true,
+  data: {
+    basicData: {
+      exists: boolean,
+      valid: boolean,
+      updateStatus?: string,
+      issues?: string[]
+    },
+    extendedData: {
+      exists: boolean,
+      valid: boolean,
+      updateStatus?: string,
+      issues?: string[]
+    },
+    isComplete: boolean, // basicData.valid && extendedData.valid
+    requiresRetry: boolean // !isComplete
+  }
+}
+```
+
+### POST /api/github/data/retry
+
+Free retry for incomplete data (no quota consumed, available to all users):
+
+- Only repairs data that is invalid (`valid === false`)
+- Returns 400 error if data is already complete (prevents abuse)
+- Does not consume refresh quota
+
+```typescript
+// Request
+{
+  fixBasicData?: boolean, // Optional: specify which data to fix
+  fixExtendedData?: boolean
+}
+
+// Response
+{
+  success: true,
+  message: "Data retry completed",
+  data: {
+    basicDataFixed: boolean,
+    extendedDataFixed: boolean,
+    beforeFix: {
+      basicDataValid: boolean,
+      extendedDataValid: boolean,
+      basicDataIssues?: string[],
+      extendedDataIssues?: string[]
+    },
+    afterFix: {
+      basicDataValid: boolean,
+      extendedDataValid: boolean
+    }
+  },
+  metadata: {
+    processingTime: number
+  }
+}
+```
+
 ## Data Structure
 
 ### Basic Profile Data
@@ -391,6 +485,8 @@ interface DataStatus {
   expired: boolean;       // Data older than TTL (30 days)
   needsUpdate: boolean;   // expired || failed
   updateStatus?: 'pending' | 'updating' | 'completed' | 'failed';
+  valid?: boolean;        // Data integrity check (key fields complete)
+  issues?: string[];      // Specific data issues found
 }
 
 // Extended data status check
@@ -401,8 +497,32 @@ interface ExtendedDataStatus {
   lastFetchedAt?: number;
   expiresAt?: number;
   updateStatus?: ExtendedDataStatus;
+  valid?: boolean;        // Data integrity check (key fields complete)
+  issues?: string[];      // Specific data issues found
 }
 ```
+
+### Data Integrity Validation
+
+Both `checkDataStatus()` and `checkExtendedDataStatus()` methods now include comprehensive field validation:
+
+**Basic Data Validation:**
+- Checks `login` field is not empty
+- Validates numeric fields (`commits`, `pullRequests`, `issues`, `reviews`) are not null
+- Verifies `languageStats` JSON can be parsed (if present)
+- Returns `valid: true` only if `updateStatus === "completed"` and all key fields are valid
+
+**Extended Data Validation:**
+- Checks all key fields are not null:
+  - `recentRepositoriesData`
+  - `popularRepositoriesData`
+  - `commitsData`
+  - `readmeData`
+  - `techStackFilesData`
+  - `timeStatsData`
+- Returns `valid: true` only if `updateStatus === "completed"` and all key fields are not null
+
+**Note:** Data integrity checks do not validate expiration time, as automatic refresh mechanisms handle data freshness.
 
 ### Request Deduplication
 

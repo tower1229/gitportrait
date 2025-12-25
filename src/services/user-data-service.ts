@@ -116,6 +116,8 @@ export interface DataStatusInfo {
   needsUpdate: boolean;
   lastUpdated?: number;
   updateStatus?: UpdateStatus;
+  valid?: boolean; // 数据是否完整（包含关键字段验证）
+  issues?: string[]; // 具体问题描述数组
 }
 
 // ==================== Constants ====================
@@ -156,11 +158,9 @@ export class UserDataService {
    */
   async checkDataStatus(userId: string): Promise<DataStatusInfo> {
     try {
+      // 查询完整的 contributeDatas 记录，用于关键字段完整性检查
       const record = await this.db
-        .select({
-          lastUpdated: contributeDatas.lastUpdated,
-          updateStatus: contributeDatas.updateStatus,
-        })
+        .select()
         .from(contributeDatas)
         .where(eq(contributeDatas.userId, userId))
         .get();
@@ -170,6 +170,8 @@ export class UserDataService {
           exists: false,
           expired: true,
           needsUpdate: true,
+          valid: false,
+          issues: ["数据不存在"],
         };
       }
 
@@ -177,12 +179,50 @@ export class UserDataService {
       const expired = now - record.lastUpdated > DATA_FRESHNESS_THRESHOLD;
       const needsUpdate = expired || record.updateStatus === "failed";
 
+      // 检查关键字段完整性
+      const issues: string[] = [];
+
+      // 检查 login 字段
+      if (!record.login || record.login.trim() === "") {
+        issues.push("login 字段为空");
+      }
+
+      // 检查数值字段
+      if (record.commits === null || record.commits === undefined) {
+        issues.push("commits 字段为 null");
+      }
+      if (record.pullRequests === null || record.pullRequests === undefined) {
+        issues.push("pullRequests 字段为 null");
+      }
+      if (record.issues === null || record.issues === undefined) {
+        issues.push("issues 字段为 null");
+      }
+      if (record.reviews === null || record.reviews === undefined) {
+        issues.push("reviews 字段为 null");
+      }
+
+      // 检查 languageStats JSON 可正常解析（如存在且不为 null）
+      if (record.languageStats !== null && record.languageStats !== undefined) {
+        try {
+          JSON.parse(record.languageStats);
+        } catch (error) {
+          issues.push("languageStats JSON 解析失败");
+        }
+      }
+
+      // 判断数据是否有效
+      const valid =
+        record.updateStatus === "completed" &&
+        issues.length === 0;
+
       return {
         exists: true,
         expired,
         needsUpdate,
         lastUpdated: record.lastUpdated,
         updateStatus: record.updateStatus as UpdateStatus,
+        valid,
+        issues: issues.length > 0 ? issues : undefined,
       };
     } catch (error) {
       console.error(`❌ Error checking data status for ${userId}:`, error);
@@ -190,6 +230,8 @@ export class UserDataService {
         exists: false,
         expired: true,
         needsUpdate: true,
+        valid: false,
+        issues: ["数据状态检查失败"],
       };
     }
   }

@@ -99,7 +99,18 @@
       "updating": "数据更新中...",
       "proOnly": "Pro 会员可手动刷新数据",
       "currentVersion": "当前版本",
-      "noVersion": "暂无版本信息"
+      "noVersion": "暂无版本信息",
+      "integrityStatus": "数据完整性状态",
+      "basicData": "基础数据",
+      "extendedData": "扩展数据",
+      "statusValid": "正常",
+      "statusInvalid": "异常",
+      "issuesFound": "发现数据问题",
+      "retry": "重试（免费）",
+      "retrying": "重试中...",
+      "retrySuccess": "数据重试修复成功",
+      "retryError": "数据重试修复失败",
+      "alreadyComplete": "数据已完整，无需重试。"
     },
     "language": {
       "title": "语言"

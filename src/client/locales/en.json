@@ -99,7 +99,18 @@
       "updating": "Data update in progress...",
       "proOnly": "Pro members can refresh data manually",
       "currentVersion": "Current Version",
-      "noVersion": "No version available"
+      "noVersion": "No version available",
+      "integrityStatus": "Data Integrity Status",
+      "basicData": "Basic Data",
+      "extendedData": "Extended Data",
+      "statusValid": "Valid",
+      "statusInvalid": "Invalid",
+      "issuesFound": "Data Issues Found",
+      "retry": "Retry (Free)",
+      "retrying": "Retrying...",
+      "retrySuccess": "Data retry completed successfully",
+      "retryError": "Data retry failed",
+      "alreadyComplete": "Data is already complete. No retry needed."
     },
     "language": {
       "title": "Language"

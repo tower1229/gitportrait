@@ -8,6 +8,7 @@ import { useAuth } from "../hooks/use-auth";
 import { useSubscription } from "../hooks/use-subscription";
 import { useSettings } from "../hooks/use-settings";
 import { useQuota } from "../hooks/use-quota";
+import { useDataValidity } from "../hooks/use-data-validity";
 import { useTranslation } from "react-i18next";
 import { apiPost } from "@/lib/api-client";
 import { redirectToBillingPortal } from "@/lib/stripe-client";
@@ -25,6 +26,8 @@ import {
   Crown,
   Eye,
   EyeOff,
+  AlertCircle,
+  CheckCircle2,
 } from "lucide-react";
 
 interface DataUpdateHistory {
@@ -43,8 +46,10 @@ export function Settings() {
   const { isPro } = useSubscription();
   const { settings, isLoading, updateSettings, isSaving, refresh } = useSettings();
   const { quota: quotaData, isLoading: quotaLoading } = useQuota();
+  const { data: validityData, isLoading: validityLoading, mutate: mutateValidity } = useDataValidity();
   const { t, i18n } = useTranslation();
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [isOpeningBilling, setIsOpeningBilling] = useState(false);
 
   // Fetch data update history
@@ -66,6 +71,8 @@ export function Settings() {
       await apiPost("/api/github/data");
       // Refresh settings to update lastUpdated timestamp
       refresh();
+      // 刷新完成后自动重新检测数据完整性
+      await mutateValidity();
       toast.success(t("settings.data.refreshSuccess"));
     } catch (e) {
       const message =
@@ -73,6 +80,30 @@ export function Settings() {
       toast.error(message);
     } finally {
       setIsRefreshing(false);
+    }
+  };
+
+  // Handle data retry (all users, no quota consumed)
+  const handleRetry = async () => {
+    if (!validityData?.requiresRetry) return;
+
+    try {
+      setIsRetrying(true);
+      await apiPost("/api/github/data/retry");
+      // 重试完成后自动重新检测数据完整性
+      await mutateValidity();
+      toast.success(t("settings.data.retrySuccess"));
+    } catch (e) {
+      const message =
+        e instanceof Error ? e.message : t("settings.data.retryError");
+      // 如果是数据已完整的错误，显示特殊提示
+      if (e instanceof Error && e.message.includes("already complete")) {
+        toast.error(t("settings.data.alreadyComplete"));
+      } else {
+        toast.error(message);
+      }
+    } finally {
+      setIsRetrying(false);
     }
   };
 
@@ -397,6 +428,87 @@ export function Settings() {
                     </button>
                   </div>
                 </div>
+
+                {/* Data Integrity Status */}
+                {validityData && (
+                  <>
+                    <div className="divider my-2"></div>
+                    <div className="space-y-3">
+                      <p className="font-medium">{t("settings.data.integrityStatus")}</p>
+
+                      {/* Basic Data Status */}
+                      <div className="flex items-center justify-between p-2 bg-base-100 rounded">
+                        <div className="flex items-center gap-2">
+                          {validityData.basicData.valid ? (
+                            <CheckCircle2 className="w-4 h-4 text-success" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 text-warning" />
+                          )}
+                          <span className="text-sm">
+                            {t("settings.data.basicData")}
+                          </span>
+                        </div>
+                        <span className={`text-sm ${validityData.basicData.valid ? "text-success" : "text-warning"}`}>
+                          {validityData.basicData.valid
+                            ? t("settings.data.statusValid")
+                            : t("settings.data.statusInvalid")}
+                        </span>
+                      </div>
+
+                      {/* Extended Data Status */}
+                      <div className="flex items-center justify-between p-2 bg-base-100 rounded">
+                        <div className="flex items-center gap-2">
+                          {validityData.extendedData.valid ? (
+                            <CheckCircle2 className="w-4 h-4 text-success" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 text-warning" />
+                          )}
+                          <span className="text-sm">
+                            {t("settings.data.extendedData")}
+                          </span>
+                        </div>
+                        <span className={`text-sm ${validityData.extendedData.valid ? "text-success" : "text-warning"}`}>
+                          {validityData.extendedData.valid
+                            ? t("settings.data.statusValid")
+                            : t("settings.data.statusInvalid")}
+                        </span>
+                      </div>
+
+                      {/* Issues Display */}
+                      {(validityData.basicData.issues?.length || validityData.extendedData.issues?.length) && (
+                        <div className="p-3 bg-warning/10 rounded border border-warning/20">
+                          <p className="text-sm font-medium text-warning mb-2">
+                            {t("settings.data.issuesFound")}
+                          </p>
+                          <ul className="text-sm text-base-content/70 space-y-1">
+                            {validityData.basicData.issues?.map((issue, idx) => (
+                              <li key={`basic-${idx}`}>• {t("settings.data.basicData")}: {issue}</li>
+                            ))}
+                            {validityData.extendedData.issues?.map((issue, idx) => (
+                              <li key={`extended-${idx}`}>• {t("settings.data.extendedData")}: {issue}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Retry Button */}
+                      {validityData.requiresRetry && (
+                        <button
+                          onClick={handleRetry}
+                          className="btn btn-outline btn-sm gap-2 w-full"
+                          disabled={isRetrying}
+                        >
+                          <RefreshCw
+                            className={`w-4 h-4 ${isRetrying ? "animate-spin" : ""}`}
+                          />
+                          {isRetrying
+                            ? t("settings.data.retrying")
+                            : t("settings.data.retry")}
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
 
                 {/* Last Updated */}
                 <div className="divider my-2"></div>
