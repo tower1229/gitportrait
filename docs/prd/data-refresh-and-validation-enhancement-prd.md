@@ -78,13 +78,13 @@
 
 ### 2.3 成功标准
 
-| 标准                 | 描述                                       | 验证方式            |
-| -------------------- | ------------------------------------------ | ------------------- |
-| 数据刷新完整性       | 刷新时同时更新基础数据和 extended 数据     | 集成测试 + 手动验证 |
-| 前端 loading 状态    | 刷新按钮正确展示 loading 状态，等待完成    | 手动验证            |
-| 数据完整性检测准确性 | 能够准确检测基础数据和 extended 数据完整性 | 单元测试 + 集成测试 |
-| 重试机制可用性       | 数据不健全时显示重试按钮，不消耗配额       | 集成测试 + 手动验证 |
-| 用户体验改善         | 用户能够及时发现并修复数据问题             | 用户测试            |
+| 标准                 | 描述                                                           | 验证方式            |
+| -------------------- | -------------------------------------------------------------- | ------------------- |
+| 数据刷新完整性       | 刷新时同时更新基础数据和 extended 数据（extended 后台更新）    | 集成测试 + 手动验证 |
+| 前端 loading 状态    | 刷新按钮正确展示 loading 状态，等待基础数据完成                | 手动验证            |
+| 数据完整性检测准确性 | 能够准确检测基础数据和 extended 数据完整性（包含关键字段验证） | 单元测试 + 集成测试 |
+| 重试机制可用性       | 数据不健全时显示重试按钮，不消耗配额；数据已完整时拒绝重试     | 集成测试 + 手动验证 |
+| 用户体验改善         | 用户能够及时发现并修复数据问题，获得明确的提示信息             | 用户测试            |
 
 ---
 
@@ -206,24 +206,34 @@
   1. 调用 `assertManualRefreshAllowed` 检查配额（只检查一次）
   2. 调用 `userDataService.getUserCompleteData({ forceRefresh: true })` 更新基础数据
   3. 调用 `extendedService.forceUpdateExtendedData()` 更新 extended 数据（直接调用 service 方法，不消耗额外配额）
-  4. 等待两个更新都完成后返回
+  4. **不等待 extended 数据更新完成**：由于 Cloudflare Worker 的 `waitUntil` 有 30 秒超时限制，而 extended 数据更新可能需要较长时间（调用多个 GitHub API），因此采用后台更新模式：
+     - 调用 `forceUpdateExtendedData` 后立即返回，不等待完成
+     - Extended 数据在后台异步更新，通过 `updateStatus` 字段跟踪状态
+     - 前端可以通过 `GET /api/github/data/validity` 接口轮询检查更新状态
 - **异常处理：**
   - 如果基础数据更新失败，返回错误，不更新 extended 数据
-  - 如果 extended 数据更新失败，记录错误但基础数据更新仍视为成功（记录警告日志），在响应中标记 `metadata.extendedDataUpdated: false`
+  - Extended 数据更新在后台进行，如果失败会记录到数据库的 `updateStatus` 和 `errorMessage` 字段
+  - 响应中标记 `metadata.extendedDataUpdated: "pending"`（表示已触发更新，但未完成）
+  - 前端可以通过数据完整性检测接口检查 extended 数据更新状态
 
 ### F2: 数据完整性检测接口
 
 - **描述：** 创建 `GET /api/github/data/validity` 接口，检测基础数据和 extended 数据的完整性
 - **输入：** 用户 ID（从认证上下文获取）
 - **输出：** 数据完整性状态信息
+- **实现要求：**
+  - **必须增强 `userDataService.checkDataStatus()` 方法**：查询完整的 `contributeDatas` 记录，检查关键字段完整性
+  - **必须增强 `extendedService.checkExtendedDataStatus()` 方法**：查询完整的 `githubExtendedDatas` 记录，检查关键字段完整性
+  - 两个方法都需要返回 `issues` 数组，描述具体的数据问题
 - **基础数据完整性判断特征点：**
   1. **存在性**：`contributeDatas` 表中是否存在记录
   2. **状态**：`updateStatus` 是否为 "completed"
   3. **关键字段完整性**：检查关键字段是否存在且有效
-     - `login` 不为空
-     - `commits`、`pullRequests`、`issues`、`reviews` 等数值字段不为 null
-     - `languageStats` JSON 可正常解析（如存在）
-  4. **有效性判断**：`valid = exists && updateStatus === "completed" && 关键字段完整`
+     - `login` 不为空且不为空字符串
+     - `commits`、`pullRequests`、`issues`、`reviews` 等数值字段不为 null 且不为 undefined
+     - `languageStats` JSON 可正常解析（如存在且不为 null）
+     - 如果字段缺失或无效，记录到 `issues` 数组（如：["login 字段为空", "commits 字段为 null"]）
+  4. **有效性判断**：`valid = exists && updateStatus === "completed" && 关键字段完整 && issues.length === 0`
   - **注意**：不检查时效性（过期时间），因为数据本身有自动刷新机制，时效性由自动刷新处理
 - **Extended 数据完整性判断特征点：**
   1. **存在性**：`githubExtendedDatas` 表中是否存在记录
@@ -232,10 +242,11 @@
      - `recentRepositoriesData` 不为 null
      - `popularRepositoriesData` 不为 null
      - `commitsData` 不为 null
-     - `readmesData` 不为 null
+     - `readmeData` 不为 null（注意：数据库字段名为 `readme_data`，不是 `readmesData`）
      - `techStackFilesData` 不为 null
      - `timeStatsData` 不为 null
-  4. **有效性判断**：`valid = exists && updateStatus === "completed" && 所有关键字段都不为 null`
+     - 如果字段为 null，记录到 `issues` 数组（如：["recentRepositoriesData 字段为 null", "commitsData 字段为 null"]）
+  4. **有效性判断**：`valid = exists && updateStatus === "completed" && 所有关键字段都不为 null && issues.length === 0`
   - **注意**：不检查时效性（过期时间），因为数据本身有自动刷新机制，时效性由自动刷新处理
 - **异常处理：** 数据库查询失败时返回错误状态
 
@@ -245,10 +256,20 @@
 - **输入：** 用户 ID（从认证上下文获取）
 - **输出：** 重试结果
 - **实现逻辑：**
-  1. **先检测数据完整性**：调用 `userDataService.checkDataStatus()` 和 `extendedService.checkExtendedDataStatus()` 获取当前状态
-  2. **判断是否需要修复**：
-     - 如果数据已完整（`basicData.valid && extendedData.valid`），返回 400 错误
-     - 根据 Request Body 参数和检测结果，决定修复哪些数据
+  1. **先检测数据完整性**：调用增强后的 `userDataService.checkDataStatus()` 和 `extendedService.checkExtendedDataStatus()` 获取当前状态（包含 `valid` 和 `issues` 字段）
+  2. **严格判断是否需要修复**（防止滥用）：
+     - **如果数据已完整**（`basicData.valid === true && extendedData.valid === true`），返回 400 错误：
+       ```json
+       {
+         "success": false,
+         "error": "Data is already complete. No retry needed.",
+         "data": {
+           "basicData": { "valid": true },
+           "extendedData": { "valid": true }
+         }
+       }
+       ```
+     - **如果数据不完整**（`basicData.valid === false || extendedData.valid === false`），继续执行修复
   3. **分别修复数据**（只修复有问题的数据，节省资源）：
      - 如果 `fixBasicData === true` 或（未指定且 `basicData.valid === false`）：
        - 调用 `userDataService.getUserCompleteData({ forceRefresh: true })`
@@ -260,6 +281,9 @@
 - **配额处理：**
   - 此接口的所有操作都不调用 `assertManualRefreshAllowed`，不消耗刷新配额
   - 直接调用 service 层方法，绕过配额检查
+- **防滥用机制：**
+  - **必须检查数据完整性**：如果数据已完整，返回 400 错误，不允许重试
+  - 只修复 `valid === false` 的数据，不允许修复已完整的数据
 - **资源优化：**
   - 只修复不完整的数据，不影响已完整的数据
   - 如果只有基础数据有问题，只修复基础数据；如果只有 extended 数据有问题，只修复 extended 数据
@@ -364,7 +388,7 @@
 
 - 只调用一次 `assertManualRefreshAllowed` 检查配额，基础数据和 extended 数据共享配额
 - 在更新基础数据后，同时调用 extended 数据更新（直接调用 service 层方法，不通过 API）
-- 等待 extended 数据更新完成后再返回
+- **不等待 extended 数据更新完成**：由于 Cloudflare Worker 的 `waitUntil` 有 30 秒超时限制，extended 数据更新在后台异步进行
 
 **Response:**
 
@@ -378,26 +402,29 @@
     multiDimensionScore: MultiDimensionScore;
     // ... 其他字段
     dataVersionLabel: string;
-    // 新增：extended 数据更新状态
-    extendedDataStatus?: ExtendedDataStatusInfo;
   };
   metadata?: {
-    // 新增：更新耗时
+    // 新增：更新耗时（仅基础数据）
     processingTime?: number;
-    // 新增：extended 数据更新是否成功
-    extendedDataUpdated?: boolean;
+    // 新增：extended 数据更新状态
+    // "pending" - 已触发更新，后台进行中
+    // "completed" - 更新完成（如果立即完成）
+    // "failed" - 更新失败（如果立即失败）
+    extendedDataUpdated?: "pending" | "completed" | "failed";
+    // 新增：extended 数据更新提示信息
+    extendedDataMessage?: string;
   };
 }
 ```
 
 **错误码：**
 
-| HTTP Status | 错误场景              | Response                                                                                  |
-| ----------- | --------------------- | ----------------------------------------------------------------------------------------- |
-| 403         | 非 Pro 用户           | `{ error: "Manual refresh is available for Pro users only" }`                             |
-| 429         | 配额限制              | `{ error: "You can refresh your GitHub data once per day on Pro" }`                       |
-| 500         | 基础数据更新失败      | `{ error: "Failed to refresh data" }`                                                     |
-| 500         | Extended 数据更新失败 | `{ success: true, message: "...", metadata: { extendedDataUpdated: false } }`（警告模式） |
+| HTTP Status | 错误场景                        | Response                                                                                                                                                                                                  |
+| ----------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 403         | 非 Pro 用户                     | `{ success: false, error: "Manual refresh is available for Pro users only" }`                                                                                                                             |
+| 429         | 配额限制                        | `{ success: false, error: "You can refresh your GitHub data once per day on Pro" }`                                                                                                                       |
+| 500         | 基础数据更新失败                | `{ success: false, error: "Failed to refresh data" }`                                                                                                                                                     |
+| 200         | 基础数据成功，extended 后台更新 | `{ success: true, message: "基础数据更新成功，扩展数据正在后台更新", metadata: { extendedDataUpdated: "pending", extendedDataMessage: "扩展数据更新可能需要几分钟，请稍后通过数据完整性检测查看状态" } }` |
 
 ---
 
@@ -482,27 +509,40 @@
   data: {
     basicDataFixed: boolean;
     extendedDataFixed: boolean;
-  }
+    // 新增：修复前的数据状态
+    beforeFix: {
+      basicDataValid: boolean;
+      extendedDataValid: boolean;
+      basicDataIssues?: string[];
+      extendedDataIssues?: string[];
+    };
+    // 新增：修复后的数据状态（如果修复成功）
+    afterFix?: {
+      basicDataValid: boolean;
+      extendedDataValid: boolean;
+    };
+  };
   metadata: {
     processingTime: number;
-  }
+  };
 }
 ```
 
 **错误码：**
 
-| HTTP Status | 错误场景   | Response                                |
-| ----------- | ---------- | --------------------------------------- |
-| 400         | 数据已完整 | `{ error: "Data is already complete" }` |
-| 500         | 修复失败   | `{ error: "Failed to fix data" }`       |
+| HTTP Status | 错误场景   | Response                                                                                                                                       |
+| ----------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400         | 数据已完整 | `{ success: false, error: "Data is already complete. No retry needed.", data: { basicData: { valid: true }, extendedData: { valid: true } } }` |
+| 500         | 修复失败   | `{ success: false, error: "Failed to fix data", message: "具体错误信息" }`                                                                     |
 
 **特殊逻辑：**
 
 - 此接口不调用 `assertManualRefreshAllowed`，不消耗刷新配额
-- 先调用数据完整性检测，如果数据已完整（`isComplete === true`），返回 400 错误
-- 只修复不完整的数据（`valid === false`），不影响已完整的数据
+- **必须严格检查数据完整性**：先调用增强后的数据完整性检测方法，如果数据已完整（`basicData.valid === true && extendedData.valid === true`），返回 400 错误，防止滥用
+- 只修复不完整的数据（`valid === false`），不允许修复已完整的数据
 - 分别识别基础数据和 extended 数据的问题，只修复有问题的数据，节省资源
 - 如果只有基础数据不完整，只修复基础数据；如果只有 extended 数据不完整，只修复 extended 数据
+- 返回详细的修复前后状态对比，便于前端展示和用户理解
 
 ---
 
@@ -570,26 +610,46 @@
    - 在 `POST /api/github/data` 中，只调用一次 `assertManualRefreshAllowed` 检查配额
    - 先调用 `userDataService.getUserCompleteData({ forceRefresh: true })` 更新基础数据
    - 然后调用 `extendedService.forceUpdateExtendedData()` 更新 extended 数据（直接调用 service 方法，不通过 API，不消耗额外配额）
-   - 使用顺序执行，确保两个更新都完成后再返回（基础数据更新成功后，再更新 extended 数据）
+   - **不等待 extended 数据更新完成**：由于 Cloudflare Worker 的 `waitUntil` 有 30 秒超时限制，extended 数据更新在后台异步进行，立即返回响应
+   - Extended 数据更新状态通过数据库的 `updateStatus` 字段跟踪，前端可以通过数据完整性检测接口轮询检查
+
+**重要技术约束：Cloudflare Worker waitUntil 30 秒超时限制**
+
+- **问题**：Cloudflare Worker 的 `waitUntil()` 方法有 30 秒的超时限制。如果 extended 数据更新需要超过 30 秒（调用多个 GitHub API），任务可能被中断
+- **解决方案**：采用后台异步更新模式，不等待 extended 数据更新完成：
+  - 调用 `forceUpdateExtendedData()` 后立即返回，不等待完成
+  - Extended 数据在后台异步更新，通过数据库的 `updateStatus` 字段跟踪状态
+  - 前端可以通过 `GET /api/github/data/validity` 接口轮询检查更新状态
+  - 响应中标记 `metadata.extendedDataUpdated: "pending"`，提示用户数据正在后台更新
 
 2. **数据完整性检测**：
 
    - 创建新的 API 端点 `GET /api/github/data/validity`
-   - 调用 `userDataService.checkDataStatus()` 和 `extendedService.checkExtendedDataStatus()` 获取基础状态
-   - 根据判断特征点（存在性、状态、时效性、关键字段完整性）判断数据完整性
-   - 返回统一的结果，包含 `basicData.valid`、`extendedData.valid`、`isComplete`、`requiresRetry` 等字段
+   - **增强 `userDataService.checkDataStatus()` 方法**：
+     - 查询完整的 `contributeDatas` 记录（不只是 `lastUpdated` 和 `updateStatus`）
+     - 检查关键字段完整性（`login`、`commits`、`pullRequests`、`issues`、`reviews` 等）
+     - 返回 `issues` 数组，描述具体问题
+     - 返回 `valid` 字段，表示数据是否完整
+   - **增强 `extendedService.checkExtendedDataStatus()` 方法**：
+     - 查询完整的 `githubExtendedDatas` 记录
+     - 检查所有关键字段（`recentRepositoriesData`、`popularRepositoriesData`、`commitsData`、`readmeData`、`techStackFilesData`、`timeStatsData`）是否为 null
+     - 返回 `issues` 数组，描述具体问题
+     - 返回 `valid` 字段，表示数据是否完整
+   - 根据判断特征点（存在性、状态、关键字段完整性）判断数据完整性
+   - 返回统一的结果，包含 `basicData.valid`、`extendedData.valid`、`isComplete`、`requiresRetry`、`issues` 等字段
 
 3. **免费重试接口**：
 
    - 创建新的 API 端点 `POST /api/github/data/retry`
-   - 先调用数据完整性检测，获取 `basicData.valid` 和 `extendedData.valid` 状态
-   - 如果数据已完整，返回 400 错误
+   - 先调用增强后的数据完整性检测方法，获取 `basicData.valid`、`extendedData.valid` 和 `issues` 状态
+   - **严格判断是否需要修复**：如果数据已完整（`basicData.valid === true && extendedData.valid === true`），返回 400 错误，防止滥用
    - 根据检测结果和 Request Body 参数，决定修复哪些数据：
-     - 只修复 `valid === false` 的数据
+     - 只修复 `valid === false` 的数据，不允许修复已完整的数据
      - 如果只有基础数据不完整，只调用 `userDataService.getUserCompleteData({ forceRefresh: true })`
      - 如果只有 extended 数据不完整，只调用 `extendedService.forceUpdateExtendedData()`
      - 如果两者都不完整，按顺序修复（先基础数据，后 extended 数据）
    - 不调用 `assertManualRefreshAllowed`，跳过配额检查，直接调用 service 层方法
+   - 返回详细的修复前后状态对比
 
 4. **前端实现**：
    - 创建 `useDataValidity` hook，使用 SWR 调用数据完整性检测接口
@@ -624,14 +684,18 @@ interface DataValidityResponse {
 - [ ] `POST /api/github/data` 接口已更新，同时更新基础数据和 extended 数据
 - [ ] 统一刷新接口只调用一次 `assertManualRefreshAllowed`，基础数据和 extended 数据共享配额
 - [ ] Extended 数据更新直接调用 service 层方法，不通过 API，不消耗额外配额
-- [ ] `GET /api/github/data/validity` 接口已实现，能正确检测数据完整性
-- [ ] 数据完整性检测包含所有判断特征点（存在性、状态、时效性、关键字段完整性）
+- [ ] Extended 数据更新采用后台异步模式，不等待完成（避免 waitUntil 30 秒超时）
+- [ ] `userDataService.checkDataStatus()` 方法已增强，包含关键字段完整性检查
+- [ ] `extendedService.checkExtendedDataStatus()` 方法已增强，包含关键字段完整性检查
+- [ ] `GET /api/github/data/validity` 接口已实现，能正确检测数据完整性（包含 `issues` 字段）
+- [ ] 数据完整性检测包含所有判断特征点（存在性、状态、关键字段完整性）
 - [ ] `POST /api/github/data/retry` 接口已实现，不消耗配额
+- [ ] 重试接口严格检查数据完整性，如果数据已完整则返回 400 错误，防止滥用
 - [ ] 重试接口先检测后修复，只修复 `valid === false` 的数据，节省资源
 - [ ] 重试接口分别识别基础数据和 extended 数据，可以只修复有问题的数据
-- [ ] 所有 API 响应包含前端所需的全部字段
-- [ ] 错误处理和错误信息符合规范
-- [ ] Extended 数据更新失败时，基础数据更新仍视为成功（记录警告日志）
+- [ ] 所有 API 响应包含前端所需的全部字段（包括 `issues`、`extendedDataUpdated` 等）
+- [ ] 错误处理和错误信息符合规范，提供明确的用户提示
+- [ ] Extended 数据更新状态通过 `updateStatus` 字段跟踪，前端可以轮询检查
 
 ### 10.2 前端检查项
 
@@ -643,7 +707,9 @@ interface DataValidityResponse {
 - [ ] 刷新和重试操作后正确刷新相关数据（mutate/revalidate）
 - [ ] 加载状态、成功反馈、错误提示已实现
 - [ ] 不同数据状态下的 UI 表现正确
-- [ ] 数据完整性检测结果正确展示（包括具体问题描述）
+- [ ] 数据完整性检测结果正确展示（包括具体问题描述 `issues` 数组）
+- [ ] Extended 数据后台更新时，前端显示明确的提示信息
+- [ ] 重试接口返回 400 错误时（数据已完整），前端显示明确的提示信息
 
 ### 10.3 集成检查项
 
@@ -657,12 +723,13 @@ interface DataValidityResponse {
 
 ## 11. 风险评估
 
-| 风险                          | 可能性 | 影响 | 应对措施                                                    |
-| ----------------------------- | ------ | ---- | ----------------------------------------------------------- |
-| Extended 数据更新失败影响体验 | 中     | 中   | Extended 数据更新失败时记录警告日志，基础数据更新仍视为成功 |
-| 数据完整性检测性能问题        | 低     | 低   | 检测接口只查询数据库，不做复杂计算，性能影响小              |
-| 重试接口被滥用                | 低     | 低   | 重试接口只能修复不完整的数据，无法用于正常刷新              |
-| 前端状态管理复杂              | 中     | 低   | 使用 SWR 和现有状态管理，遵循现有模式                       |
+| 风险                                        | 可能性 | 影响 | 应对措施                                                                    |
+| ------------------------------------------- | ------ | ---- | --------------------------------------------------------------------------- |
+| Extended 数据更新超时（waitUntil 30s 限制） | 中     | 中   | Extended 数据更新采用后台异步模式，不等待完成，避免超时                     |
+| Extended 数据更新失败影响体验               | 中     | 中   | Extended 数据更新失败时记录到数据库，前端可以通过数据完整性检测接口查看状态 |
+| 数据完整性检测性能问题                      | 低     | 低   | 检测接口只查询数据库，不做复杂计算，性能影响小                              |
+| 重试接口被滥用                              | 低     | 低   | 重试接口严格检查数据完整性，如果数据已完整则拒绝重试，防止滥用              |
+| 前端状态管理复杂                            | 中     | 低   | 使用 SWR 和现有状态管理，遵循现有模式                                       |
 
 ---
 
@@ -709,6 +776,7 @@ interface DataValidityResponse {
 
 ### 12.3 变更记录
 
-| 版本 | 日期       | 变更内容 |
-| ---- | ---------- | -------- |
-| 1.0  | 2025-01-20 | 初稿     |
+| 版本 | 日期       | 变更内容                                                                                                                                                                                                                             |
+| ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1.0  | 2025-01-20 | 初稿                                                                                                                                                                                                                                 |
+| 1.1  | 2025-01-20 | 根据审查反馈更新：<br>1. 明确 waitUntil 30 秒超时限制，采用后台异步更新模式<br>2. 增强 checkDataStatus 和 checkExtendedDataStatus 方法，包含关键字段验证<br>3. 免费重试接口严格检查数据完整性，防止滥用<br>4. 完善响应格式和用户提示 |
