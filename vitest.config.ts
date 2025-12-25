@@ -47,6 +47,8 @@ export default defineConfig({
       "@/api": path.resolve(__dirname, "./src/api"),
       "@/services": path.resolve(__dirname, "./src/services"),
       "@/shared": path.resolve(__dirname, "./src/shared"),
+      "@shared": path.resolve(__dirname, "./src/shared"),
+      "@shared/*": path.resolve(__dirname, "./src/shared/*"),
       "@": path.resolve(__dirname, "./src"),
     },
   },
