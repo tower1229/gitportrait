@@ -432,6 +432,7 @@ export class GitHubExtendedService {
 
   /**
    * Get from KV cache
+   * CacheManager automatically handles corrupted cache (JSON parse errors)
    */
   private async getFromCache(
     userId: string
@@ -449,7 +450,11 @@ export class GitHubExtendedService {
 
       return null;
     } catch (error) {
-      console.warn(`⚠️ [ExtendedService] KV cache get error for ${userId}`);
+      // This catch is for any unexpected errors (shouldn't happen as CacheManager.get returns null on error)
+      console.warn(
+        `⚠️ [ExtendedService] Unexpected KV cache get error for ${userId}:`,
+        error
+      );
       return null;
     }
   }
