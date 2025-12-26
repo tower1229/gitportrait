@@ -8,7 +8,6 @@ import type {
   RuleEngineResult,
   ArchitectureSignal,
 } from "@shared/types/core/github";
-import type { ILLMClient } from "../../llm-clients/clients/types";
 import { DataVersionService } from "../../data-version-service";
 import { RepositoryArchitectureService } from "./repository-analysis-service";
 import { AnalysisCacheService } from "./analysis-cache-service";
@@ -29,18 +28,15 @@ export interface ProjectTypeResult {
 export class AnalysisComputationService {
   private cacheService: AnalysisCacheService;
   private repositoryService: RepositoryArchitectureService;
-  private llmClient: ILLMClient;
   private dataVersionService: DataVersionService;
 
   constructor(
     cacheService: AnalysisCacheService,
     repositoryService: RepositoryArchitectureService,
-    llmClient: ILLMClient,
     dataVersionService: DataVersionService
   ) {
     this.cacheService = cacheService;
     this.repositoryService = repositoryService;
-    this.llmClient = llmClient;
     this.dataVersionService = dataVersionService;
   }
 
@@ -187,7 +183,11 @@ export class AnalysisComputationService {
       }
     }
 
-    // 信号统计和排序（Top 10）
+    if (signalMap.size === 0) {
+      return [];
+    }
+
+    // 信号统计和排序（Top 5）
     const sortedSignals = Array.from(signalMap.entries())
       .map(([name, stats]) => ({
         name,
@@ -196,120 +196,14 @@ export class AnalysisComputationService {
         weight: (stats.totalScore / stats.count) * stats.count,
       }))
       .sort((a, b) => b.weight - a.weight)
-      .slice(0, 10);
+      .slice(0, 5);
 
-    if (sortedSignals.length === 0) {
-      return [];
-    }
-
-    // LLM 调用转换（传入权重信息）
-    const signalNames = sortedSignals.map((s) => s.name);
-    const llmResponse = await this.callLLMForTechStack(
-      signalNames,
-      sortedSignals
-    );
-
-    // Post-process 校验与映射
-    const techStack = this.postProcessTechStack(llmResponse, signalNames);
-
-    return techStack;
-  }
-
-  /**
-   * 调用 LLM 转换技术栈
-   */
-  private async callLLMForTechStack(
-    signalNames: string[],
-    signalStats?: Array<{
-      name: string;
-      count: number;
-      avgScore: number;
-      weight: number;
-    }>
-  ): Promise<string> {
-    try {
-      // 构建带权重信息的信号列表
-      let signalsInfo = signalNames.join(", ");
-      if (signalStats && signalStats.length > 0) {
-        signalsInfo = signalStats
-          .slice(0, 10)
-          .map((s) => `${s.name} (出现${s.count}次)`)
-          .join(", ");
-      }
-
-      const prompt = `从以下技术栈信号中，筛选出开发者最核心、最有代表性的技术栈（5-8个）。
-信号按重要性排序，优先选择前面的技术。
-
-约束条件：
-- ✅ 必须从以下信号列表中选择，不允许创造未出现的技术
-- ✅ 必须返回技术名称的原始拼写（如 "TypeScript" 而非 "TS"）
-- ✅ 优先选择出现次数多、权重高的技术
-- ❌ 不允许返回抽象词（如 "Frontend"、"Backend"）
-- ❌ 不允许返回工具链概念（如 "CI/CD"、"DevOps"）
-
-技术栈信号（按重要性排序）：
-${signalsInfo}
-
-以 JSON 数组格式输出，例如：["React", "TypeScript", "Node.js", "Vue", "Tailwind CSS"]
-只输出 JSON 数组，不要其他内容。`;
-
-      const response = await this.llmClient.chat({
-        messages: [{ role: "user", content: prompt }],
-        model: "openai/gpt-4o-mini",
-        temperature: 0.3,
-        max_tokens: 500,
-      });
-
-      return response.choices[0]?.message?.content || "[]";
-    } catch (error) {
-      console.error("LLM call failed for tech stack:", error);
-      return "[]";
-    }
-  }
-
-  /**
-   * Post-process 校验与映射
-   */
-  private postProcessTechStack(
-    llmResponse: string,
-    originalSignals: string[]
-  ): string[] {
-    try {
-      // 尝试解析 JSON
-      const cleaned = llmResponse.trim();
-      const match = cleaned.match(/\[[\s\S]*\]/);
-      if (match) {
-        const parsed = JSON.parse(match[0]);
-        if (Array.isArray(parsed)) {
-          // 应用别名映射
-          const aliasMap = loadSignalAliasMap();
-          const mapped = parsed
-            .filter((item): item is string => typeof item === "string")
-            .map((item) => {
-              const normalized = item.toLowerCase().trim();
-              return aliasMap[normalized] || item;
-            })
-            .filter((item) => {
-              // 验证：确保映射后的名称在原始信号中
-              return originalSignals.some(
-                (signal) => signal.toLowerCase() === item.toLowerCase()
-              );
-            })
-            .slice(0, 8);
-
-          return mapped;
-        }
-      }
-    } catch (error) {
-      console.error("Failed to parse LLM response:", error);
-    }
-
-    // 降级：直接使用原始信号名称（Top 8，应用别名映射）
-    // 优先返回权重高的信号，确保覆盖主要技术栈
+    // 别名映射
     const aliasMap = loadSignalAliasMap();
-    return originalSignals.slice(0, 8).map((signal) => {
-      const normalized = signal.toLowerCase();
-      return aliasMap[normalized] || signal;
+    return sortedSignals.map((signal) => {
+      const normalized = signal.name.toLowerCase();
+      return aliasMap[normalized] || signal.name;
     });
   }
+
 }

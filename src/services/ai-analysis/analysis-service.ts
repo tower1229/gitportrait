@@ -90,12 +90,10 @@ export class AnalysisService {
     this.repositoryService = new RepositoryArchitectureService();
     this.cacheService = new AnalysisCacheService(bindings.KV as AnyKVNamespace | undefined);
 
-    // 初始化 LLM 客户端用于计算服务
-    const llmClient = LLMClientFactory.createPrimary(this.config);
+    // 初始化分析计算服务
     this.computationService = new AnalysisComputationService(
       this.cacheService,
       this.repositoryService,
-      llmClient,
       this.dataVersionService
     );
   }

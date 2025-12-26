@@ -38,8 +38,8 @@ import type {
  * Analysis Analyzer Module
  *
  * 执行 12 项结构化分析：
- * - 10 项算法分析（不需要 LLM）
- * - 2 项 LLM 分析（personality_analysis, tech_stack_list）
+ * - 11 项算法分析（不需要 LLM）
+ * - 1 项 LLM 分析（personality_analysis）
  */
 export class PortraitAnalyzerModule extends PortraitBaseModule<
   PortraitPipelineInput,
@@ -190,6 +190,43 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
           }
         }
 
+        // 特殊处理 tech_stack_list：使用新的运行时计算服务
+        if (
+          itemName === "tech_stack_list" &&
+          this.computationService &&
+          repositoryResults
+        ) {
+          try {
+            // 使用 userId（如果可用）或 login 作为用户标识符（用于缓存键）
+            const userIdentifier = input.userId || userData.login || "";
+            const techStack = await this.computationService.getTechStack(
+              userIdentifier,
+              repositoryResults
+            );
+
+            // 格式化为 JSON 数组字符串
+            const value = JSON.stringify(techStack);
+            results.push({
+              name: itemName,
+              value,
+              source: ANALYZER_MAP[itemName].source,
+              usedLLM: false,
+              metadata: {
+                processingTime: Date.now() - itemStart,
+                dataCompleteness: techStack.length > 0 ? 1 : 0.5,
+              },
+            });
+            itemTimings[itemName] = Date.now() - itemStart;
+            continue;
+          } catch (error) {
+            console.error(
+              "Failed to compute tech stack with new service:",
+              error
+            );
+            // 降级到旧逻辑
+          }
+        }
+
         const analyzer = ALGORITHM_ANALYZERS[itemName];
         if (analyzer) {
           const value = analyzer(userData, extendedData);
@@ -283,44 +320,6 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
               }
             }
           } else {
-            // 特殊处理 tech_stack_list：使用新的运行时计算服务
-            if (
-              itemName === "tech_stack_list" &&
-              this.computationService &&
-              repositoryResults
-            ) {
-              try {
-                // 使用 userId（如果可用）或 login 作为用户标识符（用于缓存键）
-                const userIdentifier = input.userId || userData.login || "";
-                const techStack = await this.computationService.getTechStack(
-                  userIdentifier,
-                  repositoryResults
-                );
-
-                // 格式化为 JSON 数组字符串
-                const value = JSON.stringify(techStack);
-                results.push({
-                  name: itemName,
-                  value,
-                  source: ANALYZER_MAP[itemName].source,
-                  usedLLM: true, // tech_stack_list 使用 LLM
-                  metadata: {
-                    processingTime: Date.now() - itemStart,
-                    dataCompleteness: techStack.length > 0 ? 1 : 0.5,
-                  },
-                });
-                llmCallCount++;
-                itemTimings[itemName] = Date.now() - itemStart;
-                continue;
-              } catch (error) {
-                console.error(
-                  "Failed to compute tech stack with new service:",
-                  error
-                );
-                // 降级到旧逻辑
-              }
-            }
-
             // 标准 LLM 分析流程（其他 LLM 分析项）
             const promptBuilder =
               LLM_PROMPT_BUILDERS[itemName as keyof typeof LLM_PROMPT_BUILDERS];

@@ -2,7 +2,7 @@
  * Analyzer Map Configuration
  *
  * 定义 12 项分析项的配置
- * 10 项算法分析 + 2 项 LLM 分析
+ * 11 项算法分析 + 1 项 LLM 分析
  */
 
 import type {
@@ -111,11 +111,10 @@ export const ANALYZER_MAP: AnalyzerConfigMap = {
   },
   tech_stack_list: {
     source: "extendedData.techStackFiles (运行时计算 + KV缓存)",
-    extractor:
-      "基于规则引擎信号聚合，使用LLM转换，结果缓存到KV",
-    requiresLLM: true,
+    extractor: "基于规则引擎信号聚合，直接使用架构信号",
+    requiresLLM: false,
     values: [
-      '筛选后的核心技术栈名称数组，如 ["React", "TypeScript", "Node.js"]',
+      '技术栈名称数组，如 ["React", "TypeScript", "Node.js"]',
     ],
   },
   open_source_contribution: {
