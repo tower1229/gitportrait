@@ -360,6 +360,7 @@
       "contributedRepos": "贡献仓库"
     },
     "quotaExhausted": "配额已用尽",
+    "quotaExhaustedTooltip": "免费分析额度已用尽。升级 Pro 获取更多！",
     "regenerate": "重新生成画像",
     "regenerating": "正在重新生成...",
     "regenerateAnalysis": "重新分析",

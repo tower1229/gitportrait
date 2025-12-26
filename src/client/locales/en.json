@@ -360,6 +360,7 @@
       "contributedRepos": "Contributed Repos"
     },
     "quotaExhausted": "Quota exhausted",
+    "quotaExhaustedTooltip": "Free analysis quota exhausted. Upgrade to Pro for more!",
     "regenerate": "Regenerate Portrait",
     "regenerating": "Regenerating...",
     "regenerateAnalysis": "Regenerate Analysis",

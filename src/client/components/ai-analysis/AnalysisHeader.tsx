@@ -54,25 +54,37 @@ export function AnalysisHeader({
 
       {/* Regenerate button */}
       {onRegenerate && (
-        <button
-          className="btn btn-outline btn-sm"
-          onClick={onRegenerate}
-          disabled={!canRegenerate || isTriggering}
+        <div
+          className={
+            !canRegenerate && !isTriggering ? "tooltip tooltip-left" : ""
+          }
+          data-tip={
+            !canRegenerate && !isTriggering
+              ? t(
+                  "analysis.quotaExhaustedTooltip",
+                  "Free analysis quota exhausted. Upgrade to Pro for more!"
+                )
+              : ""
+          }
         >
-          {isTriggering ? (
-            <>
-              <span className="loading loading-spinner loading-xs"></span>
-              {t("analysis.regenerating", "Regenerating...")}
-            </>
-          ) : canRegenerate ? (
-            <>
-              <RefreshCw className="w-4 h-4" />
-              {t("analysis.regenerate", "Regenerate")}
-            </>
-          ) : (
-            <>{t("analysis.quotaExhausted", "Quota exhausted")}</>
-          )}
-        </button>
+          <button
+            className="btn btn-outline btn-sm"
+            onClick={onRegenerate}
+            disabled={!canRegenerate || isTriggering}
+          >
+            {isTriggering ? (
+              <>
+                <span className="loading loading-spinner loading-xs"></span>
+                {t("analysis.regenerating", "Regenerating...")}
+              </>
+            ) : (
+              <>
+                <RefreshCw className="w-4 h-4" />
+                {t("analysis.regenerateAnalysis", "Regenerate Analysis")}
+              </>
+            )}
+          </button>
+        </div>
       )}
     </div>
   );

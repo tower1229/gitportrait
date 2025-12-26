@@ -342,8 +342,9 @@ export class PortraitImageService {
 
       currentStatus = currentPortrait[0].status as PortraitStatus;
 
-      // If status is done or failed, return immediately without acquiring lock
-      if (currentStatus === "done" || currentStatus === "failed") {
+      // If status is done, return immediately without acquiring lock
+      // Note: failed status should allow retry, so we don't return early for failed status
+      if (currentStatus === "done") {
         const remainingQuota = await this.quotaService.getRemainingQuota(
           userId,
           isPro
@@ -417,8 +418,18 @@ export class PortraitImageService {
       // Step 5: Check if prompt already exists, update status accordingly
       // When source is "brief", always regenerate prompt for randomness
       // When source is "portraitId", reuse existing prompt
+      // For failed status retry, check if prompt is valid to decide whether to regenerate
       const shouldRegeneratePrompt =
         request.source === "brief" || !this.isPromptValid(portrait.imagePrompt);
+
+      // Log retry from failed status
+      if (currentStatus === "failed") {
+        console.log(
+          `[PortraitImageService] Retrying from failed status for portrait: ${portrait.id}, ` +
+            `prompt valid: ${this.isPromptValid(portrait.imagePrompt)}, ` +
+            `will regenerate prompt: ${shouldRegeneratePrompt}`
+        );
+      }
 
       // Get remaining quota for response
       const remainingQuota = await this.quotaService.getRemainingQuota(
@@ -496,16 +507,20 @@ export class PortraitImageService {
         }
 
         // Determine if this is a resume operation
+        // Support resuming from: generating_image, ready_prompt, or failed (if prompt exists)
         const isResume =
           request.source === "portraitId" &&
           currentStatus !== null &&
           (currentStatus === "generating_image" ||
-            currentStatus === "ready_prompt");
+            currentStatus === "ready_prompt" ||
+            currentStatus === "failed");
         const resumeFrom: "prompt" | "image" | undefined =
           currentStatus === "ready_prompt"
             ? "image"
             : currentStatus === "generating_image"
             ? "image"
+            : currentStatus === "failed"
+            ? "image" // Failed status with valid prompt can resume from image generation
             : undefined;
 
         // Return immediately - lock will be released by async task's finally block
