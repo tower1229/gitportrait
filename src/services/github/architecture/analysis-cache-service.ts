@@ -18,6 +18,8 @@ export interface AnalysisCacheData {
   extendedDataVersion: string;
   /** 分析版本 */
   analysisVersion: string;
+  /** 分类版本 */
+  taxonomyVersion?: string;
   /** 过期时间戳 */
   expiresAt: number;
 }
@@ -46,12 +48,14 @@ export class AnalysisCacheService {
    * @param userId 用户ID
    * @param extendedDataVersion 扩展数据版本
    * @param analysisVersion 分析版本
+   * @param taxonomyVersion 分类版本
    * @returns 缓存的技术栈列表，如果版本不匹配或过期则返回 null
    */
   async get(
     userId: string,
     extendedDataVersion: string,
-    analysisVersion: string
+    analysisVersion: string,
+    taxonomyVersion: string
   ): Promise<string[] | null> {
     try {
       const cacheKey = this.generateCacheKey(userId, extendedDataVersion);
@@ -67,6 +71,13 @@ export class AnalysisCacheService {
         cached.analysisVersion !== analysisVersion
       ) {
         // 版本不匹配，删除缓存
+        await this.invalidate(userId, extendedDataVersion);
+        return null;
+      }
+
+      // 检查 taxonomyVersion 版本一致性
+      if (cached.taxonomyVersion !== taxonomyVersion) {
+        // taxonomyVersion 不匹配，删除缓存
         await this.invalidate(userId, extendedDataVersion);
         return null;
       }
@@ -90,12 +101,14 @@ export class AnalysisCacheService {
    * @param userId 用户ID
    * @param extendedDataVersion 扩展数据版本
    * @param analysisVersion 分析版本
+   * @param taxonomyVersion 分类版本
    * @param techStackList 技术栈列表
    */
   async set(
     userId: string,
     extendedDataVersion: string,
     analysisVersion: string,
+    taxonomyVersion: string,
     techStackList: string[]
   ): Promise<void> {
     try {
@@ -106,6 +119,7 @@ export class AnalysisCacheService {
         techStackList,
         extendedDataVersion,
         analysisVersion,
+        taxonomyVersion,
         expiresAt,
       };
 

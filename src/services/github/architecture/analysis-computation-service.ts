@@ -12,6 +12,7 @@ import { DataVersionService } from "../../data-version-service";
 import { RepositoryArchitectureService } from "./repository-analysis-service";
 import { AnalysisCacheService } from "./analysis-cache-service";
 import { loadSignalProjectTypeMap, loadSignalAliasMap } from "./config-loader";
+import { loadRulesConfig } from "./rule-loader";
 import type { ProjectType } from "@shared/types/core/github";
 
 /**
@@ -131,12 +132,14 @@ export class AnalysisComputationService {
     }
 
     const analysisVersion = "2.0.0"; // 分析版本：2.0.0 表示移除 LLM 调用，直接使用信号聚合
+    const taxonomyVersion = loadRulesConfig().taxonomyVersion; // 从规则配置获取分类版本
 
     // 检查缓存
     const cached = await this.cacheService.get(
       userId,
       extendedDataVersion,
-      analysisVersion
+      analysisVersion,
+      taxonomyVersion
     );
 
     if (cached) {
@@ -151,6 +154,7 @@ export class AnalysisComputationService {
       userId,
       extendedDataVersion,
       analysisVersion,
+      taxonomyVersion,
       techStack
     );
 

@@ -237,5 +237,200 @@ describe("ArchitectureRuleEngine", () => {
       }).not.toThrow();
     });
   });
+
+  describe("RA-RULE-010: any_of 规则匹配 - 第一个命中策略", () => {
+    it("应该匹配 any_of 规则中的第一个条件组", () => {
+      // 测试 Node.js 规则：使用 any_of，包含后端框架、CLI 框架和入口文件
+      const parsedFiles: ParsedTechStackFile[] = [
+        {
+          fileType: "package.json",
+          repository: "user/repo",
+          dependencies: ["express"],
+          devDependencies: [],
+          scripts: [],
+          filePaths: ["package.json", "server.js"], // 同时包含 express 和 server.js
+        },
+      ];
+
+      const result = ruleEngine.analyzeRepository("user/repo", parsedFiles);
+
+      // 应该匹配到 Node.js（通过 express，第一个条件组）
+      const nodejsSignal = result.signals.find((s) => s.name === "Node.js");
+      expect(nodejsSignal).toBeDefined();
+      expect(nodejsSignal?.category).toBe("programming_language");
+
+      // 验证匹配的证据是第一个条件组（express），而不是 server.js
+      const nodejsEvidence = result.evidence.find((e) => e.ruleId === "nodejs");
+      expect(nodejsEvidence).toBeDefined();
+      if (nodejsEvidence) {
+        const matchedConditions = nodejsEvidence.matchedConditions;
+        expect(matchedConditions.some((c) => c.includes("express"))).toBe(true);
+        // 注意：由于第一个命中策略，server.js 的证据可能不会被包含
+      }
+    });
+
+    it("应该匹配 any_of 规则中的第二个条件组（如果第一个不匹配）", () => {
+      const parsedFiles: ParsedTechStackFile[] = [
+        {
+          fileType: "package.json",
+          repository: "user/repo",
+          dependencies: ["commander"], // CLI 框架，第二个条件组
+          devDependencies: [],
+          scripts: [],
+          filePaths: ["package.json"],
+        },
+      ];
+
+      const result = ruleEngine.analyzeRepository("user/repo", parsedFiles);
+
+      // 应该匹配到 Node.js（通过 commander，第二个条件组）
+      const nodejsSignal = result.signals.find((s) => s.name === "Node.js");
+      expect(nodejsSignal).toBeDefined();
+    });
+
+    it("应该匹配 any_of 规则中的第三个条件组（如果前两个不匹配）", () => {
+      const parsedFiles: ParsedTechStackFile[] = [
+        {
+          fileType: "package.json",
+          repository: "user/repo",
+          dependencies: [],
+          devDependencies: [],
+          scripts: [],
+          filePaths: ["package.json", "server.js"], // 入口文件，第三个条件组
+        },
+      ];
+
+      const result = ruleEngine.analyzeRepository("user/repo", parsedFiles);
+
+      // 应该匹配到 Node.js（通过 server.js，第三个条件组）
+      const nodejsSignal = result.signals.find((s) => s.name === "Node.js");
+      expect(nodejsSignal).toBeDefined();
+    });
+  });
+
+  describe("RA-RULE-011: any_of 规则 - 前端项目不应匹配 Node.js", () => {
+    it("纯 React SPA 项目不应检测到 Node.js", () => {
+      const parsedFiles: ParsedTechStackFile[] = [
+        {
+          fileType: "package.json",
+          repository: "user/repo",
+          dependencies: ["react", "react-dom"],
+          devDependencies: ["vite"],
+          scripts: [],
+          filePaths: ["package.json", "src/App.tsx"],
+        },
+      ];
+
+      const result = ruleEngine.analyzeRepository("user/repo", parsedFiles);
+
+      // 不应该匹配到 Node.js（没有后端框架、CLI 框架或入口文件）
+      const nodejsSignal = result.signals.find((s) => s.name === "Node.js");
+      expect(nodejsSignal).toBeUndefined();
+
+      // 应该匹配到 React
+      const reactSignal = result.signals.find((s) => s.name === "React");
+      expect(reactSignal).toBeDefined();
+    });
+
+    it("纯 Vue SPA 项目不应检测到 Node.js", () => {
+      const parsedFiles: ParsedTechStackFile[] = [
+        {
+          fileType: "package.json",
+          repository: "user/repo",
+          dependencies: ["vue"],
+          devDependencies: ["vite"],
+          scripts: [],
+          filePaths: ["package.json", "src/App.vue"],
+        },
+      ];
+
+      const result = ruleEngine.analyzeRepository("user/repo", parsedFiles);
+
+      // 不应该匹配到 Node.js
+      const nodejsSignal = result.signals.find((s) => s.name === "Node.js");
+      expect(nodejsSignal).toBeUndefined();
+
+      // 应该匹配到 Vue
+      const vueSignal = result.signals.find((s) => s.name === "Vue");
+      expect(vueSignal).toBeDefined();
+    });
+  });
+
+  describe("RA-RULE-012: any_of 规则 - 后端项目应匹配 Node.js", () => {
+    it("Express 项目应检测到 Node.js", () => {
+      const parsedFiles: ParsedTechStackFile[] = [
+        {
+          fileType: "package.json",
+          repository: "user/repo",
+          dependencies: ["express"],
+          devDependencies: [],
+          scripts: [],
+          filePaths: ["package.json"],
+        },
+      ];
+
+      const result = ruleEngine.analyzeRepository("user/repo", parsedFiles);
+
+      const nodejsSignal = result.signals.find((s) => s.name === "Node.js");
+      expect(nodejsSignal).toBeDefined();
+    });
+
+    it("Fastify 项目应检测到 Node.js", () => {
+      const parsedFiles: ParsedTechStackFile[] = [
+        {
+          fileType: "package.json",
+          repository: "user/repo",
+          dependencies: ["fastify"],
+          devDependencies: [],
+          scripts: [],
+          filePaths: ["package.json"],
+        },
+      ];
+
+      const result = ruleEngine.analyzeRepository("user/repo", parsedFiles);
+
+      const nodejsSignal = result.signals.find((s) => s.name === "Node.js");
+      expect(nodejsSignal).toBeDefined();
+    });
+
+    it("NestJS 项目应检测到 Node.js", () => {
+      const parsedFiles: ParsedTechStackFile[] = [
+        {
+          fileType: "package.json",
+          repository: "user/repo",
+          dependencies: ["@nestjs/core"],
+          devDependencies: [],
+          scripts: [],
+          filePaths: ["package.json"],
+        },
+      ];
+
+      const result = ruleEngine.analyzeRepository("user/repo", parsedFiles);
+
+      const nodejsSignal = result.signals.find((s) => s.name === "Node.js");
+      expect(nodejsSignal).toBeDefined();
+    });
+  });
+
+  describe("RA-RULE-013: any_of 规则 - index.js/ts 不应匹配", () => {
+    it("仅存在 index.js 不应检测到 Node.js", () => {
+      const parsedFiles: ParsedTechStackFile[] = [
+        {
+          fileType: "package.json",
+          repository: "user/repo",
+          dependencies: [],
+          devDependencies: [],
+          scripts: [],
+          filePaths: ["package.json", "index.js"], // index.js 不在证据列表中
+        },
+      ];
+
+      const result = ruleEngine.analyzeRepository("user/repo", parsedFiles);
+
+      // 不应该匹配到 Node.js（index.js 被明确排除）
+      const nodejsSignal = result.signals.find((s) => s.name === "Node.js");
+      expect(nodejsSignal).toBeUndefined();
+    });
+  });
 });
 

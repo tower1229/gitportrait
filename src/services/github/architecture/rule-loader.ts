@@ -44,8 +44,10 @@ export interface RuleDefinition {
   id: string;
   /** 信号定义 */
   signal: SignalDefinition;
-  /** 匹配条件 */
-  conditions: RuleConditions;
+  /** 匹配条件（AND 逻辑，与 any_of 互斥） */
+  conditions?: RuleConditions;
+  /** 条件组（OR 逻辑，任意一组匹配即可，与 conditions 互斥） */
+  any_of?: RuleConditions[];
 }
 
 /**
@@ -108,10 +110,18 @@ export function validateRulesConfig(config: RulesConfig): { valid: boolean; erro
       }
     }
 
-    if (!rule.conditions) {
-      errors.push(`${prefix}: Missing conditions field`);
-    } else {
-      // 验证条件字段类型
+    // 验证 conditions 和 any_of 互斥
+    if (rule.conditions && rule.any_of) {
+      errors.push(`${prefix}: conditions and any_of cannot both be defined`);
+    }
+
+    // 确保至少存在 conditions 或 any_of 之一
+    if (!rule.conditions && !rule.any_of) {
+      errors.push(`${prefix}: Must have either conditions or any_of field`);
+    }
+
+    // 验证 conditions 字段类型
+    if (rule.conditions) {
       if (rule.conditions.dependencies_any && !Array.isArray(rule.conditions.dependencies_any)) {
         errors.push(`${prefix}.conditions.dependencies_any: Must be an array`);
       }
@@ -129,6 +139,36 @@ export function validateRulesConfig(config: RulesConfig): { valid: boolean; erro
       }
       if (rule.conditions.scripts_any && !Array.isArray(rule.conditions.scripts_any)) {
         errors.push(`${prefix}.conditions.scripts_any: Must be an array`);
+      }
+    }
+
+    // 验证 any_of 字段
+    if (rule.any_of) {
+      if (!Array.isArray(rule.any_of) || rule.any_of.length === 0) {
+        errors.push(`${prefix}.any_of: Must be a non-empty array`);
+      } else {
+        // 验证每个条件组
+        rule.any_of.forEach((group, groupIdx) => {
+          const groupPrefix = `${prefix}.any_of[${groupIdx}]`;
+          if (group.dependencies_any && !Array.isArray(group.dependencies_any)) {
+            errors.push(`${groupPrefix}.dependencies_any: Must be an array`);
+          }
+          if (group.dependencies_all && !Array.isArray(group.dependencies_all)) {
+            errors.push(`${groupPrefix}.dependencies_all: Must be an array`);
+          }
+          if (group.devDependencies_any && !Array.isArray(group.devDependencies_any)) {
+            errors.push(`${groupPrefix}.devDependencies_any: Must be an array`);
+          }
+          if (group.devDependencies_all && !Array.isArray(group.devDependencies_all)) {
+            errors.push(`${groupPrefix}.devDependencies_all: Must be an array`);
+          }
+          if (group.files_exist && !Array.isArray(group.files_exist)) {
+            errors.push(`${groupPrefix}.files_exist: Must be an array`);
+          }
+          if (group.scripts_any && !Array.isArray(group.scripts_any)) {
+            errors.push(`${groupPrefix}.scripts_any: Must be an array`);
+          }
+        });
       }
     }
   }

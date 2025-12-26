@@ -58,15 +58,18 @@ export class ArchitectureRuleEngine {
     }
 
     // 匹配每个规则
+    const matchContext = {
+      dependencies: Array.from(allDependencies),
+      devDependencies: Array.from(allDevDependencies),
+      scripts: Array.from(allScripts),
+      filePaths: Array.from(allFilePaths),
+    };
+
     for (const rule of this.rules) {
-      if (this.matchRule(rule, {
-        dependencies: Array.from(allDependencies),
-        devDependencies: Array.from(allDevDependencies),
-        scripts: Array.from(allScripts),
-        filePaths: Array.from(allFilePaths),
-      })) {
-        // 计算信号得分（简单实现：基于匹配的条件数量）
-        const score = this.calculateSignalScore(rule);
+      const matchResult = this.matchRule(rule, matchContext);
+      if (matchResult.matched) {
+        // 计算信号得分（基于匹配的条件组）
+        const score = this.calculateSignalScore(rule, matchResult.matchedGroup);
 
         signals.push({
           name: rule.signal.name,
@@ -78,12 +81,7 @@ export class ArchitectureRuleEngine {
         evidence.push({
           ruleId: rule.id,
           matchedFiles: parsedFiles.map(f => f.filePaths[0]).filter(Boolean),
-          matchedConditions: this.getMatchedConditions(rule, {
-            dependencies: Array.from(allDependencies),
-            devDependencies: Array.from(allDevDependencies),
-            scripts: Array.from(allScripts),
-            filePaths: Array.from(allFilePaths),
-          }),
+          matchedConditions: this.getMatchedConditions(rule, matchContext, matchResult.matchedGroup),
         });
       }
     }
@@ -95,10 +93,10 @@ export class ArchitectureRuleEngine {
   }
 
   /**
-   * 匹配规则
+   * 匹配条件组（AND 逻辑）
    */
-  private matchRule(
-    rule: RuleDefinition,
+  private matchConditions(
+    conditions: RuleConditions,
     context: {
       dependencies: string[];
       devDependencies: string[];
@@ -106,43 +104,20 @@ export class ArchitectureRuleEngine {
       filePaths: string[];
     }
   ): boolean {
-    const { conditions } = rule;
-
-    // 特殊处理：如果 dependencies_any 和 devDependencies_any 包含相同的值，使用 OR 逻辑
-    // 例如 Vue 规则：dependencies_any: ["vue"], devDependencies_any: ["vue"]
-    // 应该匹配：vue 在 dependencies 中 OR vue 在 devDependencies 中
-    const depsAny = conditions.dependencies_any || [];
-    const devDepsAny = conditions.devDependencies_any || [];
-    const commonValues = depsAny.filter(dep =>
-      devDepsAny.some(devDep => devDep.toLowerCase() === dep.toLowerCase())
-    );
-
-    if (commonValues.length > 0 && depsAny.length === devDepsAny.length && depsAny.length === commonValues.length) {
-      // 使用 OR 逻辑：任意一个地方匹配即可
-      const matchedInDeps = commonValues.some(dep =>
+    // dependencies_any: 任意一个依赖匹配
+    if (conditions.dependencies_any && conditions.dependencies_any.length > 0) {
+      const matched = conditions.dependencies_any.some(dep =>
         context.dependencies.some(d => d.toLowerCase() === dep.toLowerCase())
       );
-      const matchedInDevDeps = commonValues.some(dep =>
+      if (!matched) return false;
+    }
+
+    // devDependencies_any: 任意一个开发依赖匹配
+    if (conditions.devDependencies_any && conditions.devDependencies_any.length > 0) {
+      const matched = conditions.devDependencies_any.some(dep =>
         context.devDependencies.some(d => d.toLowerCase() === dep.toLowerCase())
       );
-      if (!matchedInDeps && !matchedInDevDeps) return false;
-    } else {
-      // 原有逻辑：AND 关系
-      // dependencies_any: 任意一个依赖匹配
-      if (conditions.dependencies_any && conditions.dependencies_any.length > 0) {
-        const matched = conditions.dependencies_any.some(dep =>
-          context.dependencies.some(d => d.toLowerCase() === dep.toLowerCase())
-        );
-        if (!matched) return false;
-      }
-
-      // devDependencies_any: 任意一个开发依赖匹配
-      if (conditions.devDependencies_any && conditions.devDependencies_any.length > 0) {
-        const matched = conditions.devDependencies_any.some(dep =>
-          context.devDependencies.some(d => d.toLowerCase() === dep.toLowerCase())
-        );
-        if (!matched) return false;
-      }
+      if (!matched) return false;
     }
 
     // dependencies_all: 全部依赖匹配
@@ -186,11 +161,59 @@ export class ArchitectureRuleEngine {
   }
 
   /**
+   * 匹配规则
+   * @returns 匹配结果，包含是否匹配和匹配的条件组（用于 any_of）
+   */
+  private matchRule(
+    rule: RuleDefinition,
+    context: {
+      dependencies: string[];
+      devDependencies: string[];
+      scripts: string[];
+      filePaths: string[];
+    }
+  ): { matched: boolean; matchedGroup?: RuleConditions } {
+    // 如果规则定义了 any_of，使用 OR 逻辑（第一个命中策略）
+    if (rule.any_of && rule.any_of.length > 0) {
+      const matchedGroup = rule.any_of.find(conditionGroup =>
+        this.matchConditions(conditionGroup, context)
+      );
+      if (matchedGroup) {
+        return { matched: true, matchedGroup };
+      }
+      return { matched: false };
+    }
+
+    // 否则使用原有的 conditions（AND 逻辑）
+    if (rule.conditions) {
+      const matched = this.matchConditions(rule.conditions, context);
+      return { matched, matchedGroup: matched ? rule.conditions : undefined };
+    }
+
+    return { matched: false };
+  }
+
+  /**
    * 计算信号得分
    */
-  private calculateSignalScore(rule: RuleDefinition): number {
-    // 简单实现：基于匹配的条件数量
-    const conditions = rule.conditions;
+  private calculateSignalScore(rule: RuleDefinition, matchedGroup?: RuleConditions): number {
+    // 如果规则定义了 any_of 且提供了匹配的条件组，基于该组计算得分
+    if (rule.any_of && matchedGroup) {
+      return this.calculateScoreForConditions(matchedGroup);
+    }
+
+    // 否则使用原有的 conditions 逻辑
+    if (rule.conditions) {
+      return this.calculateScoreForConditions(rule.conditions);
+    }
+
+    return 0;
+  }
+
+  /**
+   * 基于条件组计算得分
+   */
+  private calculateScoreForConditions(conditions: RuleConditions): number {
     let conditionCount = 0;
 
     if (conditions.dependencies_any) conditionCount++;
@@ -214,10 +237,35 @@ export class ArchitectureRuleEngine {
       devDependencies: string[];
       scripts: string[];
       filePaths: string[];
+    },
+    matchedGroup?: RuleConditions
+  ): string[] {
+    // 如果规则定义了 any_of 且提供了匹配的条件组，只返回该组的匹配证据
+    if (rule.any_of && matchedGroup) {
+      return this.extractMatchedConditions(matchedGroup, context);
+    }
+
+    // 否则使用原有的 conditions 逻辑
+    if (rule.conditions) {
+      return this.extractMatchedConditions(rule.conditions, context);
+    }
+
+    return [];
+  }
+
+  /**
+   * 从条件组中提取匹配的证据
+   */
+  private extractMatchedConditions(
+    conditions: RuleConditions,
+    context: {
+      dependencies: string[];
+      devDependencies: string[];
+      scripts: string[];
+      filePaths: string[];
     }
   ): string[] {
     const matched: string[] = [];
-    const { conditions } = rule;
 
     if (conditions.dependencies_any) {
       const matchedDeps = conditions.dependencies_any.filter(dep =>

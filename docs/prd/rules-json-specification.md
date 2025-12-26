@@ -75,6 +75,7 @@
   "id": "string",
   "description": "string",
   "when": {},
+  "any_of": [],
   "emit": {
     "signal": "string",
     "category": "string",
@@ -85,14 +86,21 @@
 
 ### 3.2 字段说明
 
-| 字段            | 类型   | 必填 | 说明                         |
-| --------------- | ------ | ---- | ---------------------------- |
-| `id`            | string | 是   | 规则唯一标识符（snake_case） |
-| `description`   | string | 是   | 规则描述（用于文档和调试）   |
-| `when`          | object | 是   | 触发条件（见第 4 节）        |
-| `emit.signal`   | string | 是   | 信号名称（snake_case）       |
-| `emit.category` | string | 是   | 信号分类（固定枚举，见 5.2） |
-| `emit.weight`   | number | 是   | 信号权重（0.1-1.0）          |
+| 字段            | 类型   | 必填 | 说明                                                         |
+| --------------- | ------ | ---- | ------------------------------------------------------------ |
+| `id`            | string | 是   | 规则唯一标识符（snake_case）                                 |
+| `description`   | string | 是   | 规则描述（用于文档和调试）                                   |
+| `when`          | object | 否   | 触发条件（AND 逻辑，与 `any_of` 互斥，见第 4 节）           |
+| `any_of`        | array  | 否   | 条件组（OR 逻辑，任意一组匹配即可，与 `when` 互斥，见 4.5） |
+| `emit.signal`   | string | 是   | 信号名称（snake_case）                                       |
+| `emit.category` | string | 是   | 信号分类（固定枚举，见 5.2）                                 |
+| `emit.weight`   | number | 是   | 信号权重（0.1-1.0）                                          |
+
+**重要约束：**
+
+- `when` 和 `any_of` 不能同时存在，必须至少存在一个
+- `when` 使用 AND 逻辑：所有条件都必须满足
+- `any_of` 使用 OR 逻辑：任意一组条件匹配即可（第一个命中策略）
 
 ---
 
@@ -182,7 +190,51 @@
 }
 ```
 
-### 4.4 v1 明确禁止
+### 4.4 any_of：条件组 OR 语义
+
+**支持的字段：**
+
+| 字段     | 类型  | 含义                                           | 示例                                                         |
+| -------- | ----- | ---------------------------------------------- | ------------------------------------------------------------ |
+| `any_of` | array | 条件组数组，任意一组匹配即可（第一个命中策略） | 见下方示例                                                   |
+
+**语义说明：**
+
+- `any_of` 与 `when`（对应代码中的 `conditions`）互斥，不能同时存在
+- 采用"第一个命中"策略：按照数组顺序遍历，只认第一个匹配的条件组
+- `score` 和 `matchedConditions` 只基于第一个命中的条件组计算
+- 组内条件仍使用 AND 逻辑（与 `when` 中的条件语义相同）
+
+**示例：**
+
+```json
+{
+  "id": "nodejs",
+  "signal": {
+    "name": "Node.js",
+    "category": "programming_language",
+    "taxonomyVersion": "1.1.0"
+  },
+  "any_of": [
+    {
+      "dependencies_any": ["express", "fastify", "@nestjs/core", "koa", "hono"]
+    },
+    {
+      "dependencies_any": ["commander", "oclif"]
+    },
+    {
+      "files_exist": ["server.js", "server.ts", "app.js", "app.ts"]
+    }
+  ]
+}
+```
+
+**使用场景：**
+
+- 当需要表达"任意一组证据成立即可"的语义时使用 `any_of`
+- 例如：Node.js 规则需要检测运行时证据，可以是后端框架、CLI 框架或服务入口文件中的任意一种
+
+### 4.5 v1 明确禁止
 
 **❌ 以下判断方式在 v1 中禁止：**
 
