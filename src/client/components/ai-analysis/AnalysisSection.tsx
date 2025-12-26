@@ -219,7 +219,7 @@ function ReadyState({
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<
     "summary" | "analyzer" | "insight" | "gaze"
-  >("summary");
+  >("analyzer");
 
   type TabType = "summary" | "analyzer" | "insight" | "gaze";
 
