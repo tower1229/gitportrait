@@ -32,10 +32,14 @@
         "category": "ui_library",
         "taxonomyVersion": "1.1.0"
       },
-      "conditions": {
-        "dependencies_any": ["vue"],
-        "devDependencies_any": ["vue"]
-      }
+      "any_of": [
+        {
+          "dependencies_any": ["vue"]
+        },
+        {
+          "devDependencies_any": ["vue"]
+        }
+      ]
     },
     {
       "id": "nuxt",
