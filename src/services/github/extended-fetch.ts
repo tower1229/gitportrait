@@ -387,61 +387,39 @@ export class ExtendedFetchService {
       this.repositoryTracker.shouldProcessRepository(repo)
     );
 
-    let sortedRepos: any[];
+    // 存储逻辑：完全按照原始定义，不使用智能筛选
+    // 注意：智能筛选只应用于运行时选择仓库（如AI分析），不应用于数据存储
+    // 存储的数据应该是原始、客观的"最近"和"热门"仓库，保持数据的一致性和可重现性
+    //
+    // "最近"仓库：按 pushed_at 时间排序，取前 N 个
+    const recentReposRaw = [...filteredRepos]
+      .sort((a, b) => {
+        const timeA = a.pushed_at ? new Date(a.pushed_at).getTime() : 0;
+        const timeB = b.pushed_at ? new Date(b.pushed_at).getTime() : 0;
+        return timeB - timeA; // 降序：最新的在前
+      })
+      .slice(0, DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES);
 
-    // 检查是否启用智能筛选
-    if (SMART_FILTER_CONFIG.enabled) {
-      // 使用智能筛选：对过滤后的仓库进行智能评分排序
-      const totalNeeded =
-        DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES +
-        DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES;
-      sortedRepos = this.smartFilterRepositories(
-        filteredRepos,
-        username,
-        totalNeeded
-      );
-
-      // 输出 Top 5 仓库的评分日志
-      const top5 = sortedRepos.slice(0, 5).map((repo) => ({
-        name: repo.full_name,
-        score: this.calculateRepoSmartScore(repo, username),
-      }));
-      console.log(
-        `[SmartFilter] Top 5 repositories: ${top5
-          .map((r) => `${r.name} (score: ${r.score})`)
-          .join(", ")}`
-      );
-    } else {
-      // 回退到原有策略：按推送时间排序
-      sortedRepos = [...filteredRepos].sort(
-        (a, b) =>
-          new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime()
-      );
-    }
-
-    // 分类：前 N 个为"最近"，接下来 M 个为"热门"
-    const recentReposRaw = sortedRepos.slice(
-      0,
-      DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES
-    );
-    const popularReposRaw = sortedRepos.slice(
-      DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES,
-      DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES +
-        DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES
-    );
-
-    // 合并去重
+    // "热门"仓库：按 stargazers_count 排序，取前 M 个（排除已在"最近"中的）
     const recentRepoIds = new Set(recentReposRaw.map((repo) => repo.full_name));
-    const popularRepoIds = new Set(
-      popularReposRaw
-        .filter((repo) => !recentRepoIds.has(repo.full_name))
-        .map((repo) => repo.full_name)
-    );
+    const popularReposRaw = [...filteredRepos]
+      .filter((repo) => !recentRepoIds.has(repo.full_name))
+      .sort((a, b) => {
+        const starsA = a.stargazers_count || 0;
+        const starsB = b.stargazers_count || 0;
+        return starsB - starsA; // 降序：Star 多的在前
+      })
+      .slice(0, DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES);
 
+    // 合并去重（已经有 recentRepoIds，现在获取 popularRepoIds）
+    const popularRepoIds = new Set(
+      popularReposRaw.map((repo) => repo.full_name)
+    );
     const uniqueRepoIds = new Set<string>();
     recentRepoIds.forEach((id) => uniqueRepoIds.add(id));
     popularRepoIds.forEach((id) => uniqueRepoIds.add(id));
 
+    // 从原始过滤列表中获取唯一仓库对象
     const uniqueRepos = Array.from(uniqueRepoIds)
       .map((id) => filteredRepos.find((repo: any) => repo.full_name === id))
       .filter((repo): repo is any => repo !== undefined);
