@@ -4,8 +4,6 @@ import type { Bindings } from "../../worker/index";
 import { createUserDataService } from "../../services/user-data-service";
 import { createSubscriptionService } from "../../services/stripe/subscription";
 import { drizzle } from "drizzle-orm/d1";
-import { eq } from "drizzle-orm";
-import { contributeDatas } from "../../services/db/schema";
 import { normalizePlanId } from "../../shared/constants/subscription";
 import {
   createGitHubService,
@@ -20,8 +18,6 @@ import {
 } from "../utils/response";
 
 const github = new Hono<{ Bindings: Bindings }>();
-
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 async function assertManualRefreshAllowed(
   c: any,
@@ -48,24 +44,17 @@ async function assertManualRefreshAllowed(
     );
   }
 
-  const db = drizzle(c.env.DB);
-  const record = await db
-    .select({ lastFullUpdate: contributeDatas.lastFullUpdate })
-    .from(contributeDatas)
-    .where(eq(contributeDatas.userId, userId))
-    .get();
+  // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
+  // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
+  const dataVersionService = new DataVersionService(c.env.DB);
+  const refreshQuota = await dataVersionService.checkRefreshQuota(userId, isPro);
 
-  const lastFullUpdate = record?.lastFullUpdate || 0;
-  if (lastFullUpdate > 0) {
-    const now = Date.now();
-    const nextAvailableAt = lastFullUpdate + ONE_DAY_MS;
-    if (now < nextAvailableAt) {
-      return errorWithSuccess(
-        c,
-        HttpStatus.TOO_MANY_REQUESTS,
-        "You can refresh your GitHub data once per day on Pro."
-      );
-    }
+  if (!refreshQuota.canRefresh) {
+    return errorWithSuccess(
+      c,
+      HttpStatus.TOO_MANY_REQUESTS,
+      "You can refresh your GitHub data once per day on Pro."
+    );
   }
 
   return { ok: true };

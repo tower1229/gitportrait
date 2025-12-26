@@ -28,9 +28,6 @@ function isValidLocale(locale: string): locale is ValidLocale {
   return VALID_LOCALES.includes(locale as ValidLocale);
 }
 
-// One day in milliseconds
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-
 // Response type for settings API
 interface SettingsResponse {
   leaderboardVisible: boolean;
@@ -78,12 +75,11 @@ settings.get("/", authMiddleware, async (c) => {
             | "premium")
         : "free";
 
-    // Get contribution data for lastUpdated, updateStatus, lastFullUpdate, and dataVersionLabel
+    // Get contribution data for lastUpdated, updateStatus, and dataVersionLabel
     const contributeData = await db
       .select({
         lastUpdated: contributeDatas.lastUpdated,
         updateStatus: contributeDatas.updateStatus,
-        lastFullUpdate: contributeDatas.lastFullUpdate,
         dataVersionLabel: contributeDatas.dataVersionLabel,
       })
       .from(contributeDatas)
@@ -91,13 +87,16 @@ settings.get("/", authMiddleware, async (c) => {
       .limit(1);
 
     // Calculate refresh quota (Pro users: once per day)
+    // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
+    // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
     const isPro = plan === "pro" || plan === "premium";
-    const lastFullUpdate = contributeData[0]?.lastFullUpdate || 0;
-    const now = Date.now();
-    const nextRefreshAt =
-      lastFullUpdate > 0 ? lastFullUpdate + ONE_DAY_MS : null;
-    const canRefresh =
-      isPro && (nextRefreshAt === null || now >= nextRefreshAt);
+    const dataVersionService = new DataVersionService(c.env.DB);
+    const refreshQuota = await dataVersionService.checkRefreshQuota(
+      user.id,
+      isPro
+    );
+    const canRefresh = refreshQuota.canRefresh;
+    const nextRefreshAt = refreshQuota.nextRefreshAt;
 
     // If settings don't exist, create default settings
     if (existingSettings.length === 0) {
@@ -223,12 +222,11 @@ settings.put("/", authMiddleware, async (c) => {
             | "premium")
         : "free";
 
-    // Get contribution data for lastUpdated, updateStatus, lastFullUpdate, and dataVersionLabel
+    // Get contribution data for lastUpdated, updateStatus, and dataVersionLabel
     const contributeData = await db
       .select({
         lastUpdated: contributeDatas.lastUpdated,
         updateStatus: contributeDatas.updateStatus,
-        lastFullUpdate: contributeDatas.lastFullUpdate,
         dataVersionLabel: contributeDatas.dataVersionLabel,
       })
       .from(contributeDatas)
@@ -236,13 +234,16 @@ settings.put("/", authMiddleware, async (c) => {
       .limit(1);
 
     // Calculate refresh quota (Pro users: once per day)
+    // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
+    // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
     const isPro = plan === "pro" || plan === "premium";
-    const lastFullUpdate = contributeData[0]?.lastFullUpdate || 0;
-    const now = Date.now();
-    const nextRefreshAt =
-      lastFullUpdate > 0 ? lastFullUpdate + ONE_DAY_MS : null;
-    const canRefresh =
-      isPro && (nextRefreshAt === null || now >= nextRefreshAt);
+    const dataVersionService = new DataVersionService(c.env.DB);
+    const refreshQuota = await dataVersionService.checkRefreshQuota(
+      user.id,
+      isPro
+    );
+    const canRefresh = refreshQuota.canRefresh;
+    const nextRefreshAt = refreshQuota.nextRefreshAt;
 
     const userSettingsData = updatedSettings[0];
     const response: SettingsResponse = {
