@@ -365,7 +365,14 @@
     "analysisBasedOn": "Analysis based on:",
     "newVersionAvailable": "New data version available",
     "currentDataVersion": "Current GitHub data version:",
-    "analysisBasedOnVersion": "Analysis based on version:"
+    "analysisBasedOnVersion": "Analysis based on version:",
+    "analyzer": {
+      "algorithm": "Algorithm Analysis",
+      "llm": "LLM Analysis",
+      "timeStatsRequired": "Time Data Required",
+      "timeStatsDescription": "This analysis item requires time statistics data. Please manually fetch time statistics data in Settings to improve analysis accuracy.",
+      "timeStatsAriaLabel": "Time data required"
+    }
   },
   "pvAnalysis": {
     "title": "PV Analysis",

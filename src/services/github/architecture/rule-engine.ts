@@ -108,26 +108,47 @@ export class ArchitectureRuleEngine {
   ): boolean {
     const { conditions } = rule;
 
-    // dependencies_any: 任意一个依赖匹配
-    if (conditions.dependencies_any && conditions.dependencies_any.length > 0) {
-      const matched = conditions.dependencies_any.some(dep =>
+    // 特殊处理：如果 dependencies_any 和 devDependencies_any 包含相同的值，使用 OR 逻辑
+    // 例如 Vue 规则：dependencies_any: ["vue"], devDependencies_any: ["vue"]
+    // 应该匹配：vue 在 dependencies 中 OR vue 在 devDependencies 中
+    const depsAny = conditions.dependencies_any || [];
+    const devDepsAny = conditions.devDependencies_any || [];
+    const commonValues = depsAny.filter(dep =>
+      devDepsAny.some(devDep => devDep.toLowerCase() === dep.toLowerCase())
+    );
+
+    if (commonValues.length > 0 && depsAny.length === devDepsAny.length && depsAny.length === commonValues.length) {
+      // 使用 OR 逻辑：任意一个地方匹配即可
+      const matchedInDeps = commonValues.some(dep =>
         context.dependencies.some(d => d.toLowerCase() === dep.toLowerCase())
       );
-      if (!matched) return false;
+      const matchedInDevDeps = commonValues.some(dep =>
+        context.devDependencies.some(d => d.toLowerCase() === dep.toLowerCase())
+      );
+      if (!matchedInDeps && !matchedInDevDeps) return false;
+    } else {
+      // 原有逻辑：AND 关系
+      // dependencies_any: 任意一个依赖匹配
+      if (conditions.dependencies_any && conditions.dependencies_any.length > 0) {
+        const matched = conditions.dependencies_any.some(dep =>
+          context.dependencies.some(d => d.toLowerCase() === dep.toLowerCase())
+        );
+        if (!matched) return false;
+      }
+
+      // devDependencies_any: 任意一个开发依赖匹配
+      if (conditions.devDependencies_any && conditions.devDependencies_any.length > 0) {
+        const matched = conditions.devDependencies_any.some(dep =>
+          context.devDependencies.some(d => d.toLowerCase() === dep.toLowerCase())
+        );
+        if (!matched) return false;
+      }
     }
 
     // dependencies_all: 全部依赖匹配
     if (conditions.dependencies_all && conditions.dependencies_all.length > 0) {
       const matched = conditions.dependencies_all.every(dep =>
         context.dependencies.some(d => d.toLowerCase() === dep.toLowerCase())
-      );
-      if (!matched) return false;
-    }
-
-    // devDependencies_any: 任意一个开发依赖匹配
-    if (conditions.devDependencies_any && conditions.devDependencies_any.length > 0) {
-      const matched = conditions.devDependencies_any.some(dep =>
-        context.devDependencies.some(d => d.toLowerCase() === dep.toLowerCase())
       );
       if (!matched) return false;
     }

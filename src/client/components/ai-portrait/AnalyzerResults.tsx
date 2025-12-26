@@ -32,6 +32,14 @@ const ITEM_LABELS: Record<string, { en: string; zh: string }> = {
 };
 
 /**
+ * 依赖时间数据的分析项列表
+ */
+const TIME_STATS_DEPENDENT_ITEMS = new Set([
+  "active_hours",
+  "weekend_dev",
+]);
+
+/**
  * 获取分析项标签
  */
 function getItemLabel(name: string, locale: string): string {
@@ -274,6 +282,91 @@ function ProjectTypeWithTooltip({
 }
 
 /**
+ * Time Stats Dependency Tooltip 组件
+ */
+function TimeStatsTooltip() {
+  const { t } = useTranslation();
+  return (
+    <div className="max-w-xs text-sm">
+      <p className="font-medium mb-1">
+        {t("portrait.analyzer.timeStatsRequired", "Time Data Required")}
+      </p>
+      <p className="text-xs text-base-content/70">
+        {t(
+          "portrait.analyzer.timeStatsDescription",
+          "This analysis item requires time statistics data. Please manually fetch time statistics data in Settings to improve analysis accuracy."
+        )}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Time Stats Dependency Icon with Tooltip 组件
+ */
+function TimeStatsDependencyIcon() {
+  const { t } = useTranslation();
+  const [isOpen, setIsOpen] = useState(false);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // 点击外部区域关闭 tooltip（移动端）
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        tooltipRef.current &&
+        !tooltipRef.current.contains(event.target as Node) &&
+        buttonRef.current &&
+        !buttonRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const timeoutId = setTimeout(() => {
+      document.addEventListener("mousedown", handleClickOutside);
+    }, 0);
+
+    return () => {
+      clearTimeout(timeoutId);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [isOpen]);
+
+  return (
+    <div className="relative inline-flex items-center">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="inline-flex items-center cursor-pointer"
+        onClick={() => setIsOpen(!isOpen)}
+        onMouseEnter={() => setIsOpen(true)}
+        onMouseLeave={() => {
+          setTimeout(() => setIsOpen(false), 100);
+        }}
+        aria-label={t("portrait.analyzer.timeStatsAriaLabel", "Time data required")}
+      >
+        <ClockIcon />
+      </button>
+      {isOpen && (
+        <div
+          ref={tooltipRef}
+          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 w-max"
+          onMouseEnter={() => setIsOpen(true)}
+          onMouseLeave={() => setIsOpen(false)}
+        >
+          <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-3">
+            <TimeStatsTooltip />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * 格式化技术栈列表
  */
 function formatTechStack(value: string, locale: string): React.ReactNode {
@@ -384,19 +477,23 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
               {t("portrait.analyzer.algorithm", "Algorithm Analysis")}
             </p>
             <div className="grid grid-cols-2 gap-2">
-              {algorithmItems.map((item) => (
-                <div
-                  key={item.name}
-                  className="flex flex-col p-2 bg-base-100 rounded text-sm"
-                >
-                  <span className="text-xs text-base-content/50">
-                    {getItemLabel(item.name, i18n.language)}
-                  </span>
-                  <div className="font-medium text-base-content">
-                    {formatValue(item.value, item.name, i18n.language, item)}
+              {algorithmItems.map((item) => {
+                const requiresTimeStats = TIME_STATS_DEPENDENT_ITEMS.has(item.name);
+                return (
+                  <div
+                    key={item.name}
+                    className="flex flex-col p-2 bg-base-100 rounded text-sm"
+                  >
+                    <div className="flex items-center gap-1 text-xs text-base-content/50">
+                      <span>{getItemLabel(item.name, i18n.language)}</span>
+                      {requiresTimeStats && <TimeStatsDependencyIcon />}
+                    </div>
+                    <div className="font-medium text-base-content">
+                      {formatValue(item.value, item.name, i18n.language, item)}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -464,6 +561,25 @@ function InfoIcon() {
         strokeLinecap="round"
         strokeLinejoin="round"
         d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+      />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-3 w-3 text-warning hover:text-warning/80 transition-colors"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
       />
     </svg>
   );

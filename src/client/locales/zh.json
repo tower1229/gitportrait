@@ -365,7 +365,14 @@
     "analysisBasedOn": "分析基于：",
     "newVersionAvailable": "新版本数据可用",
     "currentDataVersion": "当前 GitHub 数据版本：",
-    "analysisBasedOnVersion": "当前分析基于版本："
+    "analysisBasedOnVersion": "当前分析基于版本：",
+    "analyzer": {
+      "algorithm": "算法分析",
+      "llm": "LLM 分析",
+      "timeStatsRequired": "依赖时间数据",
+      "timeStatsDescription": "此分析项需要时间统计数据。请在设置页面手动获取时间统计数据以提升分析准确性。",
+      "timeStatsAriaLabel": "需要时间数据"
+    }
   },
   "pvAnalysis": {
     "title": "PV 分析",
