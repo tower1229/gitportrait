@@ -2,9 +2,7 @@
  * 计算图片的平均色值
  * 使用 Canvas API 遍历像素并计算 RGB 平均值
  */
-export async function getImageAverageColor(
-  imageUrl: string
-): Promise<string> {
+export async function getImageAverageColor(imageUrl: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -68,4 +66,3 @@ export async function getImageAverageColor(
     img.src = imageUrl;
   });
 }
-

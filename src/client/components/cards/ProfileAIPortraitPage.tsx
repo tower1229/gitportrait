@@ -124,71 +124,42 @@ export function ProfileAIPortraitPage({
     return (
         <div
             className={cn(
-                "flex flex-col min-h-screen text-base-content pb-4 px-4 relative sm:pb-8",
+                "flex flex-col min-h-screen text-base-content pb-4 relative sm:pb-8",
                 isDownloading ? "pt-4" : "pt-20"
             )}
             style={{ backgroundColor }}
         >
+            {/* 导航栏 */}
+            {!hideMenu && !isDownloading && (
+                <div className="flex h-10 relative overflow-hidden justify-end mb-4 z-50">
+                    <ShareButton
+                        templateType="ai-portrait"
+                        setIsDownloadingAction={setIsDownloading}
+                    />
+                </div>
+            )}
             {/* 主要内容 */}
-            <div className="mx-auto w-full max-w-full z-10 relative">
-                {/* 导航栏 */}
-                {!hideMenu && !isDownloading && (
-                    <div className="flex h-10 relative overflow-hidden justify-end mb-4">
-                        <ShareButton
-                            templateType="ai-portrait"
-                            setIsDownloadingAction={setIsDownloading}
-                        />
-                    </div>
-                )}
-
+            <div className="absolute left-0 right-0 top-0 bottom-0 flex flex-col justify-center" >
                 {/* 图片容器 - 居中偏上1/3位置 */}
-                <div className="relative w-full flex justify-center" style={{ marginTop: "calc(33vh - 10rem)" }}>
+                <div className="relative w-full flex justify-center" >
                     <div className="relative w-full max-w-full">
-                        {/* 模糊遮罩层 - 四周半透明模糊效果 */}
-                        <div className="absolute inset-0 z-10 pointer-events-none">
-                            {/* 顶部模糊 */}
-                            <div
-                                className="absolute top-0 left-0 right-0 h-32"
-                                style={{
-                                    background: `linear-gradient(to bottom, ${hexToRgba(backgroundColor, 1)}, ${hexToRgba(backgroundColor, 0)})`,
-                                    backdropFilter: "blur(20px)",
-                                }}
-                            />
-                            {/* 底部模糊 */}
-                            <div
-                                className="absolute bottom-0 left-0 right-0 h-32"
-                                style={{
-                                    background: `linear-gradient(to top, ${hexToRgba(backgroundColor, 1)}, ${hexToRgba(backgroundColor, 0)})`,
-                                    backdropFilter: "blur(20px)",
-                                }}
-                            />
-                            {/* 左侧模糊 */}
-                            <div
-                                className="absolute top-0 bottom-0 left-0 w-32"
-                                style={{
-                                    background: `linear-gradient(to right, ${hexToRgba(backgroundColor, 1)}, ${hexToRgba(backgroundColor, 0)})`,
-                                    backdropFilter: "blur(20px)",
-                                }}
-                            />
-                            {/* 右侧模糊 */}
-                            <div
-                                className="absolute top-0 bottom-0 right-0 w-32"
-                                style={{
-                                    background: `linear-gradient(to left, ${hexToRgba(backgroundColor, 1)}, ${hexToRgba(backgroundColor, 0)})`,
-                                    backdropFilter: "blur(20px)",
-                                }}
-                            />
-                        </div>
-
-                        {/* 图片 */}
+                        {/* 底层：原始图片 */}
                         <img
                             ref={imageRef}
                             src="/images/ai-portrait-demo.jpeg"
                             alt="AI Portrait"
                             className="w-full h-auto relative z-0"
                             onLoad={() => setImageLoaded(true)}
+                        />
+
+                        {/* 上层：中间透明、四周为图片平均色的遮罩层 */}
+                        <div
+                            className="absolute inset-0 z-10 pointer-events-none"
                             style={{
-                                display: "block",
+                                background: `radial-gradient(ellipse 50% 50% at center,
+                                    transparent 0%,
+                                    transparent 50%,
+                                    ${hexToRgba(backgroundColor, 1)} 100%)`,
                             }}
                         />
                     </div>

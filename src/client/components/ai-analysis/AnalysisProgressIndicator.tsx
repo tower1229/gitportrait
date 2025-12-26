@@ -5,7 +5,7 @@
  * - Analyzer (0-25%)
  * - Insight (25-50%)
  * - Gaze (50-75%)
- * - Writer (75-100%)
+ * - Slogan (75-100%)
  */
 
 import { useTranslation } from "react-i18next";
@@ -24,7 +24,7 @@ const STAGES: {
   { id: "analyzer", label: "Analyzer", progress: 25 },
   { id: "insight", label: "Insight", progress: 50 },
   { id: "gaze", label: "Gaze", progress: 75 },
-  { id: "writer", label: "Writer", progress: 100 },
+  { id: "writer", label: "Slogan", progress: 100 },
 ];
 
 export function AnalysisProgressIndicator({
