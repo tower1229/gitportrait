@@ -51,6 +51,7 @@ export function Settings() {
   const { t, i18n } = useTranslation();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [isFetchingTimeStats, setIsFetchingTimeStats] = useState(false);
   const [isOpeningBilling, setIsOpeningBilling] = useState(false);
   const [showRetryTooltip, setShowRetryTooltip] = useState(false);
   const retryTooltipRef = useRef<HTMLDivElement>(null);
@@ -146,6 +147,82 @@ export function Settings() {
       }
     } finally {
       setIsRetrying(false);
+    }
+  };
+
+  // Handle time stats data fetch
+  const handleFetchTimeStats = async () => {
+    if (!validityData?.extendedData.coreDataValid) {
+      toast.error("核心扩展数据是必需的，请先获取核心扩展数据");
+      return;
+    }
+
+    if (validityData.extendedData.timeStatsValid) {
+      toast.error("时间统计数据已存在，无需重复获取");
+      return;
+    }
+
+    try {
+      setIsFetchingTimeStats(true);
+      await apiPost("/api/github/extended/time-stats");
+
+      // Poll for completion status
+      const POLL_INTERVAL = 5000; // 5 seconds
+      const MAX_POLL_ATTEMPTS = 10; // 10 times (50 seconds)
+      let pollAttempts = 0;
+      let isComplete = false;
+
+      while (pollAttempts < MAX_POLL_ATTEMPTS && !isComplete) {
+        // Wait for poll interval
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL));
+
+        // Get latest status
+        const currentStatus = await apiGet<
+          APIContracts.DataValidity.Response["data"]
+        >("/api/github/data/validity");
+
+        // Check completion status
+        const timeStatsValid = currentStatus?.extendedData?.timeStatsValid;
+        const updateStatus = currentStatus?.extendedData?.updateStatus;
+
+        if (timeStatsValid === true) {
+          isComplete = true;
+          toast.success("时间统计数据获取成功");
+          break;
+        } else if (updateStatus === "failed") {
+          isComplete = true;
+          toast.error("时间统计数据获取失败，请稍后重试");
+          break;
+        }
+
+        pollAttempts++;
+      }
+
+      // If timeout, show timeout message
+      if (!isComplete && pollAttempts >= MAX_POLL_ATTEMPTS) {
+        console.warn("Time stats polling timeout");
+        toast.error("获取超时，请稍后重试");
+      }
+
+      // Final refresh to update UI
+      await mutateValidity();
+    } catch (e) {
+      const message =
+        e instanceof Error ? e.message : "获取时间统计数据失败";
+      // Check for specific error codes
+      if (e instanceof Error) {
+        if (message.includes("CORE_DATA_REQUIRED")) {
+          toast.error("核心扩展数据是必需的，请先获取核心扩展数据");
+        } else if (message.includes("ALREADY_EXISTS")) {
+          toast.error("时间统计数据已存在，无需重复获取");
+        } else {
+          toast.error(message);
+        }
+      } else {
+        toast.error(message);
+      }
+    } finally {
+      setIsFetchingTimeStats(false);
     }
   };
 
@@ -430,6 +507,84 @@ export function Settings() {
               <div className="flex items-center gap-2 mb-4">
                 <Database className="w-5 h-5 text-primary" />
                 <h2 className="card-title">{t("settings.data.title")}</h2>
+              </div>
+
+              <div className="space-y-6">
+                {/* Core Extended Data Card */}
+                <div className="p-4 bg-base-100 rounded-lg border border-base-content/10">
+                  <div className="flex items-center justify-between mb-2">
+                    <div>
+                      <p className="font-medium">扩展数据（核心）</p>
+                      <p className="text-sm text-base-content/70">
+                        用于 AI 分析的基础数据
+                      </p>
+                    </div>
+                    <span
+                      className={`badge ${
+                        validityData?.extendedData.coreDataValid
+                          ? "badge-success"
+                          : "badge-warning"
+                      }`}
+                    >
+                      {validityData?.extendedData.coreDataValid
+                        ? "已获取"
+                        : "未获取"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Time Stats Data Card */}
+                <div className="p-4 bg-base-100 rounded-lg border border-base-content/10">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-1">
+                        <p className="font-medium">时间统计数据（可选）</p>
+                        <span className="badge badge-sm badge-primary">
+                          增强分析
+                        </span>
+                      </div>
+                      <p className="text-sm text-base-content/70">
+                        获取后可提升 AI 分析的准确性，特别是活跃时间、周末开发等分析项
+                      </p>
+                    </div>
+                    <span
+                      className={`badge ${
+                        validityData?.extendedData.timeStatsValid
+                          ? "badge-success"
+                          : validityData?.extendedData.updateStatus ===
+                            "updating"
+                          ? "badge-info"
+                          : "badge-warning"
+                      }`}
+                    >
+                      {validityData?.extendedData.timeStatsValid
+                        ? "已获取"
+                        : validityData?.extendedData.updateStatus === "updating"
+                          ? "获取中"
+                          : "未获取"}
+                    </span>
+                  </div>
+                  {validityData?.extendedData.coreDataValid &&
+                    !validityData?.extendedData.timeStatsValid &&
+                    validityData?.extendedData.updateStatus !== "updating" && (
+                      <button
+                        className="btn btn-primary btn-sm mt-3 gap-2"
+                        onClick={handleFetchTimeStats}
+                        disabled={isFetchingTimeStats}
+                      >
+                        <RefreshCw
+                          className={`w-4 h-4 ${
+                            isFetchingTimeStats ? "animate-spin" : ""
+                          }`}
+                        />
+                        {isFetchingTimeStats
+                          ? "获取中..."
+                          : "获取时间统计数据"}
+                      </button>
+                    )}
+                </div>
+
+                <div className="divider my-2"></div>
               </div>
 
               <div className="space-y-4">

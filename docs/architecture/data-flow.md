@@ -67,31 +67,63 @@ This document describes how data flows through the GitPortrait system.
 
 ## Extended Data Flow
 
-Extended GitHub data (detailed stats, language analysis) is fetched asynchronously:
+Extended GitHub data is split into two parts to avoid Cloudflare Worker timeout:
+
+### Core Extended Data Flow (Auto-fetched)
+
+Core data (steps 1-4) is automatically fetched when user refreshes basic data:
 
 ```
 ┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
-│   User       │────▶│  Trigger     │────▶│ POST /api/github/    │
-│  Logs In     │     │  Extended    │     │      extended        │
-└──────────────┘     │  Fetch Hook  │     └──────────────────────┘
-                     └──────────────┘              │
+│   User       │────▶│  Refresh     │────▶│ POST /api/github/    │
+│  Refreshes   │     │  Basic Data  │     │      data             │
+│  Basic Data  │     │              │     └──────────────────────┘
+└──────────────┘     └──────────────┘              │
                                                    ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│                      Background Job                              │
+│              Core Extended Data (Background Job)                 │
 │  ┌────────────────┐     ┌────────────────┐     ┌──────────────┐  │
-│  │ Fetch Repos    │────▶│ Analyze Data   │────▶│ Store in D1  │  │
-│  │ Contributions  │     │ Calculate Score│     │ Cache in KV  │  │
-│  │ Languages      │     │                │     │              │  │
+│  │ Fetch Repos    │────▶│ Fetch Commits │────▶│ Store in D1  │  │
+│  │ (Recent/Pop)   │     │ READMEs       │     │ Cache in KV  │  │
+│  │                │     │ Tech Stack    │     │              │  │
+│  └────────────────┘     └────────────────┘     └──────────────┘  │
+│  ⚠️ Time Stats NOT fetched (to avoid timeout)                    │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+### Time Statistics Data Flow (Optional, Manual)
+
+Time statistics (step 5) are fetched separately when user manually triggers:
+
+```
+┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
+│   User        │────▶│  Settings    │────▶│ POST /api/github/    │
+│  Clicks       │     │  Page        │     │ extended/time-stats  │
+│  "Fetch Time  │     │              │     └──────────────────────┘
+│   Stats"      │     │              │              │
+└──────────────┘     └──────────────┘              ▼
+┌──────────────────────────────────────────────────────────────────┐
+│         Time Statistics Fetch (Background Job)                    │
+│  ┌────────────────┐     ┌────────────────┐     ┌──────────────┐  │
+│  │ Read Core Data │────▶│ Fetch Time     │────▶│ Update D1    │  │
+│  │ from DB        │     │ Stats from     │     │ (timeStats   │  │
+│  │ (recentRepos)  │     │ GitHub API     │     │  only)       │  │
 │  └────────────────┘     └────────────────┘     └──────────────┘  │
 └──────────────────────────────────────────────────────────────────┘
                                                    │
                             ┌──────────────────────┘
                             ▼
 ┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
-│   SWR Auto   │◀────│ useExtended  │◀────│ GET /api/github/     │
-│   Refresh    │     │    Data()    │     │  extended/status     │
+│   Polling    │◀────│ useDataValidity│◀────│ GET /api/github/    │
+│   Status     │     │              │     │ data/validity       │
 └──────────────┘     └──────────────┘     └──────────────────────┘
 ```
+
+**Key Design Points:**
+- Core data (steps 1-4) is auto-fetched, takes ~10-15 seconds
+- Time statistics (step 5) is optional, manually triggered, takes ~15-30 seconds
+- Core data update preserves existing `timeStatsData` if present
+- Time statistics update only modifies `timeStatsData` and `timeStatsCount` fields
 
 ## Share Link Flow
 
@@ -339,3 +371,4 @@ useSubscription(); // Subscription status
 - [Frontend Architecture](./frontend.md)
 - [Backend Architecture](./backend.md)
 - [State Management](../implementation/state-management.md)
+- [Extended Data Time Stats Split](../implementation/extended-data-time-stats-split.md)

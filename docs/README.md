@@ -25,6 +25,7 @@ docs/
 ├── implementation/           # Implementation details
 │   ├── auth-system.md        # Better Auth configuration
 │   ├── github-integration.md # GitHub API integration
+│   ├── extended-data-time-stats-split.md # Extended data time stats split
 │   └── state-management.md   # Zustand state management
 ├── guides/                   # Developer guides
 │   ├── getting-started.md    # Quick start guide

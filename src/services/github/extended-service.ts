@@ -35,6 +35,8 @@ import type {
   GitHubExtendedData,
   ExtendedDataStatusInfo,
   ExtendedDataStatus,
+  TimeStatsData,
+  RepositoryDetailData,
 } from "../../shared/types";
 
 // ==================== Serialization Utils ====================
@@ -142,6 +144,9 @@ export class GitHubExtendedService {
           expired: true,
           needsUpdate: true,
           valid: false,
+          coreDataValid: false,
+          timeStatsValid: false,
+          timeStatsExists: false,
           issues: ["数据不存在"],
         };
       }
@@ -152,27 +157,14 @@ export class GitHubExtendedService {
         record.updateStatus === "failed" ||
         record.updateStatus === "pending";
 
-      // 检查所有关键字段是否为 null 或空内容
-      const issues: string[] = [];
-
-      // 辅助函数：检查字段是否为 null 或空内容
-      const checkField = (
-        fieldName: string,
-        fieldValue: string | null
-      ): boolean => {
-        if (fieldValue === null) {
-          issues.push(`${fieldName} 字段为 null`);
-          return false;
-        }
-        if (fieldValue.trim() === "") {
-          issues.push(`${fieldName} 字段为空字符串`);
+      // 辅助函数：检查字段是否有效
+      const isFieldValid = (fieldValue: string | null): boolean => {
+        if (fieldValue === null || fieldValue.trim() === "") {
           return false;
         }
         try {
           const parsed = JSON.parse(fieldValue);
-          // 检查是否为空数组或空对象
           if (Array.isArray(parsed) && parsed.length === 0) {
-            issues.push(`${fieldName} 字段为空数组`);
             return false;
           }
           if (
@@ -180,72 +172,62 @@ export class GitHubExtendedService {
             parsed !== null &&
             Object.keys(parsed).length === 0
           ) {
-            issues.push(`${fieldName} 字段为空对象`);
             return false;
           }
-        } catch (error) {
-          issues.push(
-            `${fieldName} 字段 JSON 格式错误: ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          );
+          return true;
+        } catch {
           return false;
         }
-        return true;
       };
 
-      checkField("recentRepositoriesData", record.recentRepositoriesData);
-      checkField("popularRepositoriesData", record.popularRepositoriesData);
-      checkField("commitsData", record.commitsData);
-      checkField("readmeData", record.readmeData);
-      checkField("techStackFilesData", record.techStackFilesData);
-      checkField("timeStatsData", record.timeStatsData);
+      // 核心字段列表（必需）
+      const coreFields = [
+        { name: "recentRepositoriesData", value: record.recentRepositoriesData },
+        { name: "popularRepositoriesData", value: record.popularRepositoriesData },
+        { name: "commitsData", value: record.commitsData },
+        { name: "readmeData", value: record.readmeData },
+        { name: "techStackFilesData", value: record.techStackFilesData },
+      ];
 
-      // 添加详细的调试日志
-      const fieldValues = {
-        recentRepositoriesData: record.recentRepositoriesData
-          ? record.recentRepositoriesData.length > 100
-            ? record.recentRepositoriesData.substring(0, 100) + "..."
-            : record.recentRepositoriesData
-          : "null",
-        popularRepositoriesData: record.popularRepositoriesData
-          ? record.popularRepositoriesData.length > 100
-            ? record.popularRepositoriesData.substring(0, 100) + "..."
-            : record.popularRepositoriesData
-          : "null",
-        commitsData: record.commitsData
-          ? record.commitsData.length > 100
-            ? record.commitsData.substring(0, 100) + "..."
-            : record.commitsData
-          : "null",
-        readmeData: record.readmeData
-          ? record.readmeData.length > 100
-            ? record.readmeData.substring(0, 100) + "..."
-            : record.readmeData
-          : "null",
-        techStackFilesData: record.techStackFilesData
-          ? record.techStackFilesData.length > 100
-            ? record.techStackFilesData.substring(0, 100) + "..."
-            : record.techStackFilesData
-          : "null",
-        timeStatsData: record.timeStatsData
-          ? record.timeStatsData.length > 100
-            ? record.timeStatsData.substring(0, 100) + "..."
-            : record.timeStatsData
-          : "null",
+      // 可选字段（时间统计）
+      const timeStatsField = {
+        name: "timeStatsData",
+        value: record.timeStatsData,
       };
+
+      // 检查核心字段
+      const coreIssues: string[] = [];
+      coreFields.forEach((field) => {
+        if (!isFieldValid(field.value)) {
+          coreIssues.push(`${field.name} 字段无效`);
+        }
+      });
+
+      // 检查时间统计字段
+      const timeStatsExists = record.timeStatsData !== null;
+      const timeStatsValid =
+        timeStatsExists && isFieldValid(record.timeStatsData);
+
+      // 核心数据有效性（不包含时间统计）
+      const coreDataValid =
+        record.updateStatus === "completed" && coreIssues.length === 0;
+
+      // 整体有效性（向后兼容：仅检查核心数据）
+      const valid = coreDataValid;
+
+      // 所有问题
+      const allIssues = [...coreIssues];
 
       console.log(`[ExtendedService] checkExtendedDataStatus for ${userId}:`, {
         exists: !!record,
         updateStatus: record.updateStatus,
-        issuesCount: issues.length,
-        issues,
-        valid: record.updateStatus === "completed" && issues.length === 0,
-        fieldValues,
+        coreDataValid,
+        timeStatsValid,
+        timeStatsExists,
+        valid,
+        issuesCount: allIssues.length,
+        issues: allIssues,
       });
-
-      // 判断数据是否有效
-      const valid = record.updateStatus === "completed" && issues.length === 0;
 
       return {
         exists: true,
@@ -254,8 +236,11 @@ export class GitHubExtendedService {
         lastFetchedAt: record.fetchedAt,
         expiresAt: record.expiresAt,
         updateStatus: record.updateStatus as ExtendedDataStatus,
-        valid,
-        issues: issues.length > 0 ? issues : undefined,
+        valid, // 向后兼容：仅检查核心数据
+        coreDataValid, // 新增：核心数据有效性
+        timeStatsValid, // 新增：时间统计数据有效性
+        timeStatsExists, // 新增：时间统计数据是否存在
+        issues: allIssues.length > 0 ? allIssues : undefined,
       };
     } catch (error) {
       console.error(
@@ -267,6 +252,9 @@ export class GitHubExtendedService {
         expired: true,
         needsUpdate: true,
         valid: false,
+        coreDataValid: false,
+        timeStatsValid: false,
+        timeStatsExists: false,
         issues: ["数据状态检查失败"],
       };
     }
@@ -345,6 +333,7 @@ export class GitHubExtendedService {
 
   /**
    * Save extended data to database
+   * Preserves existing timeStatsData and timeStatsCount when updating core data
    */
   private async saveExtendedData(
     userId: string,
@@ -355,6 +344,13 @@ export class GitHubExtendedService {
 
     const serializedData = serializeExtendedData(extendedData);
 
+    // Query existing record to preserve timeStatsData and timeStatsCount
+    const existing = await this.db
+      .select()
+      .from(githubExtendedDatas)
+      .where(eq(githubExtendedDatas.userId, userId))
+      .get();
+
     const dataToSave = {
       userId,
       recentRepositoriesData: serializedData.recentRepositories,
@@ -362,7 +358,10 @@ export class GitHubExtendedService {
       commitsData: serializedData.commits,
       readmeData: serializedData.readmes,
       techStackFilesData: serializedData.techStackFiles,
-      timeStatsData: serializedData.timeStats,
+      // Preserve existing timeStatsData and timeStatsCount, use new value (empty array) if not exists
+      timeStatsData: existing?.timeStatsData ?? serializedData.timeStats,
+      timeStatsCount:
+        existing?.timeStatsCount ?? extendedData.timeStats.length,
       dataVersion: extendedData.version,
       fetchedAt: now,
       expiresAt,
@@ -374,7 +373,6 @@ export class GitHubExtendedService {
       commitsCount: extendedData.commits.length,
       readmesCount: extendedData.readmes.length,
       techStackFilesCount: extendedData.techStackFiles.length,
-      timeStatsCount: extendedData.timeStats.length,
       updatedAt: now,
     };
 
@@ -564,6 +562,125 @@ export class GitHubExtendedService {
         userId,
         error instanceof Error ? error.message : "Unknown error"
       );
+
+      throw error;
+    }
+  }
+
+  // ==================== Time Stats Management ====================
+
+  /**
+   * Fetch time statistics data from saved core data
+   * Reads recentRepositoriesData from database and fetches time stats
+   */
+  async fetchTimeStatsData(userId: string): Promise<TimeStatsData[]> {
+    // 1. Get user info
+    const user = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .get();
+
+    if (!user) {
+      throw new Error("User not found");
+    }
+
+    // 2. Read core data from database
+    const record = await this.db
+      .select()
+      .from(githubExtendedDatas)
+      .where(eq(githubExtendedDatas.userId, userId))
+      .get();
+
+    if (!record || !record.recentRepositoriesData) {
+      throw new Error("Core extended data not found");
+    }
+
+    // 3. Parse recentRepositoriesData to get repository list
+    const recentRepos = JSON.parse(
+      record.recentRepositoriesData
+    ) as RepositoryDetailData[];
+
+    // 4. Convert to format needed by fetchTimeStats
+    // fetchTimeStats uses full_name to build API URL, pushed_at for sorting
+    const repos = recentRepos.map((repo) => ({
+      full_name: repo.fullName,
+      pushed_at: repo.pushedAt,
+    }));
+
+    // 5. Call fetchTimeStats
+    return await this.fetchService.fetchTimeStats(user.username, repos);
+  }
+
+  /**
+   * Update and save time statistics data separately
+   * Only updates timeStatsData and timeStatsCount fields, does not update fetchedAt and expiresAt
+   */
+  async updateTimeStatsData(
+    userId: string,
+    timeoutMs: number = 28000
+  ): Promise<void> {
+    const startTime = Date.now();
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => {
+        const elapsed = Date.now() - startTime;
+        reject(
+          new Error(
+            `Time stats update timeout after ${elapsed}ms (limit: ${timeoutMs}ms)`
+          )
+        );
+      }, timeoutMs);
+    });
+
+    try {
+      // 1. Fetch time statistics data
+      const fetchPromise = this.fetchTimeStatsData(userId);
+      const timeStatsData = await Promise.race([fetchPromise, timeoutPromise]);
+
+      // 2. Serialize data
+      const serializedTimeStats = JSON.stringify(timeStatsData);
+
+      // 3. Only update timeStatsData and timeStatsCount fields
+      await this.db
+        .update(githubExtendedDatas)
+        .set({
+          timeStatsData: serializedTimeStats,
+          timeStatsCount: timeStatsData.length,
+          updatedAt: Date.now(),
+          updateStatus: "completed",
+          errorMessage: null,
+        })
+        .where(eq(githubExtendedDatas.userId, userId));
+
+      // 4. Update cache (read full data and update)
+      const fullData = await this.getExtendedDataFromCacheOrDb(userId);
+      if (fullData) {
+        this.updateCacheAsync(userId, fullData);
+      }
+
+      const elapsed = Date.now() - startTime;
+      console.log(
+        `✅ [ExtendedService] Time stats update completed for ${userId} in ${elapsed}ms`
+      );
+    } catch (error) {
+      const elapsed = Date.now() - startTime;
+      const isTimeout =
+        error instanceof Error && error.message.includes("timeout");
+
+      console.error(
+        `❌ [ExtendedService] Time stats update failed for ${userId} after ${elapsed}ms:`,
+        error
+      );
+
+      // Mark as failed (but don't affect core data status)
+      await this.db
+        .update(githubExtendedDatas)
+        .set({
+          updateStatus: "failed",
+          errorMessage: error instanceof Error ? error.message : "Unknown error",
+          updatedAt: Date.now(),
+        })
+        .where(eq(githubExtendedDatas.userId, userId));
 
       throw error;
     }

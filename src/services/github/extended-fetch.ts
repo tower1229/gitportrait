@@ -222,22 +222,9 @@ export class ExtendedFetchService {
         );
       }
 
-      // 5. Fetch time stats
-      if (DATA_FETCH_CONSTANTS.INCLUDE_TIME_STATS) {
-        console.log(`📊 [ExtendedFetch] Fetching time statistics`);
-        const timeStatsRepos = repos
-          .filter((repo) =>
-            extendedData.recentRepositories.some(
-              (r) => r.fullName === repo.full_name
-            )
-          )
-          .slice(0, DATA_FETCH_CONSTANTS.MAX_TIME_STATS_REPOS);
-
-        extendedData.timeStats = await this.fetchTimeStats(
-          username,
-          timeStatsRepos
-        );
-      }
+      // 5. Fetch time stats - REMOVED: Now fetched separately via manual trigger
+      // Time stats are now optional and fetched separately to avoid timeout issues
+      extendedData.timeStats = [];
 
       const processingTime = Date.now() - startTime;
 
@@ -732,7 +719,7 @@ export class ExtendedFetchService {
   /**
    * Fetch time statistics
    */
-  private async fetchTimeStats(
+  async fetchTimeStats(
     username: string,
     repos: any[]
   ): Promise<TimeStatsData[]> {

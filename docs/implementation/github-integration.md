@@ -141,15 +141,41 @@ Checks data integrity for both basic and extended data:
     },
     extendedData: {
       exists: boolean,
-      valid: boolean,
+      valid: boolean, // Backward compatible: checks core data only
       updateStatus?: string,
-      issues?: string[]
+      issues?: string[],
+      // New fields for time stats separation
+      coreDataValid?: boolean, // Core data (steps 1-4) validity
+      timeStatsValid?: boolean, // Time statistics validity
+      timeStatsExists?: boolean // Whether time statistics data exists
     },
     isComplete: boolean, // basicData.valid && extendedData.valid
     requiresRetry: boolean // !isComplete
   }
 }
 ```
+
+### POST /api/github/extended/time-stats
+
+Manually trigger time statistics data fetch (optional enhancement):
+
+**Authentication:** Required
+
+**Response:**
+
+```typescript
+{
+  success: true,
+  message: "时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态"
+}
+```
+
+**Error Responses:**
+
+- `400 CORE_DATA_REQUIRED`: Core extended data is required first
+- `400 ALREADY_EXISTS`: Time statistics data already exists and is valid
+
+**Note:** This endpoint uses `waitUntil` to bind background task. Frontend should poll `/api/github/data/validity` to check completion status.
 
 ### POST /api/github/data/retry
 
@@ -212,7 +238,7 @@ interface GitHubProfile {
 
 ### Extended Data (V5)
 
-Extended data provides detailed information for AI analysis and advanced features:
+Extended data provides detailed information for AI analysis and advanced features. **Note:** Time statistics (`timeStats`) are now optional and fetched separately to avoid Cloudflare Worker timeout issues.
 
 ```typescript
 interface GitHubExtendedData {
@@ -229,8 +255,14 @@ interface GitHubExtendedData {
   commits: CommitDetailData[]; // Recent commits (max 500)
   readmes: ReadmeDetailData[]; // Repository README contents
   techStackFiles: TechStackFileData[]; // package.json, Cargo.toml, etc.
-  timeStats: TimeStatsData[]; // Commit time distribution
+  timeStats: TimeStatsData[]; // Commit time distribution (optional, fetched separately)
 }
+```
+
+**Data Fetching Strategy:**
+
+- **Core Data (Auto-fetched)**: Steps 1-4 (repositories, commits, READMEs, tech stack files) - automatically fetched when user refreshes basic data
+- **Time Statistics (Optional)**: Step 5 - manually triggered by user in Settings page to enhance AI analysis accuracy
 
 interface RepositoryDetailData {
   name: string;
@@ -281,6 +313,13 @@ interface ExtendedDataStatusInfo {
   lastFetchedAt?: number; // Last successful fetch timestamp
   expiresAt?: number; // When data expires
   updateStatus?: ExtendedDataStatus; // 'pending' | 'updating' | 'completed' | 'failed'
+  valid?: boolean; // Data integrity (backward compatible: checks core data only)
+  issues?: string[]; // Specific data issues found
+
+  // New fields for time stats separation
+  coreDataValid?: boolean; // Core data (steps 1-4) validity
+  timeStatsValid?: boolean; // Time statistics validity
+  timeStatsExists?: boolean; // Whether time statistics data exists
 }
 ```
 
@@ -441,10 +480,12 @@ github.get("/extended", authMiddleware, async (c) => {
 
 | Method                            | Description                                |
 | --------------------------------- | ------------------------------------------ |
-| `checkExtendedDataStatus(userId)` | Check if extended data exists and is valid |
+| `checkExtendedDataStatus(userId)` | Check if extended data exists and is valid (returns coreDataValid, timeStatsValid, timeStatsExists) |
 | `getExtendedData(userId)`         | Get extended data (waits if updating)      |
-| `silentCheckAndUpdate(userId)`    | Check and update if needed (non-blocking)  |
-| `forceUpdateExtendedData(userId)` | Force refresh regardless of status         |
+| `fetchTimeStatsData(userId)`      | Fetch time statistics from saved core data |
+| `updateTimeStatsData(userId)`     | Update and save time statistics separately |
+| `silentCheckAndUpdate(userId)`    | Check and update if needed (non-blocking, only core data) |
+| `forceUpdateExtendedData(userId)` | Force refresh regardless of status (only core data) |
 | `invalidateUserCaches(userId)`    | Clear all caches for user                  |
 
 ## Data Completeness & Status Management
@@ -513,14 +554,17 @@ Both `checkDataStatus()` and `checkExtendedDataStatus()` methods now include com
 - Returns `valid: true` only if `updateStatus === "completed"` and all key fields are valid
 
 **Extended Data Validation:**
-- Checks all key fields are not null:
+- **Core Data Fields** (required):
   - `recentRepositoriesData`
   - `popularRepositoriesData`
   - `commitsData`
   - `readmeData`
   - `techStackFilesData`
-  - `timeStatsData`
-- Returns `valid: true` only if `updateStatus === "completed"` and all key fields are not null
+- **Time Statistics Field** (optional):
+  - `timeStatsData` - checked separately, does not affect core data validity
+- Returns `coreDataValid: true` only if `updateStatus === "completed"` and all core fields are valid
+- Returns `timeStatsValid: true` only if `timeStatsData` exists and is valid
+- Returns `valid: true` (backward compatible) only if core data is valid
 
 **Note:** Data integrity checks do not validate expiration time, as automatic refresh mechanisms handle data freshness.
 
@@ -548,13 +592,14 @@ async getUserCompleteData(userId: string) {
 
 ### Scenarios
 
-| Scenario                          | Basic Data | Extended Data | Action on Login        |
-| --------------------------------- | ---------- | ------------- | ---------------------- |
-| New user (first login)            | Missing    | Missing       | Fetch both             |
-| Returning user (data fresh)       | Exists     | Exists        | Skip both              |
-| Returning user (data expired)     | Expired    | Expired       | Refresh both           |
-| Code update (extended added)      | Exists     | Missing       | Skip basic, fetch ext  |
-| Partial failure                   | Exists     | Failed        | Skip basic, retry ext  |
+| Scenario                          | Basic Data | Extended Data (Core) | Time Stats | Action on Login        |
+| --------------------------------- | ---------- | -------------------- | ---------- | ---------------------- |
+| New user (first login)            | Missing    | Missing              | Missing    | Fetch basic + core ext |
+| Returning user (data fresh)       | Exists     | Exists               | Optional   | Skip all              |
+| Returning user (data expired)     | Expired    | Expired              | Preserved  | Refresh basic + core  |
+| Code update (extended added)      | Exists     | Missing              | Missing    | Skip basic, fetch core |
+| Partial failure                   | Exists     | Failed               | Preserved  | Skip basic, retry core |
+| User wants enhanced analysis      | Exists     | Exists               | Missing    | Manual fetch time stats|
 
 ### Extended Fetch Service
 
@@ -564,16 +609,21 @@ The `ExtendedFetchService` handles actual GitHub API calls:
 // src/services/github/extended-fetch.ts
 const fetchService = createExtendedFetchService(githubTokens);
 
-// Fetches detailed data:
+// Fetches core data (steps 1-4):
 // - Repository details (recent + popular)
 // - Commit history via Search API
 // - README content
 // - Tech stack files (package.json, etc.)
-// - Time statistics (punch card, activity)
+// Note: timeStats is now empty array, fetched separately
 const extendedData = await fetchService.fetchExtendedGitHubData(
   username,
   repositories
 );
+
+// Fetch time statistics separately (optional):
+// - Requires core data to exist first
+// - Fetches from saved recentRepositoriesData
+const timeStats = await fetchService.fetchTimeStats(username, repos);
 ```
 
 ### Data Flow
@@ -824,4 +874,5 @@ Both formats are returned as JSON strings in the analysis results, compatible wi
 - [Backend Architecture](../architecture/backend.md)
 - [Data Flow](../architecture/data-flow.md)
 - [API Reference](../api/api-reference.md)
+- [Extended Data Time Stats Split](./extended-data-time-stats-split.md) - Time statistics as optional data
 - [Repository Architecture Analysis PRD](../prd/repository-architecture-storage-and-analysis-prd.md)

@@ -271,7 +271,11 @@ Check extended data processing status (lightweight endpoint).
     "needsUpdate": false,
     "lastFetchedAt": 1702339200000,
     "expiresAt": 1704931200000,
-    "updateStatus": "completed"
+    "updateStatus": "completed",
+    "valid": true,
+    "coreDataValid": true,
+    "timeStatsValid": true,
+    "timeStatsExists": true
   }
 }
 ```
@@ -282,6 +286,48 @@ Check extended data processing status (lightweight endpoint).
 - `updating` - Data fetch in progress
 - `completed` - Data successfully fetched and stored
 - `failed` - Data fetch failed (check `errorMessage`)
+
+### POST /github/extended/time-stats
+
+Manually trigger time statistics data fetch (optional enhancement). This endpoint fetches time statistics separately to avoid timeout issues with core data fetch.
+
+**Authentication:** Required
+
+**Response (Success):**
+
+```json
+{
+  "success": true,
+  "message": "时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态"
+}
+```
+
+**Error Response (400 - Core Data Required):**
+
+```json
+{
+  "success": false,
+  "error": "核心扩展数据是必需的，请先获取核心扩展数据",
+  "code": "CORE_DATA_REQUIRED"
+}
+```
+
+**Error Response (400 - Already Exists):**
+
+```json
+{
+  "success": false,
+  "error": "时间统计数据已存在，无需重复获取",
+  "code": "ALREADY_EXISTS"
+}
+```
+
+**Notes:**
+
+- This endpoint uses `waitUntil` to bind background task (28s timeout)
+- Frontend should poll `/api/github/data/validity` to check completion status
+- Polling interval: 5 seconds, max attempts: 10 (50 seconds total)
+- Only updates `timeStatsData` and `timeStatsCount` fields, does not update `fetchedAt` or `expiresAt`
 
 ---
 

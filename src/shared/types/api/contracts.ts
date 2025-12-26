@@ -150,6 +150,10 @@ export namespace APIContracts {
           valid: boolean;
           updateStatus?: string;
           issues?: string[];
+          // 新增字段：时间统计相关状态
+          coreDataValid?: boolean; // 核心数据是否有效
+          timeStatsValid?: boolean; // 时间统计数据是否有效
+          timeStatsExists?: boolean; // 时间统计数据是否存在
         };
         isComplete: boolean;
         requiresRetry: boolean;

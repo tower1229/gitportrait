@@ -291,6 +291,10 @@ github.get("/data/validity", authMiddleware, async (c) => {
           valid: extendedDataStatus.valid ?? false,
           updateStatus: extendedDataStatus.updateStatus,
           issues: extendedDataStatus.issues,
+          // 新增字段：时间统计相关状态
+          coreDataValid: extendedDataStatus.coreDataValid,
+          timeStatsValid: extendedDataStatus.timeStatsValid,
+          timeStatsExists: extendedDataStatus.timeStatsExists,
         },
         isComplete,
         requiresRetry,
@@ -601,6 +605,71 @@ github.get("/extended/status", authMiddleware, async (c) => {
     });
   } catch (error) {
     return handleError(c, error, "Failed to check status");
+  }
+});
+
+// POST /api/github/extended/time-stats - Fetch time statistics data (optional)
+github.post("/extended/time-stats", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    const extendedService = createGitHubExtendedService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+
+    // 1. Check core data status
+    const status = await extendedService.checkExtendedDataStatus(user.id);
+
+    if (!status.coreDataValid) {
+      return c.json(
+        {
+          success: false,
+          error: "核心扩展数据是必需的，请先获取核心扩展数据",
+          code: "CORE_DATA_REQUIRED",
+        },
+        HttpStatus.BAD_REQUEST
+      );
+    }
+
+    // 2. Check if time stats already exists and is valid
+    if (status.timeStatsExists && status.timeStatsValid) {
+      return c.json(
+        {
+          success: false,
+          error: "时间统计数据已存在，无需重复获取",
+          code: "ALREADY_EXISTS",
+        },
+        HttpStatus.BAD_REQUEST
+      );
+    }
+
+    // 3. Mark as updating
+    await extendedService.markAsUpdating(user.id);
+
+    // 4. Use waitUntil to bind background update task
+    const updatePromise = extendedService
+      .updateTimeStatsData(user.id, 28000)
+      .catch((error: Error) => {
+        console.error(
+          `[Time Stats API] Time stats update failed for user ${user.id}:`,
+          error
+        );
+      });
+    c.executionCtx.waitUntil(updatePromise);
+
+    return c.json({
+      success: true,
+      message: "时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态",
+    });
+  } catch (error) {
+    console.error("Error triggering time stats update:", error);
+    return errorWithSuccess(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      "Failed to trigger time stats update"
+    );
   }
 });
 

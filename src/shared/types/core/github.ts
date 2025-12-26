@@ -699,10 +699,16 @@ export interface ExtendedDataStatusInfo {
   expiresAt?: number;
   /** 当前更新状态 */
   updateStatus?: ExtendedDataStatus;
-  /** 数据是否完整（包含关键字段验证） */
+  /** 数据是否完整（向后兼容：仅检查核心数据） */
   valid?: boolean;
   /** 具体问题描述数组 */
   issues?: string[];
+  /** 核心数据是否有效（新增） */
+  coreDataValid?: boolean;
+  /** 时间统计数据是否有效（新增） */
+  timeStatsValid?: boolean;
+  /** 时间统计数据是否存在（新增） */
+  timeStatsExists?: boolean;
 }
 
 // ==================== 分析错误处理类型 ====================
