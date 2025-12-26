@@ -32,9 +32,9 @@ import {
 } from "./image-fetchers";
 
 // Default queue configuration
-// maxSize reduced to 20 for more frequent image updates (was 50)
+// maxSize set to 30 for better cache utilization
 const DEFAULT_QUEUE_CONFIG: QueueConfig = {
-  maxSize: 20,
+  maxSize: 30,
   ttl: 7 * 24 * 60 * 60 * 1000, // 7 days
   kvKey: "background_image_queue",
 };
