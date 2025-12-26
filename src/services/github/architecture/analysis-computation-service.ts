@@ -130,7 +130,7 @@ export class AnalysisComputationService {
       return this.computeTechStack(repositoryResults);
     }
 
-    const analysisVersion = "1.0.0"; // 分析版本，可以从配置中读取
+    const analysisVersion = "2.0.0"; // 分析版本：2.0.0 表示移除 LLM 调用，直接使用信号聚合
 
     // 检查缓存
     const cached = await this.cacheService.get(
@@ -163,19 +163,27 @@ export class AnalysisComputationService {
   private async computeTechStack(
     repositoryResults: Map<string, RuleEngineResult>
   ): Promise<string[]> {
+    // 加载别名映射
+    const aliasMap = loadSignalAliasMap();
+
     // 信号聚合（去重策略：同一仓库中同一 signal 只计一次）
-    const signalMap = new Map<string, { count: number; totalScore: number }>();
+    // 先应用别名映射，然后对映射后的名称进行聚合
+    const mappedSignalMap = new Map<string, { count: number; totalScore: number }>();
 
     for (const result of repositoryResults.values()) {
       const seenSignals = new Set<string>();
       for (const signal of result.signals) {
         if (!seenSignals.has(signal.name)) {
           seenSignals.add(signal.name);
-          const existing = signalMap.get(signal.name) || {
+          // 应用别名映射
+          const normalized = signal.name.toLowerCase();
+          const mappedName = aliasMap[normalized] || signal.name;
+
+          const existing = mappedSignalMap.get(mappedName) || {
             count: 0,
             totalScore: 0,
           };
-          signalMap.set(signal.name, {
+          mappedSignalMap.set(mappedName, {
             count: existing.count + 1,
             totalScore: existing.totalScore + signal.score,
           });
@@ -183,12 +191,12 @@ export class AnalysisComputationService {
       }
     }
 
-    if (signalMap.size === 0) {
+    if (mappedSignalMap.size === 0) {
       return [];
     }
 
     // 信号统计和排序（Top 5）
-    const sortedSignals = Array.from(signalMap.entries())
+    const sortedSignals = Array.from(mappedSignalMap.entries())
       .map(([name, stats]) => ({
         name,
         avgScore: stats.totalScore / stats.count,
@@ -198,12 +206,8 @@ export class AnalysisComputationService {
       .sort((a, b) => b.weight - a.weight)
       .slice(0, 5);
 
-    // 别名映射
-    const aliasMap = loadSignalAliasMap();
-    return sortedSignals.map((signal) => {
-      const normalized = signal.name.toLowerCase();
-      return aliasMap[normalized] || signal.name;
-    });
+    // 返回映射后的技术栈名称（已经映射过了，直接返回）
+    return sortedSignals.map((signal) => signal.name);
   }
 
 }
