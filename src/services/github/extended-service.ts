@@ -30,6 +30,7 @@ import {
   calculateExpirationTimestamp,
   isExpired,
   KV_EXTENDED_CACHE_CONFIG,
+  DATABASE_CONFIG,
 } from "@shared/constants/github-extended-cache";
 import type {
   GitHubExtendedData,
@@ -182,8 +183,14 @@ export class GitHubExtendedService {
 
       // 核心字段列表（必需）
       const coreFields = [
-        { name: "recentRepositoriesData", value: record.recentRepositoriesData },
-        { name: "popularRepositoriesData", value: record.popularRepositoriesData },
+        {
+          name: "recentRepositoriesData",
+          value: record.recentRepositoriesData,
+        },
+        {
+          name: "popularRepositoriesData",
+          value: record.popularRepositoriesData,
+        },
         { name: "commitsData", value: record.commitsData },
         { name: "readmeData", value: record.readmeData },
         { name: "techStackFilesData", value: record.techStackFilesData },
@@ -360,8 +367,7 @@ export class GitHubExtendedService {
       techStackFilesData: serializedData.techStackFiles,
       // Preserve existing timeStatsData and timeStatsCount, use new value (empty array) if not exists
       timeStatsData: existing?.timeStatsData ?? serializedData.timeStats,
-      timeStatsCount:
-        existing?.timeStatsCount ?? extendedData.timeStats.length,
+      timeStatsCount: existing?.timeStatsCount ?? extendedData.timeStats.length,
       dataVersion: extendedData.version,
       fetchedAt: now,
       expiresAt,
@@ -474,7 +480,7 @@ export class GitHubExtendedService {
    */
   private async updateExtendedDataInBackground(
     userId: string,
-    timeoutMs: number = 28000
+    timeoutMs: number = DATABASE_CONFIG.UPDATE_TIMEOUT_MS
   ): Promise<void> {
     console.log(
       `🚀 [ExtendedService] Starting background update for ${userId} (timeout: ${timeoutMs}ms)`
@@ -527,10 +533,7 @@ export class GitHubExtendedService {
         repos
       );
 
-      const extendedData = await Promise.race([
-        fetchPromise,
-        timeoutPromise,
-      ]);
+      const extendedData = await Promise.race([fetchPromise, timeoutPromise]);
 
       // Step 4: Save to database
       await this.saveExtendedData(userId, extendedData);
@@ -618,7 +621,7 @@ export class GitHubExtendedService {
    */
   async updateTimeStatsData(
     userId: string,
-    timeoutMs: number = 28000
+    timeoutMs: number = DATABASE_CONFIG.UPDATE_TIMEOUT_MS
   ): Promise<void> {
     const startTime = Date.now();
     const timeoutPromise = new Promise<never>((_, reject) => {
@@ -677,7 +680,8 @@ export class GitHubExtendedService {
         .update(githubExtendedDatas)
         .set({
           updateStatus: "failed",
-          errorMessage: error instanceof Error ? error.message : "Unknown error",
+          errorMessage:
+            error instanceof Error ? error.message : "Unknown error",
           updatedAt: Date.now(),
         })
         .where(eq(githubExtendedDatas.userId, userId));
@@ -705,7 +709,7 @@ export class GitHubExtendedService {
 
       console.log(`🔄 [ExtendedService] Starting update for ${userId}`);
       await this.markAsUpdating(userId);
-      await this.updateExtendedDataInBackground(userId, 28000);
+      await this.updateExtendedDataInBackground(userId);
     } catch (error) {
       console.error(`❌ [ExtendedService] Silent update error:`, error);
       throw error;
@@ -716,13 +720,13 @@ export class GitHubExtendedService {
    * Trigger background update (assumes markAsUpdating has already been called)
    * This method returns a Promise for the background update.
    * The caller should use waitUntil to bind the Promise to the request lifecycle.
-   * Includes 28s timeout protection to prevent waitUntil silent interruption.
+   * Includes timeout protection to prevent waitUntil silent interruption.
    */
   async triggerBackgroundUpdate(userId: string): Promise<void> {
     console.log(
       `🚀 [ExtendedService] Triggering background update for ${userId}`
     );
-    return this.updateExtendedDataInBackground(userId, 28000);
+    return this.updateExtendedDataInBackground(userId);
   }
 
   /**

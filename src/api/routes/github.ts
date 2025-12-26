@@ -650,7 +650,7 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
 
     // 4. Use waitUntil to bind background update task
     const updatePromise = extendedService
-      .updateTimeStatsData(user.id, 28000)
+      .updateTimeStatsData(user.id)
       .catch((error: Error) => {
         console.error(
           `[Time Stats API] Time stats update failed for user ${user.id}:`,

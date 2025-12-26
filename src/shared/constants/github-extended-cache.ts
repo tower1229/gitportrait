@@ -37,8 +37,8 @@ export const DATABASE_CONFIG = {
   EXPIRY_HOURS: GITHUB_EXTENDED_CACHE_DURATION.HOURS,
   /** 最大更新尝试次数 */
   MAX_UPDATE_ATTEMPTS: 3,
-  /** 更新超时时间（毫秒） */
-  UPDATE_TIMEOUT_MS: 30000,
+  /** 更新超时时间（毫秒）28秒，留2秒余地避免超过 waitUntil 的30秒限制 */
+  UPDATE_TIMEOUT_MS: 28000,
   /** 后台更新延迟（毫秒） */
   BACKGROUND_UPDATE_DELAY: 1000,
 } as const;

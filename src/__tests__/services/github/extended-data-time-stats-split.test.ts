@@ -822,7 +822,7 @@ describe("POST /api/github/extended/time-stats API Logic", () => {
       const status = await service.checkExtendedDataStatus(userId);
       if (status.coreDataValid && !status.timeStatsExists) {
         await service.markAsUpdating(userId);
-        await service.updateTimeStatsData(userId, 28000);
+        await service.updateTimeStatsData(userId);
 
         const expectedResponse = {
           success: true,
@@ -833,7 +833,7 @@ describe("POST /api/github/extended/time-stats API Logic", () => {
         expect(status.coreDataValid).toBe(true);
         expect(status.timeStatsExists).toBe(false);
         expect(markAsUpdatingSpy).toHaveBeenCalledWith(userId);
-        expect(updateTimeStatsDataSpy).toHaveBeenCalledWith(userId, 28000);
+        expect(updateTimeStatsDataSpy).toHaveBeenCalledWith(userId);
         expect(expectedResponse.success).toBe(true);
         expect(expectedResponse.message).toBe("时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态");
       }
