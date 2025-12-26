@@ -38,6 +38,7 @@
         "sub:free": "npx tsx scripts/switch-subscription.ts free",
         "quota:status": "npx tsx scripts/reset-quotas.ts status",
         "quota:reset-brief": "npx tsx scripts/reset-quotas.ts brief",
+        "quota:reset-brief:prod": "npx tsx scripts/reset-quotas.ts brief --remote --user-id 188b48c6-f65f-440b-979d-28d03fd8737e",
         "quota:reset-refresh": "npx tsx scripts/reset-quotas.ts refresh",
         "quota:reset-all": "npx tsx scripts/reset-quotas.ts all",
         "stripe:sync-plans": "npx tsx scripts/sync-stripe-plans.ts",
