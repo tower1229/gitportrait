@@ -15,7 +15,8 @@ export type TemplateType =
   | "multidimension"
   | "activity"
   | "dimension"
-  | "statistics";
+  | "statistics"
+  | "ai-portrait";
 
 // 模板配置接口
 export interface TemplateConfig {
@@ -85,6 +86,14 @@ export const TEMPLATES: TemplateConfig[] = [
     image: "/preview/statistics.jpg",
     value: "statistics",
     color: "bg-green-100 text-green-800",
+  },
+  {
+    name: "AI Portrait",
+    description:
+      "A blank template for AI-generated developer portraits",
+    image: "/preview/statistics.jpg",
+    value: "ai-portrait",
+    color: "bg-cyan-100 text-cyan-800",
   },
 ];
 
