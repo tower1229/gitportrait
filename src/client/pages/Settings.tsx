@@ -16,8 +16,6 @@ import { redirectToBillingPortal } from "@/lib/stripe-client";
 import toast from "react-hot-toast";
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
-import useSWR from "swr";
-import { fetcher, swrConfigs } from "@/lib/swr-config";
 import {
   Shield,
   Database,
@@ -31,17 +29,6 @@ import {
   CheckCircle2,
   Check,
 } from "lucide-react";
-
-interface DataUpdateHistory {
-  history: Array<{
-    id: string;
-    versionLabel: string;
-    triggerType: "auto" | "manual";
-    status: "success" | "failed";
-    errorMessage?: string | null;
-    createdAt: number;
-  }>;
-}
 
 export function Settings() {
   const { user } = useAuth();
@@ -66,16 +53,6 @@ export function Settings() {
   const [showRetryTooltip, setShowRetryTooltip] = useState(false);
   const retryTooltipRef = useRef<HTMLDivElement>(null);
   const retryButtonRef = useRef<HTMLButtonElement>(null);
-
-  // Fetch data update history
-  const { data: historyData } = useSWR<DataUpdateHistory>(
-    user?.id ? "/api/settings/data-history" : null,
-    fetcher,
-    {
-      ...swrConfigs.default,
-      revalidateOnFocus: false,
-    }
-  );
 
   // Handle GitHub data refresh (Pro only)
   const handleRefresh = async () => {
@@ -278,26 +255,6 @@ export function Settings() {
       hour: "2-digit",
       minute: "2-digit",
     });
-  };
-
-  // Format history timestamp
-  const formatHistoryTime = (timestamp: number) => {
-    const date = new Date(timestamp);
-    const locale = i18n.language === "zh" ? "zh-CN" : "en-US";
-    return date.toLocaleDateString(locale, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
-
-  // Format trigger type
-  const formatTriggerType = (type: "auto" | "manual") => {
-    return type === "auto"
-      ? t("settings.quota.auto", "Auto")
-      : t("settings.quota.manual", "Manual");
   };
 
   // Check if refresh is allowed
@@ -511,59 +468,6 @@ export function Settings() {
                 <h2 className="card-title">{t("settings.data.title")}</h2>
               </div>
 
-              <div className="space-y-6">
-                {/* Time Stats Data Card */}
-                {(() => {
-                  const canShowButton = coreDataValid || validityData?.extendedData.coreDataValid;
-                  const isTimeStatsValid = validityData?.extendedData.timeStatsValid;
-
-                  // Button state logic
-                  const buttonClass = isFetchingTimeStats
-                    ? "btn-primary"
-                    : isTimeStatsValid
-                      ? "btn-outline"
-                      : "btn-primary";
-                  const ButtonIcon = isFetchingTimeStats
-                    ? RefreshCw
-                    : isTimeStatsValid
-                      ? Check
-                      : RefreshCw;
-                  const buttonText = isFetchingTimeStats
-                    ? "Fetching..."
-                    : isTimeStatsValid
-                      ? "Refresh"
-                      : "Fetch";
-
-                  return (
-                    <div className="p-4 bg-base-100 rounded-lg border border-base-content/10">
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                        <div className="flex-1">
-                          <p className="font-medium mb-1">
-                            {t("settings.data.timeStats.title")}
-                          </p>
-                          <p className="text-sm text-base-content/70">
-                            {t("settings.data.timeStats.description")}
-                          </p>
-                        </div>
-                        {canShowButton && (
-                          <button
-                            className={`btn ${buttonClass} btn-sm gap-2`}
-                            onClick={handleFetchTimeStats}
-                            disabled={isFetchingTimeStats}
-                          >
-                            <ButtonIcon
-                              className={`w-4 h-4 ${isFetchingTimeStats ? "animate-spin" : ""}`}
-                            />
-                            {buttonText}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                <div className="divider my-2"></div>
-              </div>
 
               <div className="space-y-4">
                 {/* Refresh Policy & Buttons */}
@@ -731,47 +635,58 @@ export function Settings() {
                   </div>
                 )}
 
-                {/* Update History */}
-                {historyData?.history && historyData.history.length > 0 && (
-                  <>
-                    <div className="divider my-2"></div>
-                    <div>
-                      <p className="font-medium mb-3">
-                        {t("settings.quota.updateHistory", "Update History")}
-                      </p>
-                      <div className="space-y-2 max-h-64 overflow-y-auto">
-                        {historyData.history.map((entry) => (
-                          <div
-                            key={entry.id}
-                            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-2 bg-base-100 rounded text-sm"
-                          >
-                            <div className="flex items-center gap-2 flex-1">
-                              <span className="font-mono text-primary text-xs">
-                                {entry.versionLabel}
-                              </span>
-                              <span
-                                className={`badge badge-outline badge-sm ${entry.status === "success"
-                                  ? "badge-success"
-                                  : "badge-error"
-                                  }`}
-                              >
-                                {entry.status === "success"
-                                  ? t("settings.quota.success", "Success")
-                                  : t("settings.quota.failed", "Failed")}
-                              </span>
-                              <span className="badge badge-sm badge-outline">
-                                {formatTriggerType(entry.triggerType)}
-                              </span>
-                            </div>
-                            <span className="text-xs text-base-content/60">
-                              {formatHistoryTime(entry.createdAt)}
-                            </span>
+                {/* Time Statistics Data */}
+                {(() => {
+                  const canShowButton = coreDataValid || validityData?.extendedData.coreDataValid;
+                  const isTimeStatsValid = validityData?.extendedData.timeStatsValid;
+
+                  // Button state logic
+                  const buttonClass = isFetchingTimeStats
+                    ? "btn-primary"
+                    : isTimeStatsValid
+                      ? "btn-outline"
+                      : "btn-primary";
+                  const ButtonIcon = isFetchingTimeStats
+                    ? RefreshCw
+                    : isTimeStatsValid
+                      ? Check
+                      : RefreshCw;
+                  const buttonText = isFetchingTimeStats
+                    ? "Fetching..."
+                    : isTimeStatsValid
+                      ? "Refresh"
+                      : "Fetch";
+
+                  return (
+                    <>
+                      <div className="divider my-2"></div>
+                      <div className="p-4 bg-base-100 rounded-lg border border-base-content/10">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                          <div className="flex-1">
+                            <p className="font-medium mb-1">
+                              {t("settings.data.timeStats.title")}
+                            </p>
+                            <p className="text-sm text-base-content/70">
+                              {t("settings.data.timeStats.description")}
+                            </p>
                           </div>
-                        ))}
+                          {canShowButton && (
+                            <button
+                              className={`btn ${buttonClass} btn-sm gap-2`}
+                              onClick={handleFetchTimeStats}
+                              disabled={isFetchingTimeStats}
+                            >
+                              <ButtonIcon
+                                className={`w-4 h-4 ${isFetchingTimeStats ? "animate-spin" : ""}`}
+                              />
+                              {buttonText}
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </>
-                )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>
