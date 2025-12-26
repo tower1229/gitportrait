@@ -21,7 +21,6 @@ import type {
 import {
   API_CACHE_CONFIG,
   EXTENDED_FETCH_CONFIG,
-  SMART_FILTER_CONFIG,
 } from "@shared/constants/github-extended-cache";
 import { GitHubTokenManager, createTokenManager } from "./token-manager";
 
@@ -251,124 +250,6 @@ export class ExtendedFetchService {
   }
 
   /**
-   * Calculate smart score for a repository
-   * Multi-dimensional scoring model considering popularity, activity, completeness, code quality, and relevance
-   */
-  private calculateRepoSmartScore(repo: any, username: string): number {
-    // 异常处理：repo 为 null 或 undefined 时返回 0
-    if (!repo) {
-      return 0;
-    }
-
-    // 异常处理：full_name 缺失时返回 0
-    if (!repo.full_name) {
-      return 0;
-    }
-
-    const config = SMART_FILTER_CONFIG;
-
-    // 1. 热度评分 (0-25分)
-    const stars = repo.stargazers_count || 0;
-    const forks = repo.forks_count || 0;
-    const popularityScore = Math.min(
-      25,
-      Math.log10(stars + 1) * 8 + Math.log10(forks + 1) * 3
-    );
-
-    // 2. 活跃度评分 (0-25分)
-    let activityScore = 0;
-    if (repo.pushed_at) {
-      const pushedAt = new Date(repo.pushed_at).getTime();
-      const now = Date.now();
-      const daysSincePush = (now - pushedAt) / (1000 * 60 * 60 * 24);
-      activityScore = Math.max(
-        0,
-        Math.min(25, 25 - daysSincePush * config.activityDecayPerDay)
-      );
-    } else {
-      // pushed_at 缺失时按 365 天处理
-      activityScore = Math.max(0, 25 - 365 * config.activityDecayPerDay);
-    }
-
-    // 3. 完整度评分 (0-25分)
-    let completenessScore = 0;
-    // 描述评分 (8分)
-    const description = repo.description || "";
-    if (description.length >= config.minDescriptionLength) {
-      completenessScore += 8;
-    }
-    // README 估算 (10分，size > 1KB 估算有 README)
-    const size = repo.size || 0;
-    if (size > 1) {
-      completenessScore += 10;
-    }
-    // Topics 评分 (7分，数量 × 2，最高 7 分)
-    const topics = repo.topics || [];
-    completenessScore += Math.min(7, topics.length * 2);
-
-    // 4. 代码质量评分 (0-15分)
-    let codeQualityScore = 0;
-    // 有语言 (10分)
-    if (repo.language) {
-      codeQualityScore += 10;
-    }
-    // 非 Fork (5分)
-    if (!repo.fork) {
-      codeQualityScore += 5;
-    }
-
-    // 5. 相关性评分 (0-10分)
-    let relevanceScore = 0;
-    // 从 full_name 提取 owner
-    const owner = repo.full_name.split("/")[0] || "";
-    if (owner.toLowerCase() === username.toLowerCase()) {
-      relevanceScore = 10;
-    }
-
-    // 加权平均计算最终评分
-    const finalScore =
-      popularityScore * config.weights.popularity +
-      activityScore * config.weights.activity +
-      completenessScore * config.weights.completeness +
-      codeQualityScore * config.weights.codeQuality +
-      relevanceScore * config.weights.relevance;
-
-    // 保留一位小数
-    return Math.round(finalScore * 10) / 10;
-  }
-
-  /**
-   * Smart filter repositories by multi-dimensional scoring
-   */
-  private smartFilterRepositories(
-    repos: any[],
-    username: string,
-    maxCount: number
-  ): any[] {
-    // 异常处理：空列表返回空数组
-    if (!repos || repos.length === 0) {
-      return [];
-    }
-
-    // 异常处理：maxCount 为 0 或负数返回空数组
-    if (maxCount <= 0) {
-      return [];
-    }
-
-    // 为每个仓库计算智能评分并排序
-    const scoredRepos = repos
-      .map((repo) => ({
-        repo,
-        score: this.calculateRepoSmartScore(repo, username),
-      }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, maxCount)
-      .map((item) => item.repo);
-
-    return scoredRepos;
-  }
-
-  /**
    * Fetch and categorize repositories
    */
   private async fetchAndCategorizeRepositories(
@@ -387,10 +268,7 @@ export class ExtendedFetchService {
       this.repositoryTracker.shouldProcessRepository(repo)
     );
 
-    // 存储逻辑：完全按照原始定义，不使用智能筛选
-    // 注意：智能筛选只应用于运行时选择仓库（如AI分析），不应用于数据存储
-    // 存储的数据应该是原始、客观的"最近"和"热门"仓库，保持数据的一致性和可重现性
-    //
+    // 存储逻辑：完全按照原始定义存储"最近"和"热门"仓库
     // "最近"仓库：按 pushed_at 时间排序，取前 N 个
     const recentReposRaw = [...filteredRepos]
       .sort((a, b) => {
@@ -641,10 +519,10 @@ export class ExtendedFetchService {
       "bun.lockb": "bun.lockb",
     };
 
-    // 优化：处理数量从 10 降至 5，以提升性能并避免超时
-    const reposToProcess = repos
-      .filter((repo) => repo && repo.full_name && !repo.archived)
-      .slice(0, 5);
+    // 处理所有未归档的仓库
+    const reposToProcess = repos.filter(
+      (repo) => repo && repo.full_name && !repo.archived
+    );
 
     for (const repo of reposToProcess) {
       try {
