@@ -453,7 +453,7 @@ export class PortraitPromptGenerator {
 - 不是表层相似（职业、情节）
 - 只基于内在动机、冲突和气质
 - 不要列出多个候选
-- 使用${languageInstruction}输出
+- 输出${languageInstruction}名称
 
 凝视画像如下：
 `
@@ -475,8 +475,8 @@ export class PortraitPromptGenerator {
     role: string,
     locale: "en" | "zh" = "zh"
   ): string {
-    const textInstruction =
-      locale === "zh" ? "请生成中文文字" : "Please generate text in English";
+    // const textInstruction =
+    //   locale === "zh" ? "请生成中文文字" : "Please generate text in English";
 
     return `请为电影/小说《${work}》中的著名角色【${role}】设计一张高品质的3D 海报，宽高比为1:1，需要先检索电影/小说信息和著名的片段场景。
 
@@ -484,7 +484,7 @@ export class PortraitPromptGenerator {
 
 关于背景，不要使用简单的纯白底。请在模型周围营造一种带有淡淡水墨晕染和流动光雾的虚空环境，色调雅致，让画面看起来有呼吸感和纵深感，衬托出中央模型的珍贵。
 
-最后是底部的排版，${textInstruction}。居中写上角色名称【${role}】，字体要有与原著风格匹配的设计感。在名称下方，排版作品名称【${work}】，字体使用优雅的衬线体。整体布局要像一个高级的博物馆藏品铭牌那样精致平衡。
+最后是底部的排版。居中写上角色名称【${role}】，字体要有与原著风格匹配的设计感。在名称下方，排版作品名称【${work}】，字体使用优雅的衬线体。整体布局要像一个高级的博物馆藏品铭牌那样精致平衡。
 
 直接输出图片，不要有任何前置说明`;
   }
