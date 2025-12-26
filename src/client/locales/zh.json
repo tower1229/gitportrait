@@ -110,7 +110,21 @@
       "retrying": "修复中...",
       "retrySuccess": "数据重试修复成功",
       "retryError": "数据重试修复失败",
-      "alreadyComplete": "数据已完整，无需重试。"
+      "alreadyComplete": "数据已完整，无需重试。",
+      "timeStats": {
+        "title": "时间统计数据（可选）",
+        "description": "获取后可提升 AI 分析的准确性，特别是活跃时间、周末开发等分析项",
+        "statusObtained": "已获取",
+        "statusNotObtained": "未获取",
+        "statusFetching": "获取中...",
+        "fetchButton": "获取时间统计数据",
+        "fetchingButton": "获取中...",
+        "fetchSuccess": "时间统计数据获取成功",
+        "fetchError": "获取时间统计数据失败",
+        "fetchTimeout": "获取超时，请稍后重试",
+        "coreDataRequired": "核心扩展数据是必需的，请先获取核心扩展数据",
+        "alreadyExists": "时间统计数据已存在，无需重复获取"
+      }
     },
     "language": {
       "title": "语言"

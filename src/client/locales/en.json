@@ -110,7 +110,21 @@
       "retrying": "Fixing...",
       "retrySuccess": "Data retry completed successfully",
       "retryError": "Data retry failed",
-      "alreadyComplete": "Data is already complete. No retry needed."
+      "alreadyComplete": "Data is already complete. No retry needed.",
+      "timeStats": {
+        "title": "Time Statistics Data (Optional)",
+        "description": "Fetching this data can improve the accuracy of AI analysis, especially for active time, weekend development, and other analysis items.",
+        "statusObtained": "Obtained",
+        "statusNotObtained": "Not Obtained",
+        "statusFetching": "Fetching...",
+        "fetchButton": "Fetch Time Statistics Data",
+        "fetchingButton": "Fetching...",
+        "fetchSuccess": "Time statistics data fetched successfully",
+        "fetchError": "Failed to fetch time statistics data",
+        "fetchTimeout": "Fetch timeout, please try again later",
+        "coreDataRequired": "Core extended data is required, please fetch core extended data first",
+        "alreadyExists": "Time statistics data already exists, no need to fetch again"
+      }
     },
     "language": {
       "title": "Language"

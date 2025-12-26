@@ -153,12 +153,12 @@ export function Settings() {
   // Handle time stats data fetch
   const handleFetchTimeStats = async () => {
     if (!validityData?.extendedData.coreDataValid) {
-      toast.error("核心扩展数据是必需的，请先获取核心扩展数据");
+      toast.error(t("settings.data.timeStats.coreDataRequired"));
       return;
     }
 
     if (validityData.extendedData.timeStatsValid) {
-      toast.error("时间统计数据已存在，无需重复获取");
+      toast.error(t("settings.data.timeStats.alreadyExists"));
       return;
     }
 
@@ -183,15 +183,10 @@ export function Settings() {
 
         // Check completion status
         const timeStatsValid = currentStatus?.extendedData?.timeStatsValid;
-        const updateStatus = currentStatus?.extendedData?.updateStatus;
 
         if (timeStatsValid === true) {
           isComplete = true;
-          toast.success("时间统计数据获取成功");
-          break;
-        } else if (updateStatus === "failed") {
-          isComplete = true;
-          toast.error("时间统计数据获取失败，请稍后重试");
+          toast.success(t("settings.data.timeStats.fetchSuccess"));
           break;
         }
 
@@ -201,20 +196,19 @@ export function Settings() {
       // If timeout, show timeout message
       if (!isComplete && pollAttempts >= MAX_POLL_ATTEMPTS) {
         console.warn("Time stats polling timeout");
-        toast.error("获取超时，请稍后重试");
+        toast.error(t("settings.data.timeStats.fetchTimeout"));
       }
 
       // Final refresh to update UI
       await mutateValidity();
     } catch (e) {
-      const message =
-        e instanceof Error ? e.message : "获取时间统计数据失败";
+      const message = e instanceof Error ? e.message : t("settings.data.timeStats.fetchError");
       // Check for specific error codes
       if (e instanceof Error) {
         if (message.includes("CORE_DATA_REQUIRED")) {
-          toast.error("核心扩展数据是必需的，请先获取核心扩展数据");
+          toast.error(t("settings.data.timeStats.coreDataRequired"));
         } else if (message.includes("ALREADY_EXISTS")) {
-          toast.error("时间统计数据已存在，无需重复获取");
+          toast.error(t("settings.data.timeStats.alreadyExists"));
         } else {
           toast.error(message);
         }
@@ -510,63 +504,36 @@ export function Settings() {
               </div>
 
               <div className="space-y-6">
-                {/* Core Extended Data Card */}
-                <div className="p-4 bg-base-100 rounded-lg border border-base-content/10">
-                  <div className="flex items-center justify-between mb-2">
-                    <div>
-                      <p className="font-medium">扩展数据（核心）</p>
-                      <p className="text-sm text-base-content/70">
-                        用于 AI 分析的基础数据
-                      </p>
-                    </div>
-                    <span
-                      className={`badge ${
-                        validityData?.extendedData.coreDataValid
-                          ? "badge-success"
-                          : "badge-warning"
-                      }`}
-                    >
-                      {validityData?.extendedData.coreDataValid
-                        ? "已获取"
-                        : "未获取"}
-                    </span>
-                  </div>
-                </div>
-
                 {/* Time Stats Data Card */}
                 <div className="p-4 bg-base-100 rounded-lg border border-base-content/10">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <p className="font-medium">时间统计数据（可选）</p>
-                        <span className="badge badge-sm badge-primary">
-                          增强分析
-                        </span>
-                      </div>
+                      <p className="font-medium mb-1">
+                        {t("settings.data.timeStats.title")}
+                      </p>
                       <p className="text-sm text-base-content/70">
-                        获取后可提升 AI 分析的准确性，特别是活跃时间、周末开发等分析项
+                        {t("settings.data.timeStats.description")}
                       </p>
                     </div>
                     <span
                       className={`badge ${
                         validityData?.extendedData.timeStatsValid
                           ? "badge-success"
-                          : validityData?.extendedData.updateStatus ===
-                            "updating"
+                          : isFetchingTimeStats
                           ? "badge-info"
                           : "badge-warning"
                       }`}
                     >
                       {validityData?.extendedData.timeStatsValid
-                        ? "已获取"
-                        : validityData?.extendedData.updateStatus === "updating"
-                          ? "获取中"
-                          : "未获取"}
+                        ? t("settings.data.timeStats.statusObtained")
+                        : isFetchingTimeStats
+                          ? t("settings.data.timeStats.statusFetching")
+                          : t("settings.data.timeStats.statusNotObtained")}
                     </span>
                   </div>
                   {validityData?.extendedData.coreDataValid &&
                     !validityData?.extendedData.timeStatsValid &&
-                    validityData?.extendedData.updateStatus !== "updating" && (
+                    !isFetchingTimeStats && (
                       <button
                         className="btn btn-primary btn-sm mt-3 gap-2"
                         onClick={handleFetchTimeStats}
@@ -578,8 +545,8 @@ export function Settings() {
                           }`}
                         />
                         {isFetchingTimeStats
-                          ? "获取中..."
-                          : "获取时间统计数据"}
+                          ? t("settings.data.timeStats.fetchingButton")
+                          : t("settings.data.timeStats.fetchButton")}
                       </button>
                     )}
                 </div>
@@ -687,33 +654,35 @@ export function Settings() {
                       </div>
                     )}
 
-                    {/* Refresh Button */}
-                    <div
-                      className="tooltip tooltip-left"
-                      data-tip={
-                        !isPro
-                          ? t("settings.data.proOnly")
-                          : !canRefresh && settings?.nextRefreshAt
-                            ? formatNextRefresh(settings.nextRefreshAt)
-                            : ""
-                      }
-                    >
-                      <button
-                        onClick={handleRefresh}
-                        className="btn btn-outline btn-sm gap-2"
-                        disabled={!isPro || !canRefresh || isRefreshing}
+                    {/* Refresh Button - Only show when no retry is needed */}
+                    {!validityData?.requiresRetry && (
+                      <div
+                        className="tooltip tooltip-left"
+                        data-tip={
+                          !isPro
+                            ? t("settings.data.proOnly")
+                            : !canRefresh && settings?.nextRefreshAt
+                              ? formatNextRefresh(settings.nextRefreshAt)
+                              : ""
+                        }
                       >
-                        <RefreshCw
-                          className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`}
-                        />
-                        {isRefreshing
-                          ? t("settings.data.refreshing")
-                          : canRefresh
-                            ? t("settings.data.refresh")
-                            : formatNextRefresh(settings?.nextRefreshAt ?? null) ||
-                            t("settings.data.refresh")}
-                      </button>
-                    </div>
+                        <button
+                          onClick={handleRefresh}
+                          className="btn btn-outline btn-sm gap-2"
+                          disabled={!isPro || !canRefresh || isRefreshing}
+                        >
+                          <RefreshCw
+                            className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`}
+                          />
+                          {isRefreshing
+                            ? t("settings.data.refreshing")
+                            : canRefresh
+                              ? t("settings.data.refresh")
+                              : formatNextRefresh(settings?.nextRefreshAt ?? null) ||
+                              t("settings.data.refresh")}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
