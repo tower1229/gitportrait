@@ -14,7 +14,7 @@ import { apiPost, apiGet } from "@/lib/api-client";
 import type { APIContracts } from "@/types";
 import { redirectToBillingPortal } from "@/lib/stripe-client";
 import toast from "react-hot-toast";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import useSWR from "swr";
 import { fetcher, swrConfigs } from "@/lib/swr-config";
@@ -47,11 +47,20 @@ export function Settings() {
   const { isPro } = useSubscription();
   const { settings, isLoading, updateSettings, isSaving, refresh } = useSettings();
   const { quota: quotaData, isLoading: quotaLoading } = useQuota();
-  const { data: validityData, isLoading: validityLoading, mutate: mutateValidity } = useDataValidity();
+  const { data: validityData, mutate: mutateValidity } = useDataValidity();
   const { t, i18n } = useTranslation();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
   const [isFetchingTimeStats, setIsFetchingTimeStats] = useState(false);
+  // Remember core data validity to prevent button from hiding during loading
+  const [coreDataValid, setCoreDataValid] = useState(false);
+
+  // Update coreDataValid when validityData changes
+  useEffect(() => {
+    if (validityData?.extendedData.coreDataValid) {
+      setCoreDataValid(true);
+    }
+  }, [validityData?.extendedData.coreDataValid]);
   const [isOpeningBilling, setIsOpeningBilling] = useState(false);
   const [showRetryTooltip, setShowRetryTooltip] = useState(false);
   const retryTooltipRef = useRef<HTMLDivElement>(null);
@@ -186,8 +195,8 @@ export function Settings() {
         // Incremental update
         toast.success(
           response.message ||
-            t("settings.data.timeStats.incrementalSuccess") ||
-            `增量更新完成，新增 ${response.data.newReposCount} 个仓库`
+          t("settings.data.timeStats.incrementalSuccess") ||
+          `增量更新完成，新增 ${response.data.newReposCount} 个仓库`
         );
       } else {
         // Full update
@@ -504,51 +513,49 @@ export function Settings() {
               <div className="space-y-6">
                 {/* Time Stats Data Card */}
                 <div className="p-4 bg-base-100 rounded-lg border border-base-content/10">
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div className="flex-1">
-                      <p className="font-medium mb-1">
-                        {t("settings.data.timeStats.title")}
-                      </p>
+                      <div className="flex items-center gap-2 mb-1">
+                        <p className="font-medium">
+                          {t("settings.data.timeStats.title")}
+                        </p>
+                        <span
+                          className={`badge badge-sm ${validityData?.extendedData.timeStatsValid
+                              ? "badge-success"
+                              : isFetchingTimeStats
+                                ? "badge-info"
+                                : "badge-warning"
+                            }`}
+                        >
+                          {validityData?.extendedData.timeStatsValid
+                            ? t("settings.data.timeStats.statusObtained")
+                            : isFetchingTimeStats
+                              ? t("settings.data.timeStats.statusFetching")
+                              : t("settings.data.timeStats.statusNotObtained")}
+                        </span>
+                      </div>
                       <p className="text-sm text-base-content/70">
                         {t("settings.data.timeStats.description")}
                       </p>
                     </div>
-                    <span
-                      className={`badge ${
-                        validityData?.extendedData.timeStatsValid
-                          ? "badge-success"
-                          : isFetchingTimeStats
-                          ? "badge-info"
-                          : "badge-warning"
-                      }`}
-                    >
-                      {validityData?.extendedData.timeStatsValid
-                        ? t("settings.data.timeStats.statusObtained")
-                        : isFetchingTimeStats
-                          ? t("settings.data.timeStats.statusFetching")
-                          : t("settings.data.timeStats.statusNotObtained")}
-                    </span>
-                  </div>
-                  {validityData?.extendedData.coreDataValid &&
-                    !isFetchingTimeStats && (
+                    {(coreDataValid || validityData?.extendedData.coreDataValid) ? (
                       <button
-                        className="btn btn-primary btn-sm mt-3 gap-2"
+                        className="btn btn-primary btn-sm gap-2"
                         onClick={handleFetchTimeStats}
                         disabled={isFetchingTimeStats}
                       >
                         <RefreshCw
-                          className={`w-4 h-4 ${
-                            isFetchingTimeStats ? "animate-spin" : ""
-                          }`}
+                          className={`w-4 h-4 ${isFetchingTimeStats ? "animate-spin" : ""
+                            }`}
                         />
                         {isFetchingTimeStats
                           ? t("settings.data.timeStats.fetchingButton")
                           : validityData?.extendedData.timeStatsValid
-                            ? t("settings.data.timeStats.refetchButton") ||
-                              "重新获取时间统计数据"
+                            ? t("settings.data.timeStats.refetchButton")
                             : t("settings.data.timeStats.fetchButton")}
                       </button>
-                    )}
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="divider my-2"></div>

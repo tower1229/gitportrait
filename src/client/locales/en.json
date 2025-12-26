@@ -118,6 +118,7 @@
         "statusNotObtained": "Not Obtained",
         "statusFetching": "Fetching...",
         "fetchButton": "Fetch Time Statistics Data",
+        "refetchButton": "Refetch Time Statistics Data",
         "fetchingButton": "Fetching...",
         "fetchSuccess": "Time statistics data fetched successfully",
         "fetchError": "Failed to fetch time statistics data",

@@ -118,6 +118,7 @@
         "statusNotObtained": "未获取",
         "statusFetching": "获取中...",
         "fetchButton": "获取时间统计数据",
+        "refetchButton": "重新获取时间统计数据",
         "fetchingButton": "获取中...",
         "fetchSuccess": "时间统计数据获取成功",
         "fetchError": "获取时间统计数据失败",
