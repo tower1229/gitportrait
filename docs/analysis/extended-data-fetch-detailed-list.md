@@ -40,9 +40,9 @@
 - 过滤已归档仓库
 - 智能评分排序（或按推送时间排序）
 - 分类为：
-  - **Recent Repositories**: 最多 `10` 个（`MAX_RECENT_REPOSITORIES`）
-  - **Popular Repositories**: 最多 `10` 个（`MAX_POPULAR_REPOSITORIES`）
-  - 去重后最多 `20` 个唯一仓库
+  - **Recent Repositories**: 最多 `5` 个（`MAX_RECENT_REPOSITORIES`，已优化）
+  - **Popular Repositories**: 最多 `5` 个（`MAX_POPULAR_REPOSITORIES`，已优化）
+  - 去重后最多 `10` 个唯一仓库（已优化，原为 20 个）
 
 **耗时**: <100ms（本地计算）
 
@@ -54,7 +54,7 @@
 
 **API**: `GET /repos/{owner}/{repo}/readme`
 
-**处理的仓库数量**: 最多 20 个（recent + popular，去重后）
+**处理的仓库数量**: 最多 10 个（recent + popular，去重后，已优化，原为 20 个）
 
 **延迟**: 每次请求间隔 `100ms`（`REQUEST_DELAY_MS`）
 
@@ -66,7 +66,7 @@
 
 **总耗时**:
 
-- 20 次请求 × (平均 500ms + 100ms 延迟) ≈ **12 秒**
+- 10 次请求 × (平均 500ms + 100ms 延迟) ≈ **6 秒**（已优化，原为 12 秒）
 
 **⚠️ 这是最耗时的步骤之一**
 
@@ -74,13 +74,13 @@
 
 ## 4️⃣ 获取 Commits 数据
 
-**API 调用次数**: 最多 `5` 次（`MAX_COMMITS_TOTAL = 500`，每页 100 条）
+**API 调用次数**: 最多 `2` 次（`MAX_COMMITS_TOTAL = 200`，每页 100 条，已优化，原为 5 次）
 
 **API**: `GET /search/commits?q=author:{username}&sort=author-date&order=desc&per_page=100&page={page}`
 
 **需要特殊 Header**: `Accept: application/vnd.github.cloak-preview+json`
 
-**数据量**: 最多 `500` 个 commits（`MAX_COMMITS_TOTAL`）
+**数据量**: 最多 `200` 个 commits（`MAX_COMMITS_TOTAL`，已优化，原为 500）
 
 **延迟**:
 
@@ -97,7 +97,7 @@
 
 **总耗时**:
 
-- 5 次请求 × (平均 800ms + 200ms 延迟) ≈ **5 秒**
+- 2 次请求 × (平均 800ms + 200ms 延迟) ≈ **2 秒**（已优化，原为 5 秒）
 
 **⚠️ 这是最耗时的步骤之一**
 
@@ -154,9 +154,9 @@
 
 **估算总耗时**:
 
-- 10 次 contents API × (平均 400ms + 200ms 延迟) ≈ **6 秒**
-- 假设每个仓库找到 2 个技术栈文件 × 10 仓库 × (平均 300ms + 100ms 延迟) ≈ **8 秒**
-- **总计约 14 秒**
+- 5 次 contents API × (平均 400ms + 200ms 延迟) ≈ **3 秒**（已优化，原为 6 秒）
+- 假设每个仓库找到 2 个技术栈文件 × 5 仓库 × (平均 300ms + 100ms 延迟) ≈ **4 秒**（已优化，原为 8 秒）
+- **总计约 7 秒**（已优化，原为 14 秒）
 
 **⚠️ 这是最耗时的步骤**
 
@@ -164,25 +164,25 @@
 
 ## 📊 总耗时估算
 
-| 步骤                   | API 调用次数 | 预估耗时   | 说明               |
-| ---------------------- | ------------ | ---------- | ------------------ |
-| 1. 获取仓库列表        | 1            | ~1s        | 必需               |
-| 2. 分类筛选            | 0            | <100ms     | 本地处理           |
-| 3. 获取仓库详情+README | 20           | ~12s       | ⚠️ 耗时较长        |
-| 4. 获取 Commits        | 5            | ~5s        | ⚠️ 耗时较长        |
-| 5. 提取 README         | 0            | <50ms      | 本地处理           |
-| 6. 获取技术栈文件      | 30-40        | ~14s       | ⚠️ 最耗时          |
-| **总计**               | **56-66 次** | **~32 秒** | **超过 28 秒限制** |
+| 步骤                   | API 调用次数 | 预估耗时   | 说明                  |
+| ---------------------- | ------------ | ---------- | --------------------- |
+| 1. 获取仓库列表        | 1            | ~1s        | 必需                  |
+| 2. 分类筛选            | 0            | <100ms     | 本地处理              |
+| 3. 获取仓库详情+README | 10           | ~6s        | ⚠️ 已优化（原为 12s） |
+| 4. 获取 Commits        | 2            | ~2s        | ⚠️ 已优化（原为 5s）  |
+| 5. 提取 README         | 0            | <50ms      | 本地处理              |
+| 6. 获取技术栈文件      | 15-20        | ~7s        | ⚠️ 已优化（原为 14s） |
+| **总计**               | **28-33 次** | **~16 秒** | **✅ 在 28 秒限制内** |
 
 ---
 
-## ⚙️ 当前配置参数
+## ⚙️ 当前配置参数（已优化）
 
 ```typescript
 EXTENDED_FETCH_CONFIG = {
-  maxRecentRepositories: 10, // 最近仓库数
-  maxPopularRepositories: 10, // 热门仓库数
-  maxCommitsTotal: 500, // 最大 commits 数
+  maxRecentRepositories: 5, // 最近仓库数（已优化，原为 10）
+  maxPopularRepositories: 5, // 热门仓库数（已优化，原为 10）
+  maxCommitsTotal: 200, // 最大 commits 数（已优化，原为 500）
   maxTimeStatsRepos: 5, // 时间统计仓库数（已拆分）
   includeReadme: true, // 是否包含 README
   includeTechStackFiles: true, // 是否包含技术栈文件

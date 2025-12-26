@@ -187,10 +187,10 @@ Get extended GitHub data for AI analysis. This includes detailed repository info
   "metadata": {
     "processingTime": 150,
     "dataSize": {
-      "recentRepositories": 10,
-      "popularRepositories": 8,
-      "commits": 500,
-      "readmes": 18,
+      "recentRepositories": 5,
+      "popularRepositories": 5,
+      "commits": 200,
+      "readmes": 10,
       "techStackFiles": 12,
       "timeStats": 5
     }

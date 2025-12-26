@@ -111,12 +111,12 @@ export const SMART_FILTER_CONFIG = {
  * 基于统一的缓存时间配置
  */
 export const EXTENDED_FETCH_CONFIG = {
-  /** 最大最近更新仓库数 */
-  maxRecentRepositories: 10,
-  /** 最大受欢迎仓库数 */
-  maxPopularRepositories: 10,
-  /** 最大commit总数 */
-  maxCommitsTotal: 500,
+  /** 最大最近更新仓库数（优化：减少以提升性能，从 10 降至 5） */
+  maxRecentRepositories: 5,
+  /** 最大受欢迎仓库数（优化：减少以提升性能，从 10 降至 5） */
+  maxPopularRepositories: 5,
+  /** 最大commit总数（优化：减少以提升性能，从 500 降至 200） */
+  maxCommitsTotal: 200,
   /** 最大时间统计仓库数（优化：减少以提升性能） */
   maxTimeStatsRepos: 5,
   /** 是否获取README内容 */

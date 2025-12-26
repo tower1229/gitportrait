@@ -4,7 +4,7 @@
 
 ### 1.1 背景
 
-当前系统每次刷新 GitHub 扩展数据时，会重新获取用户最近 500 条 Commit 记录。这导致：
+当前系统每次刷新 GitHub 扩展数据时，会重新获取用户最近 200 条 Commit 记录（已优化，原为 500 条）。这导致：
 
 - **API 调用浪费**：每次刷新需 5 次 API 调用（100 条/页 × 5 页）
 - **刷新耗时长**：约 5 秒完成 Commit 数据获取
@@ -14,7 +14,7 @@
 
 实现 Commit 数据增量更新机制：
 
-- 首次获取保持现有逻辑（最多 500 条）
+- 首次获取保持现有逻辑（最多 200 条，已优化）
 - 后续刷新仅获取新增 Commits
 - 减少 70% 以上的 API 调用
 
@@ -45,7 +45,7 @@ ALTER TABLE github_extended_datas
 -- {
 --   "lastSyncedSha": "abc123...",     // 最新已同步的 commit SHA
 --   "lastSyncedAt": 1703260000000,    // 上次同步时间戳
---   "totalCount": 500,                 // 当前存储的 commit 总数
+--   "totalCount": 200,                 // 当前存储的 commit 总数（已优化，原为 500）
 --   "syncHistory": [                   // 同步历史（最近 5 次）
 --     { "syncedAt": 1703260000000, "newCommits": 15, "mode": "incremental" }
 --   ]
@@ -477,7 +477,7 @@ describe("Commit Incremental Sync", () => {
     it("should deduplicate by SHA", () => {
       const existing = [{ sha: "a" }, { sha: "b" }];
       const newCommits = [{ sha: "b" }, { sha: "c" }];
-      const merged = mergeCommits(existing, newCommits, 500);
+      const merged = mergeCommits(existing, newCommits, 200);
       expect(merged.map((c) => c.sha)).toEqual(["c", "b", "a"]);
     });
 
@@ -485,8 +485,8 @@ describe("Commit Incremental Sync", () => {
       const commits = Array(600)
         .fill(null)
         .map((_, i) => ({ sha: `sha${i}` }));
-      const merged = mergeCommits(commits, [], 500);
-      expect(merged.length).toBe(500);
+      const merged = mergeCommits(commits, [], 200);
+      expect(merged.length).toBe(200);
     });
   });
 });

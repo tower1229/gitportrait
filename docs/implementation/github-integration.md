@@ -248,11 +248,11 @@ interface GitHubExtendedData {
   username: string; // GitHub username
 
   // Repository Details
-  recentRepositories: RepositoryDetailData[]; // Recently updated repos (max 10)
-  popularRepositories: RepositoryDetailData[]; // Most starred repos (max 10)
+  recentRepositories: RepositoryDetailData[]; // Recently updated repos (max 5)
+  popularRepositories: RepositoryDetailData[]; // Most starred repos (max 5)
 
   // Contribution Details
-  commits: CommitDetailData[]; // Recent commits (max 500)
+  commits: CommitDetailData[]; // Recent commits (max 200)
   readmes: ReadmeDetailData[]; // Repository README contents
   techStackFiles: TechStackFileData[]; // package.json, Cargo.toml, etc.
   timeStats: TimeStatsData[]; // Commit time distribution (optional, fetched separately)

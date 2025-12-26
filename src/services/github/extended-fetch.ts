@@ -663,9 +663,10 @@ export class ExtendedFetchService {
       "bun.lockb": "bun.lockb",
     };
 
+    // 优化：处理数量从 10 降至 5，以提升性能并避免超时
     const reposToProcess = repos
       .filter((repo) => repo && repo.full_name && !repo.archived)
-      .slice(0, 10);
+      .slice(0, 5);
 
     for (const repo of reposToProcess) {
       try {
