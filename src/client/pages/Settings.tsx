@@ -157,58 +157,56 @@ export function Settings() {
       return;
     }
 
-    if (validityData.extendedData.timeStatsValid) {
-      toast.error(t("settings.data.timeStats.alreadyExists"));
-      return;
-    }
-
     try {
       setIsFetchingTimeStats(true);
-      await apiPost("/api/github/extended/time-stats");
 
-      // Poll for completion status
-      const POLL_INTERVAL = 5000; // 5 seconds
-      const MAX_POLL_ATTEMPTS = 10; // 10 times (50 seconds)
-      let pollAttempts = 0;
-      let isComplete = false;
+      // Determine if force update is needed (if time stats already exists)
+      const force = validityData.extendedData.timeStatsValid === true;
 
-      while (pollAttempts < MAX_POLL_ATTEMPTS && !isComplete) {
-        // Wait for poll interval
-        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL));
+      // Call API with force parameter
+      const response = await apiPost<{
+        success: boolean;
+        message: string;
+        data?: {
+          mode: "full" | "incremental" | "skipped";
+          newReposCount: number;
+          totalReposCount: number;
+          skipped?: boolean;
+          skippedReason?: string;
+        };
+      }>("/api/github/extended/time-stats", { force });
 
-        // Get latest status
-        const currentStatus = await apiGet<
-          APIContracts.DataValidity.Response["data"]
-        >("/api/github/data/validity");
-
-        // Check completion status
-        const timeStatsValid = currentStatus?.extendedData?.timeStatsValid;
-
-        if (timeStatsValid === true) {
-          isComplete = true;
-          toast.success(t("settings.data.timeStats.fetchSuccess"));
-          break;
-        }
-
-        pollAttempts++;
+      // Handle response based on update mode
+      if (response.data?.skipped) {
+        // Skipped update
+        toast.success(
+          response.message || t("settings.data.timeStats.skipMessage") || "数据较新，已跳过更新"
+        );
+      } else if (response.data?.mode === "incremental") {
+        // Incremental update
+        toast.success(
+          response.message ||
+            t("settings.data.timeStats.incrementalSuccess") ||
+            `增量更新完成，新增 ${response.data.newReposCount} 个仓库`
+        );
+      } else {
+        // Full update
+        toast.success(
+          response.message || t("settings.data.timeStats.fetchSuccess")
+        );
       }
 
-      // If timeout, show timeout message
-      if (!isComplete && pollAttempts >= MAX_POLL_ATTEMPTS) {
-        console.warn("Time stats polling timeout");
-        toast.error(t("settings.data.timeStats.fetchTimeout"));
-      }
-
-      // Final refresh to update UI
+      // Refresh validity data to update UI
       await mutateValidity();
     } catch (e) {
-      const message = e instanceof Error ? e.message : t("settings.data.timeStats.fetchError");
+      const message =
+        e instanceof Error
+          ? e.message
+          : t("settings.data.timeStats.fetchError");
       // Check for specific error codes
       if (e instanceof Error) {
         if (message.includes("CORE_DATA_REQUIRED")) {
           toast.error(t("settings.data.timeStats.coreDataRequired"));
-        } else if (message.includes("ALREADY_EXISTS")) {
-          toast.error(t("settings.data.timeStats.alreadyExists"));
         } else {
           toast.error(message);
         }
@@ -532,7 +530,6 @@ export function Settings() {
                     </span>
                   </div>
                   {validityData?.extendedData.coreDataValid &&
-                    !validityData?.extendedData.timeStatsValid &&
                     !isFetchingTimeStats && (
                       <button
                         className="btn btn-primary btn-sm mt-3 gap-2"
@@ -546,7 +543,10 @@ export function Settings() {
                         />
                         {isFetchingTimeStats
                           ? t("settings.data.timeStats.fetchingButton")
-                          : t("settings.data.timeStats.fetchButton")}
+                          : validityData?.extendedData.timeStatsValid
+                            ? t("settings.data.timeStats.refetchButton") ||
+                              "重新获取时间统计数据"
+                            : t("settings.data.timeStats.fetchButton")}
                       </button>
                     )}
                 </div>

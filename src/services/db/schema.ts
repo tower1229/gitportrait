@@ -552,6 +552,9 @@ export const githubExtendedDatas = sqliteTable("github_extended_datas", {
   // Commit 增量同步状态（JSON格式存储）
   commitSyncState: text("commit_sync_state"), // Commit 增量同步状态
 
+  // Time Stats 增量同步状态（JSON格式存储）
+  timeStatsSyncState: text("time_stats_sync_state"), // Time Stats 增量同步状态
+
   // 时间戳
   createdAt: integer("created_at")
     .notNull()

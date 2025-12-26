@@ -622,35 +622,36 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
       );
     }
 
-    // 2. Check if time stats already exists and is valid
-    if (status.timeStatsExists && status.timeStatsValid) {
-      return c.json(
-        {
-          success: false,
-          error: "时间统计数据已存在，无需重复获取",
-          code: "ALREADY_EXISTS",
-        },
-        HttpStatus.BAD_REQUEST
-      );
-    }
+    // 2. Parse force parameter from request body
+    const body = await c.req.json().catch(() => ({}));
+    const force = body.force === true;
 
     // 3. Mark as updating
     await extendedService.markAsUpdating(user.id);
 
-    // 4. Use waitUntil to bind background update task
-    const updatePromise = extendedService
-      .updateTimeStatsData(user.id)
-      .catch((error: Error) => {
-        console.error(
-          `[Time Stats API] Time stats update failed for user ${user.id}:`,
-          error
-        );
-      });
-    c.executionCtx.waitUntil(updatePromise);
+    // 4. Execute update and wait for result
+    // For skipped mode, it returns immediately
+    // For incremental/full mode, it may take time but we wait for the result
+    const updateResult = await extendedService.updateTimeStatsData(user.id, {
+      force,
+    });
 
+    // 5. Return update result
     return c.json({
       success: true,
-      message: "时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态",
+      message:
+        updateResult.mode === "skipped"
+          ? "数据较新，已跳过更新"
+          : updateResult.mode === "incremental"
+            ? `增量更新完成，新增 ${updateResult.newReposCount} 个仓库`
+            : "全量更新完成",
+      data: {
+        mode: updateResult.mode,
+        newReposCount: updateResult.newReposCount,
+        totalReposCount: updateResult.totalReposCount,
+        skipped: updateResult.skipped,
+        skippedReason: updateResult.skippedReason,
+      },
     });
   } catch (error) {
     console.error("Error triggering time stats update:", error);

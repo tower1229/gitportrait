@@ -358,6 +358,19 @@ export interface TimeStatsData {
   }>;
 }
 
+/**
+ * 时间统计同步状态
+ * 用于增量更新机制，记录上次同步时间和已同步的仓库列表
+ */
+export interface TimeStatsSyncState {
+  /** 上次同步时间戳（毫秒） */
+  lastSyncedAt: number;
+  /** 已同步的仓库列表（格式：["owner/repo1", "owner/repo2"]） */
+  syncedRepositories: string[];
+  /** 数据版本（默认 "1.0.0"） */
+  version: string;
+}
+
 // ==================== 运行时计算类型定义 ====================
 
 /**
