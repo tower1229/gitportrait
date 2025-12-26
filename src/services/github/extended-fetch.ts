@@ -17,6 +17,9 @@ import type {
   TechStackFileData,
   TechStackFileType,
   TimeStatsData,
+  CommitSyncState,
+  CommitSyncHistoryEntry,
+  IncrementalUpdateResult,
 } from "../../shared/types";
 import {
   API_CACHE_CONFIG,
@@ -165,7 +168,8 @@ export class ExtendedFetchService {
    */
   async fetchExtendedGitHubData(
     username: string,
-    repos: any[]
+    repos: any[],
+    providedCommits?: CommitDetailData[]
   ): Promise<GitHubExtendedData> {
     console.log(
       `🔧 [ExtendedFetch] Starting extended data fetch for ${username}, ${repos.length} repos`
@@ -196,9 +200,16 @@ export class ExtendedFetchService {
       extendedData.recentRepositories = recentRepos;
       extendedData.popularRepositories = popularRepos;
 
-      // 2. Fetch commits via search API
-      console.log(`💾 [ExtendedFetch] Fetching commits via search API`);
-      extendedData.commits = await this.fetchCommitsBySearch(username);
+      // 2. Fetch commits via search API (skip if provided)
+      if (providedCommits !== undefined) {
+        console.log(
+          `💾 [ExtendedFetch] Using provided commits (${providedCommits.length} commits)`
+        );
+        extendedData.commits = providedCommits;
+      } else {
+        console.log(`💾 [ExtendedFetch] Fetching commits via search API`);
+        extendedData.commits = await this.fetchCommitsBySearch(username);
+      }
 
       // 3. Extract README info
       if (DATA_FETCH_CONSTANTS.INCLUDE_README) {
@@ -462,6 +473,347 @@ export class ExtendedFetchService {
     }
 
     return commits.slice(0, DATA_FETCH_CONSTANTS.MAX_COMMITS_TOTAL);
+  }
+
+  // ==================== Incremental Commit Sync ====================
+
+  /**
+   * Check if full sync should be performed
+   * @param syncState Current sync state (null means first sync)
+   * @returns true if full sync should be performed, false for incremental
+   */
+  private shouldPerformFullSync(syncState: CommitSyncState | null): boolean {
+    // No sync state means first sync
+    if (!syncState) {
+      return true;
+    }
+
+    // Check if sync state is valid
+    if (!syncState.lastSyncedSha || !syncState.lastSyncedAt) {
+      console.warn(
+        "⚠️ Invalid sync state, performing full sync",
+        syncState
+      );
+      return true;
+    }
+
+    // Check if more than 30 days since last sync
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    if (syncState.lastSyncedAt < thirtyDaysAgo) {
+      console.log(
+        `🔄 Last sync was ${Math.floor(
+          (Date.now() - syncState.lastSyncedAt) / (24 * 60 * 60 * 1000)
+        )} days ago, performing full sync`
+      );
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Fetch new commits incrementally until hitting lastSyncedSha
+   * @param username GitHub username
+   * @param lastSyncedSha SHA of the last synced commit
+   * @returns New commits and whether lastSyncedSha was hit
+   */
+  private async fetchNewCommits(
+    username: string,
+    lastSyncedSha: string
+  ): Promise<{ newCommits: CommitDetailData[]; hitLastSynced: boolean }> {
+    const newCommits: CommitDetailData[] = [];
+    const perPage = 100;
+    const maxIncrementalCommits = 300; // Limit incremental fetch to 300 commits
+    let hitLastSynced = false;
+
+    for (let page = 1; page <= 10 && newCommits.length < maxIncrementalCommits; page++) {
+      try {
+        if (page > 1) {
+          await this.smartDelay(DATA_FETCH_CONSTANTS.REQUEST_DELAY_MS * 2);
+        }
+
+        const searchUrl = `https://api.github.com/search/commits?q=author:${username}&sort=author-date&order=desc&per_page=${perPage}&page=${page}`;
+
+        const response = await this.fetchWithAuth(searchUrl, {
+          headers: {
+            Accept: "application/vnd.github.cloak-preview+json",
+          },
+        });
+
+        if (!response.ok) {
+          console.warn(
+            `⚠️ Failed to fetch commits page ${page}: ${response.status}`
+          );
+          break;
+        }
+
+        const searchData = (await response.json()) as {
+          total_count: number;
+          items: Array<{
+            sha: string;
+            commit: {
+              message: string;
+              author: { name: string; email: string; date: string };
+              committer: { name: string; email: string; date: string };
+            };
+            repository: { full_name: string };
+          }>;
+        };
+
+        if (!searchData.items || !searchData.items.length) {
+          break;
+        }
+
+        for (const item of searchData.items) {
+          // If we hit the lastSyncedSha, stop fetching
+          if (item.sha === lastSyncedSha) {
+            hitLastSynced = true;
+            console.log(
+              `✅ Hit lastSyncedSha ${lastSyncedSha} at page ${page}, found ${newCommits.length} new commits`
+            );
+            break;
+          }
+
+          newCommits.push({
+            sha: item.sha,
+            message: item.commit.message,
+            author: {
+              name: item.commit.author.name,
+              email: item.commit.author.email,
+              date: item.commit.author.date,
+            },
+            committer: {
+              name: item.commit.committer.name,
+              email: item.commit.committer.email,
+              date: item.commit.committer.date,
+            },
+            repository: item.repository.full_name,
+          });
+        }
+
+        // If we hit lastSyncedSha, stop fetching more pages
+        if (hitLastSynced) {
+          break;
+        }
+
+        // If we've fetched maxIncrementalCommits, stop (will trigger full sync)
+        if (newCommits.length >= maxIncrementalCommits) {
+          console.warn(
+            `⚠️ Fetched ${newCommits.length} new commits (limit: ${maxIncrementalCommits}), will trigger full sync`
+          );
+          break;
+        }
+
+        // If this page has fewer items than perPage, we've reached the end
+        if (searchData.items.length < perPage) {
+          break;
+        }
+      } catch (error) {
+        console.error(`❌ Error fetching commits page ${page}:`, error);
+        break;
+      }
+    }
+
+    return { newCommits, hitLastSynced };
+  }
+
+  /**
+   * Merge existing and new commits, deduplicate by SHA, sort by date, and keep latest 200
+   * @param existingCommits Existing commits from database
+   * @param newCommits New commits from API
+   * @returns Merged and deduplicated commits (max 200)
+   */
+  private mergeCommits(
+    existingCommits: CommitDetailData[],
+    newCommits: CommitDetailData[]
+  ): CommitDetailData[] {
+    // Use Map for O(1) lookup and deduplication by SHA
+    const commitsMap = new Map<string, CommitDetailData>();
+
+    // Add existing commits first
+    for (const commit of existingCommits) {
+      commitsMap.set(commit.sha, commit);
+    }
+
+    // Add new commits (will overwrite existing if SHA matches, keeping new data)
+    for (const commit of newCommits) {
+      commitsMap.set(commit.sha, commit);
+    }
+
+    // Convert to array and sort by author.date (descending)
+    const mergedCommits = Array.from(commitsMap.values()).sort((a, b) => {
+      const dateA = new Date(a.author.date).getTime();
+      const dateB = new Date(b.author.date).getTime();
+      return dateB - dateA; // Descending order (newest first)
+    });
+
+    // Keep only the latest MAX_COMMITS_TOTAL commits
+    return mergedCommits.slice(0, DATA_FETCH_CONSTANTS.MAX_COMMITS_TOTAL);
+  }
+
+  /**
+   * Update sync history, keeping only the last 5 entries
+   * @param syncHistory Current sync history
+   * @param newEntry New sync history entry
+   * @returns Updated sync history (max 5 entries)
+   */
+  private updateSyncHistory(
+    syncHistory: CommitSyncHistoryEntry[],
+    newEntry: CommitSyncHistoryEntry
+  ): CommitSyncHistoryEntry[] {
+    const updated = [...syncHistory, newEntry];
+    // Keep only the last 5 entries
+    return updated.slice(-5);
+  }
+
+  /**
+   * Fetch commits incrementally or perform full sync
+   * @param username GitHub username
+   * @param syncState Current sync state (null means first sync)
+   * @param existingCommits Existing commits from database (for merging)
+   * @returns Commits, new sync state, and update result
+   */
+  async fetchCommitsIncremental(
+    username: string,
+    syncState: CommitSyncState | null,
+    existingCommits: CommitDetailData[] = []
+  ): Promise<{
+    commits: CommitDetailData[];
+    newSyncState: CommitSyncState;
+    updateResult: IncrementalUpdateResult;
+  }> {
+    const startTime = Date.now();
+
+    try {
+      // Check if full sync should be performed
+      const shouldFullSync = this.shouldPerformFullSync(syncState);
+
+      if (shouldFullSync) {
+        // Perform full sync
+        console.log(`🔄 [IncrementalSync] Performing full sync for ${username}`);
+        const commits = await this.fetchCommitsBySearch(username);
+
+        const newSyncState: CommitSyncState = {
+          lastSyncedSha: commits.length > 0 ? commits[0].sha : "",
+          lastSyncedAt: Date.now(),
+          totalCount: commits.length,
+          syncHistory: this.updateSyncHistory(
+            syncState?.syncHistory || [],
+            {
+              syncedAt: Date.now(),
+              newCommits: commits.length,
+              mode: "full",
+            }
+          ),
+        };
+
+        const processingTime = Date.now() - startTime;
+
+        return {
+          commits,
+          newSyncState,
+          updateResult: {
+            success: true,
+            mode: "full",
+            newCommitsCount: commits.length,
+            totalCommitsCount: commits.length,
+            processingTime,
+          },
+        };
+      }
+
+      // Perform incremental sync
+      console.log(
+        `🔄 [IncrementalSync] Performing incremental sync for ${username}, lastSyncedSha: ${syncState.lastSyncedSha}`
+      );
+
+      const { newCommits, hitLastSynced } = await this.fetchNewCommits(
+        username,
+        syncState.lastSyncedSha
+      );
+
+      // If we didn't hit lastSyncedSha and fetched too many commits, trigger full sync
+      if (!hitLastSynced && newCommits.length >= 300) {
+        console.warn(
+          `⚠️ [IncrementalSync] Fetched ${newCommits.length} commits without hitting lastSyncedSha, triggering full sync`
+        );
+        return this.fetchCommitsIncremental(username, null, existingCommits);
+      }
+
+      // If we didn't hit lastSyncedSha (and didn't fetch too many), it might be a force push
+      // In this case, we should still merge what we have, but log a warning
+      if (!hitLastSynced) {
+        console.warn(
+          `⚠️ [IncrementalSync] Did not hit lastSyncedSha ${syncState.lastSyncedSha}, possible force push. Merging ${newCommits.length} new commits.`
+        );
+      }
+
+      // Merge existing and new commits
+      const mergedCommits = this.mergeCommits(existingCommits, newCommits);
+
+      const newSyncState: CommitSyncState = {
+        lastSyncedSha:
+          mergedCommits.length > 0 ? mergedCommits[0].sha : syncState.lastSyncedSha,
+        lastSyncedAt: Date.now(),
+        totalCount: mergedCommits.length,
+        syncHistory: this.updateSyncHistory(syncState.syncHistory, {
+          syncedAt: Date.now(),
+          newCommits: newCommits.length,
+          mode: "incremental",
+          ...(hitLastSynced ? {} : { error: "lastSyncedSha not found" }),
+        }),
+      };
+
+      const processingTime = Date.now() - startTime;
+
+      return {
+        commits: mergedCommits,
+        newSyncState,
+        updateResult: {
+          success: true,
+          mode: "incremental",
+          newCommitsCount: newCommits.length,
+          totalCommitsCount: mergedCommits.length,
+          processingTime,
+          hitLastSynced,
+        },
+      };
+    } catch (error) {
+      const processingTime = Date.now() - startTime;
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+
+      console.error(
+        `❌ [IncrementalSync] Error fetching commits for ${username}:`,
+        error
+      );
+
+      // Return existing commits and update sync history with error
+      const newSyncState: CommitSyncState = {
+        lastSyncedSha: syncState?.lastSyncedSha || "",
+        lastSyncedAt: syncState?.lastSyncedAt || Date.now(),
+        totalCount: existingCommits.length,
+        syncHistory: this.updateSyncHistory(syncState?.syncHistory || [], {
+          syncedAt: Date.now(),
+          newCommits: 0,
+          mode: syncState ? "incremental" : "full",
+          error: errorMessage,
+        }),
+      };
+
+      return {
+        commits: existingCommits,
+        newSyncState,
+        updateResult: {
+          success: false,
+          mode: syncState ? "incremental" : "full",
+          newCommitsCount: 0,
+          totalCommitsCount: existingCommits.length,
+          processingTime,
+          error: errorMessage,
+        },
+      };
+    }
   }
 
   /**

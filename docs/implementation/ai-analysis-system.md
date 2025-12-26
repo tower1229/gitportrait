@@ -59,9 +59,76 @@ flowchart TB
 
 ---
 
-## 2. 数据库设计
+## 2. 核心服务架构
 
-### 2.1 `ai_analyses` 表结构
+### 2.1 服务依赖关系
+
+AI 分析系统依赖以下核心服务：
+
+```
+AnalysisService
+├── AnalysisOrchestrator (Pipeline 协调器)
+│   ├── PortraitAnalyzerModule (12项分析)
+│   ├── PortraitDeepAnalysisModule (Insight + Gaze)
+│   └── PortraitWriterModule (Writer)
+├── AnalysisQuotaService (配额管理)
+├── DataVersionService (数据版本管理)
+├── RepositoryArchitectureService (仓库架构分析)
+├── AnalysisCacheService (分析结果缓存)
+└── AnalysisComputationService (分析计算服务)
+    ├── AnalysisCacheService
+    ├── RepositoryArchitectureService
+    └── DataVersionService
+```
+
+### 2.2 仓库架构分析服务
+
+**服务位置**：`src/services/github/architecture/`
+
+**核心服务**：
+
+1. **RepositoryArchitectureService** (`repository-analysis-service.ts`)
+   - 功能：分析单个或多个仓库的架构信号
+   - 输入：`Map<repository, TechStackFileData[]>`
+   - 输出：`Map<repository, RuleEngineResult>`
+   - 实现：集成文件解析器和规则引擎，支持并行批量分析
+
+2. **AnalysisComputationService** (`analysis-computation-service.ts`)
+   - 功能：基于仓库架构分析结果计算 `project_type` 和 `tech_stack_list`
+   - `getProjectType()`: 运行时计算，不缓存（纯算法，成本低）
+   - `getTechStack()`: 运行时计算 + KV 缓存（7天 TTL）
+   - 依赖：`AnalysisCacheService`、`RepositoryArchitectureService`、`DataVersionService`
+
+3. **AnalysisCacheService** (`analysis-cache-service.ts`)
+   - 功能：缓存分析结果（仅缓存 `tech_stack_list`）
+   - 缓存键格式：`analysis_result:{userId}:{extendedDataVersion}`
+   - 版本检查：检查 `extendedDataVersion`、`analysisVersion`、`taxonomyVersion`
+   - TTL：7 天
+
+**在 Analyzer 阶段的使用**：
+
+```typescript
+// 在 PortraitAnalyzerModule 中
+if (this.computationService && extendedData.techStackFiles.length > 0) {
+  // 1. 按仓库分组技术栈文件
+  const repoFilesMap = new Map<string, TechStackFileData[]>();
+
+  // 2. 批量分析仓库架构
+  const repositoryResults = await this.repositoryService.analyzeRepositories(repoFilesMap);
+
+  // 3. 计算 project_type 和 tech_stack_list
+  const projectType = await this.computationService.getProjectType(userId, repositoryResults);
+  const techStack = await this.computationService.getTechStack(userId, repositoryResults);
+}
+```
+
+**详细技术方案**：参见 `docs/implementation/repository-architecture-analysis.md`
+
+---
+
+## 3. 数据库设计
+
+### 3.1 `ai_analyses` 表结构
 
 **表名**：`ai_analyses`
 
@@ -87,9 +154,11 @@ flowchart TB
 - `idx_analyses_user_status` - `(user_id, status)`
 - `idx_analyses_user_created` - `(user_id, created_at DESC)`
 
+**注意**：分析结果中的 `project_type` 和 `tech_stack_list` 不再存储到数据库，改为运行时计算（参见 2.2 节）。
+
 ---
 
-## 3. Pipeline 模块设计
+## 4. Pipeline 模块设计
 
 ### 3.1 目录结构
 
@@ -153,7 +222,7 @@ src/services/ai-analysis/
 
 ---
 
-## 4. API 接口
+## 5. API 接口
 
 ### 4.1 端点列表
 
@@ -240,7 +309,7 @@ src/services/ai-analysis/
 
 ---
 
-## 5. 前端组件
+## 6. 前端组件
 
 ### 5.1 组件结构
 
@@ -284,7 +353,7 @@ src/client/components/ai-analysis/
 
 ---
 
-## 6. Hook 设计
+## 7. Hook 设计
 
 ### 6.1 use-ai-analysis.ts
 
@@ -314,7 +383,7 @@ export function useTriggerAnalysis() {
 
 ---
 
-## 7. 配额管理
+## 8. 配额管理
 
 ### 7.1 配额规则
 
@@ -336,7 +405,7 @@ export function useTriggerAnalysis() {
 
 ---
 
-## 8. 数据版本提示
+## 9. 数据版本提示
 
 ### 8.1 功能概述
 
@@ -356,7 +425,7 @@ export function useTriggerAnalysis() {
 
 ---
 
-## 9. 状态流转
+## 10. 状态流转
 
 ### 9.1 分析状态流转
 
@@ -381,7 +450,7 @@ export function useTriggerAnalysis() {
 
 ---
 
-## 10. 错误处理
+## 11. 错误处理
 
 ### 10.1 错误类型
 
@@ -404,7 +473,7 @@ export function useTriggerAnalysis() {
 
 ---
 
-## 11. 性能指标
+## 12. 性能指标
 
 ### 11.1 预期性能
 
@@ -427,7 +496,7 @@ export function useTriggerAnalysis() {
 
 ---
 
-## 12. 与 AI 画像模块的关系
+## 13. 与 AI 画像模块的关系
 
 ### 12.1 依赖关系
 
@@ -441,11 +510,12 @@ export function useTriggerAnalysis() {
 
 ---
 
-## 13. 版本历史
+## 14. 版本历史
 
 | 版本          | 日期       | 变更内容                           |
 | ------------- | ---------- | ---------------------------------- |
 | analysis_v1   | 2025-01-15 | 从 AI Portrait 模块拆分，独立模块  |
+| analysis_v1.1 | 2025-01-XX | 集成仓库架构分析服务，支持运行时计算 project_type 和 tech_stack_list |
 
 ---
 

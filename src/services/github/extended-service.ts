@@ -38,6 +38,8 @@ import type {
   ExtendedDataStatus,
   TimeStatsData,
   RepositoryDetailData,
+  CommitSyncState,
+  CommitDetailData,
 } from "../../shared/types";
 
 // ==================== Serialization Utils ====================
@@ -341,10 +343,12 @@ export class GitHubExtendedService {
   /**
    * Save extended data to database
    * Preserves existing timeStatsData and timeStatsCount when updating core data
+   * @param commitSyncState Optional commit sync state to save
    */
   private async saveExtendedData(
     userId: string,
-    extendedData: GitHubExtendedData
+    extendedData: GitHubExtendedData,
+    commitSyncState?: CommitSyncState
   ): Promise<void> {
     const now = Date.now();
     const expiresAt = calculateExpirationTimestamp(now);
@@ -379,6 +383,9 @@ export class GitHubExtendedService {
       commitsCount: extendedData.commits.length,
       readmesCount: extendedData.readmes.length,
       techStackFilesCount: extendedData.techStackFiles.length,
+      commitSyncState: commitSyncState
+        ? JSON.stringify(commitSyncState)
+        : null,
       updatedAt: now,
     };
 
@@ -527,16 +534,58 @@ export class GitHubExtendedService {
       const repos = (await reposResponse.json()) as any[];
       console.log(`📦 [ExtendedService] Found ${repos.length} repositories`);
 
-      // Step 3: Fetch extended data (with timeout protection)
+      // Step 3: Get existing commit sync state and commits for incremental update
+      const existingRecord = await this.db
+        .select()
+        .from(githubExtendedDatas)
+        .where(eq(githubExtendedDatas.userId, userId))
+        .get();
+
+      let syncState: CommitSyncState | null = null;
+      let existingCommits: CommitDetailData[] = [];
+
+      if (existingRecord?.commitSyncState) {
+        try {
+          syncState = JSON.parse(existingRecord.commitSyncState) as CommitSyncState;
+          // Parse existing commits from database
+          if (existingRecord.commitsData) {
+            existingCommits = JSON.parse(existingRecord.commitsData) as CommitDetailData[];
+          }
+        } catch (error) {
+          console.warn(
+            `⚠️ [ExtendedService] Failed to parse commit sync state for ${userId}:`,
+            error
+          );
+          syncState = null;
+        }
+      }
+
+      // Step 4: Fetch commits incrementally
+      console.log(
+        `🔄 [ExtendedService] Fetching commits incrementally for ${user.username}`
+      );
+      const commitsResult = await this.fetchService.fetchCommitsIncremental(
+        user.username,
+        syncState,
+        existingCommits
+      );
+
+      console.log(
+        `✅ [ExtendedService] Commits fetched: mode=${commitsResult.updateResult.mode}, new=${commitsResult.updateResult.newCommitsCount}, total=${commitsResult.updateResult.totalCommitsCount}`
+      );
+
+      // Step 5: Fetch extended data (with timeout protection)
+      // Pass commits from incremental update to avoid duplicate API calls
       const fetchPromise = this.fetchService.fetchExtendedGitHubData(
         user.username,
-        repos
+        repos,
+        commitsResult.commits
       );
 
       const extendedData = await Promise.race([fetchPromise, timeoutPromise]);
 
-      // Step 4: Save to database
-      await this.saveExtendedData(userId, extendedData);
+      // Step 6: Save to database with commit sync state
+      await this.saveExtendedData(userId, extendedData, commitsResult.newSyncState);
 
       // Step 5: Update cache async
       this.updateCacheAsync(userId, extendedData);

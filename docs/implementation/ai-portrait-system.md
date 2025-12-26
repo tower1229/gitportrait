@@ -239,14 +239,14 @@ src/services/portrait/ # 画像生成服务（已存在）
 **图片生成状态流转**（v3.2 两阶段异步拆分，v3.4 超时检测优化）：
 
 ```
-
 [not_generated] → [触发生成] → [generating_prompt] → [ready_prompt] → [generating_image] → [uploading] → [done]
-↓                                                                     ↓
-[failed]                                                          [超时检测]
-                                                                     ↓
-                                                                [failed (超时)]
+↓                                    ↓                                                      ↓
+[failed]                        [failed]                                              [超时检测]
+                                                                                          ↓
+                                                                                    [failed (超时)]
+```
 
-````
+**注意**：`ready_prompt` 为遗留状态，保留以保持向后兼容。新实现中，prompt 生成完成后直接进入 `generating_image` 状态。
 
 **状态说明**：
 
@@ -254,11 +254,13 @@ src/services/portrait/ # 画像生成服务（已存在）
 | ----------------- | --------------------------------------- | ---------------------------- |
 | not_generated     | 未生成                                  | 显示生成按钮和说明           |
 | generating_prompt | 正在生成 Prompt（阶段1，独立 waitUntil） | 步骤指示器高亮 Prompt 步骤   |
-| ready_prompt      | Prompt 生成完成，等待图片生成（中间状态） | 前端自动触发阶段2            |
+| ready_prompt      | Prompt 生成完成，等待图片生成（中间状态，遗留状态） | 前端自动触发阶段2            |
 | generating_image  | 正在生成图片（阶段2，独立 waitUntil）    | 步骤指示器高亮 Image 步骤    |
 | uploading         | 正在上传到 R2                           | 步骤指示器显示上传进度       |
 | done              | 已完成                                  | 显示生成的图片和相关操作按钮 |
 | failed            | 失败                                    | 显示错误信息和重试按钮       |
+
+**注意**：`ready_prompt` 为遗留状态，保留以保持向后兼容。新实现中，prompt 生成完成后直接进入 `generating_image` 状态。
 
 **重要设计（v3.2）**：
 

@@ -201,6 +201,56 @@ export interface CommitDetailData {
   changedFiles?: number;
 }
 
+// ==================== Commit 增量同步类型 ====================
+
+/**
+ * Commit 增量同步状态
+ */
+export interface CommitSyncState {
+  /** 最新已同步的 commit SHA */
+  lastSyncedSha: string;
+  /** 上次同步时间戳 */
+  lastSyncedAt: number;
+  /** 当前存储的 commit 总数 */
+  totalCount: number;
+  /** 同步历史记录（最近 5 次） */
+  syncHistory: CommitSyncHistoryEntry[];
+}
+
+/**
+ * 同步历史记录条目
+ */
+export interface CommitSyncHistoryEntry {
+  /** 同步时间戳 */
+  syncedAt: number;
+  /** 新增 Commits 数量 */
+  newCommits: number;
+  /** 同步模式 */
+  mode: "full" | "incremental";
+  /** 错误信息（如果有） */
+  error?: string;
+}
+
+/**
+ * 增量更新结果
+ */
+export interface IncrementalUpdateResult {
+  /** 是否成功 */
+  success: boolean;
+  /** 更新模式 */
+  mode: "full" | "incremental" | "skip";
+  /** 新增 Commits 数量 */
+  newCommitsCount: number;
+  /** 总 Commits 数量 */
+  totalCommitsCount: number;
+  /** 处理时间（毫秒） */
+  processingTime: number;
+  /** 是否遇到 lastSyncedSha */
+  hitLastSynced?: boolean;
+  /** 错误信息（如果有） */
+  error?: string;
+}
+
 // ==================== README详细信息 ====================
 
 export interface ReadmeDetailData {

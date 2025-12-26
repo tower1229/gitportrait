@@ -79,12 +79,20 @@ Both modules share the same **Multi-Provider AI Client** infrastructure but oper
 │              │                      │  │              │                    │
 │              ▼                      │  │              │                    │
 │  ┌──────────────────────────────┐ │  │  ┌──────────────────────────────┐ │
-│  │  ai_analyses table            │ │  │  │  ai_portraits table          │ │
-│  │  - analyzer_output            │ │  │  │  - analysis_id (FK)          │ │
-│  │  - insight_text               │ │  │  │  - image_prompt              │ │
-│  │  - portrait_text              │ │  │  │  - image_url                 │ │
-│  │  - writer_text                │ │  │  │  - status (image only)      │ │
-│  │  - final_text                 │ │  │  └──────────────────────────────┘ │
+│  │  Repository Architecture      │ │  │  │  ai_portraits table          │ │
+│  │  - RepositoryAnalysisService  │ │  │  │  - analysis_id (FK)          │ │
+│  │  - AnalysisComputationService │ │  │  │  - image_prompt              │ │
+│  │  - AnalysisCacheService       │ │  │  │  - image_url                 │ │
+│  └──────────────────────────────┘ │  │  │  - status (image only)      │ │
+│              │                      │  │  └──────────────────────────────┘ │
+│              ▼                      │  │                                    │
+│  ┌──────────────────────────────┐ │  │                                    │
+│  │  ai_analyses table            │ │  │                                    │
+│  │  - analyzer_output            │ │  │                                    │
+│  │  - insight_text               │ │  │                                    │
+│  │  - portrait_text              │ │  │                                    │
+│  │  - writer_text                │ │  │                                    │
+│  │  - final_text                 │ │  │                                    │
 │  └──────────────────────────────┘ │  │                                    │
 └──────────────────────────────────┘  └──────────────────────────────────┘
                     │                           │
@@ -1020,6 +1028,12 @@ src/services/
 │   │   ├── gaze.ts
 │   │   └── writer.ts
 │   └── index.ts
+├── github/architecture/            # Repository Architecture Analysis (NEW)
+│   ├── repository-analysis-service.ts  # Repository analysis service
+│   ├── analysis-computation-service.ts # Analysis computation service
+│   ├── analysis-cache-service.ts      # Analysis cache service
+│   ├── rule-engine.ts                 # Architecture rule engine
+│   └── tech-stack-parser.ts            # Tech stack file parser
 ├── ai-portrait/                    # AI Portrait Module (REFACTORED)
 │   ├── portrait-service.ts         # Main service (analysis logic removed)
 │   └── index.ts
