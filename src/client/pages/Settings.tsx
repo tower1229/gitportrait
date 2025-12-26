@@ -29,6 +29,7 @@ import {
   EyeOff,
   AlertCircle,
   CheckCircle2,
+  Check,
 } from "lucide-react";
 
 interface DataUpdateHistory {
@@ -512,51 +513,54 @@ export function Settings() {
 
               <div className="space-y-6">
                 {/* Time Stats Data Card */}
-                <div className="p-4 bg-base-100 rounded-lg border border-base-content/10">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <p className="font-medium">
-                          {t("settings.data.timeStats.title")}
-                        </p>
-                        <span
-                          className={`badge badge-sm ${validityData?.extendedData.timeStatsValid
-                              ? "badge-success"
-                              : isFetchingTimeStats
-                                ? "badge-info"
-                                : "badge-warning"
-                            }`}
-                        >
-                          {validityData?.extendedData.timeStatsValid
-                            ? t("settings.data.timeStats.statusObtained")
-                            : isFetchingTimeStats
-                              ? t("settings.data.timeStats.statusFetching")
-                              : t("settings.data.timeStats.statusNotObtained")}
-                        </span>
+                {(() => {
+                  const canShowButton = coreDataValid || validityData?.extendedData.coreDataValid;
+                  const isTimeStatsValid = validityData?.extendedData.timeStatsValid;
+
+                  // Button state logic
+                  const buttonClass = isFetchingTimeStats
+                    ? "btn-primary"
+                    : isTimeStatsValid
+                      ? "btn-outline"
+                      : "btn-primary";
+                  const ButtonIcon = isFetchingTimeStats
+                    ? RefreshCw
+                    : isTimeStatsValid
+                      ? Check
+                      : RefreshCw;
+                  const buttonText = isFetchingTimeStats
+                    ? "Fetching..."
+                    : isTimeStatsValid
+                      ? "Refresh"
+                      : "Fetch";
+
+                  return (
+                    <div className="p-4 bg-base-100 rounded-lg border border-base-content/10">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                        <div className="flex-1">
+                          <p className="font-medium mb-1">
+                            {t("settings.data.timeStats.title")}
+                          </p>
+                          <p className="text-sm text-base-content/70">
+                            {t("settings.data.timeStats.description")}
+                          </p>
+                        </div>
+                        {canShowButton && (
+                          <button
+                            className={`btn ${buttonClass} btn-sm gap-2`}
+                            onClick={handleFetchTimeStats}
+                            disabled={isFetchingTimeStats}
+                          >
+                            <ButtonIcon
+                              className={`w-4 h-4 ${isFetchingTimeStats ? "animate-spin" : ""}`}
+                            />
+                            {buttonText}
+                          </button>
+                        )}
                       </div>
-                      <p className="text-sm text-base-content/70">
-                        {t("settings.data.timeStats.description")}
-                      </p>
                     </div>
-                    {(coreDataValid || validityData?.extendedData.coreDataValid) ? (
-                      <button
-                        className="btn btn-primary btn-sm gap-2"
-                        onClick={handleFetchTimeStats}
-                        disabled={isFetchingTimeStats}
-                      >
-                        <RefreshCw
-                          className={`w-4 h-4 ${isFetchingTimeStats ? "animate-spin" : ""
-                            }`}
-                        />
-                        {isFetchingTimeStats
-                          ? t("settings.data.timeStats.fetchingButton")
-                          : validityData?.extendedData.timeStatsValid
-                            ? t("settings.data.timeStats.refetchButton")
-                            : t("settings.data.timeStats.fetchButton")}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
+                  );
+                })()}
 
                 <div className="divider my-2"></div>
               </div>
