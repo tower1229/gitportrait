@@ -78,6 +78,32 @@ export const API_CACHE_CONFIG = {
   VALIDITY_HOURS: GITHUB_EXTENDED_CACHE_DURATION.HOURS,
 } as const;
 
+/**
+ * 智能仓库筛选配置
+ * 用于多维度智能评分模型的配置参数
+ */
+export const SMART_FILTER_CONFIG = {
+  /** 是否启用智能筛选 */
+  enabled: true,
+  /** 评分权重配置 */
+  weights: {
+    /** 热度权重（25%） */
+    popularity: 0.25,
+    /** 活跃度权重（25%） */
+    activity: 0.25,
+    /** 完整度权重（25%） */
+    completeness: 0.25,
+    /** 代码质量权重（15%） */
+    codeQuality: 0.15,
+    /** 相关性权重（10%） */
+    relevance: 0.1,
+  },
+  /** 活跃度衰减系数（每天衰减0.1分） */
+  activityDecayPerDay: 0.1,
+  /** 描述最小长度（字符数） */
+  minDescriptionLength: 10,
+} as const;
+
 // ==================== 获取配置 ====================
 
 /**
@@ -167,3 +193,8 @@ export type KVExtendedCacheConfig = typeof KV_EXTENDED_CACHE_CONFIG;
  * API缓存配置类型
  */
 export type APICacheConfig = typeof API_CACHE_CONFIG;
+
+/**
+ * 智能筛选配置类型
+ */
+export type SmartFilterConfig = typeof SMART_FILTER_CONFIG;

@@ -215,7 +215,27 @@
 | ---------------- | --------------------------------------------------- | -------------------------------------- | ------------------------------------ |
 | 获取时间统计数据 | 按钮显示 loading spinner，"获取中..."文案，按钮禁用 | Toast 成功提示，状态标签更新为"已获取" | Toast 错误提示，状态保持不变，可重试 |
 
-### 6.4 UI 布局说明
+### 6.4 前端错误处理
+
+**错误处理场景：**
+
+| 错误场景           | 错误码               | 前端处理                                                             |
+| ------------------ | -------------------- | -------------------------------------------------------------------- |
+| 核心数据不存在     | `CORE_DATA_REQUIRED` | 显示错误提示："核心扩展数据是必需的，请先获取核心扩展数据"，按钮禁用 |
+| 时间统计数据已存在 | `ALREADY_EXISTS`     | 显示提示："时间统计数据已存在，无需重复获取"，按钮隐藏或禁用         |
+| 获取超时           | 无（轮询超时）       | 显示超时提示："获取超时，请稍后重试"，提供重试按钮                   |
+| 服务器错误         | 500                  | 显示错误提示："获取失败，请稍后重试"，提供重试按钮                   |
+| 网络错误           | 网络异常             | 显示错误提示："网络错误，请检查网络连接后重试"，提供重试按钮         |
+| 未登录             | 401                  | 显示错误提示："请先登录"，跳转到登录页面                             |
+
+**错误提示规范：**
+
+- 使用 Toast 组件显示错误提示
+- 错误提示文案清晰，说明具体原因和解决建议
+- 可重试的错误场景提供重试按钮
+- 不可重试的错误场景（如 `CORE_DATA_REQUIRED`）提供引导操作（如"去获取核心数据"）
+
+### 6.5 UI 布局说明
 
 在 Settings 页面的"数据管理"部分，添加两个独立的卡片：
 
@@ -274,6 +294,16 @@
 - 该接口异步执行，使用 `waitUntil` 绑定后台任务
 - 前端需要通过轮询 `/api/github/data/validity` 检查完成状态（轮询 `extendedData.updateStatus` 和 `extendedData.timeStatsValid`）
 - 任务超时时间为 30 秒（实际使用 28 秒，留 2 秒缓冲）
+
+**前端轮询策略：**
+
+- **轮询间隔**：5 秒
+- **最大轮询次数**：10 次（即最多轮询 50 秒）
+- **停止条件**：
+  - `extendedData.timeStatsValid === true`：停止轮询，显示成功
+  - `extendedData.updateStatus === "failed"`：停止轮询，显示失败
+  - 达到最大轮询次数：停止轮询，显示超时提示
+- **实现方式**：使用 `useEffect` + `setInterval` 或自定义 hook
 
 **实现细节**：
 
@@ -498,6 +528,7 @@ async fetchTimeStatsData(userId: string): Promise<TimeStatsData[]> {
 
   // 3. 转换为 fetchTimeStats 需要的 repos 格式
   // fetchTimeStats 使用 full_name 构建 API URL，pushed_at 用于排序
+  // 注意：无需过滤 archived 仓库，与现有 fetchTimeStats 逻辑保持一致
   const repos = recentRepos.map((repo) => ({
     full_name: repo.fullName,
     pushed_at: repo.pushedAt, // RepositoryDetailData 中包含此字段
@@ -773,9 +804,11 @@ private isFieldValid(fieldValue: string | null): boolean {
 
 ### 9.4 类型定义更新
 
-#### 9.4.1 `ExtendedDataStatusInfo` 接口更新
+#### 9.4.1 需要更新的类型定义文件清单
 
-需要在 `src/shared/types/core/github.ts` 中更新 `ExtendedDataStatusInfo` 接口：
+**文件 1：`src/shared/types/core/github.ts`**
+
+需要更新 `ExtendedDataStatusInfo` 接口，新增三个字段：
 
 ```typescript
 export interface ExtendedDataStatusInfo {
@@ -804,11 +837,60 @@ export interface ExtendedDataStatusInfo {
 }
 ```
 
-#### 9.4.2 API 响应类型更新
+**文件 2：`src/shared/types/api/contracts.ts`**
 
-`GET /api/github/data/validity` 的响应类型需要在 `extendedData` 对象中添加新字段（见 7.1 节 API 规范）。
+需要更新 `APIContracts.DataValidity.Response` 接口中的 `extendedData` 字段，新增三个字段：
 
-**类型位置**：需要在 `src/shared/types/core/github.ts` 或 API 合约类型定义中添加对应的类型定义。
+```typescript
+export namespace DataValidity {
+  export interface Response {
+    success: true;
+    data: {
+      basicData: {
+        exists: boolean;
+        valid: boolean;
+        updateStatus?: string;
+        issues?: string[];
+      };
+      extendedData: {
+        exists: boolean;
+        valid: boolean;
+        updateStatus?: string;
+        issues?: string[];
+        // 新增字段
+        coreDataValid?: boolean; // 核心数据是否有效
+        timeStatsValid?: boolean; // 时间统计数据是否有效
+        timeStatsExists?: boolean; // 时间统计数据是否存在
+      };
+      isComplete: boolean;
+      requiresRetry: boolean;
+    };
+  }
+}
+```
+
+**文件 3：`src/api/routes/github.ts`（实现层）**
+
+需要在 `GET /api/github/data/validity` 路由的实现中，将 `checkExtendedDataStatus` 返回的新字段映射到响应中：
+
+```typescript
+extendedData: {
+  exists: extendedDataStatus.exists,
+  valid: extendedDataStatus.valid ?? false,
+  updateStatus: extendedDataStatus.updateStatus,
+  issues: extendedDataStatus.issues,
+  // 新增字段映射
+  coreDataValid: extendedDataStatus.coreDataValid,
+  timeStatsValid: extendedDataStatus.timeStatsValid,
+  timeStatsExists: extendedDataStatus.timeStatsExists,
+}
+```
+
+#### 9.4.2 类型更新说明
+
+- **向后兼容性**：所有新增字段均为可选字段（`?`），确保现有代码不受影响
+- **类型一致性**：`ExtendedDataStatusInfo` 和 `APIContracts.DataValidity.Response` 中的字段定义保持一致
+- **前端使用**：前端通过 `useDataValidity` hook 获取数据，类型会自动从 `APIContracts.DataValidity.Response` 推断
 
 ---
 
@@ -841,7 +923,9 @@ export interface ExtendedDataStatusInfo {
 - [ ] 通过轮询 `/api/github/data/validity` 检查完成状态
 - [ ] 获取完成后显示成功 Toast，状态更新为"已获取"
 - [ ] 获取失败时显示错误 Toast，状态保持不变，可重试
-- [ ] 状态轮询有超时机制（最多轮询 30 次，每次间隔 2 秒）
+- [ ] 状态轮询有超时机制（最多轮询 10 次，每次间隔 5 秒）
+- [ ] 轮询在达到最大次数或接口明确返回失败状态时停止
+- [ ] 前端错误处理场景完整（核心数据不存在、已存在、超时、服务器错误、网络错误、未登录）
 
 ### 10.3 集成检查项
 
@@ -914,6 +998,7 @@ export interface ExtendedDataStatusInfo {
 
 ### 12.3 变更记录
 
-| 版本 | 日期       | 变更内容 |
-| ---- | ---------- | -------- |
-| 1.0  | 2024-12-19 | 初稿     |
+| 版本 | 日期       | 变更内容                                                                     |
+| ---- | ---------- | ---------------------------------------------------------------------------- |
+| 1.0  | 2024-12-19 | 初稿                                                                         |
+| 1.1  | 2024-12-19 | 根据审查反馈更新：补充类型定义更新清单、轮询策略、前端错误处理、仓库过滤说明 |

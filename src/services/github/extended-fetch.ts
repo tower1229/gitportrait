@@ -21,6 +21,7 @@ import type {
 import {
   API_CACHE_CONFIG,
   EXTENDED_FETCH_CONFIG,
+  SMART_FILTER_CONFIG,
 } from "@shared/constants/github-extended-cache";
 import { GitHubTokenManager, createTokenManager } from "./token-manager";
 
@@ -263,6 +264,124 @@ export class ExtendedFetchService {
   }
 
   /**
+   * Calculate smart score for a repository
+   * Multi-dimensional scoring model considering popularity, activity, completeness, code quality, and relevance
+   */
+  private calculateRepoSmartScore(repo: any, username: string): number {
+    // 异常处理：repo 为 null 或 undefined 时返回 0
+    if (!repo) {
+      return 0;
+    }
+
+    // 异常处理：full_name 缺失时返回 0
+    if (!repo.full_name) {
+      return 0;
+    }
+
+    const config = SMART_FILTER_CONFIG;
+
+    // 1. 热度评分 (0-25分)
+    const stars = repo.stargazers_count || 0;
+    const forks = repo.forks_count || 0;
+    const popularityScore = Math.min(
+      25,
+      Math.log10(stars + 1) * 8 + Math.log10(forks + 1) * 3
+    );
+
+    // 2. 活跃度评分 (0-25分)
+    let activityScore = 0;
+    if (repo.pushed_at) {
+      const pushedAt = new Date(repo.pushed_at).getTime();
+      const now = Date.now();
+      const daysSincePush = (now - pushedAt) / (1000 * 60 * 60 * 24);
+      activityScore = Math.max(
+        0,
+        Math.min(25, 25 - daysSincePush * config.activityDecayPerDay)
+      );
+    } else {
+      // pushed_at 缺失时按 365 天处理
+      activityScore = Math.max(0, 25 - 365 * config.activityDecayPerDay);
+    }
+
+    // 3. 完整度评分 (0-25分)
+    let completenessScore = 0;
+    // 描述评分 (8分)
+    const description = repo.description || "";
+    if (description.length >= config.minDescriptionLength) {
+      completenessScore += 8;
+    }
+    // README 估算 (10分，size > 1KB 估算有 README)
+    const size = repo.size || 0;
+    if (size > 1) {
+      completenessScore += 10;
+    }
+    // Topics 评分 (7分，数量 × 2，最高 7 分)
+    const topics = repo.topics || [];
+    completenessScore += Math.min(7, topics.length * 2);
+
+    // 4. 代码质量评分 (0-15分)
+    let codeQualityScore = 0;
+    // 有语言 (10分)
+    if (repo.language) {
+      codeQualityScore += 10;
+    }
+    // 非 Fork (5分)
+    if (!repo.fork) {
+      codeQualityScore += 5;
+    }
+
+    // 5. 相关性评分 (0-10分)
+    let relevanceScore = 0;
+    // 从 full_name 提取 owner
+    const owner = repo.full_name.split("/")[0] || "";
+    if (owner.toLowerCase() === username.toLowerCase()) {
+      relevanceScore = 10;
+    }
+
+    // 加权平均计算最终评分
+    const finalScore =
+      popularityScore * config.weights.popularity +
+      activityScore * config.weights.activity +
+      completenessScore * config.weights.completeness +
+      codeQualityScore * config.weights.codeQuality +
+      relevanceScore * config.weights.relevance;
+
+    // 保留一位小数
+    return Math.round(finalScore * 10) / 10;
+  }
+
+  /**
+   * Smart filter repositories by multi-dimensional scoring
+   */
+  private smartFilterRepositories(
+    repos: any[],
+    username: string,
+    maxCount: number
+  ): any[] {
+    // 异常处理：空列表返回空数组
+    if (!repos || repos.length === 0) {
+      return [];
+    }
+
+    // 异常处理：maxCount 为 0 或负数返回空数组
+    if (maxCount <= 0) {
+      return [];
+    }
+
+    // 为每个仓库计算智能评分并排序
+    const scoredRepos = repos
+      .map((repo) => ({
+        repo,
+        score: this.calculateRepoSmartScore(repo, username),
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, maxCount)
+      .map((item) => item.repo);
+
+    return scoredRepos;
+  }
+
+  /**
    * Fetch and categorize repositories
    */
   private async fetchAndCategorizeRepositories(
@@ -276,34 +395,62 @@ export class ExtendedFetchService {
       return { recentRepos: [], popularRepos: [] };
     }
 
+    // 基础过滤（已归档、无名称）
     const filteredRepos = repos.filter((repo) =>
       this.repositoryTracker.shouldProcessRepository(repo)
     );
 
-    // Sort by push time for recent repos
-    const sortedByTime = [...filteredRepos].sort(
-      (a, b) =>
-        new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime()
+    let sortedRepos: any[];
+
+    // 检查是否启用智能筛选
+    if (SMART_FILTER_CONFIG.enabled) {
+      // 使用智能筛选：对过滤后的仓库进行智能评分排序
+      const totalNeeded =
+        DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES +
+        DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES;
+      sortedRepos = this.smartFilterRepositories(
+        filteredRepos,
+        username,
+        totalNeeded
+      );
+
+      // 输出 Top 5 仓库的评分日志
+      const top5 = sortedRepos.slice(0, 5).map((repo) => ({
+        name: repo.full_name,
+        score: this.calculateRepoSmartScore(repo, username),
+      }));
+      console.log(
+        `[SmartFilter] Top 5 repositories: ${top5
+          .map((r) => `${r.name} (score: ${r.score})`)
+          .join(", ")}`
+      );
+    } else {
+      // 回退到原有策略：按推送时间排序
+      sortedRepos = [...filteredRepos].sort(
+        (a, b) =>
+          new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime()
+      );
+    }
+
+    // 分类：前 N 个为"最近"，接下来 M 个为"热门"
+    const recentReposRaw = sortedRepos.slice(
+      0,
+      DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES
+    );
+    const popularReposRaw = sortedRepos.slice(
+      DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES,
+      DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES +
+        DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES
     );
 
-    // Sort by stars for popular repos
-    const sortedByStars = [...filteredRepos].sort(
-      (a, b) => b.stargazers_count - a.stargazers_count
-    );
-
-    const recentRepoIds = new Set(
-      sortedByTime
-        .slice(0, DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES)
-        .map((repo) => repo.full_name)
-    );
-
+    // 合并去重
+    const recentRepoIds = new Set(recentReposRaw.map((repo) => repo.full_name));
     const popularRepoIds = new Set(
-      sortedByStars
-        .slice(0, DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES)
+      popularReposRaw
+        .filter((repo) => !recentRepoIds.has(repo.full_name))
         .map((repo) => repo.full_name)
     );
 
-    // Merge unique repos
     const uniqueRepoIds = new Set<string>();
     recentRepoIds.forEach((id) => uniqueRepoIds.add(id));
     popularRepoIds.forEach((id) => uniqueRepoIds.add(id));
@@ -324,13 +471,11 @@ export class ExtendedFetchService {
     }
 
     // Categorize results
-    const recentRepos = sortedByTime
-      .slice(0, DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES)
+    const recentRepos = recentReposRaw
       .map((repo) => repoDetailsMap.get(repo.full_name))
       .filter(Boolean) as RepositoryDetailData[];
 
-    const popularRepos = sortedByStars
-      .slice(0, DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES)
+    const popularRepos = popularReposRaw
       .filter((repo) => !recentRepoIds.has(repo.full_name))
       .map((repo) => repoDetailsMap.get(repo.full_name))
       .filter(Boolean) as RepositoryDetailData[];
