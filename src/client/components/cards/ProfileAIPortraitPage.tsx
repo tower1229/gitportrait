@@ -276,7 +276,7 @@ export function ProfileAIPortraitPage({
         <div
             className={cn(
                 "flex flex-col min-h-screen text-base-content pb-4 relative sm:pb-8",
-                isDownloading ? "pt-4" : "pt-16"
+                isDownloading ? "pt-0" : "pt-16"
             )}
             style={{ backgroundColor }}
         >
@@ -326,13 +326,13 @@ export function ProfileAIPortraitPage({
                                 />
                             )}
 
-                            {/* 上层：中间透明、四周为图片平均色的遮罩层 */}
+                            {/* 上层：从上到下渐变遮罩层，79%透明，剩余为背景色 */}
                             <div
                                 className="absolute inset-0 z-10 pointer-events-none"
                                 style={{
-                                    background: `radial-gradient(ellipse 50% 50% at center,
+                                    background: `linear-gradient(to bottom,
                                         transparent 0%,
-                                        transparent 68%,
+                                        transparent 79%,
                                         ${hexToRgba(backgroundColor, 1)} 100%)`,
                                 }}
                             />
