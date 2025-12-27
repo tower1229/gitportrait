@@ -188,15 +188,17 @@ export function useAIPortrait(
 
   // 获取详情
   const fetchDetail = useCallback(async (portraitId?: string) => {
+    if (!portraitId) {
+      console.error("[useAIPortrait] fetchDetail called without portraitId");
+      return;
+    }
     try {
       const response = await apiGet<PortraitDetailResponse>(
-        "/api/ai/portrait/detail"
+        `/api/ai/portrait/detail/${portraitId}`
       );
       setDetail(response);
       // 记录已获取详情的 portraitId
-      if (portraitId) {
-        setFetchedPortraitId(portraitId);
-      }
+      setFetchedPortraitId(portraitId);
     } catch (error) {
       console.error("[useAIPortrait] Fetch detail failed:", error);
     }

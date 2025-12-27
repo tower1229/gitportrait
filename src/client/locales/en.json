@@ -56,7 +56,9 @@
     "expired": "This link has expired",
     "rateLimit": "Too many requests. Please try again later",
     "serverError": "Something went wrong. Please try again",
-    "networkError": "Network error. Please check your connection"
+    "networkError": "Network error. Please check your connection",
+    "noPortraitImage": "AI Portrait image not available. Please generate your AI Portrait first.",
+    "imageLoadFailed": "Failed to load AI Portrait image. Please try again later."
   },
   "share": {
     "title": "Share Options",

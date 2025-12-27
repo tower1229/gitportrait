@@ -8,6 +8,8 @@ import { BlurFade } from "../blur-fade";
 import { cn } from "@/client/lib/utils";
 import { getImageAverageColor } from "@/lib/utils/image-color";
 import { useAIAnalysis } from "@/hooks/use-ai-analysis";
+import { useAIPortrait } from "@/hooks/use-ai-portrait";
+import { useTranslation } from "react-i18next";
 import { LiquidGlassBlock } from "@/components/MultiDimension";
 import { OptimizedImage } from "@/components/ui/OptimizedImage";
 import { AnalyzerResults } from "@/components/ai-portrait";
@@ -36,8 +38,9 @@ export function ProfileAIPortraitPage({
     const [isLoading, setIsLoading] = useState(!sharedData);
     const [error, setError] = useState<string | null>(null);
     const [backgroundColor, setBackgroundColor] = useState<string>("#1a1a1a");
-    const [imageLoaded, setImageLoaded] = useState(false);
+    const [imageLoadState, setImageLoadState] = useState<"loading" | "loaded" | "error">("loading");
     const imageRef = useRef<HTMLImageElement>(null);
+    const { t } = useTranslation();
 
     // Forward downloading state to parent component if the prop exists
     useEffect(() => {
@@ -79,24 +82,7 @@ export function ProfileAIPortraitPage({
         return `rgba(${r}, ${g}, ${b}, ${alpha})`;
     };
 
-    // 计算图片平均色值
-    useEffect(() => {
-        const calculateAverageColor = async () => {
-            const imageUrl = "/images/ai-portrait-demo.jpeg";
-            try {
-                const avgColor = await getImageAverageColor(imageUrl);
-                setBackgroundColor(avgColor);
-            } catch (err) {
-                console.error("Failed to calculate average color:", err);
-                // 使用默认背景色
-                setBackgroundColor("#1a1a1a");
-            }
-        };
-
-        if (imageLoaded) {
-            calculateAverageColor();
-        }
-    }, [imageLoaded]);
+    // 动态色值计算将在图片加载完成后执行（见下方 useEffect）
 
     // ========== 所有 Hooks 必须在条件返回之前调用 ==========
     // 判断是否为分享卡片场景（在 hook 调用之前确定，避免违反 Hooks 规则）
@@ -118,6 +104,77 @@ export function ProfileAIPortraitPage({
         isLoading: isAnalysisLoading,
     } = useAIAnalysis(shouldEnableAnalysis);
 
+    // 获取 AI Portrait 数据（普通卡片场景）
+    // 普通卡片场景：使用 useAIPortrait hook（enabled=true）
+    // 分享卡片场景：禁用 hook（enabled=false），使用 sharedData.portraitResult
+    const shouldEnablePortrait = useMemo(() => !isSharedCard, [isSharedCard]);
+    const { status: portraitStatus } = useAIPortrait(shouldEnablePortrait);
+
+    // 获取 portraitId
+    const portraitId = useMemo(() => {
+        if (isSharedCard) {
+            // 分享卡片场景：使用 portraitResult.id
+            const portraitResult = (sharedData as SharedCardResponse)?.portraitResult;
+            return portraitResult?.id || null;
+        } else {
+            // 普通卡片场景：使用 useAIPortrait hook 返回的 portraitId
+            return portraitStatus?.portraitId || null;
+        }
+    }, [isSharedCard, sharedData, portraitStatus]);
+
+    // 动态图片 URL 获取逻辑
+    // 普通卡片场景（已登录）：优先使用 view 接口
+    // 分享卡片场景：直接使用 R2 URL（生产环境）或代理（开发环境）
+    const currentImageUrl = useMemo(() => {
+        // 如果有 portraitId 且不是分享卡片（已登录场景），使用 view 接口
+        if (portraitId && !isSharedCard) {
+            return `/api/ai/portrait/view/${portraitId}`;
+        }
+
+        // 分享卡片场景或没有 portraitId：使用原始 imageUrl
+        if (isSharedCard) {
+            const portraitResult = (sharedData as SharedCardResponse)?.portraitResult;
+            return portraitResult?.imageUrl || null;
+        } else {
+            return portraitStatus?.imageUrl || null;
+        }
+    }, [isSharedCard, sharedData, portraitStatus, portraitId]);
+
+    // 当图片 URL 变化时，重置加载状态
+    useEffect(() => {
+        if (currentImageUrl) {
+            setImageLoadState("loading");
+        }
+    }, [currentImageUrl]);
+
+    // 动态色值计算：图片加载完成后计算平均色值
+    useEffect(() => {
+        const calculateColor = async () => {
+            if (imageLoadState === "loaded" && currentImageUrl) {
+                try {
+                    const avgColor = await getImageAverageColor(currentImageUrl);
+                    setBackgroundColor(avgColor);
+                } catch (err) {
+                    console.error("Failed to calculate average color:", err);
+                    // 使用默认背景色
+                    setBackgroundColor("#1a1a1a");
+                }
+            }
+        };
+
+        calculateColor();
+    }, [imageLoadState, currentImageUrl]);
+
+    // 图片加载成功处理
+    const handleImageLoad = () => {
+        setImageLoadState("loaded");
+    };
+
+    // 图片加载失败处理
+    const handleImageError = () => {
+        setImageLoadState("error");
+    };
+
     // 如果正在加载，显示加载状态
     if (isLoading) {
         return <Loading />;
@@ -138,6 +195,20 @@ export function ProfileAIPortraitPage({
                     >
                         Retry
                     </button>
+                </div>
+            </div>
+        );
+    }
+
+    // 如果图片 URL 不存在，显示错误提示
+    if (!currentImageUrl) {
+        return (
+            <div className="flex min-h-screen bg-base-100 text-base-content items-center justify-center">
+                <div className="text-center max-w-md mx-auto px-4">
+                    <h2 className="font-bold mb-4 text-2xl">{t("errors.noPortraitImage")}</h2>
+                    <Link to="/" className="btn btn-primary mt-4">
+                        {t("cta.generatePortrait", "Generate AI Portrait")}
+                    </Link>
                 </div>
             </div>
         );
@@ -177,29 +248,47 @@ export function ProfileAIPortraitPage({
                 )}
                 {/* 主要内容 */}
                 {/* 图片容器 - 居中偏上1/3位置 */}
-                <div className="relative w-full flex justify-center" >
-                    <div className="relative w-full max-w-full">
-                        {/* 底层：原始图片 */}
-                        <img
-                            ref={imageRef}
-                            src="/images/ai-portrait-demo.jpeg"
-                            alt="AI Portrait"
-                            className="w-full h-auto relative z-0"
-                            onLoad={() => setImageLoaded(true)}
-                        />
-
-                        {/* 上层：中间透明、四周为图片平均色的遮罩层 */}
-                        <div
-                            className="absolute inset-0 z-10 pointer-events-none"
-                            style={{
-                                background: `radial-gradient(ellipse 50% 50% at center,
-                                    transparent 0%,
-                                    transparent 50%,
-                                    ${hexToRgba(backgroundColor, 1)} 100%)`,
-                            }}
-                        />
+                {imageLoadState === "error" ? (
+                    <div className="flex items-center justify-center py-16">
+                        <div className="text-center max-w-md mx-auto px-4">
+                            <h2 className="font-bold mb-4 text-2xl">{t("errors.imageLoadFailed")}</h2>
+                            <button
+                                onClick={() => window.location.reload()}
+                                className="btn btn-primary mt-4"
+                            >
+                                {t("common.retry", "Retry")}
+                            </button>
+                        </div>
                     </div>
-                </div>
+                ) : (
+                    <div className="relative w-full flex justify-center" >
+                        <div className="relative w-full max-w-full">
+                            {/* 底层：原始图片 */}
+                            {currentImageUrl && (
+                                <img
+                                    ref={imageRef}
+                                    src={currentImageUrl}
+                                    alt="AI Portrait"
+                                    className="w-full h-auto relative z-0"
+                                    crossOrigin="anonymous"
+                                    onLoad={handleImageLoad}
+                                    onError={handleImageError}
+                                />
+                            )}
+
+                            {/* 上层：中间透明、四周为图片平均色的遮罩层 */}
+                            <div
+                                className="absolute inset-0 z-10 pointer-events-none"
+                                style={{
+                                    background: `radial-gradient(ellipse 50% 50% at center,
+                                        transparent 0%,
+                                        transparent 50%,
+                                        ${hexToRgba(backgroundColor, 1)} 100%)`,
+                                }}
+                            />
+                        </div>
+                    </div>
+                )}
 
                 {/* 信息卡片 */}
                 <div className="px-4 mb-8 ">

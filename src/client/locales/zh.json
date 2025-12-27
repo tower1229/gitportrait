@@ -56,7 +56,9 @@
     "expired": "此链接已过期",
     "rateLimit": "请求过于频繁，请稍后再试",
     "serverError": "服务器错误，请稍后重试",
-    "networkError": "网络错误，请检查您的连接"
+    "networkError": "网络错误，请检查您的连接",
+    "noPortraitImage": "AI 画像图片不可用，请先生成 AI 画像。",
+    "imageLoadFailed": "AI 画像图片加载失败，请稍后重试。"
   },
   "share": {
     "title": "分享选项",
