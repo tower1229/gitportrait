@@ -77,6 +77,8 @@ interface ShareLinksResponse {
     shareLink: string;
     templateType: string;
     backgroundId?: string;
+    aiAnalysisId?: string;
+    aiPortraitId?: string;
     expiresAt: number;
     createdAt: number;
     backgroundUpdatedAt?: number;
@@ -109,6 +111,8 @@ export async function loadShareLinks(): Promise<void> {
         exists: true,
         templateType: link.templateType,
         backgroundId: link.backgroundId,
+        aiAnalysisId: link.aiAnalysisId,
+        aiPortraitId: link.aiPortraitId,
       };
     });
 

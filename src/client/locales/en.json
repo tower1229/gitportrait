@@ -89,7 +89,18 @@
     "error": {
       "missingAnalysis": "Please generate AI Analysis first",
       "missingPortrait": "Please generate AI Portrait first",
-      "missingBoth": "Please generate AI Analysis and Portrait first"
+      "missingBoth": "Please generate AI Analysis and Portrait first",
+      "updateFailed": "Failed to update analysis",
+      "applyFailed": "Failed to apply changes to share link",
+      "noNewVersion": "No new version available",
+      "noNewAnalysis": "No new analysis available",
+      "noNewPortrait": "No new portrait available",
+      "recordsNotReady": "Latest records are not ready yet",
+      "networkError": "Network error, please try again"
+    },
+    "tooltip": {
+      "noNewRecords": "No new records available",
+      "noUnsavedChanges": "No unsaved changes"
     }
   },
   "sharedCard": {

@@ -89,7 +89,18 @@
     "error": {
       "missingAnalysis": "请先生成 AI 分析",
       "missingPortrait": "请先生成 AI 画像",
-      "missingBoth": "请先生成 AI 分析和画像"
+      "missingBoth": "请先生成 AI 分析和画像",
+      "updateFailed": "更新分析结果失败",
+      "applyFailed": "应用到分享链接失败",
+      "noNewVersion": "没有新版本可用",
+      "noNewAnalysis": "没有新的分析记录",
+      "noNewPortrait": "没有新的画像记录",
+      "recordsNotReady": "最新记录尚未完成",
+      "networkError": "网络错误，请重试"
+    },
+    "tooltip": {
+      "noNewRecords": "没有新记录可用",
+      "noUnsavedChanges": "没有未保存的更改"
     }
   },
   "sharedCard": {

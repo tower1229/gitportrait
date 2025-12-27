@@ -383,6 +383,8 @@ share.get("/links", authMiddleware, async (c) => {
         shareLink: `${c.env.APP_URL}/shared/${link.linkToken}`,
         templateType: link.templateType,
         backgroundId: link.backgroundId,
+        aiAnalysisId: link.aiAnalysisId,
+        aiPortraitId: link.aiPortraitId,
         expiresAt: link.expiresAt,
         createdAt: link.createdAt,
         backgroundUpdatedAt: link.backgroundUpdatedAt,

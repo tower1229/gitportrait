@@ -9,6 +9,7 @@ import { cn } from "@/client/lib/utils";
 import { getImageAverageColor } from "@/lib/utils/image-color";
 import { useAIAnalysis } from "@/hooks/use-ai-analysis";
 import { useAIPortrait } from "@/hooks/use-ai-portrait";
+import { useAIPortraitState } from "@/hooks/use-ai-portrait-state";
 import { useTranslation } from "react-i18next";
 import { LiquidGlassBlock } from "@/components/MultiDimension";
 import { OptimizedImage } from "@/components/ui/OptimizedImage";
@@ -102,13 +103,28 @@ export function ProfileAIPortraitPage({
         status: analysisStatus,
         result: analysisResultFromHook,
         isLoading: isAnalysisLoading,
+        fetchDetail: fetchAnalysisDetail,
     } = useAIAnalysis(shouldEnableAnalysis);
 
     // 获取 AI Portrait 数据（普通卡片场景）
     // 普通卡片场景：使用 useAIPortrait hook（enabled=true）
     // 分享卡片场景：禁用 hook（enabled=false），使用 sharedData.portraitResult
     const shouldEnablePortrait = useMemo(() => !isSharedCard, [isSharedCard]);
-    const { status: portraitStatus } = useAIPortrait(shouldEnablePortrait);
+    const {
+        status: portraitStatus,
+        fetchDetail: fetchPortraitDetail,
+    } = useAIPortrait(shouldEnablePortrait);
+
+    // 使用 AI Portrait State 管理（仅普通卡片场景）
+    const {
+        currentAnalysisId,
+        currentPortraitId,
+        hasNewVersion,
+        hasUnsavedChanges,
+        updateAnalysis,
+        applyToLink,
+        isLoading: isAIPortraitStateLoading,
+    } = useAIPortraitState(templateType, shouldEnableAnalysis && shouldEnablePortrait);
 
     // 获取 portraitId
     const portraitId = useMemo(() => {
@@ -117,10 +133,39 @@ export function ProfileAIPortraitPage({
             const portraitResult = (sharedData as SharedCardResponse)?.portraitResult;
             return portraitResult?.id || null;
         } else {
-            // 普通卡片场景：使用 useAIPortrait hook 返回的 portraitId
-            return portraitStatus?.portraitId || null;
+            // 普通卡片场景：优先使用 currentPortraitId（来自状态管理），否则使用 hook 返回的 portraitId
+            return currentPortraitId || portraitStatus?.portraitId || null;
         }
-    }, [isSharedCard, sharedData, portraitStatus]);
+    }, [isSharedCard, sharedData, portraitStatus, currentPortraitId]);
+
+    // 当 currentAnalysisId 或 currentPortraitId 变化时，获取对应的详情数据
+    useEffect(() => {
+        if (isSharedCard) return; // 分享卡片场景不需要
+
+        if (currentAnalysisId && currentAnalysisId !== analysisStatus?.analysisId) {
+            // 如果 currentAnalysisId 与 status 中的不同，需要获取对应的详情
+            // fetchDetail accepts optional ID parameter
+            (fetchAnalysisDetail as (id?: string) => Promise<void>)(currentAnalysisId).catch((err) => {
+                console.error("[ProfileAIPortraitPage] Failed to fetch analysis detail:", err);
+            });
+        }
+
+        if (currentPortraitId && currentPortraitId !== portraitStatus?.portraitId) {
+            // 如果 currentPortraitId 与 status 中的不同，需要获取对应的详情
+            // fetchDetail accepts optional ID parameter
+            (fetchPortraitDetail as (id?: string) => Promise<void>)(currentPortraitId).catch((err) => {
+                console.error("[ProfileAIPortraitPage] Failed to fetch portrait detail:", err);
+            });
+        }
+    }, [
+        isSharedCard,
+        currentAnalysisId,
+        currentPortraitId,
+        analysisStatus?.analysisId,
+        portraitStatus?.portraitId,
+        fetchAnalysisDetail,
+        fetchPortraitDetail,
+    ]);
 
     // 动态图片 URL 获取逻辑
     // 普通卡片场景（已登录）：优先使用 view 接口
@@ -243,6 +288,11 @@ export function ProfileAIPortraitPage({
                             templateType="ai-portrait"
                             setIsDownloadingAction={setIsDownloading}
                             hasAnalysisResult={hasAnalysisResult}
+                            hasNewVersion={hasNewVersion}
+                            hasUnsavedChanges={hasUnsavedChanges}
+                            onUpdateAnalysis={updateAnalysis}
+                            onApplyToLink={applyToLink}
+                            isAIPortraitLoading={isAIPortraitStateLoading}
                         />
                     </div>
                 )}

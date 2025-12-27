@@ -39,10 +39,20 @@ export function ShareButton({
   setIsDownloadingAction,
   templateType,
   hasAnalysisResult,
+  hasNewVersion,
+  hasUnsavedChanges,
+  onUpdateAnalysis,
+  onApplyToLink,
+  isAIPortraitLoading,
 }: {
   setIsDownloadingAction: (isDownloading: boolean) => void;
   templateType: string;
   hasAnalysisResult?: boolean;
+  hasNewVersion?: boolean;
+  hasUnsavedChanges?: boolean;
+  onUpdateAnalysis?: () => Promise<void>;
+  onApplyToLink?: () => Promise<void>;
+  isAIPortraitLoading?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -272,6 +282,84 @@ export function ShareButton({
                     </div>
                     <div className="w-36 text-left">{t("share.changeTheme", "Change Theme")}</div>
                   </button>
+
+                  {/* AI Portrait template specific buttons */}
+                  {templateType === "ai-portrait" && (
+                    <>
+                      {/* Update Analysis button - always show, disabled when no new version */}
+                      {onUpdateAnalysis && (
+                        <DrawerClose asChild>
+                          <button
+                            onClick={onUpdateAnalysis}
+                            disabled={!hasNewVersion || isAIPortraitLoading}
+                            className={`btn btn-block ${
+                              hasNewVersion
+                                ? "btn-primary text-base-content/80"
+                                : "btn-neutral btn-disabled text-base-content/40"
+                            }`}
+                            title={
+                              !hasNewVersion
+                                ? t("gitCard.tooltip.noNewRecords", "No new records available")
+                                : undefined
+                            }
+                          >
+                            <div className={`p-1 rounded-md ${
+                              hasNewVersion
+                                ? "bg-gray-700/30 text-primary/80"
+                                : "bg-gray-700/20 text-primary/40"
+                            }`}>
+                              <RefreshIcon
+                                size={16}
+                                className={isAIPortraitLoading ? "animate-spin" : ""}
+                              />
+                            </div>
+                            <div className="w-36 text-left flex items-center gap-2">
+                              {t("gitCard.updateAnalysis", "Update Analysis")}
+                              {hasNewVersion && (
+                                <span className="badge badge-sm badge-warning">
+                                  {t("gitCard.newVersionAvailable", "New")}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        </DrawerClose>
+                      )}
+
+                      {/* Apply to Link button - always show, disabled when no unsaved changes */}
+                      {onApplyToLink && (
+                        <DrawerClose asChild>
+                          <button
+                            onClick={onApplyToLink}
+                            disabled={!hasUnsavedChanges || isAIPortraitLoading}
+                            className={`btn btn-block ${
+                              hasUnsavedChanges
+                                ? "btn-accent text-base-content/80"
+                                : "btn-neutral btn-disabled text-base-content/40"
+                            }`}
+                            title={
+                              !hasUnsavedChanges
+                                ? t("gitCard.tooltip.noUnsavedChanges", "No unsaved changes")
+                                : undefined
+                            }
+                          >
+                            <div className={`p-1 rounded-md ${
+                              hasUnsavedChanges
+                                ? "bg-gray-700/30 text-primary/80"
+                                : "bg-gray-700/20 text-primary/40"
+                            }`}>
+                              <Check
+                                size={16}
+                                className={isAIPortraitLoading ? "animate-spin" : ""}
+                              />
+                            </div>
+                            <div className="w-36 text-left">
+                              {t("gitCard.applyToLink", "Apply to Link")}
+                            </div>
+                          </button>
+                        </DrawerClose>
+                      )}
+                    </>
+                  )}
 
                   {/* Change Background - hide for ai-portrait template */}
                   {templateType !== "ai-portrait" && (
