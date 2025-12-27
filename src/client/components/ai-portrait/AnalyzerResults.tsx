@@ -10,6 +10,7 @@ import type { AnalysisItem } from "@/shared/types/ai/core";
 
 interface AnalyzerResultsProps {
   items: AnalysisItem[];
+  lightMode?: boolean;
 }
 
 /**
@@ -169,12 +170,11 @@ function formatProjectType(
       {types.map((type, index) => {
         const translation = PROJECT_TYPE_TRANSLATIONS[type] || { en: type, zh: type };
         const label = locale.startsWith("zh") ? translation.zh : translation.en;
-        const isPrimary = index === 0;
 
         return (
           <span
             key={type}
-            className={`badge ${isPrimary ? "badge-primary" : "badge-outline"}`}
+            className={`badge badge-outline`}
           >
             {label}
           </span>
@@ -457,7 +457,7 @@ function formatValue(
   return value;
 }
 
-export function AnalyzerResults({ items }: AnalyzerResultsProps) {
+export function AnalyzerResults({ items, lightMode = false }: AnalyzerResultsProps) {
   const { t, i18n } = useTranslation();
 
   // 过滤掉没有标签映射的项（如旧的 commit_sentiment）
@@ -468,7 +468,7 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
   const llmItems = validItems.filter((item) => item.usedLLM);
 
   return (
-    <div className="bg-base-200 rounded-lg p-4">
+    <div className={lightMode ? "" : "bg-base-200 rounded-lg p-4"}>
       <div className="space-y-4">
         {/* 算法分析项 */}
         {algorithmItems.length > 0 && (
@@ -482,7 +482,7 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
                 return (
                   <div
                     key={item.name}
-                    className="flex flex-col p-2 bg-base-100 rounded text-sm"
+                    className={lightMode ? "flex flex-col p-2 bg-base-100/60 rounded text-sm" : "flex flex-col p-2 bg-base-100 rounded text-sm"}
                   >
                     <div className="flex items-center gap-1 text-xs text-base-content/50">
                       <span>{getItemLabel(item.name, i18n.language)}</span>
@@ -509,7 +509,7 @@ export function AnalyzerResults({ items }: AnalyzerResultsProps) {
               {llmItems.map((item) => (
                 <div
                   key={item.name}
-                  className="p-2 bg-base-100 rounded text-sm"
+                  className={lightMode ? "p-2 bg-base-100/60 rounded text-sm" : "p-2 bg-base-100 rounded text-sm"}
                 >
                   <span className="text-xs text-base-content/50 block">
                     {getItemLabel(item.name, i18n.language)}

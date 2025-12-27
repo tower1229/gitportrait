@@ -203,57 +203,66 @@ export function ProfileAIPortraitPage({
 
                 {/* 信息卡片 */}
                 <div className="px-4 mb-8 ">
-                    <div className="p-4 max-w-2xl w-full rounded-lg border border-base-content/70 bg-base-200/20">
+                    {/* Slogan */}
+                    {analysisResult?.finalText && (
+                        <p className="text-base text-center sm:text-lg md:text-xl my-6 sm:my-8 font-serif">
+                            {analysisResult.finalText}
+                        </p>
+                    )}
+                    <div className="p-3 max-w-2xl w-full rounded-lg border border-base-content/50 bg-base-200/20 mb-8">
                         {/* 第一行：头像 + GitHub 名称 */}
                         <div className="flex items-center gap-4">
                             <OptimizedImage
                                 src={userData.avatarUrl}
                                 alt={userData.login}
-                                className="w-20 h-20 rounded-full object-cover"
+                                className="w-15 h-15 rounded-full object-cover"
                             />
-                            <div>
-                                <h2 className="text-lg sm:text-xl md:text-2xl font-bold">
+                            <div className="flex-1">
+                                <h2 className="semibold">
                                     {userData.name}
                                 </h2>
                                 {/* 第二行：三组数据 */}
-                                <div className="flex items-center gap-6 sm:gap-8 mt-2">
+                                <div className="flex items-center gap-6 sm:gap-8">
                                     {/* 综合等级 */}
-                                    <div className="flex flex-col">
-                                        <span className="text-lg sm:text-xl font-bold text-primary">
-                                            {multiDimensionScore.overallGrade}
+                                    <div className="flex flex-col flex-1">
+                                        <span className="text-sm text-primary">
+                                            {userData.totalStars}
                                         </span>
-                                        <span className="text-sm text-base-content/70">等级</span>
+                                        <span className="text-xs text-base-content/70">Stars</span>
                                     </div>
                                     {/* Commit 数 */}
-                                    <div className="flex flex-col">
-                                        <span className="text-lg sm:text-xl font-bold text-primary">
+                                    <div className="flex flex-col flex-1">
+                                        <span className="text-sm text-primary">
                                             {formatNumber(userData.commits)}
                                         </span>
-                                        <span className="text-sm text-base-content/70">Commits</span>
+                                        <span className="text-xs text-base-content/70">Commits</span>
                                     </div>
                                     {/* 仓库数 */}
-                                    <div className="flex flex-col">
-                                        <span className="text-lg sm:text-xl font-bold text-primary">
+                                    <div className="flex flex-col flex-1">
+                                        <span className="text-sm text-primary">
                                             {formatNumber(userData.contributedRepos)}
                                         </span>
-                                        <span className="text-sm text-base-content/70">Repos</span>
+                                        <span className="text-xs text-base-content/70">Repos</span>
+                                    </div>
+                                    {/* followers */}
+                                    <div className="flex flex-col flex-1">
+                                        <span className="text-sm text-primary">
+                                            {formatNumber(userData.followers)}
+                                        </span>
+                                        <span className="text-xs text-base-content/70">Followers</span>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
                     </div>
-                    {/* 第三行：Slogan */}
-                    {analysisResult?.finalText && (
-                        <p className="text-base text-center sm:text-lg md:text-xl my-6 sm:my-8">
-                            {analysisResult.finalText}
-                        </p>
-                    )}
+
                     {/* 第四行：Multi-Item Analysis */}
                     {analysisResult?.analyzerOutput &&
                         analysisResult.analyzerOutput.length > 0 && (
                             <AnalyzerResults
                                 items={analysisResult.analyzerOutput}
+                                lightMode
                             />
                         )}
 
