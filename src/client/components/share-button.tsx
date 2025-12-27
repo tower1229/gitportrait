@@ -147,7 +147,9 @@ export function ShareButton({
             console.log("🔗 [ShareButton] Applying background with ID:", currentBackgroundId);
           }
 
-          await generateShareLink(templateType, currentBackgroundId, null, null, true);
+          // Don't use forceUpdate=true here - we want to UPDATE existing link, not delete and recreate
+          // The backend will automatically update the backgroundId if it differs (see share.ts line 162-177)
+          await generateShareLink(templateType, currentBackgroundId, null, null, false);
         } catch (error) {
           console.error("Failed to regenerate share link:", error);
         }
