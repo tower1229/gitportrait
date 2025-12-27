@@ -409,6 +409,27 @@
       "timeStatsAriaLabel": "需要时间数据"
     }
   },
+  "analysis": {
+    "title": "AI 分析",
+    "failed": "分析失败",
+    "retry": "重试",
+    "retrying": "正在重试...",
+    "empty": "暂无分析结果。开始您的第一次分析！",
+    "generating": "生成中...",
+    "generate": "生成分析",
+    "regenerating": "正在重新生成...",
+    "regenerateAnalysis": "重新生成分析",
+    "dataVersion": "分析基于",
+    "outdated": "已过期",
+    "tabEmpty": "此标签页暂无数据",
+    "tabs": {
+      "analyzer": "多维度分析",
+      "insight": "洞见分析",
+      "gaze": "凝视分析",
+      "summary": "AI 简报"
+    },
+    "quotaExhaustedTooltip": "免费分析配额已用尽。升级到 Pro 获取更多！"
+  },
   "pvAnalysis": {
     "title": "PV 分析",
     "template": "模板",

@@ -95,7 +95,15 @@ function GeneratingState({
 /**
  * Failed state component
  */
-function FailedState({ error }: { error: string | null }) {
+function FailedState({
+  error,
+  onRegenerate,
+  isTriggering,
+}: {
+  error: string | null;
+  onRegenerate?: () => void;
+  isTriggering?: boolean;
+}) {
   const { t } = useTranslation();
 
   return (
@@ -120,7 +128,38 @@ function FailedState({ error }: { error: string | null }) {
           {t("analysis.failed", "Analysis failed")}
         </p>
         {error && (
-          <p className="text-xs text-base-content/60 mt-2">{error}</p>
+          <p className="text-xs text-base-content/60 mt-2 mb-4">{error}</p>
+        )}
+        {onRegenerate && (
+          <button
+            className="btn btn-outline btn-error btn-sm mt-2"
+            onClick={onRegenerate}
+            disabled={isTriggering}
+          >
+            {isTriggering ? (
+              <>
+                <span className="loading loading-spinner loading-xs"></span>
+                {t("analysis.retrying", "Retrying...")}
+              </>
+            ) : (
+              <>
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                  />
+                </svg>
+                {t("analysis.retry", "Retry")}
+              </>
+            )}
+          </button>
         )}
       </div>
     </div>
@@ -445,7 +484,13 @@ export function AnalysisSection({
         <GeneratingState stage={stage} progress={progress} />
       )}
 
-      {effectiveStatus === "failed" && <FailedState error={error} />}
+      {effectiveStatus === "failed" && (
+        <FailedState
+          error={error}
+          onRegenerate={onRegenerate}
+          isTriggering={isTriggering}
+        />
+      )}
 
       {effectiveStatus === "done" && result && (
         <ReadyState

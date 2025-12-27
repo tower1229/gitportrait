@@ -409,6 +409,27 @@
       "timeStatsAriaLabel": "Time data required"
     }
   },
+  "analysis": {
+    "title": "AI Analysis",
+    "failed": "Analysis failed",
+    "retry": "Retry",
+    "retrying": "Retrying...",
+    "empty": "No analysis available. Start your first analysis!",
+    "generating": "Generating...",
+    "generate": "Generate Analysis",
+    "regenerating": "Regenerating...",
+    "regenerateAnalysis": "Regenerate Analysis",
+    "dataVersion": "Analysis based on",
+    "outdated": "Outdated",
+    "tabEmpty": "No data available for this tab",
+    "tabs": {
+      "analyzer": "Multi-Item Analysis",
+      "insight": "Insight Analysis",
+      "gaze": "Gaze Analysis",
+      "summary": "AI Sloan"
+    },
+    "quotaExhaustedTooltip": "Free analysis quota exhausted. Upgrade to Pro for more!"
+  },
   "pvAnalysis": {
     "title": "PV Analysis",
     "template": "Template",
