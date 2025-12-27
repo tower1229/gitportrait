@@ -165,36 +165,27 @@ function formatProjectType(
     | RepositoryAnalysis
     | undefined;
 
-  const badges = (
-    <div className="flex flex-wrap gap-1">
-      {types.map((type, index) => {
-        const translation = PROJECT_TYPE_TRANSLATIONS[type] || { en: type, zh: type };
-        const label = locale.startsWith("zh") ? translation.zh : translation.en;
+  // 将类型数组转换为逗号分隔的字符串
+  const typeLabels = types.map((type) => {
+    const translation = PROJECT_TYPE_TRANSLATIONS[type] || { en: type, zh: type };
+    return locale.startsWith("zh") ? translation.zh : translation.en;
+  });
+  const typeString = typeLabels.join(", ");
 
-        return (
-          <span
-            key={type}
-            className={`badge badge-outline`}
-          >
-            {label}
-          </span>
-        );
-      })}
-    </div>
-  );
+  const content = <span>{typeString}</span>;
 
   // 如果有 repositoryAnalysis 数据，添加信息图标和 tooltip
   if (repositoryAnalysis) {
     return (
       <ProjectTypeWithTooltip
-        badges={badges}
+        badges={content}
         repositoryAnalysis={repositoryAnalysis}
         locale={locale}
       />
     );
   }
 
-  return badges;
+  return content;
 }
 
 /**
@@ -393,15 +384,10 @@ function formatTechStack(value: string, locale: string): React.ReactNode {
     return <span className="text-base-content/50">{locale.startsWith("zh") ? "暂无数据" : "No data"}</span>;
   }
 
-  return (
-    <div className="flex flex-wrap gap-1">
-      {stack.map((tech) => (
-        <span key={tech} className="badge badge-outline">
-          {tech}
-        </span>
-      ))}
-    </div>
-  );
+  // 将技术栈数组转换为逗号分隔的字符串
+  const stackString = stack.join(", ");
+
+  return <span>{stackString}</span>;
 }
 
 /**
