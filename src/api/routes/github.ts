@@ -433,17 +433,29 @@ github.post("/data/retry", authMiddleware, async (c) => {
 });
 
 // GET /api/github/extended - Get extended GitHub data for AI analysis
+// Query params:
+//   - invalidateCache?: boolean (optional, for debugging) - Force cache invalidation
+// Note: Cache is automatically invalidated when timeStats data is updated
 github.get("/extended", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
     const startTime = Date.now();
+    // Optional cache invalidation parameter (mainly for debugging)
+    // Normally not needed as cache is auto-invalidated on data updates
+    const invalidateCache = c.req.query("invalidateCache") === "true";
 
     const extendedService = createGitHubExtendedService(
       c.env.DB,
       c.env.KV,
       c.env.GITHUB_TOKENS
     );
+
+    // Manual cache invalidation (for debugging purposes)
+    if (invalidateCache) {
+      await extendedService.invalidateUserCaches(user.id);
+      console.log(`[GET /api/github/extended] Cache invalidated for user ${user.id}`);
+    }
 
     // Get extended data
     const extendedData = await extendedService.getExtendedData(user.id);
@@ -632,6 +644,7 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
     // 4. Execute update and wait for result
     // For skipped mode, it returns immediately
     // For incremental/full mode, it may take time but we wait for the result
+    // Note: updateTimeStatsData will automatically invalidate cache after update
     const updateResult = await extendedService.updateTimeStatsData(user.id, {
       force,
     });

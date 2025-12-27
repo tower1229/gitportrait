@@ -593,8 +593,13 @@ export class GitHubExtendedService {
       // Step 6: Save to database with commit sync state
       await this.saveExtendedData(userId, extendedData, commitsResult.newSyncState);
 
-      // Step 5: Update cache async
-      this.updateCacheAsync(userId, extendedData);
+      // Step 7: Invalidate cache and update with fresh data
+      // This ensures cache consistency after data update
+      await this.invalidateUserCaches(userId);
+      const freshData = await this.getExtendedDataFromDb(userId);
+      if (freshData) {
+        this.updateCacheAsync(userId, freshData);
+      }
 
       const elapsed = Date.now() - startTime;
       console.log(
@@ -1032,8 +1037,12 @@ export class GitHubExtendedService {
         })
         .where(eq(githubExtendedDatas.userId, userId));
 
-      // 10. Update cache (read full data and update)
-      const fullData = await this.getExtendedDataFromCacheOrDb(userId);
+      // 10. Invalidate cache to ensure fresh data on next fetch
+      // This is important because timeStats data has changed
+      await this.invalidateUserCaches(userId);
+
+      // 11. Update cache with fresh data from database
+      const fullData = await this.getExtendedDataFromDb(userId);
       if (fullData) {
         this.updateCacheAsync(userId, fullData);
       }

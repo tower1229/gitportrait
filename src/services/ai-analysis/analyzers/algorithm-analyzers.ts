@@ -69,13 +69,18 @@ function aggregateHourlyDistribution(
 ): Record<number, number> {
   const hourly: Record<number, number> = {};
 
-  if (!timeStats || timeStats.length === 0) return hourly;
+  if (!timeStats || timeStats.length === 0) {
+    return hourly;
+  }
 
   // 聚合所有仓库的 punchCard
   for (const repoStats of timeStats) {
-    if (repoStats.punchCard) {
-      for (const [_day, hour, commits] of repoStats.punchCard) {
-        hourly[hour] = (hourly[hour] || 0) + commits;
+    if (repoStats.punchCard && Array.isArray(repoStats.punchCard)) {
+      for (const entry of repoStats.punchCard) {
+        if (Array.isArray(entry) && entry.length >= 3) {
+          const [_day, hour, commits] = entry;
+          hourly[hour] = (hourly[hour] || 0) + commits;
+        }
       }
     }
   }
