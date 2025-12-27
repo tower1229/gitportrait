@@ -89,9 +89,8 @@ export const TEMPLATES: TemplateConfig[] = [
   },
   {
     name: "AI Portrait",
-    description:
-      "A blank template for AI-generated developer portraits",
-    image: "/preview/statistics.jpg",
+    description: "A blank template for AI-generated developer portraits",
+    image: "/preview/ai-portrait.png",
     value: "ai-portrait",
     color: "bg-cyan-100 text-cyan-800",
   },
