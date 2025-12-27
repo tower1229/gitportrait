@@ -4,38 +4,38 @@ overview: 在 AI Portrait 模板的图片下方添加信息卡片，展示用户
 todos:
   - id: backend-types
     content: 修改 SharedCardResponse 类型，添加 analysisResult 字段
-    status: pending
+    status: completed
   - id: backend-service
     content: 修改 UserDataService.getUserDataByShareToken，在 ai-portrait 模板时包含 AI 分析数据
-    status: pending
+    status: completed
     dependencies:
       - backend-types
   - id: backend-interceptor
     content: 在 createShareLink 函数中添加 AI 分析结果检测和拦截逻辑
-    status: pending
+    status: completed
     dependencies:
       - backend-types
   - id: frontend-card
     content: 在 ProfileAIPortraitPage 中创建信息卡片组件，使用 LiquidGlassBlock 包裹
-    status: pending
+    status: completed
   - id: frontend-data
     content: 集成 useAIAnalysis hook 获取 AI 分析数据，支持普通卡片和分享卡片场景
-    status: pending
+    status: completed
     dependencies:
       - frontend-card
   - id: frontend-components
     content: 复用现有组件（AnalyzerResults、OptimizedImage、formatNumber）实现卡片内容
-    status: pending
+    status: completed
     dependencies:
       - frontend-card
   - id: frontend-share-button
     content: 实现分享按钮禁用逻辑，根据 AI 分析结果状态控制按钮可用性
-    status: pending
+    status: completed
     dependencies:
       - frontend-data
   - id: test-cases
     content: 编写测试用例文档，覆盖功能测试、边界条件、错误处理和集成测试
-    status: pending
+    status: completed
 ---
 
 # AI Portrai

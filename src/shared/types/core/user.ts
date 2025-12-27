@@ -9,6 +9,7 @@
 
 import type { LanguageStatsSummary } from "./github";
 import type { MultiDimensionScore } from "./scoring";
+import type { AnalysisResult } from "../ai/analysis";
 
 // 开发活跃度数据类型 (从 components/charts/ActivityRadarChart 迁移)
 export interface ActivityScores {
@@ -119,6 +120,8 @@ export type SharedCardResponse = CompleteUserResponse & {
   backgroundId?: string;
   /** 过期时间 */
   expiresAt: number;
+  /** AI 分析结果（可选，仅在 ai-portrait 模板时包含） */
+  analysisResult?: AnalysisResult;
 };
 
 /**

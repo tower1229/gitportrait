@@ -17,6 +17,8 @@ import {
   createGitHubService,
 } from "./github";
 import { KV_CACHE_CONFIG } from "@shared/constants/github-extended-cache";
+import { AnalysisService } from "./ai-analysis/analysis-service";
+import type { AIBindings } from "./llm-clients/clients/types";
 
 // ==================== Cache Configuration ====================
 
@@ -585,8 +587,15 @@ export class UserDataService {
 
   /**
    * Get user data by share token (for /api/share/validate/:token)
+   * @param token - Share link token
+   * @param d1Database - Optional D1Database for creating AnalysisService (required for ai-portrait template)
+   * @param bindings - Optional AI bindings for fetching analysis data (required for ai-portrait template)
    */
-  async getUserDataByShareToken(token: string): Promise<{
+  async getUserDataByShareToken(
+    token: string,
+    d1Database?: D1Database,
+    bindings?: AIBindings
+  ): Promise<{
     success: boolean;
     data?: SharedCardResponse;
     error?: string;
@@ -639,6 +648,41 @@ export class UserDataService {
         backgroundId: shareLink.backgroundId || undefined,
         expiresAt: shareLink.expiresAt,
       };
+
+      // 4.5. If template is ai-portrait, fetch AI analysis data
+      if (
+        shareLink.templateType === "ai-portrait" &&
+        d1Database &&
+        bindings
+      ) {
+        try {
+          const analysisService = new AnalysisService(d1Database, bindings);
+          const analysisDetail = await analysisService.getDetail(
+            shareLink.userId
+          );
+
+          if (
+            analysisDetail &&
+            analysisDetail.status === "done" &&
+            analysisDetail.result
+          ) {
+            shareData.analysisResult = analysisDetail.result;
+            console.log(
+              `✅ [UserDataService] Added AI analysis result to share data for token ${token}`
+            );
+          } else {
+            console.log(
+              `⚠️ [UserDataService] No completed AI analysis found for user ${shareLink.userId}`
+            );
+          }
+        } catch (error) {
+          console.warn(
+            `⚠️ [UserDataService] Failed to fetch AI analysis data for token ${token}:`,
+            error
+          );
+          // Don't fail the entire request if analysis fetch fails
+        }
+      }
 
       // 5. Cache result
       try {

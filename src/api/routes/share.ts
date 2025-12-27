@@ -11,12 +11,35 @@ import {
 import { createUserDataService } from "../../services/user-data-service";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 import { normalizePlanId } from "../../shared/constants/subscription";
+import { AnalysisService } from "../../services/ai-analysis/analysis-service";
 
 const share = new Hono<{ Bindings: Bindings }>();
 
 // Unified expiration: 30 days for all users
 // Pro users get auto-renewed by daily cron job (see share-link-cleanup.ts)
 const DEFAULT_EXPIRATION_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Helper function to check Pro status (imported from ai.ts pattern)
+async function checkProStatus(
+  db: D1Database,
+  userId: string
+): Promise<boolean> {
+  const { SubscriptionService } = await import(
+    "../../services/stripe/subscription"
+  );
+  const subscriptionService = new SubscriptionService(db);
+  const subscription = await subscriptionService.getUserSubscription(userId);
+
+  if (!subscription) {
+    return false;
+  }
+
+  // Check if subscription is active and not expired
+  const isActive = subscription.status === "active";
+  const isNotExpired = subscription.currentPeriodEnd > Date.now();
+
+  return isActive && isNotExpired;
+}
 
 // POST /api/share - Create a new share link
 async function createShareLink(c: any) {
@@ -30,6 +53,21 @@ async function createShareLink(c: any) {
 
   try {
     const db = drizzle(c.env.DB);
+
+    // F9: Check AI analysis result for ai-portrait template
+    if (body.templateType === "ai-portrait") {
+      const isPro = await checkProStatus(c.env.DB, user.id);
+      const analysisService = new AnalysisService(c.env.DB, c.env);
+      const status = await analysisService.getStatus(user.id, isPro);
+
+      if (status.status !== "done" || !status.analysisId) {
+        return errorResponse(
+          c,
+          HttpStatus.BAD_REQUEST,
+          "AI Portrait 模板需要先生成 AI 分析结果才能创建分享链接"
+        );
+      }
+    }
 
     // Check for existing active link with same template type
     const existingLinks = await db
@@ -620,7 +658,11 @@ share.get("/:token", optionalAuthMiddleware, async (c) => {
       c.env.GITHUB_TOKENS
     );
 
-    const result = await userDataService.getUserDataByShareToken(token);
+    const result = await userDataService.getUserDataByShareToken(
+      token,
+      c.env.DB,
+      c.env
+    );
 
     if (!result.success) {
       return errorResponse(
@@ -706,7 +748,11 @@ share.get("/validate/:token", optionalAuthMiddleware, async (c) => {
       c.env.GITHUB_TOKENS
     );
 
-    const result = await userDataService.getUserDataByShareToken(token);
+    const result = await userDataService.getUserDataByShareToken(
+      token,
+      c.env.DB,
+      c.env
+    );
 
     if (!result.success) {
       return c.json(

@@ -38,9 +38,11 @@ function downloadImage(canvas: HTMLCanvasElement) {
 export function ShareButton({
   setIsDownloadingAction,
   templateType,
+  hasAnalysisResult,
 }: {
   setIsDownloadingAction: (isDownloading: boolean) => void;
   templateType: string;
+  hasAnalysisResult?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -118,6 +120,12 @@ export function ShareButton({
       return;
     }
 
+    // F8: Check if AI analysis is required for ai-portrait template
+    if (templateType === "ai-portrait" && !hasAnalysisResult) {
+      toast.error("请先生成 AI 分析后再分享");
+      return;
+    }
+
     // If we already have a share URL, just copy it
     if (shareLink?.shareLink) {
       const fullUrl = `${shareLink.shareLink}`;
@@ -150,6 +158,12 @@ export function ShareButton({
   const openShareLink = () => {
     if (!isAuthenticated) {
       toast.error(t("auth.signInRequired", "Please sign in to continue"));
+      return;
+    }
+
+    // F8: Check if AI analysis is required for ai-portrait template
+    if (templateType === "ai-portrait" && !hasAnalysisResult) {
+      toast.error("请先生成 AI 分析后再分享");
       return;
     }
 
@@ -203,7 +217,15 @@ export function ShareButton({
                       <button
                         onClick={() => handleGenerateAndCopyLink(false)}
                         className="btn btn-block btn-neutral text-base-content/80"
-                        disabled={!shareLink}
+                        disabled={
+                          !shareLink ||
+                          (templateType === "ai-portrait" && !hasAnalysisResult)
+                        }
+                        title={
+                          templateType === "ai-portrait" && !hasAnalysisResult
+                            ? "请先生成 AI 分析后再分享"
+                            : undefined
+                        }
                       >
                         <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
                           <CopyIcon size={16} />
@@ -215,8 +237,16 @@ export function ShareButton({
                     <DrawerClose asChild>
                       <button
                         onClick={openShareLink}
-                        disabled={!shareLink}
+                        disabled={
+                          !shareLink ||
+                          (templateType === "ai-portrait" && !hasAnalysisResult)
+                        }
                         className="btn btn-block btn-neutral text-base-content/80"
+                        title={
+                          templateType === "ai-portrait" && !hasAnalysisResult
+                            ? "请先生成 AI 分析后再分享"
+                            : undefined
+                        }
                       >
                         <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
                           <ExternalLink size={16} />
