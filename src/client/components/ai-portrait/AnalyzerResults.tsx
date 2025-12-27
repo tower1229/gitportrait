@@ -258,7 +258,7 @@ function ProjectTypeWithTooltip({
         {isOpen && (
           <div
             ref={tooltipRef}
-            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 w-max"
+            className="absolute right-full top-1/2 -translate-y-1/2 mr-2 z-50 w-max max-w-xs"
             onMouseEnter={() => setIsOpen(true)}
             onMouseLeave={() => setIsOpen(false)}
           >
@@ -286,6 +286,23 @@ function TimeStatsTooltip() {
         {t(
           "portrait.analyzer.timeStatsDescription",
           "This analysis item requires time statistics data. Please manually fetch time statistics data in Settings to improve analysis accuracy."
+        )}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * LLM Data Basis Tooltip 组件
+ */
+function LLMDataBasisTooltip() {
+  const { t } = useTranslation();
+  return (
+    <div className="text-sm">
+      <p className="text-xs text-base-content/70 leading-relaxed break-words">
+        {t(
+          "portrait.analyzer.llmDataBasis",
+          "Based on GitHub repository README content, extracting personality traits through AI analysis."
         )}
       </p>
     </div>
@@ -350,6 +367,71 @@ function TimeStatsDependencyIcon() {
         >
           <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-3">
             <TimeStatsTooltip />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * LLM Data Basis Icon with Tooltip 组件
+ */
+function LLMDataBasisIcon() {
+  const { t } = useTranslation();
+  const [isOpen, setIsOpen] = useState(false);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // 点击外部区域关闭 tooltip（移动端）
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        tooltipRef.current &&
+        !tooltipRef.current.contains(event.target as Node) &&
+        buttonRef.current &&
+        !buttonRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const timeoutId = setTimeout(() => {
+      document.addEventListener("mousedown", handleClickOutside);
+    }, 0);
+
+    return () => {
+      clearTimeout(timeoutId);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [isOpen]);
+
+  return (
+    <div className="relative inline-flex items-center">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="inline-flex items-center cursor-pointer"
+        onClick={() => setIsOpen(!isOpen)}
+        onMouseEnter={() => setIsOpen(true)}
+        onMouseLeave={() => {
+          setTimeout(() => setIsOpen(false), 100);
+        }}
+        aria-label={t("portrait.analyzer.llmDataBasisAriaLabel", "LLM data basis explanation")}
+      >
+        <InfoIcon />
+      </button>
+      {isOpen && (
+        <div
+          ref={tooltipRef}
+          className="absolute left-full top-1/2 -translate-y-1/2 ml-2 z-50 w-[50vw] max-w-[300px]"
+          onMouseEnter={() => setIsOpen(true)}
+          onMouseLeave={() => setIsOpen(false)}
+        >
+          <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-2">
+            <LLMDataBasisTooltip />
           </div>
         </div>
       )}
@@ -497,9 +579,10 @@ export function AnalyzerResults({ items, lightMode = false }: AnalyzerResultsPro
                   key={item.name}
                   className={lightMode ? "p-2 bg-base-100/60 rounded text-sm" : "p-2 bg-base-100 rounded text-sm"}
                 >
-                  <span className="text-xs text-base-content/50 block">
-                    {getItemLabel(item.name, i18n.language)}
-                  </span>
+                  <div className="flex items-center gap-1 text-xs text-base-content/50">
+                    <span>{getItemLabel(item.name, i18n.language)}</span>
+                    {item.name === "personality_analysis" && <LLMDataBasisIcon />}
+                  </div>
                   <div className="font-medium text-base-content whitespace-pre-line">
                     {formatValue(item.value, item.name, i18n.language, item)}
                   </div>

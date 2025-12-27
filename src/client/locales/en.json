@@ -406,7 +406,9 @@
       "llm": "LLM Analysis",
       "timeStatsRequired": "Time Data Required",
       "timeStatsDescription": "This analysis item requires time statistics data. Please manually fetch time statistics data in Settings to improve analysis accuracy.",
-      "timeStatsAriaLabel": "Time data required"
+      "timeStatsAriaLabel": "Time data required",
+      "llmDataBasis": "Based on GitHub repository README content, extracting personality traits through AI analysis.",
+      "llmDataBasisAriaLabel": "LLM data basis explanation"
     }
   },
   "analysis": {
