@@ -11,6 +11,8 @@ export interface ShareLinkResponse {
   exists: boolean;
   templateType: string;
   backgroundId?: string;
+  aiAnalysisId?: string;
+  aiPortraitId?: string;
 }
 
 interface ShareLinksState {
@@ -130,12 +132,16 @@ export async function loadShareLinks(): Promise<void> {
  * This function can be used outside of React components.
  *
  * @param templateType - Template type for the share link
- * @param backgroundId - Optional background ID
+ * @param backgroundId - Optional background ID (for non-ai-portrait templates)
+ * @param aiAnalysisId - Optional AI Analysis ID (for ai-portrait template)
+ * @param aiPortraitId - Optional AI Portrait ID (for ai-portrait template)
  * @param forceUpdate - Force regenerate even if link exists
  */
 export async function generateShareLink(
   templateType: string,
   backgroundId: string | null = null,
+  aiAnalysisId: string | null = null,
+  aiPortraitId: string | null = null,
   forceUpdate = false
 ): Promise<ShareLinkResponse> {
   const { setLoading, setShareLink, setError } = useShareLinksStore.getState();
@@ -143,17 +149,33 @@ export async function generateShareLink(
   console.log("🔗 [ShareLinksStore] Generating share link:", {
     templateType,
     backgroundId,
+    aiAnalysisId,
+    aiPortraitId,
     forceUpdate,
   });
 
   try {
     setLoading(true);
 
-    const data = await apiPost<ShareLinkResponse>("/api/share/create", {
+    const body: {
+      templateType: string;
+      backgroundId?: string;
+      aiAnalysisId?: string;
+      aiPortraitId?: string;
+      forceUpdate?: boolean;
+    } = {
       templateType,
-      backgroundId,
       forceUpdate,
-    });
+    };
+
+    if (templateType === "ai-portrait") {
+      if (aiAnalysisId) body.aiAnalysisId = aiAnalysisId;
+      if (aiPortraitId) body.aiPortraitId = aiPortraitId;
+    } else {
+      if (backgroundId) body.backgroundId = backgroundId;
+    }
+
+    const data = await apiPost<ShareLinkResponse>("/api/share/create", body);
     console.log("✅ [ShareLinksStore] Share link generated:", data);
     setShareLink(templateType, data);
     return data;

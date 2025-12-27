@@ -122,7 +122,7 @@ export function ShareButton({
 
     // F8: Check if AI analysis is required for ai-portrait template
     if (templateType === "ai-portrait" && !hasAnalysisResult) {
-      toast.error("请先生成 AI 分析后再分享");
+      toast.error(t("gitCard.error.missingAnalysis"));
       return;
     }
 
@@ -147,7 +147,7 @@ export function ShareButton({
             console.log("🔗 [ShareButton] Applying background with ID:", currentBackgroundId);
           }
 
-          await generateShareLink(templateType, currentBackgroundId, true);
+          await generateShareLink(templateType, currentBackgroundId, null, null, true);
         } catch (error) {
           console.error("Failed to regenerate share link:", error);
         }
@@ -163,7 +163,7 @@ export function ShareButton({
 
     // F8: Check if AI analysis is required for ai-portrait template
     if (templateType === "ai-portrait" && !hasAnalysisResult) {
-      toast.error("请先生成 AI 分析后再分享");
+      toast.error(t("gitCard.error.missingAnalysis"));
       return;
     }
 
@@ -223,7 +223,7 @@ export function ShareButton({
                         }
                         title={
                           templateType === "ai-portrait" && !hasAnalysisResult
-                            ? "请先生成 AI 分析后再分享"
+                            ? t("gitCard.error.missingAnalysis")
                             : undefined
                         }
                       >
@@ -244,7 +244,7 @@ export function ShareButton({
                         className="btn btn-block btn-neutral text-base-content/80"
                         title={
                           templateType === "ai-portrait" && !hasAnalysisResult
-                            ? "请先生成 AI 分析后再分享"
+                            ? t("gitCard.error.missingAnalysis")
                             : undefined
                         }
                       >
@@ -271,34 +271,38 @@ export function ShareButton({
                     <div className="w-36 text-left">{t("share.changeTheme", "Change Theme")}</div>
                   </button>
 
-                  {/* Change Background - no DrawerClose to keep drawer open during loading */}
-                  <button
-                    onClick={handleChangeBackground}
-                    disabled={isChangingBackground}
-                    className="btn btn-block btn-neutral text-base-content/80"
-                  >
-                    <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
-                      <RefreshIcon size={16} className={isChangingBackground ? "animate-spin" : ""} />
-                    </div>
-                    <div className="w-36 text-left">
-                      {isChangingBackground
-                        ? t("share.changingBackground", "Changing...")
-                        : t("share.changeBackground", "Change Background")}
-                    </div>
-                  </button>
-
-                  {shareLink && (
-                    <DrawerClose asChild>
+                  {/* Change Background - hide for ai-portrait template */}
+                  {templateType !== "ai-portrait" && (
+                    <>
                       <button
-                        onClick={() => handleGenerateAndCopyLink(true)}
+                        onClick={handleChangeBackground}
+                        disabled={isChangingBackground}
                         className="btn btn-block btn-neutral text-base-content/80"
                       >
                         <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
-                          <Check size={16} />
+                          <RefreshIcon size={16} className={isChangingBackground ? "animate-spin" : ""} />
                         </div>
-                        <div className="w-36 text-left">{t("share.applyBackground", "Apply background")}</div>
+                        <div className="w-36 text-left">
+                          {isChangingBackground
+                            ? t("share.changingBackground", "Changing...")
+                            : t("share.changeBackground", "Change Background")}
+                        </div>
                       </button>
-                    </DrawerClose>
+
+                      {shareLink && (
+                        <DrawerClose asChild>
+                          <button
+                            onClick={() => handleGenerateAndCopyLink(true)}
+                            className="btn btn-block btn-neutral text-base-content/80"
+                          >
+                            <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
+                              <Check size={16} />
+                            </div>
+                            <div className="w-36 text-left">{t("share.applyBackground", "Apply background")}</div>
+                          </button>
+                        </DrawerClose>
+                      )}
+                    </>
                   )}
                 </div>
               </div>

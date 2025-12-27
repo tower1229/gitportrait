@@ -7,6 +7,8 @@ import {
   shareLinks,
   shareLinkPvDaily,
   shareLinkPvTotal,
+  aiAnalyses,
+  aiPortraits,
 } from "../../services/db/schema";
 import { createUserDataService } from "../../services/user-data-service";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
@@ -47,6 +49,8 @@ async function createShareLink(c: any) {
   const body = (await c.req.json()) as {
     templateType: string;
     backgroundId?: string;
+    aiAnalysisId?: string;
+    aiPortraitId?: string;
     expiresIn?: number;
     forceUpdate?: boolean;
   };
@@ -54,17 +58,62 @@ async function createShareLink(c: any) {
   try {
     const db = drizzle(c.env.DB);
 
-    // F9: Check AI analysis result for ai-portrait template
+    // Parameter validation based on template type
     if (body.templateType === "ai-portrait") {
-      const isPro = await checkProStatus(c.env.DB, user.id);
-      const analysisService = new AnalysisService(c.env.DB, c.env);
-      const status = await analysisService.getStatus(user.id, isPro);
-
-      if (status.status !== "done" || !status.analysisId) {
+      // AI Portrait template: must provide both aiAnalysisId and aiPortraitId
+      if (!body.aiAnalysisId || !body.aiPortraitId) {
         return errorResponse(
           c,
           HttpStatus.BAD_REQUEST,
-          "AI Portrait 模板需要先生成 AI 分析结果才能创建分享链接"
+          "AI Portrait template requires both aiAnalysisId and aiPortraitId"
+        );
+      }
+
+      // Cannot provide backgroundId for ai-portrait template
+      if (body.backgroundId !== undefined) {
+        return errorResponse(
+          c,
+          HttpStatus.BAD_REQUEST,
+          "Cannot provide both backgroundId and aiAnalysisId"
+        );
+      }
+
+      // Verify aiAnalysisId ownership
+      const analysis = await db
+        .select({ id: aiAnalyses.id, userId: aiAnalyses.userId })
+        .from(aiAnalyses)
+        .where(eq(aiAnalyses.id, body.aiAnalysisId))
+        .limit(1);
+
+      if (analysis.length === 0 || analysis[0].userId !== user.id) {
+        return errorResponse(
+          c,
+          HttpStatus.FORBIDDEN,
+          "Analysis not found or not owned by user"
+        );
+      }
+
+      // Verify aiPortraitId ownership
+      const portrait = await db
+        .select({ id: aiPortraits.id, userId: aiPortraits.userId })
+        .from(aiPortraits)
+        .where(eq(aiPortraits.id, body.aiPortraitId))
+        .limit(1);
+
+      if (portrait.length === 0 || portrait[0].userId !== user.id) {
+        return errorResponse(
+          c,
+          HttpStatus.FORBIDDEN,
+          "Portrait not found or not owned by user"
+        );
+      }
+    } else {
+      // Non-ai-portrait templates: cannot provide aiAnalysisId or aiPortraitId
+      if (body.aiAnalysisId !== undefined || body.aiPortraitId !== undefined) {
+        return errorResponse(
+          c,
+          HttpStatus.BAD_REQUEST,
+          "Cannot provide aiAnalysisId or aiPortraitId for non-ai-portrait templates"
         );
       }
     }
@@ -83,30 +132,66 @@ async function createShareLink(c: any) {
     const now = Date.now();
     const activeLink = existingLinks.find((link) => link.expiresAt > now);
 
-    // If active link exists, return it (with optional backgroundId update)
-    if (activeLink) {
-      const shouldUpdateBackground =
-        body.backgroundId !== undefined &&
-        body.backgroundId !== activeLink.backgroundId;
+    // If active link exists, return it (with optional update)
+    if (activeLink && !body.forceUpdate) {
+      let updatedLink = { ...activeLink };
 
-      if (shouldUpdateBackground) {
-        await db
-          .update(shareLinks)
-          .set({
-            backgroundId: body.backgroundId,
-            backgroundUpdatedAt: now,
-          })
-          .where(eq(shareLinks.id, activeLink.id));
+      // For ai-portrait: check if aiAnalysisId or aiPortraitId needs updating
+      if (body.templateType === "ai-portrait") {
+        const shouldUpdateAiIds =
+          (body.aiAnalysisId !== undefined &&
+            body.aiAnalysisId !== activeLink.aiAnalysisId) ||
+          (body.aiPortraitId !== undefined &&
+            body.aiPortraitId !== activeLink.aiPortraitId);
+
+        if (shouldUpdateAiIds) {
+          await db
+            .update(shareLinks)
+            .set({
+              aiAnalysisId: body.aiAnalysisId || null,
+              aiPortraitId: body.aiPortraitId || null,
+            })
+            .where(eq(shareLinks.id, activeLink.id));
+
+          // Update local reference for response
+          updatedLink.aiAnalysisId = body.aiAnalysisId || null;
+          updatedLink.aiPortraitId = body.aiPortraitId || null;
+        }
+      } else {
+        // For other templates: check if backgroundId needs updating
+        const shouldUpdateBackground =
+          body.backgroundId !== undefined &&
+          body.backgroundId !== activeLink.backgroundId;
+
+        if (shouldUpdateBackground) {
+          await db
+            .update(shareLinks)
+            .set({
+              backgroundId: body.backgroundId,
+              backgroundUpdatedAt: now,
+            })
+            .where(eq(shareLinks.id, activeLink.id));
+
+          // Update local reference for response
+          updatedLink.backgroundId = body.backgroundId;
+        }
       }
 
       return c.json({
-        shareLink: `${c.env.APP_URL}/shared/${activeLink.linkToken}`,
-        linkToken: activeLink.linkToken,
-        expiresAt: activeLink.expiresAt,
+        shareLink: `${c.env.APP_URL}/shared/${updatedLink.linkToken}`,
+        linkToken: updatedLink.linkToken,
+        expiresAt: updatedLink.expiresAt,
         exists: true,
-        templateType: activeLink.templateType,
-        backgroundId: activeLink.backgroundId,
+        templateType: updatedLink.templateType,
+        backgroundId: updatedLink.backgroundId,
+        aiAnalysisId: updatedLink.aiAnalysisId,
+        aiPortraitId: updatedLink.aiPortraitId,
       });
+    }
+
+    // If forceUpdate is true, delete existing link and create new one
+    if (activeLink && body.forceUpdate) {
+      await db.delete(shareLinks).where(eq(shareLinks.id, activeLink.id));
     }
 
     // Generate unique token
@@ -115,15 +200,33 @@ async function createShareLink(c: any) {
     const expiresAt = now + (body.expiresIn || DEFAULT_EXPIRATION_MS);
 
     // Create share link in database
-    await db.insert(shareLinks).values({
+    const insertData: {
+      id: string;
+      userId: string;
+      linkToken: string;
+      templateType: string;
+      backgroundId?: string | null;
+      aiAnalysisId?: string | null;
+      aiPortraitId?: string | null;
+      expiresAt: number;
+      createdAt: number;
+    } = {
       id: crypto.randomUUID(),
       userId: user.id,
       linkToken,
       templateType: body.templateType || "contribute",
-      backgroundId: body.backgroundId,
       expiresAt,
       createdAt: now,
-    });
+    };
+
+    if (body.templateType === "ai-portrait") {
+      insertData.aiAnalysisId = body.aiAnalysisId || null;
+      insertData.aiPortraitId = body.aiPortraitId || null;
+    } else {
+      insertData.backgroundId = body.backgroundId || null;
+    }
+
+    await db.insert(shareLinks).values(insertData);
 
     return c.json({
       shareLink: `${c.env.APP_URL}/shared/${linkToken}`,
@@ -131,6 +234,9 @@ async function createShareLink(c: any) {
       expiresAt,
       exists: false,
       templateType: body.templateType || "contribute",
+      backgroundId: insertData.backgroundId,
+      aiAnalysisId: insertData.aiAnalysisId,
+      aiPortraitId: insertData.aiPortraitId,
     });
   } catch (error) {
     return handleError(c, error, "Failed to create share link");
@@ -316,6 +422,8 @@ share.get("/user/:userId", authMiddleware, async (c) => {
         shareLink: `${c.env.APP_URL}/shared/${link.linkToken}`,
         templateType: link.templateType,
         backgroundId: link.backgroundId,
+        aiAnalysisId: link.aiAnalysisId,
+        aiPortraitId: link.aiPortraitId,
         expiresAt: link.expiresAt,
         createdAt: link.createdAt,
         backgroundUpdatedAt: link.backgroundUpdatedAt,
@@ -677,6 +785,8 @@ share.get("/:token", optionalAuthMiddleware, async (c) => {
       ...result.data,
       templateType: shareLink.templateType,
       backgroundId: shareLink.backgroundId,
+      aiAnalysisId: shareLink.aiAnalysisId,
+      aiPortraitId: shareLink.aiPortraitId,
       expiresAt: shareLink.expiresAt,
       linkToken: shareLink.linkToken,
     });

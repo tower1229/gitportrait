@@ -71,7 +71,27 @@
     "applyBackground": "应用背景",
     "changeTheme": "更换主题",
     "openShareLink": "打开分享链接",
-    "selectTheme": "选择主题"
+    "selectTheme": "选择主题",
+    "error": {
+      "aiPortraitRequiresBoth": "AI Portrait 模板需要同时提供分析和画像 ID",
+      "invalidParams": "无效的参数",
+      "notOwned": "分析或画像不存在或不属于您"
+    }
+  },
+  "gitCard": {
+    "updateAnalysis": "更新分析结果",
+    "applyToLink": "应用到分享链接",
+    "analysisUpdated": "分析结果已更新",
+    "appliedToLink": "已应用到分享链接",
+    "newVersionAvailable": "有新版本可用",
+    "error": {
+      "missingAnalysis": "请先生成 AI 分析",
+      "missingPortrait": "请先生成 AI 画像",
+      "missingBoth": "请先生成 AI 分析和画像"
+    }
+  },
+  "sharedCard": {
+    "generateMine": "生成我的"
   },
   "settings": {
     "title": "设置",

@@ -147,6 +147,13 @@ export const shareLinks = sqliteTable("share_links", {
   templateType: text("template_type").notNull().default("contribute"),
   backgroundId: text("background_image_id"),
   backgroundUpdatedAt: integer("background_updated_at"),
+  // AI Portrait template fields
+  aiAnalysisId: text("ai_analysis_id").references(() => aiAnalyses.id, {
+    onDelete: "set null",
+  }),
+  aiPortraitId: text("ai_portrait_id").references(() => aiPortraits.id, {
+    onDelete: "set null",
+  }),
 });
 
 export const shareLinksRelations = relations(shareLinks, ({ one, many }) => ({

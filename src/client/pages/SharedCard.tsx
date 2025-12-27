@@ -3,39 +3,8 @@ import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import { apiGet } from "@/lib/api-client";
 import Loading from "../components/loading";
 
-// Types
-interface SharedCardResponse {
-  userData: {
-    commits: number;
-    contributedRepos: number;
-    pullRequests: number;
-    reviews: number;
-    issues: number;
-    totalStars: number;
-    totalForks: number;
-    followers: number;
-    following: number;
-    publicRepos: number;
-  };
-  multiDimensionScore: {
-    codeArchitect: { score: number; percentage: number };
-    communityBuilder: { score: number; percentage: number };
-    openSourcePioneer: { score: number; percentage: number };
-    innovationExplorer: { score: number; percentage: number };
-    overallScore: number;
-    overallGrade: string;
-  };
-  user?: {
-    username: string;
-    displayName?: string;
-    avatarUrl?: string;
-  };
-  username?: string;
-  templateType: string;
-  backgroundId?: string;
-  expiresAt: number;
-  linkToken: string;
-}
+// Import type from shared types
+import type { SharedCardResponse } from "@/types";
 
 // Template types
 const TEMPLATE_TYPES = [
@@ -46,6 +15,7 @@ const TEMPLATE_TYPES = [
   "activity",
   "dimension",
   "statistics",
+  "ai-portrait",
 ] as const;
 
 type TemplateType = (typeof TEMPLATE_TYPES)[number];
@@ -104,6 +74,13 @@ const ProfileStatisticsPage = lazy(
     }))
 );
 
+const ProfileAIPortraitPage = lazy(
+  () =>
+    import("../components/cards/ProfileAIPortraitPage").then((mod) => ({
+      default: mod.ProfileAIPortraitPage,
+    }))
+);
+
 // Template mapping
 const templates: Record<
   TemplateType,
@@ -116,6 +93,7 @@ const templates: Record<
   activity: ProfileActivityPage,
   dimension: ProfileDimensionPage,
   statistics: ProfileStatisticsPage,
+  "ai-portrait": ProfileAIPortraitPage,
 };
 
 export function SharedCard() {
@@ -152,7 +130,7 @@ export function SharedCard() {
     async function fetchShareData() {
       try {
         const cardData = await apiGet<SharedCardResponse>(
-          `/api/share-links/${token}`
+          `/api/share/${token}`
         );
         console.log("Share link data received:", cardData);
         setData(cardData);
@@ -253,14 +231,14 @@ export function SharedCard() {
     ? data.templateType
     : "linktree";
   const TemplateComponent = templates[templateType];
-  const username = data.user?.username || data.username || "Unknown";
+  const username = data.userData?.username || "Unknown";
 
   // Render the template with CTA
   return (
     <>
       <Suspense fallback={<Loading />}>
         {/* Add bottom padding to prevent CTA from overlapping content */}
-        <div className="pb-20">
+        <div className="pb-10">
           <TemplateComponent
             username={username}
             sharedData={data}
@@ -273,11 +251,11 @@ export function SharedCard() {
 
       {/* PRD-04: Floating CTA bar for visitor conversion */}
       <div className="fixed bottom-0 left-0 right-0 bg-base-100/90 backdrop-blur-sm border-t border-base-200 p-3 z-50">
-        <div className="flex items-center justify-center gap-3 max-w-lg mx-auto">
-          <span className="text-sm text-base-content/70 hidden sm:inline">
+        <Link to="/" className="flex items-center justify-center gap-3 max-w-lg mx-auto">
+          <span className="text-sm text-base-content/70 sm:inline">
             Create your own GitPortrait card
           </span>
-        </div>
+        </Link>
       </div>
     </>
   );

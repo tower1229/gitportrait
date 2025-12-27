@@ -164,7 +164,7 @@ export function ProfileAIPortraitPage({
             )}
             style={{ backgroundColor }}
         >
-            <div className="relative" >
+            <div className="relative max-w-md mx-auto" >
                 {/* 导航栏 */}
                 {!hideMenu && !isDownloading && (
                     <div className="flex h-10 absolute right-2 top-4 overflow-hidden justify-end z-50">
@@ -258,12 +258,12 @@ export function ProfileAIPortraitPage({
                         )}
 
                     {/* 第五行：Generate Mine 按钮 */}
-                    <Link
+                    {/* <Link
                         to="/"
                         className="btn btn-primary btn-lg w-full mt-8 sm:mt-10"
                     >
                         Generate Mine
-                    </Link>
+                    </Link> */}
                 </div>
 
                 {/* Footer */}

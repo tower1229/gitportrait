@@ -71,7 +71,27 @@
     "applyBackground": "Apply Background",
     "changeTheme": "Change Theme",
     "openShareLink": "Open Share Link",
-    "selectTheme": "Select Theme"
+    "selectTheme": "Select Theme",
+    "error": {
+      "aiPortraitRequiresBoth": "AI Portrait template requires both Analysis and Portrait ID",
+      "invalidParams": "Invalid parameters provided",
+      "notOwned": "Analysis or Portrait not found or not owned by you"
+    }
+  },
+  "gitCard": {
+    "updateAnalysis": "Update Analysis",
+    "applyToLink": "Apply to Link",
+    "analysisUpdated": "Analysis updated successfully",
+    "appliedToLink": "Changes applied to share link",
+    "newVersionAvailable": "New version available",
+    "error": {
+      "missingAnalysis": "Please generate AI Analysis first",
+      "missingPortrait": "Please generate AI Portrait first",
+      "missingBoth": "Please generate AI Analysis and Portrait first"
+    }
+  },
+  "sharedCard": {
+    "generateMine": "Generate Mine"
   },
   "settings": {
     "title": "Settings",

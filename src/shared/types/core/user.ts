@@ -10,6 +10,7 @@
 import type { LanguageStatsSummary } from "./github";
 import type { MultiDimensionScore } from "./scoring";
 import type { AnalysisResult } from "../ai/analysis";
+import type { PortraitStatus } from "../ai/portrait";
 
 // 开发活跃度数据类型 (从 components/charts/ActivityRadarChart 迁移)
 export interface ActivityScores {
@@ -110,18 +111,48 @@ export interface CompleteUserResponse {
 }
 
 /**
+ * AI 画像结果（用于 Share Link 响应）
+ */
+export interface PortraitResult {
+  /** Portrait ID */
+  id: string;
+  /** 英文标语 */
+  tagline: string;
+  /** 中文标语 */
+  taglineZh?: string;
+  /** 英文理由说明 */
+  why?: string;
+  /** 中文理由说明 */
+  whyZh?: string;
+  /** AI 生成的图片 URL */
+  imageUrl?: string;
+  /** 图片生成 Prompt（始终英文） */
+  imagePrompt: string;
+  /** 图片生成状态 */
+  status: PortraitStatus;
+  /** 生成时的区域设置 */
+  locale: string;
+}
+
+/**
  * 分享链接数据响应
  * 保持向后兼容性，同时提供新的统一格式
  */
 export type SharedCardResponse = CompleteUserResponse & {
   /** 模板类型 */
   templateType: string;
-  /** 背景ID */
+  /** 背景ID（传统模板） */
   backgroundId?: string;
+  /** AI 分析 ID（AI Portrait 模板） */
+  aiAnalysisId?: string;
+  /** AI 画像 ID（AI Portrait 模板） */
+  aiPortraitId?: string;
   /** 过期时间 */
   expiresAt: number;
   /** AI 分析结果（可选，仅在 ai-portrait 模板时包含） */
   analysisResult?: AnalysisResult;
+  /** AI 画像结果（可选，仅在 ai-portrait 模板时包含） */
+  portraitResult?: PortraitResult;
 };
 
 /**

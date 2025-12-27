@@ -10,7 +10,13 @@ import {
   createCacheManager,
 } from "./cloudflare/kv-cache-manager";
 import type { AnyKVNamespace } from "./cloudflare/kv-service";
-import { contributeDatas, shareLinks, users } from "./db/schema";
+import {
+  contributeDatas,
+  shareLinks,
+  users,
+  aiAnalyses,
+  aiPortraits,
+} from "./db/schema";
 import {
   calculateMultiDimensionScores,
   GitHubService,
@@ -19,6 +25,7 @@ import {
 import { KV_CACHE_CONFIG } from "@shared/constants/github-extended-cache";
 import { AnalysisService } from "./ai-analysis/analysis-service";
 import type { AIBindings } from "./llm-clients/clients/types";
+import type { SharedCardResponse } from "../../shared/types/core/user";
 
 // ==================== Cache Configuration ====================
 
@@ -94,12 +101,6 @@ export interface CompleteUserResponse {
     dataVersion: string;
     timestamp: number;
   };
-}
-
-export interface SharedCardResponse extends CompleteUserResponse {
-  templateType: string;
-  backgroundId?: string;
-  expiresAt: number;
 }
 
 export interface ShareMetadata {
@@ -646,41 +647,87 @@ export class UserDataService {
         ...completeDataResponse.data,
         templateType: shareLink.templateType,
         backgroundId: shareLink.backgroundId || undefined,
+        aiAnalysisId: shareLink.aiAnalysisId || undefined,
+        aiPortraitId: shareLink.aiPortraitId || undefined,
         expiresAt: shareLink.expiresAt,
       };
 
-      // 4.5. If template is ai-portrait, fetch AI analysis data
+      // 4.5. If template is ai-portrait, fetch AI analysis and portrait data
       if (
         shareLink.templateType === "ai-portrait" &&
         d1Database &&
-        bindings
+        bindings &&
+        (shareLink.aiAnalysisId || shareLink.aiPortraitId)
       ) {
-        try {
-          const analysisService = new AnalysisService(d1Database, bindings);
-          const analysisDetail = await analysisService.getDetail(
-            shareLink.userId
-          );
+        // Fetch AI Analysis data if aiAnalysisId exists
+        if (shareLink.aiAnalysisId) {
+          try {
+            const analysisService = new AnalysisService(d1Database, bindings);
+            const analysisDetail = await analysisService.getDetail(
+              shareLink.userId,
+              shareLink.aiAnalysisId
+            );
 
-          if (
-            analysisDetail &&
-            analysisDetail.status === "done" &&
-            analysisDetail.result
-          ) {
-            shareData.analysisResult = analysisDetail.result;
-            console.log(
-              `✅ [UserDataService] Added AI analysis result to share data for token ${token}`
+            if (
+              analysisDetail &&
+              analysisDetail.status === "done" &&
+              analysisDetail.result
+            ) {
+              shareData.analysisResult = analysisDetail.result;
+              console.log(
+                `✅ [UserDataService] Added AI analysis result to share data for token ${token}`
+              );
+            } else {
+              console.log(
+                `⚠️ [UserDataService] AI analysis ${shareLink.aiAnalysisId} not found or not completed`
+              );
+            }
+          } catch (error) {
+            console.warn(
+              `⚠️ [UserDataService] Failed to fetch AI analysis data for token ${token}:`,
+              error
             );
-          } else {
-            console.log(
-              `⚠️ [UserDataService] No completed AI analysis found for user ${shareLink.userId}`
-            );
+            // Don't fail the entire request if analysis fetch fails
           }
-        } catch (error) {
-          console.warn(
-            `⚠️ [UserDataService] Failed to fetch AI analysis data for token ${token}:`,
-            error
-          );
-          // Don't fail the entire request if analysis fetch fails
+        }
+
+        // Fetch AI Portrait data if aiPortraitId exists
+        if (shareLink.aiPortraitId) {
+          try {
+            const portrait = await this.db
+              .select()
+              .from(aiPortraits)
+              .where(eq(aiPortraits.id, shareLink.aiPortraitId))
+              .limit(1);
+
+            if (portrait.length > 0) {
+              const p = portrait[0];
+              shareData.portraitResult = {
+                id: p.id,
+                tagline: p.tagline,
+                taglineZh: p.taglineZh || undefined,
+                why: p.why || undefined,
+                whyZh: p.whyZh || undefined,
+                imageUrl: p.imageUrl || undefined,
+                imagePrompt: p.imagePrompt,
+                status: p.status,
+                locale: p.locale,
+              };
+              console.log(
+                `✅ [UserDataService] Added AI portrait result to share data for token ${token}`
+              );
+            } else {
+              console.log(
+                `⚠️ [UserDataService] AI portrait ${shareLink.aiPortraitId} not found`
+              );
+            }
+          } catch (error) {
+            console.warn(
+              `⚠️ [UserDataService] Failed to fetch AI portrait data for token ${token}:`,
+              error
+            );
+            // Don't fail the entire request if portrait fetch fails
+          }
         }
       }
 
