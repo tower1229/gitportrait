@@ -332,7 +332,7 @@ export function ProfileAIPortraitPage({
                                 style={{
                                     background: `radial-gradient(ellipse 50% 50% at center,
                                         transparent 0%,
-                                        transparent 50%,
+                                        transparent 68%,
                                         ${hexToRgba(backgroundColor, 1)} 100%)`,
                                 }}
                             />
