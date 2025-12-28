@@ -47,6 +47,10 @@ export interface AnalysisItem {
 export interface PromptGenerationResult {
   /** 生成的生图 prompt */
   prompt: string;
+  /** 影视/小说名称（LLM 返回的原始信息） */
+  movieWork: string;
+  /** 角色名称（LLM 返回的原始信息） */
+  movieRole: string;
   /** 处理时间（毫秒） */
   processingTime: number;
   /** 使用的模型 */
@@ -269,6 +273,8 @@ export class PortraitPromptGenerator {
 
       return {
         prompt: generatedPrompt,
+        movieWork: movieRoleData.work,
+        movieRole: movieRoleData.role,
         processingTime,
         model: finalModel || this.model,
       };
@@ -469,8 +475,10 @@ export class PortraitPromptGenerator {
 
   /**
    * 构建最终的生图 Prompt
+   *
+   * @public 允许 ImageService 在运行时根据 work 和 role 生成 prompt
    */
-  private buildFinalPrompt(
+  public buildFinalPrompt(
     work: string,
     role: string,
     locale: "en" | "zh" = "zh"

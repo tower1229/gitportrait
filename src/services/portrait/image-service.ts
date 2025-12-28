@@ -221,6 +221,8 @@ interface PortraitDataForGeneration {
   insightText: string | null;
   analyzerOutput: string | null;
   imagePrompt: string | null;
+  movieWork: string | null; // 影视/小说名称
+  movieRole: string | null; // 角色名称
 }
 
 // =================================================================
@@ -612,11 +614,13 @@ export class PortraitImageService {
           `prompt length: ${imagePrompt.length}`
       );
 
-      // Save the generated prompt to database
+      // Save the generated work and role to database (not the full prompt)
       await this.db
         .update(aiPortraits)
         .set({
-          imagePrompt,
+          movieWork: promptResult.movieWork,
+          movieRole: promptResult.movieRole,
+          imagePrompt: null, // Don't store full prompt, generate at runtime
           updatedAt: Date.now(),
         })
         .where(eq(aiPortraits.id, portrait.id));
@@ -690,26 +694,60 @@ export class PortraitImageService {
     portrait: PortraitDataForGeneration
   ): Promise<void> {
     try {
-      // Note: This method assumes prompt already exists (either from stage 1 or reused from previous generation)
-      // Prompt generation is handled separately in runPromptGeneration for two-stage async splitting
+      // Get image prompt with backward compatibility:
+      // 1. Priority: Use stored imagePrompt (for backward compatibility with old data)
+      // 2. Fallback: Generate at runtime from movieWork and movieRole
+      // 3. Error: If neither exists, throw error
 
-      const imagePrompt = portrait.imagePrompt;
-      if (!imagePrompt || !this.isPromptValid(imagePrompt)) {
-        // This should not happen if called correctly, but we check for safety
+      let imagePrompt: string;
+
+      // Priority 1: Use stored prompt (backward compatibility)
+      if (portrait.imagePrompt && this.isPromptValid(portrait.imagePrompt)) {
+        imagePrompt = portrait.imagePrompt;
+        console.log(
+          `[PortraitImageService] Using stored prompt for portrait: ${portrait.id}, ` +
+            `prompt length: ${imagePrompt.length}`
+        );
+      } else if (portrait.movieWork && portrait.movieRole) {
+        // Priority 2: Generate at runtime from work and role
+        // Get user language preference
+        const userSettingsResult = await this.db
+          .select({ locale: userSettings.locale })
+          .from(userSettings)
+          .where(eq(userSettings.userId, userId))
+          .limit(1);
+
+        const locale = (userSettingsResult[0]?.locale as "en" | "zh") || "zh";
+
+        imagePrompt = this.promptGenerator.buildFinalPrompt(
+          portrait.movieWork,
+          portrait.movieRole,
+          locale
+        );
+        console.log(
+          `[PortraitImageService] Generated prompt at runtime for portrait: ${portrait.id}, ` +
+            `work="${portrait.movieWork}", role="${portrait.movieRole}", ` +
+            `prompt length: ${imagePrompt.length}`
+        );
+      } else {
+        // Error: Neither prompt nor work/role available
         const errorMessage =
-          "Image prompt is missing or invalid. Prompt generation should have completed first.";
+          "Missing prompt data: neither imagePrompt nor movieWork/movieRole available. " +
+          "Please regenerate the portrait.";
         console.error(
-          `[PortraitImageService] Invalid prompt state for portrait: ${portrait.id}, ` +
-            `userId: ${userId}`
+          `[PortraitImageService] Missing prompt data for portrait: ${portrait.id}, ` +
+            `userId: ${userId}, ` +
+            `hasImagePrompt: ${!!portrait.imagePrompt}, ` +
+            `hasMovieWork: ${!!portrait.movieWork}, ` +
+            `hasMovieRole: ${!!portrait.movieRole}`
         );
         await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
-        throw new PortraitServiceError(errorMessage, "missing_prompt", 500);
+        throw new PortraitServiceError(
+          errorMessage,
+          "missing_prompt_data",
+          500
+        );
       }
-
-      console.log(
-        `[PortraitImageService] Using existing prompt for portrait: ${portrait.id}, ` +
-          `prompt length: ${imagePrompt.length}`
-      );
 
       // Status is already set to generating_image in generateImage method
       console.log(
@@ -1312,6 +1350,8 @@ export class PortraitImageService {
           userId: aiPortraits.userId,
           analysisId: aiPortraits.analysisId,
           imagePrompt: aiPortraits.imagePrompt,
+          movieWork: aiPortraits.movieWork,
+          movieRole: aiPortraits.movieRole,
         })
         .from(aiPortraits)
         .where(
@@ -1362,6 +1402,8 @@ export class PortraitImageService {
           insightText: analysis.insightText,
           analyzerOutput: analysis.analyzerOutput,
           imagePrompt: portrait.imagePrompt,
+          movieWork: portrait.movieWork,
+          movieRole: portrait.movieRole,
         };
       } else {
         // Legacy portrait without analysisId - should not happen after migration
@@ -1406,14 +1448,13 @@ export class PortraitImageService {
     // This allows users to regenerate multiple times and see different results in history
     const portraitId = crypto.randomUUID();
     const now = Date.now();
-    // Generate a placeholder prompt (will be regenerated during image generation)
-    const placeholderPrompt = `Generate a 3D movie poster style portrait for ${username} based on their GitHub activity analysis.`;
+    // Create portrait record without prompt (will be generated during image generation)
     await this.db.insert(aiPortraits).values({
       id: portraitId,
       userId,
       analysisId: analysis.id,
       tagline: (analysis.finalText || "").substring(0, 100), // Use first 100 chars as tagline
-      imagePrompt: placeholderPrompt, // Required field, will be regenerated during generation
+      imagePrompt: null, // Will be generated at runtime from movieWork/movieRole
       promptVersion: "movie_poster_v1",
       locale: "en",
       status: "not_generated",
@@ -1429,7 +1470,9 @@ export class PortraitImageService {
       portraitText: analysis.portraitText,
       insightText: analysis.insightText,
       analyzerOutput: analysis.analyzerOutput,
-      imagePrompt,
+      imagePrompt: null, // Will be generated at runtime
+      movieWork: null, // Will be set after prompt generation
+      movieRole: null, // Will be set after prompt generation
     };
   }
 

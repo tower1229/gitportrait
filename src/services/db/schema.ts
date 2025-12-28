@@ -796,8 +796,12 @@ export const aiPortraits = sqliteTable("ai_portraits", {
   // Bilingual content - Chinese
   taglineZh: text("tagline_zh"),
   whyZh: text("why_zh"),
+  // Movie/work and role information (raw LLM output)
+  movieWork: text("movie_work"), // 影视/小说名称
+  movieRole: text("movie_role"), // 角色名称
   // Image prompt (always English for AI image generation)
-  imagePrompt: text("image_prompt").notNull(),
+  // Optional: can be generated at runtime from movieWork and movieRole
+  imagePrompt: text("image_prompt"), // Changed to optional for new records
   imageUrl: text("image_url"), // nullable until image generated
   promptVersion: text("prompt_version").notNull().default("movie_poster_v1"),
   locale: text("locale").notNull().default("en"), // user's preferred locale at generation time
