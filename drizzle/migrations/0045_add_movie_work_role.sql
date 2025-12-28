@@ -1,7 +1,9 @@
--- Add movie_work and movie_role fields to ai_portraits table
--- These fields store the raw LLM output (work and role) instead of the full prompt
--- image_prompt remains for backward compatibility but will be optional for new records
+-- No-op: movie_work and movie_role are now included in 0033_violet_meltdown.sql
+-- This migration is kept for journal compatibility with existing deployments
+-- that may have already run these ALTER TABLE statements.
+-- For new deployments, this is a no-op since the columns exist from 0033_violet_meltdown.sql.
 
-ALTER TABLE ai_portraits ADD COLUMN movie_work TEXT;
-ALTER TABLE ai_portraits ADD COLUMN movie_role TEXT;
+-- Original migration (now no-op):
+-- ALTER TABLE ai_portraits ADD COLUMN movie_work TEXT;
+-- ALTER TABLE ai_portraits ADD COLUMN movie_role TEXT;
 
