@@ -265,10 +265,19 @@ export async function analyzePersonality(
     clueCount: number;
   };
 }> {
+  // 调试日志：检查输入数据
+  console.log("[analyzePersonality] 输入数据检查:");
+  console.log(`  - extendedData.readmes 存在: ${!!extendedData.readmes}`);
+  console.log(`  - extendedData.readmes 长度: ${extendedData.readmes?.length || 0}`);
+  console.log(`  - extendedData.popularRepositories 长度: ${extendedData.popularRepositories?.length || 0}`);
+
   // 提取 README
   const readmes = extractTopReadmes(extendedData);
 
+  console.log(`[analyzePersonality] 提取结果: ${readmes.length} 个有效的 README`);
+
   if (readmes.length === 0) {
+    console.warn("[analyzePersonality] ⚠️ 没有提取到有效的 README，返回'数据不足'");
     return {
       result: {
         traits: [],

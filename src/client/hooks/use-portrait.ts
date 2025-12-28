@@ -200,13 +200,6 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     enabled = true, // Default to true, but should be set to false if not authenticated
   } = options;
 
-  // Debug: Log hook options
-  console.log("[usePortrait] Hook options:", {
-    fetchQuota,
-    fetchHistory,
-    enabled,
-  });
-
   // Local state for generation
   const [isGenerating, setIsGenerating] = useState(false);
   const [currentPortraitId, setCurrentPortraitId] = useState<string | null>(

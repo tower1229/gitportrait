@@ -490,10 +490,7 @@ export class ExtendedFetchService {
 
     // Check if sync state is valid
     if (!syncState.lastSyncedSha || !syncState.lastSyncedAt) {
-      console.warn(
-        "⚠️ Invalid sync state, performing full sync",
-        syncState
-      );
+      console.warn("⚠️ Invalid sync state, performing full sync", syncState);
       return true;
     }
 
@@ -526,7 +523,11 @@ export class ExtendedFetchService {
     const maxIncrementalCommits = 300; // Limit incremental fetch to 300 commits
     let hitLastSynced = false;
 
-    for (let page = 1; page <= 10 && newCommits.length < maxIncrementalCommits; page++) {
+    for (
+      let page = 1;
+      page <= 10 && newCommits.length < maxIncrementalCommits;
+      page++
+    ) {
       try {
         if (page > 1) {
           await this.smartDelay(DATA_FETCH_CONSTANTS.REQUEST_DELAY_MS * 2);
@@ -690,21 +691,20 @@ export class ExtendedFetchService {
 
       if (shouldFullSync) {
         // Perform full sync
-        console.log(`🔄 [IncrementalSync] Performing full sync for ${username}`);
+        console.log(
+          `🔄 [IncrementalSync] Performing full sync for ${username}`
+        );
         const commits = await this.fetchCommitsBySearch(username);
 
         const newSyncState: CommitSyncState = {
           lastSyncedSha: commits.length > 0 ? commits[0].sha : "",
           lastSyncedAt: Date.now(),
           totalCount: commits.length,
-          syncHistory: this.updateSyncHistory(
-            syncState?.syncHistory || [],
-            {
-              syncedAt: Date.now(),
-              newCommits: commits.length,
-              mode: "full",
-            }
-          ),
+          syncHistory: this.updateSyncHistory(syncState?.syncHistory || [], {
+            syncedAt: Date.now(),
+            newCommits: commits.length,
+            mode: "full",
+          }),
         };
 
         const processingTime = Date.now() - startTime;
@@ -723,6 +723,12 @@ export class ExtendedFetchService {
       }
 
       // Perform incremental sync
+      // Note: syncState should not be null here because shouldFullSync checks for it,
+      // but TypeScript needs explicit verification
+      if (!syncState) {
+        return this.fetchCommitsIncremental(username, null, existingCommits);
+      }
+
       console.log(
         `🔄 [IncrementalSync] Performing incremental sync for ${username}, lastSyncedSha: ${syncState.lastSyncedSha}`
       );
@@ -753,7 +759,9 @@ export class ExtendedFetchService {
 
       const newSyncState: CommitSyncState = {
         lastSyncedSha:
-          mergedCommits.length > 0 ? mergedCommits[0].sha : syncState.lastSyncedSha,
+          mergedCommits.length > 0
+            ? mergedCommits[0].sha
+            : syncState.lastSyncedSha,
         lastSyncedAt: Date.now(),
         totalCount: mergedCommits.length,
         syncHistory: this.updateSyncHistory(syncState.syncHistory, {
