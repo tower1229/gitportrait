@@ -705,11 +705,7 @@ export class UserDataService {
               shareData.portraitResult = {
                 id: p.id,
                 tagline: p.tagline,
-                taglineZh: p.taglineZh || undefined,
-                why: p.why || undefined,
-                whyZh: p.whyZh || undefined,
                 imageUrl: p.imageUrl || undefined,
-                imagePrompt: p.imagePrompt,
                 status: p.status,
                 locale: p.locale,
               };

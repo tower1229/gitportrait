@@ -60,7 +60,6 @@ async function checkImageGenerationTimeout(
       .update(aiPortraits)
       .set({
         status: "failed",
-        imageStatus: "failed",
         errorMessage,
         updatedAt: Date.now(),
       })
@@ -175,7 +174,6 @@ describe("checkImageGenerationTimeout", () => {
       expect(mockUpdateChain.set).toHaveBeenCalledWith(
         expect.objectContaining({
           status: "failed",
-          imageStatus: "failed",
         })
       );
     });

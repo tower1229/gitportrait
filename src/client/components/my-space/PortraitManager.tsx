@@ -209,7 +209,7 @@ export function PortraitManager({
         ) : (
           portraitList.map((portrait) => {
             const imageDisplay = getImageStatusDisplay(
-              portrait.imageStatus || "not_generated",
+              portrait.status,
               isZh
             );
             const isDeletingThis = deletingId === portrait.portraitId;
@@ -233,11 +233,7 @@ export function PortraitManager({
                   {portrait.imageUrl ? (
                     <img
                       src={portrait.imageUrl}
-                      alt={
-                        isZh && portrait.taglineZh
-                          ? portrait.taglineZh
-                          : portrait.tagline
-                      }
+                      alt={portrait.tagline}
                       className="w-full h-full object-cover"
                       loading="lazy"
                     />
@@ -254,9 +250,7 @@ export function PortraitManager({
                     className="text-sm line-clamp-2 cursor-pointer hover:text-primary transition-colors"
                     onClick={() => handleOpenDetail(portrait.portraitId)}
                   >
-                    {isZh && portrait.taglineZh
-                      ? portrait.taglineZh
-                      : portrait.tagline}
+                    {portrait.tagline}
                   </p>
 
                   {/* Image Status Only (No Analysis Status) */}

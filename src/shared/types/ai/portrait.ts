@@ -50,18 +50,8 @@ export interface PortraitData {
   analysisId?: string | null;
   /** 英文标语 */
   tagline: string;
-  /** 中文标语 */
-  taglineZh?: string | null;
-  /** 英文原因（JSON） */
-  why?: string | null;
-  /** 中文原因（JSON） */
-  whyZh?: string | null;
-  /** 图片生成提示词 */
-  imagePrompt: string;
   /** 图片 URL */
   imageUrl?: string | null;
-  /** 提示词版本 */
-  promptVersion: string;
   /** 用户语言偏好 */
   locale: string;
   /** 图片生成状态 */
@@ -90,8 +80,6 @@ export interface PortraitStatusResponse {
   imageUrl?: string;
   /** 标语 */
   tagline?: string;
-  /** 中文标语 */
-  taglineZh?: string;
   /** 错误信息 */
   error?: string;
   /** 剩余配额 */
@@ -118,12 +106,8 @@ export interface PortraitDetailResponse {
   createdAt: string;
   /** 更新时间 */
   updatedAt: string;
-  /** 提示词版本 */
-  promptVersion?: string;
   /** 图片 URL */
   imageUrl?: string;
-  /** 图片生成提示词 */
-  imagePrompt?: string;
   /** 错误信息 */
   error?: string;
   /** 是否有分析结果（通过 analysisId 关联） */
@@ -140,16 +124,12 @@ export interface PortraitHistoryItem {
   portraitId: string;
   /** 标语 */
   tagline: string;
-  /** 中文标语 */
-  taglineZh?: string;
   /** 图片 URL */
   imageUrl?: string;
   /** 状态 */
   status: PortraitStatus;
   /** 创建时间 */
   createdAt: string;
-  /** 提示词版本 */
-  promptVersion: string;
   /** 是否有分析结果 */
   hasAnalysis: boolean;
   /** 是否有图片 */
@@ -414,12 +394,8 @@ export interface PortraitWriterOutput extends ModuleOutput {
 export interface PortraitWriterContent {
   generatedText: string;
   tagline: string;
-  taglineZh?: string;
   why?: string[];
-  whyZh?: string[];
-  imagePrompt: string;
   locale: "en" | "zh";
-  promptVersion: string;
   usedTemplate?: string;
   iterations?: number;
 }

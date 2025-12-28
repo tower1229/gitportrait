@@ -154,7 +154,9 @@ interface OverviewSectionProps {
 
 function OverviewSection({ data, isZh }: OverviewSectionProps) {
   const getStatusBadge = () => {
-    if (data.analysisStatus === "generating" || data.imageStatus === "generating") {
+    const imageGenStages = ["generating_prompt", "generating_image", "uploading"];
+    const isInProgress = data.analysisStatus === "generating" || imageGenStages.includes(data.status);
+    if (isInProgress) {
       return (
         <span className="badge badge-info badge-sm gap-1">
           <Loader2 className="w-3 h-3 animate-spin" />
@@ -162,7 +164,7 @@ function OverviewSection({ data, isZh }: OverviewSectionProps) {
         </span>
       );
     }
-    if (data.analysisStatus === "failed" || data.imageStatus === "failed") {
+    if (data.analysisStatus === "failed" || data.status === "failed") {
       return (
         <span className="badge badge-error badge-sm gap-1">
           <AlertTriangle className="w-3 h-3" />
@@ -200,13 +202,6 @@ function OverviewSection({ data, isZh }: OverviewSectionProps) {
 
         <div className="text-base-content/60">{isZh ? "状态" : "Status"}</div>
         <div>{getStatusBadge()}</div>
-
-        {data.promptVersion && (
-          <>
-            <div className="text-base-content/60">{isZh ? "提示词版本" : "Prompt Version"}</div>
-            <div className="font-mono text-xs">{data.promptVersion}</div>
-          </>
-        )}
 
         {data.result?.pipelineVersion && data.result.pipelineVersion !== "unknown" && (
           <>

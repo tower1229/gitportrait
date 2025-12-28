@@ -86,9 +86,7 @@ export class PortraitWriterModule extends PortraitBaseModule<
       content: {
         generatedText,
         tagline: generatedText.slice(0, 50),
-        imagePrompt: `A developer portrait: ${generatedText.slice(0, 100)}`,
         locale: "zh",
-        promptVersion: "portrait_v1",
         usedTemplate: "lisp_perspective",
         iterations: 1,
       },

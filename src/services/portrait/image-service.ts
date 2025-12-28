@@ -99,28 +99,20 @@ export type AnalysisStatus = "generating" | "done" | "failed" | "unknown";
 export type AnalysisStage = "analyzer" | "deepAnalysis" | "writer";
 
 /**
- * Image status for PRD-08 dual-progress display
- */
-export type ImageStatus = "not_generated" | "generating" | "done" | "failed";
-
-/**
  * Portrait history item (PRD-08 extended)
  */
 export interface PortraitHistoryItem {
   portraitId: string;
   tagline: string;
-  taglineZh?: string;
   imageUrl?: string;
   status: PortraitStatus | string; // Raw status from DB
   createdAt: string;
   // PRD-08 新增字段
   pipelineVersion?: string;
-  promptVersion: string;
   hasAnalysis: boolean;
   hasImage: boolean;
   analysisStatus: AnalysisStatus;
   analysisStage?: AnalysisStage;
-  imageStatus: ImageStatus;
 }
 
 /**
@@ -139,9 +131,7 @@ export interface PortraitDetailItem {
   status: string;
   createdAt: string;
   updatedAt: string;
-  promptVersion?: string;
   imageUrl?: string;
-  imagePrompt?: string;
   error?: string;
   result?: {
     finalText: string;
@@ -158,7 +148,6 @@ export interface PortraitDetailItem {
   hasImage: boolean;
   analysisStatus: AnalysisStatus;
   analysisStage?: AnalysisStage;
-  imageStatus: ImageStatus;
 }
 
 /**
@@ -234,10 +223,6 @@ const LOCK_TTL_SECONDS = 60; // Minimum allowed by KV (60s), covers single stage
 
 /** Lock key prefix */
 const LOCK_KEY_PREFIX = "portrait:generating:";
-
-/** Placeholder prompt pattern - used to identify invalid/placeholder prompts */
-const PLACEHOLDER_PROMPT_PATTERN =
-  /^Generate a 3D movie poster style portrait for .+ based on their GitHub activity analysis\.$/;
 
 // =================================================================
 // Service Implementation
@@ -419,16 +404,13 @@ export class PortraitImageService {
 
       // Step 5: Check if prompt already exists, update status accordingly
       // When source is "brief", always regenerate prompt for randomness
-      // When source is "portraitId", reuse existing prompt
-      // For failed status retry, check if prompt is valid to decide whether to regenerate
-      //
+      // When source is "portraitId", reuse existing prompt if movieWork/movieRole exist
       // Note: After PRD optimization, we store movieWork/movieRole instead of full prompt.
       // If status is "ready_prompt", it means prompt generation is complete (movieWork/movieRole exist).
-      // If status is not "ready_prompt", check if stored prompt exists (backward compatibility).
       const hasPromptData =
-        currentStatus === "ready_prompt"
-          ? portrait.movieWork && portrait.movieRole // New: check movieWork/movieRole
-          : this.isPromptValid(portrait.imagePrompt); // Legacy: check stored prompt
+        currentStatus === "ready_prompt" &&
+        portrait.movieWork &&
+        portrait.movieRole;
 
       const shouldRegeneratePrompt =
         request.source === "brief" || !hasPromptData;
@@ -437,7 +419,8 @@ export class PortraitImageService {
       if (currentStatus === "failed") {
         console.log(
           `[PortraitImageService] Retrying from failed status for portrait: ${portrait.id}, ` +
-            `prompt valid: ${this.isPromptValid(portrait.imagePrompt)}, ` +
+            `hasMovieWork: ${!!portrait.movieWork}, ` +
+            `hasMovieRole: ${!!portrait.movieRole}, ` +
             `will regenerate prompt: ${shouldRegeneratePrompt}`
         );
       }
@@ -556,16 +539,6 @@ export class PortraitImageService {
     // (runPromptGeneration or runImageGeneration)
   }
 
-  /**
-   * Check if a prompt is valid (not a placeholder)
-   */
-  private isPromptValid(prompt: string | null): boolean {
-    if (!prompt || prompt.trim().length === 0) {
-      return false;
-    }
-    // Check if it matches the placeholder pattern
-    return !PLACEHOLDER_PROMPT_PATTERN.test(prompt.trim());
-  }
 
   /**
    * Run prompt generation only (internal method, for two-stage async splitting)
@@ -629,7 +602,6 @@ export class PortraitImageService {
         .set({
           movieWork: promptResult.movieWork,
           movieRole: promptResult.movieRole,
-          imagePrompt: null, // Don't store full prompt, generate at runtime
           updatedAt: Date.now(),
         })
         .where(eq(aiPortraits.id, portrait.id));
@@ -703,22 +675,10 @@ export class PortraitImageService {
     portrait: PortraitDataForGeneration
   ): Promise<void> {
     try {
-      // Get image prompt with backward compatibility:
-      // 1. Priority: Use stored imagePrompt (for backward compatibility with old data)
-      // 2. Fallback: Generate at runtime from movieWork and movieRole
-      // 3. Error: If neither exists, throw error
-
+      // Generate image prompt at runtime from movieWork and movieRole
       let imagePrompt: string;
 
-      // Priority 1: Use stored prompt (backward compatibility)
-      if (portrait.imagePrompt && this.isPromptValid(portrait.imagePrompt)) {
-        imagePrompt = portrait.imagePrompt;
-        console.log(
-          `[PortraitImageService] Using stored prompt for portrait: ${portrait.id}, ` +
-            `prompt length: ${imagePrompt.length}`
-        );
-      } else if (portrait.movieWork && portrait.movieRole) {
-        // Priority 2: Generate at runtime from work and role
+      if (portrait.movieWork && portrait.movieRole) {
         // Get user language preference
         const userSettingsResult = await this.db
           .select({ locale: userSettings.locale })
@@ -739,14 +699,13 @@ export class PortraitImageService {
             `prompt length: ${imagePrompt.length}`
         );
       } else {
-        // Error: Neither prompt nor work/role available
+        // Error: movieWork/movieRole not available
         const errorMessage =
-          "Missing prompt data: neither imagePrompt nor movieWork/movieRole available. " +
+          "Missing prompt data: movieWork/movieRole not available. " +
           "Please regenerate the portrait.";
         console.error(
           `[PortraitImageService] Missing prompt data for portrait: ${portrait.id}, ` +
             `userId: ${userId}, ` +
-            `hasImagePrompt: ${!!portrait.imagePrompt}, ` +
             `hasMovieWork: ${!!portrait.movieWork}, ` +
             `hasMovieRole: ${!!portrait.movieRole}`
         );
@@ -877,8 +836,7 @@ export class PortraitImageService {
         await this.db
           .update(aiPortraits)
           .set({
-            status: "done", // 向后兼容
-            imageStatus: "done", // AI生图功能独立化改造：图片生成完成
+            status: "done",
             imageUrl,
             errorMessage: null,
             updatedAt: Date.now(),
@@ -1007,11 +965,9 @@ export class PortraitImageService {
       .select({
         id: aiPortraits.id,
         tagline: aiPortraits.tagline,
-        taglineZh: aiPortraits.taglineZh,
         imageUrl: aiPortraits.imageUrl,
         status: aiPortraits.status,
         createdAt: aiPortraits.createdAt,
-        promptVersion: aiPortraits.promptVersion,
         analysisId: aiPortraits.analysisId, // Link to ai_analyses table
       })
       .from(aiPortraits)
@@ -1034,11 +990,9 @@ export class PortraitImageService {
           .select({
             id: aiPortraits.id,
             tagline: aiPortraits.tagline,
-            taglineZh: aiPortraits.taglineZh,
             imageUrl: aiPortraits.imageUrl,
             status: aiPortraits.status,
             createdAt: aiPortraits.createdAt,
-            promptVersion: aiPortraits.promptVersion,
             analysisId: aiPortraits.analysisId,
           })
           .from(aiPortraits)
@@ -1059,20 +1013,16 @@ export class PortraitImageService {
         // Derive status fields - analysis data is now in ai_analyses table
         // hasAnalysis is determined by whether analysisId exists
         const hasAnalysis = !!p.analysisId;
-        const { imageStatus } = this.deriveImageStatus(p.status, p.imageUrl);
 
         return {
           portraitId: p.id,
           tagline: p.tagline,
-          taglineZh: p.taglineZh || undefined,
           imageUrl: p.imageUrl || undefined,
           status: p.status,
           createdAt: new Date(p.createdAt).toISOString(),
-          promptVersion: p.promptVersion,
           hasAnalysis,
           hasImage: !!p.imageUrl,
           analysisStatus: hasAnalysis ? "done" : ("unknown" as AnalysisStatus),
-          imageStatus,
         };
       }),
       nextCursor: hasNextPage ? items[items.length - 1].id : undefined,
@@ -1162,9 +1112,7 @@ export class PortraitImageService {
         status: aiPortraits.status,
         createdAt: aiPortraits.createdAt,
         updatedAt: aiPortraits.updatedAt,
-        promptVersion: aiPortraits.promptVersion,
         imageUrl: aiPortraits.imageUrl,
-        imagePrompt: aiPortraits.imagePrompt,
         errorMessage: aiPortraits.errorMessage,
         analysisId: aiPortraits.analysisId, // Link to ai_analyses table
         locale: aiPortraits.locale,
@@ -1235,51 +1183,20 @@ export class PortraitImageService {
       }
     }
 
-    const { imageStatus } = this.deriveImageStatus(p.status, p.imageUrl);
-
     return {
       portraitId: p.id,
       status: p.status,
       createdAt: new Date(p.createdAt).toISOString(),
       updatedAt: new Date(p.updatedAt).toISOString(),
-      promptVersion: p.promptVersion || undefined,
       imageUrl: p.imageUrl || undefined,
-      imagePrompt: p.imagePrompt || undefined,
       error: p.errorMessage || undefined,
       result: analysisData,
       hasAnalysis,
       hasImage: !!p.imageUrl,
       analysisStatus: hasAnalysis ? "done" : ("unknown" as AnalysisStatus),
-      imageStatus,
     };
   }
 
-  /**
-   * Derive image status from portrait status and imageUrl
-   * Simplified version that doesn't require analysis data
-   */
-  private deriveImageStatus(
-    status: string,
-    imageUrl: string | null
-  ): { imageStatus: ImageStatus } {
-    const imageGenStages = [
-      "generating_prompt",
-      "generating_image",
-      "uploading",
-    ];
-
-    let imageStatus: ImageStatus = "not_generated";
-
-    if (imageUrl) {
-      imageStatus = "done";
-    } else if (imageGenStages.includes(status)) {
-      imageStatus = "generating";
-    } else if (status === "failed") {
-      imageStatus = "failed";
-    }
-
-    return { imageStatus };
-  }
 
   // =================================================================
   // Private Methods
@@ -1358,7 +1275,6 @@ export class PortraitImageService {
           id: aiPortraits.id,
           userId: aiPortraits.userId,
           analysisId: aiPortraits.analysisId,
-          imagePrompt: aiPortraits.imagePrompt,
           movieWork: aiPortraits.movieWork,
           movieRole: aiPortraits.movieRole,
         })
@@ -1410,7 +1326,7 @@ export class PortraitImageService {
           portraitText: analysis.portraitText,
           insightText: analysis.insightText,
           analyzerOutput: analysis.analyzerOutput,
-          imagePrompt: portrait.imagePrompt,
+          imagePrompt: null, // No longer stored, will be generated at runtime
           movieWork: portrait.movieWork,
           movieRole: portrait.movieRole,
         };
@@ -1457,17 +1373,14 @@ export class PortraitImageService {
     // This allows users to regenerate multiple times and see different results in history
     const portraitId = crypto.randomUUID();
     const now = Date.now();
-    // Create portrait record without prompt (will be generated during image generation)
+    // Create portrait record (prompt will be generated at runtime from movieWork/movieRole)
     await this.db.insert(aiPortraits).values({
       id: portraitId,
       userId,
       analysisId: analysis.id,
       tagline: (analysis.finalText || "").substring(0, 100), // Use first 100 chars as tagline
-      imagePrompt: null, // Will be generated at runtime from movieWork/movieRole
-      promptVersion: "movie_poster_v1",
       locale: "en",
       status: "not_generated",
-      imageStatus: "not_generated", // Explicitly set to match status
       createdAt: now,
       updatedAt: now,
     });
@@ -1548,8 +1461,7 @@ export class PortraitImageService {
     errorMessage?: string
   ): Promise<void> {
     const updateData: any = {
-      status, // 向后兼容：status 字段直接使用图片生成状态
-      imageStatus: status, // AI生图功能独立化改造：图片状态
+      status,
       errorMessage: errorMessage || null,
       updatedAt: Date.now(),
     };

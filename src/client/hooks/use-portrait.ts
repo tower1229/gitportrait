@@ -42,28 +42,20 @@ export type AnalysisStatus = "generating" | "done" | "failed" | "unknown";
 export type AnalysisStage = "analyzer" | "deepAnalysis" | "writer";
 
 /**
- * Image status for PRD-08 dual-progress display
- */
-export type ImageStatus = "not_generated" | "generating" | "done" | "failed";
-
-/**
  * Portrait history item (PRD-08 extended)
  */
 export interface PortraitHistoryItem {
   portraitId: string;
   tagline: string;
-  taglineZh?: string;
   imageUrl?: string;
   status: PortraitStatus;
   createdAt: string;
   // PRD-08 新增字段
   pipelineVersion?: string;
-  promptVersion: string;
   hasAnalysis: boolean;
   hasImage: boolean;
   analysisStatus: AnalysisStatus;
   analysisStage?: AnalysisStage;
-  imageStatus: ImageStatus;
 }
 
 /**
@@ -74,9 +66,7 @@ export interface PortraitDetailItem {
   status: string;
   createdAt: string;
   updatedAt: string;
-  promptVersion?: string;
   imageUrl?: string;
-  imagePrompt?: string;
   error?: string;
   result?: {
     finalText: string;
@@ -92,7 +82,6 @@ export interface PortraitDetailItem {
   hasImage: boolean;
   analysisStatus: AnalysisStatus;
   analysisStage?: AnalysisStage;
-  imageStatus: ImageStatus;
 }
 
 /**
@@ -137,7 +126,6 @@ interface PortraitStatusData {
   status: PortraitStatus;
   imageUrl?: string;
   tagline?: string;
-  taglineZh?: string;
   error?: string;
   remainingQuota?: number;
   /** 任务开始时间（毫秒时间戳，用于超时检测） */

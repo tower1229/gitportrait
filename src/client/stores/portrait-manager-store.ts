@@ -9,7 +9,6 @@
 import { create } from "zustand";
 import type {
   AnalysisStatus,
-  ImageStatus,
   PortraitDetailItem,
 } from "../hooks/use-portrait";
 
@@ -109,11 +108,10 @@ export const usePortraitManagerStore = create<PortraitManagerState>((set) => ({
 export function matchesFilters(
   portrait: {
     analysisStatus: AnalysisStatus;
-    imageStatus: ImageStatus;
+    status: string;
     hasImage: boolean;
     createdAt: string;
     tagline: string;
-    taglineZh?: string;
   },
   filters: {
     statusFilter: StatusFilter;
@@ -122,13 +120,14 @@ export function matchesFilters(
 ): boolean {
   // Status filter
   if (filters.statusFilter !== "all") {
+    const imageGenStages = ["generating_prompt", "generating_image", "uploading"];
     const isInProgress =
       portrait.analysisStatus === "generating" ||
-      portrait.imageStatus === "generating";
+      imageGenStages.includes(portrait.status);
     const isDone =
-      portrait.analysisStatus === "done" && portrait.imageStatus !== "generating";
+      portrait.analysisStatus === "done" && portrait.status === "done";
     const isFailed =
-      portrait.analysisStatus === "failed" || portrait.imageStatus === "failed";
+      portrait.analysisStatus === "failed" || portrait.status === "failed";
 
     if (filters.statusFilter === "in_progress" && !isInProgress) return false;
     if (filters.statusFilter === "done" && !isDone) return false;

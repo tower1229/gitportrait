@@ -792,27 +792,16 @@ export const aiPortraits = sqliteTable("ai_portraits", {
   }),
   // Bilingual content - English
   tagline: text("tagline").notNull(),
-  why: text("why"),
-  // Bilingual content - Chinese
-  taglineZh: text("tagline_zh"),
-  whyZh: text("why_zh"),
   // Movie/work and role information (raw LLM output)
   movieWork: text("movie_work"), // 影视/小说名称
   movieRole: text("movie_role"), // 角色名称
-  // Image prompt (always English for AI image generation)
-  // Optional: can be generated at runtime from movieWork and movieRole
-  imagePrompt: text("image_prompt"), // Changed to optional for new records
   imageUrl: text("image_url"), // nullable until image generated
-  promptVersion: text("prompt_version").notNull().default("movie_poster_v1"),
   locale: text("locale").notNull().default("en"), // user's preferred locale at generation time
   // Image generation status only (no analysis status)
   status: text("status")
     .notNull()
     .default("not_generated")
     .$type<PortraitStatus>(), // not_generated|ready_prompt|generating_prompt|generating_image|uploading|done|failed
-  imageStatus: text("image_status")
-    .default("not_generated")
-    .$type<PortraitStatus>(), // Alias for status, kept for backward compatibility
   errorMessage: text("error_message"),
   // Image generation start time (for timeout detection and state recovery)
   imageGenerationStartedAt: integer("image_generation_started_at"),

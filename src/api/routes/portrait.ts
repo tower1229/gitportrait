@@ -101,7 +101,6 @@ async function checkImageGenerationTimeout(
       .update(aiPortraits)
       .set({
         status: "failed",
-        imageStatus: "failed",
         errorMessage,
         updatedAt: Date.now(),
       })
@@ -304,7 +303,6 @@ portrait.get("/status", authMiddleware, async (c) => {
         status: aiPortraits.status,
         imageUrl: aiPortraits.imageUrl,
         tagline: aiPortraits.tagline,
-        taglineZh: aiPortraits.taglineZh,
         errorMessage: aiPortraits.errorMessage,
         createdAt: aiPortraits.createdAt,
         imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
@@ -358,7 +356,6 @@ portrait.get("/status", authMiddleware, async (c) => {
           .update(aiPortraits)
           .set({
             status: "failed",
-            imageStatus: "failed",
             errorMessage: "Prompt generation timeout (exceeded 5 minutes)",
             updatedAt: Date.now(),
           })
@@ -378,7 +375,6 @@ portrait.get("/status", authMiddleware, async (c) => {
           status: aiPortraits.status,
           imageUrl: aiPortraits.imageUrl,
           tagline: aiPortraits.tagline,
-          taglineZh: aiPortraits.taglineZh,
           errorMessage: aiPortraits.errorMessage,
           createdAt: aiPortraits.createdAt,
           imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
@@ -413,7 +409,6 @@ portrait.get("/status", authMiddleware, async (c) => {
       status: portrait.status || "not_generated",
       imageUrl: portrait.imageUrl ?? undefined,
       tagline: portrait.tagline ?? undefined,
-      taglineZh: portrait.taglineZh ?? undefined,
       error: portrait.errorMessage ?? undefined,
       remainingQuota: remainingQuota,
       ...(timeoutInfo && {
@@ -452,10 +447,8 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
       .select({
         id: aiPortraits.id,
         status: aiPortraits.status,
-        imageStatus: aiPortraits.imageStatus,
         imageUrl: aiPortraits.imageUrl,
         tagline: aiPortraits.tagline,
-        taglineZh: aiPortraits.taglineZh,
         errorMessage: aiPortraits.errorMessage,
         imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
       })
@@ -487,7 +480,6 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
       status: portrait.status || "not_generated",
       imageUrl: portrait.imageUrl ?? undefined,
       tagline: portrait.tagline ?? undefined,
-      taglineZh: portrait.taglineZh ?? undefined,
       error: portrait.errorMessage ?? undefined,
       remainingQuota: remainingQuota,
       ...(timeoutInfo && {

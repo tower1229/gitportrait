@@ -508,11 +508,7 @@ export function PortraitManagerCard({
   };
 
   // Determine which tagline to display for pinned portrait
-  const displayTagline = pinnedInFiltered
-    ? (isZh && pinnedInFiltered.taglineZh
-        ? pinnedInFiltered.taglineZh
-        : pinnedInFiltered.tagline)
-    : null;
+  const displayTagline = pinnedInFiltered ? pinnedInFiltered.tagline : null;
 
   return (
     <ModuleCard title={isZh ? "AI 画像管理" : "AI Portraits"} icon={icon}>
@@ -672,7 +668,13 @@ export function PortraitManagerCard({
               portrait.analysisStage,
               isZh
             );
-            const imageDisplay = getImageStatusDisplay(portrait.imageStatus, isZh);
+            const imageGenStages = ["generating_prompt", "generating_image", "uploading"];
+            const imageStatusForDisplay =
+              portrait.status === "done" ? "done" :
+              portrait.status === "failed" ? "failed" :
+              imageGenStages.includes(portrait.status) ? "generating" :
+              "not_generated";
+            const imageDisplay = getImageStatusDisplay(imageStatusForDisplay, isZh);
             const isPinning = pinningId === portrait.portraitId;
             const isDeleting = deletingId === portrait.portraitId;
             const isGeneratingThis = generatingId === portrait.portraitId;
@@ -696,7 +698,7 @@ export function PortraitManagerCard({
                   {portrait.imageUrl ? (
                     <img
                       src={portrait.imageUrl}
-                      alt={isZh && portrait.taglineZh ? portrait.taglineZh : portrait.tagline}
+                      alt={portrait.tagline}
                       className="w-full h-full object-cover"
                       loading="lazy"
                     />
@@ -713,7 +715,7 @@ export function PortraitManagerCard({
                     className="text-sm line-clamp-2 cursor-pointer hover:text-primary transition-colors"
                     onClick={() => handleOpenDetail(portrait.portraitId)}
                   >
-                    {isZh && portrait.taglineZh ? portrait.taglineZh : portrait.tagline}
+                    {portrait.tagline}
                   </p>
 
                   {/* Dual Progress Badges (PRD-08) */}

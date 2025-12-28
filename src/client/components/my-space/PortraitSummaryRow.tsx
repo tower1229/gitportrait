@@ -26,9 +26,10 @@ export function PortraitSummaryRow({
   const isZh = i18n.language?.startsWith("zh");
 
   // Calculate in-progress count from portraits
+  const imageGenStages = ["generating_prompt", "generating_image", "uploading"];
   const inProgressCount = portraits.filter(
     (p) =>
-      p.analysisStatus === "generating" || p.imageStatus === "generating"
+      p.analysisStatus === "generating" || imageGenStages.includes(p.status)
   ).length;
 
   return (
