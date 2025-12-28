@@ -68,9 +68,9 @@ export function Hero() {
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none bg-grid-modern" />
 
       {/* Gradient decorative elements */}
-      <div className="absolute top-20 left-10 w-32 h-32 bg-gradient-to-br from-purple-500/20 to-pink-500/20 rounded-full blur-3xl animate-float" />
+      <div className="absolute top-20 left-10 w-32 h-32 bg-linear-to-br from-purple-500/20 to-pink-500/20 rounded-full blur-3xl animate-float" />
       <div
-        className="absolute bottom-20 right-10 w-40 h-40 bg-gradient-to-br from-green-500/20 to-blue-500/20 rounded-full blur-3xl animate-float"
+        className="absolute bottom-20 right-10 w-40 h-40 bg-linear-to-br from-green-500/20 to-blue-500/20 rounded-full blur-3xl animate-float"
         style={{ animationDelay: "1s" }}
       />
 
@@ -84,7 +84,7 @@ export function Hero() {
               <Badge
                 variant="secondary"
                 size="lg"
-                className="mb-6 lg:mb-8 bg-gradient-to-r from-purple-500/40 via-green-500/40 to-blue-500/40 border border-purple-500/30 text-sm text-base-content"
+                className="mb-6 lg:mb-8 bg-linear-to-r from-purple-500/40 via-green-500/40 to-blue-500/40 border border-purple-500/30 text-sm text-base-content"
               >
                 {t("home.badge", "Experimental")}
               </Badge>
@@ -92,7 +92,7 @@ export function Hero() {
 
             {/* Main title */}
             <BlurFade delay={200}>
-              <h1 className="title-hero mb-4 lg:mb-6 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+              <h1 className="title-hero mb-4 lg:mb-6 bg-linear-to-r from-primary to-secondary bg-clip-text text-transparent">
                 {t("home.title", "GitPortrait")}
               </h1>
             </BlurFade>
@@ -162,7 +162,7 @@ export function Hero() {
             <div className="relative rounded-lg overflow-hidden shadow-lg ">
               {!imagesLoaded ? (
                 // Loading state
-                <div className="aspect-square bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 flex items-center justify-center">
+                <div className="aspect-square bg-linear-to-br from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 flex items-center justify-center">
                   <div className="text-center">
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -221,7 +221,7 @@ export function Hero() {
       </div>
 
       {/* Bottom decoration */}
-      <div className="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-96 h-32 bg-gradient-to-t from-orange-500/5 to-transparent rounded-full blur-3xl" />
+      <div className="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-96 h-32 bg-linear-to-t from-orange-500/5 to-transparent rounded-full blur-3xl" />
     </section>
   );
 }

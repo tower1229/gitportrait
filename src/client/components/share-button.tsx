@@ -396,7 +396,7 @@ export function ShareButton({
       <Drawer open={isThemePanelOpen} onOpenChange={setIsThemePanelOpen}>
         <DrawerContent data-theme="admin" className="bg-base-200">
           <div className="mx-auto w-full max-w-sm h-full flex flex-col max-h-[90vh] bg-base-100">
-            <DrawerHeader className="relative overflow-hidden flex-shrink-0">
+            <DrawerHeader className="relative overflow-hidden shrink-0">
               <div className="flex items-center gap-3 relative z-10">
                 <button
                   onClick={() => setIsThemePanelOpen(false)}
