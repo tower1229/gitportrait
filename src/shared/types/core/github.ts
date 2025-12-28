@@ -772,6 +772,8 @@ export interface ExtendedDataStatusInfo {
   timeStatsValid?: boolean;
   /** 时间统计数据是否存在（新增） */
   timeStatsExists?: boolean;
+  /** 错误信息（如果更新失败） */
+  errorMessage?: string;
 }
 
 // ==================== 分析错误处理类型 ====================

@@ -100,6 +100,7 @@ export function Settings() {
 
         // 检查更新状态
         const updateStatus = currentStatus?.extendedData?.updateStatus;
+        const errorMessage = currentStatus?.extendedData?.errorMessage;
 
         if (updateStatus === "completed") {
           isComplete = true;
@@ -107,7 +108,20 @@ export function Settings() {
           break;
         } else if (updateStatus === "failed") {
           isComplete = true;
-          toast.error(t("settings.data.retryError"));
+          // 根据错误信息显示友好的提示
+          let errorText = t("settings.data.retryError");
+          if (errorMessage) {
+            // 如果是 401 错误，显示 GitHub Token 失效的提示
+            if (errorMessage.includes("401") || errorMessage.includes("Unauthorized")) {
+              errorText = t("settings.data.retryError.tokenExpired", "GitHub Token 已失效，请稍后再试或联系管理员");
+            } else if (errorMessage.includes("Failed to fetch repositories")) {
+              errorText = t("settings.data.retryError.fetchFailed", "无法获取仓库数据，请稍后再试");
+            } else {
+              // 显示原始错误信息
+              errorText = `${t("settings.data.retryError")}: ${errorMessage}`;
+            }
+          }
+          toast.error(errorText);
           break;
         }
 

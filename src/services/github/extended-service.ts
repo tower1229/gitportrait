@@ -251,6 +251,7 @@ export class GitHubExtendedService {
         timeStatsValid, // 新增：时间统计数据有效性
         timeStatsExists, // 新增：时间统计数据是否存在
         issues: allIssues.length > 0 ? allIssues : undefined,
+        errorMessage: record.errorMessage || undefined, // 错误信息（如果更新失败）
       };
     } catch (error) {
       console.error(
