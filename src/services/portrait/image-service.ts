@@ -421,8 +421,17 @@ export class PortraitImageService {
       // When source is "brief", always regenerate prompt for randomness
       // When source is "portraitId", reuse existing prompt
       // For failed status retry, check if prompt is valid to decide whether to regenerate
+      //
+      // Note: After PRD optimization, we store movieWork/movieRole instead of full prompt.
+      // If status is "ready_prompt", it means prompt generation is complete (movieWork/movieRole exist).
+      // If status is not "ready_prompt", check if stored prompt exists (backward compatibility).
+      const hasPromptData =
+        currentStatus === "ready_prompt"
+          ? portrait.movieWork && portrait.movieRole // New: check movieWork/movieRole
+          : this.isPromptValid(portrait.imagePrompt); // Legacy: check stored prompt
+
       const shouldRegeneratePrompt =
-        request.source === "brief" || !this.isPromptValid(portrait.imagePrompt);
+        request.source === "brief" || !hasPromptData;
 
       // Log retry from failed status
       if (currentStatus === "failed") {
