@@ -1,0 +1,1 @@
+ALTER TABLE `user_quotas` DROP COLUMN `image_gen_used`;

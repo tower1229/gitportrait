@@ -88,8 +88,13 @@ export function ProfileAIPortraitPage({
     // ========== 所有 Hooks 必须在条件返回之前调用 ==========
     // 判断是否为分享卡片场景（在 hook 调用之前确定，避免违反 Hooks 规则）
     // 使用 useMemo 确保值稳定，避免在渲染过程中改变
+    // 判断逻辑：检查是否为 SharedCardResponse（有 templateType 或 portraitResult/analysisResult）
     const isSharedCard = useMemo(
-        () => !!sharedData && "analysisResult" in sharedData,
+        () => !!sharedData && (
+            "templateType" in sharedData ||
+            "portraitResult" in sharedData ||
+            "analysisResult" in sharedData
+        ),
         [sharedData]
     );
 
@@ -169,20 +174,29 @@ export function ProfileAIPortraitPage({
 
     // 动态图片 URL 获取逻辑
     // 普通卡片场景（已登录）：优先使用 view 接口
-    // 分享卡片场景：直接使用 R2 URL（生产环境）或代理（开发环境）
+    // 分享卡片场景：优先使用 R2 URL，如果不存在则使用 view 接口
     const currentImageUrl = useMemo(() => {
-        // 如果有 portraitId 且不是分享卡片（已登录场景），使用 view 接口
-        if (portraitId && !isSharedCard) {
+        // 分享卡片场景：优先使用 portraitResult.imageUrl，如果不存在则使用 view 接口
+        if (isSharedCard) {
+            const portraitResult = (sharedData as SharedCardResponse)?.portraitResult;
+            // 如果有 imageUrl，直接使用
+            if (portraitResult?.imageUrl) {
+                return portraitResult.imageUrl;
+            }
+            // 如果没有 imageUrl 但有 portraitId，使用 view 接口
+            if (portraitId) {
+                return `/api/ai/portrait/view/${portraitId}`;
+            }
+            return null;
+        }
+
+        // 普通卡片场景（已登录）：优先使用 view 接口
+        if (portraitId) {
             return `/api/ai/portrait/view/${portraitId}`;
         }
 
-        // 分享卡片场景或没有 portraitId：使用原始 imageUrl
-        if (isSharedCard) {
-            const portraitResult = (sharedData as SharedCardResponse)?.portraitResult;
-            return portraitResult?.imageUrl || null;
-        } else {
-            return portraitStatus?.imageUrl || null;
-        }
+        // 否则使用 portraitStatus 中的 imageUrl
+        return portraitStatus?.imageUrl || null;
     }, [isSharedCard, sharedData, portraitStatus, portraitId]);
 
     // 当图片 URL 变化时，重置加载状态

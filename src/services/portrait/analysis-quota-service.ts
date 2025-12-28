@@ -305,7 +305,6 @@ export class AnalysisQuotaService {
     // Create new quota record
     await this.db.insert(userQuotas).values({
       userId,
-      imageGenUsed: 0,
       imageGenLifetimeUsed: 0,
       imageGenMonthlyUsed: 0,
       aiAnalysisLifetimeUsed: 0,

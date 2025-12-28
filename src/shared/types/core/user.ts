@@ -118,16 +118,12 @@ export interface PortraitResult {
   id: string;
   /** 英文标语 */
   tagline: string;
-  /** 中文标语 */
-  taglineZh?: string;
-  /** 英文理由说明 */
-  why?: string;
-  /** 中文理由说明 */
-  whyZh?: string;
+  /** 影视/小说名称 */
+  movieWork?: string;
+  /** 角色名称 */
+  movieRole?: string;
   /** AI 生成的图片 URL */
   imageUrl?: string;
-  /** 图片生成 Prompt（始终英文） */
-  imagePrompt: string;
   /** 图片生成状态 */
   status: PortraitStatus;
   /** 生成时的区域设置 */

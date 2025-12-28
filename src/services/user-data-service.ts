@@ -604,20 +604,7 @@ export class UserDataService {
     const cacheKey = generateUnifiedCacheKey("SHARE", token);
 
     try {
-      // 1. Try to get from cache
-      try {
-        const cached = await this.cacheManager.get<SharedCardResponse>(
-          cacheKey
-        );
-        if (cached) {
-          console.log(`🚀 Cache HIT: Share data for token ${token}`);
-          return { success: true, data: cached };
-        }
-      } catch (error) {
-        console.warn(`Cache get failed for share token ${token}:`, error);
-      }
-
-      // 2. Get share link from database
+      // 1. Get share link from database first (needed to check cache completeness)
       const shareLink = await this.db
         .select()
         .from(shareLinks)
@@ -629,6 +616,34 @@ export class UserDataService {
           success: false,
           error: shareLink ? "Share link has expired" : "Share link not found",
         };
+      }
+
+      // 2. Try to get from cache (after we know the share link exists)
+      try {
+        const cached = await this.cacheManager.get<SharedCardResponse>(
+          cacheKey
+        );
+        if (cached) {
+          // Check if cached data is complete for ai-portrait template
+          // If template is ai-portrait and has aiPortraitId but no portraitResult, skip cache
+          if (
+            shareLink.templateType === "ai-portrait" &&
+            shareLink.aiPortraitId &&
+            !cached.portraitResult
+          ) {
+            console.log(
+              `⚠️ [UserDataService] Cache MISS (incomplete): Share data for token ${token} missing portraitResult, will refetch`
+            );
+            // Skip cache and continue to fetch fresh data
+          } else {
+            console.log(
+              `🚀 Cache HIT: Share data for token ${token}, hasPortraitResult: ${!!cached.portraitResult}`
+            );
+            return { success: true, data: cached };
+          }
+        }
+      } catch (error) {
+        console.warn(`Cache get failed for share token ${token}:`, error);
       }
 
       // 3. Get complete user data
@@ -653,14 +668,12 @@ export class UserDataService {
       };
 
       // 4.5. If template is ai-portrait, fetch AI analysis and portrait data
-      if (
-        shareLink.templateType === "ai-portrait" &&
-        d1Database &&
-        bindings &&
-        (shareLink.aiAnalysisId || shareLink.aiPortraitId)
-      ) {
-        // Fetch AI Analysis data if aiAnalysisId exists
-        if (shareLink.aiAnalysisId) {
+      console.log(
+        `🔍 [UserDataService] Processing share link for token ${token}, templateType: ${shareLink.templateType}, aiPortraitId: ${shareLink.aiPortraitId}, aiAnalysisId: ${shareLink.aiAnalysisId}`
+      );
+      if (shareLink.templateType === "ai-portrait") {
+        // Fetch AI Analysis data if aiAnalysisId exists (requires bindings)
+        if (shareLink.aiAnalysisId && d1Database && bindings) {
           try {
             const analysisService = new AnalysisService(d1Database, bindings);
             const analysisDetail = await analysisService.getDetail(
@@ -691,8 +704,11 @@ export class UserDataService {
           }
         }
 
-        // Fetch AI Portrait data if aiPortraitId exists
+        // Fetch AI Portrait data if aiPortraitId exists (only requires database)
         if (shareLink.aiPortraitId) {
+          console.log(
+            `🔍 [UserDataService] Fetching AI portrait for token ${token}, aiPortraitId: ${shareLink.aiPortraitId}`
+          );
           try {
             const portrait = await this.db
               .select()
@@ -700,30 +716,47 @@ export class UserDataService {
               .where(eq(aiPortraits.id, shareLink.aiPortraitId))
               .limit(1);
 
+            console.log(
+              `🔍 [UserDataService] Portrait query result: ${portrait.length} records found`
+            );
+
             if (portrait.length > 0) {
               const p = portrait[0];
               shareData.portraitResult = {
                 id: p.id,
                 tagline: p.tagline,
+                movieWork: p.movieWork || undefined,
+                movieRole: p.movieRole || undefined,
                 imageUrl: p.imageUrl || undefined,
                 status: p.status,
                 locale: p.locale,
               };
               console.log(
-                `✅ [UserDataService] Added AI portrait result to share data for token ${token}`
+                `✅ [UserDataService] Added AI portrait result to share data for token ${token}`,
+                {
+                  id: p.id,
+                  hasImageUrl: !!p.imageUrl,
+                  imageUrl: p.imageUrl,
+                  status: p.status,
+                  tagline: p.tagline,
+                }
               );
             } else {
               console.log(
-                `⚠️ [UserDataService] AI portrait ${shareLink.aiPortraitId} not found`
+                `⚠️ [UserDataService] AI portrait ${shareLink.aiPortraitId} not found in database`
               );
             }
           } catch (error) {
-            console.warn(
-              `⚠️ [UserDataService] Failed to fetch AI portrait data for token ${token}:`,
+            console.error(
+              `❌ [UserDataService] Failed to fetch AI portrait data for token ${token}:`,
               error
             );
             // Don't fail the entire request if portrait fetch fails
           }
+        } else {
+          console.log(
+            `⚠️ [UserDataService] No aiPortraitId found for token ${token}, templateType: ${shareLink.templateType}`
+          );
         }
       }
 
@@ -732,11 +765,16 @@ export class UserDataService {
         await this.cacheManager.set(cacheKey, shareData, {
           expirationTtl: UNIFIED_CACHE_CONFIG.TTL.SHARE_TOKEN,
         });
-        console.log(`💾 Cached share data for token ${token}`);
+        console.log(
+          `💾 Cached share data for token ${token}, hasPortraitResult: ${!!shareData.portraitResult}`
+        );
       } catch (error) {
         console.warn(`Cache set failed for share token ${token}:`, error);
       }
 
+      console.log(
+        `✅ [UserDataService] Returning share data for token ${token}, hasPortraitResult: ${!!shareData.portraitResult}, hasAnalysisResult: ${!!shareData.analysisResult}`
+      );
       return { success: true, data: shareData };
     } catch (error: any) {
       console.error(`Error in getUserDataByShareToken for ${token}:`, error);
