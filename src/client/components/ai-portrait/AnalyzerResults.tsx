@@ -299,7 +299,7 @@ function LLMDataBasisTooltip() {
   const { t } = useTranslation();
   return (
     <div className="text-sm">
-      <p className="text-xs text-base-content/70 leading-relaxed break-words">
+      <p className="text-xs text-base-content/70 leading-relaxed wrap-break-word">
         {t(
           "portrait.analyzer.llmDataBasis",
           "Based on GitHub repository README content, extracting personality traits through AI analysis."

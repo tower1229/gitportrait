@@ -70,13 +70,13 @@ export function ProfileContributePage({
   if (loading) return <Loading />;
   if (!data)
     return (
-      <div className="bg-gradient-to-b flex min-h-screen from-base-300 via-neutral to-base-100 text-base-content items-center justify-center">
+      <div className="bg-linear-to-b flex min-h-screen from-base-300 via-neutral to-base-100 text-base-content items-center justify-center">
         User not found
       </div>
     );
 
   return (
-    <div className={cn("bg-gradient-to-b min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
+    <div className={cn("bg-linear-to-b min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
       <BingImg
         className="h-full object-cover w-full top-0 left-0 absolute"
         backgroundId={backgroundId}
@@ -84,7 +84,7 @@ export function ProfileContributePage({
       />
 
       <div
-        className={`relative z-10 w-content max-w-[100%] mx-auto ${isDownloading ? "bg-gray-900/70" : "bg-gray-900/20"
+        className={`relative z-10 w-content max-w-full mx-auto ${isDownloading ? "bg-gray-900/70" : "bg-gray-900/20"
           } backdrop-blur-lg rounded-lg p-4 pt-8`}
       >
         {/* Settings button - only shown if hideMenu is false */}
