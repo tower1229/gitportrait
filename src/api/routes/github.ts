@@ -47,7 +47,10 @@ async function assertManualRefreshAllowed(
   // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
   // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
   const dataVersionService = new DataVersionService(c.env.DB);
-  const refreshQuota = await dataVersionService.checkRefreshQuota(userId, isPro);
+  const refreshQuota = await dataVersionService.checkRefreshQuota(
+    userId,
+    isPro
+  );
 
   if (!refreshQuota.canRefresh) {
     return errorWithSuccess(
@@ -456,7 +459,9 @@ github.get("/extended", authMiddleware, async (c) => {
     // Manual cache invalidation (for debugging purposes)
     if (invalidateCache) {
       await extendedService.invalidateUserCaches(user.id);
-      console.log(`[GET /api/github/extended] Cache invalidated for user ${user.id}`);
+      console.log(
+        `[GET /api/github/extended] Cache invalidated for user ${user.id}`
+      );
     }
 
     // Get extended data
@@ -658,8 +663,8 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
         updateResult.mode === "skipped"
           ? "数据较新，已跳过更新"
           : updateResult.mode === "incremental"
-            ? `增量更新完成，新增 ${updateResult.newReposCount} 个仓库`
-            : "全量更新完成",
+          ? `增量更新完成，新增 ${updateResult.newReposCount} 个仓库`
+          : "全量更新完成",
       data: {
         mode: updateResult.mode,
         newReposCount: updateResult.newReposCount,
