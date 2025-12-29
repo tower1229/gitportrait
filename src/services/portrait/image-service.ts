@@ -406,9 +406,10 @@ export class PortraitImageService {
       // When source is "brief", always regenerate prompt for randomness
       // When source is "portraitId", reuse existing prompt if movieWork/movieRole exist
       // Note: After PRD optimization, we store movieWork/movieRole instead of full prompt.
-      // If status is "ready_prompt", it means prompt generation is complete (movieWork/movieRole exist).
+      // For retry scenarios (e.g., image generation timeout), if movieWork/movieRole already exist,
+      // we should reuse them regardless of status (done status is already handled by early return above).
       const hasPromptData =
-        currentStatus === "ready_prompt" &&
+        request.source === "portraitId" &&
         portrait.movieWork &&
         portrait.movieRole;
 
@@ -538,7 +539,6 @@ export class PortraitImageService {
     // Note: If asyncTaskStarted is true, lock will be released by the async task's finally block
     // (runPromptGeneration or runImageGeneration)
   }
-
 
   /**
    * Run prompt generation only (internal method, for two-stage async splitting)
@@ -1185,7 +1185,6 @@ export class PortraitImageService {
     };
   }
 
-
   // =================================================================
   // Private Methods
   // =================================================================
@@ -1390,9 +1389,9 @@ export class PortraitImageService {
 
   /**
    * Get user's locale from user_settings table
-   * Returns the locale preference, defaulting to "en" if not found
+   * Returns the locale preference, defaulting to "en" if not found or invalid
    */
-  private async getUserLocale(userId: string): Promise<string> {
+  private async getUserLocale(userId: string): Promise<"en" | "zh"> {
     try {
       const result = await this.db
         .select({
@@ -1404,10 +1403,17 @@ export class PortraitImageService {
 
       if (result.length > 0 && result[0].locale) {
         const locale = result[0].locale;
-        console.log(
-          `[PortraitImageService] Retrieved locale from user_settings for user ${userId}: ${locale}`
-        );
-        return locale;
+        // Validate locale is one of the supported values
+        if (locale === "en" || locale === "zh") {
+          console.log(
+            `[PortraitImageService] Retrieved locale from user_settings for user ${userId}: ${locale}`
+          );
+          return locale;
+        } else {
+          console.warn(
+            `[PortraitImageService] Invalid locale value "${locale}" for user ${userId}, using default locale: en`
+          );
+        }
       } else {
         console.warn(
           `[PortraitImageService] No user_settings record found for user ${userId}, using default locale: en`
