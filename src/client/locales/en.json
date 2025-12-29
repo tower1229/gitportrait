@@ -409,6 +409,61 @@
       "timeStatsAriaLabel": "Time data required",
       "llmDataBasis": "Based on GitHub repository README content, extracting personality traits through AI analysis.",
       "llmDataBasisAriaLabel": "LLM data basis explanation"
+    },
+    "panel": {
+      "tier1": {
+        "developmentActivity": {
+          "title": "Development Activity",
+          "frequency": {
+            "label": "Commit Frequency"
+          },
+          "stability": {
+            "label": "Stability"
+          }
+        },
+        "timeHabits": {
+          "title": "Development Time Habits",
+          "activePeriod": {
+            "label": "Active Period"
+          },
+          "commitment": {
+            "label": "Commitment"
+          }
+        },
+        "projectDirection": {
+          "title": "Project & Tech Direction",
+          "projectFocus": {
+            "label": "Project Focus"
+          },
+          "techFocus": {
+            "label": "Tech Focus"
+          }
+        }
+      },
+      "tier2": {
+        "openSource": {
+          "title": "Open Source & Influence",
+          "contribution": {
+            "label": "Open Source Contribution"
+          },
+          "communityFeedback": {
+            "label": "Community Feedback"
+          }
+        }
+      },
+      "tier3": {
+        "title": "Behavior Details",
+        "expand": "Expand",
+        "collapse": "Collapse",
+        "dataSource": {
+          "title": "Data Source",
+          "algorithm": "Algorithm Analysis",
+          "llm": "AI Analysis",
+          "scope": "Analysis Scope"
+        }
+      },
+      "noData": "No data",
+      "insufficientData": "Insufficient data for analysis"
     }
   },
   "analysis": {

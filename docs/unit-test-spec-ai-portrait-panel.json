@@ -1,0 +1,459 @@
+[
+    {
+        "behaviorId": 1,
+        "description": "Map commit_density value to density level",
+        "inputs": [
+            {
+                "value": "3.2 PerDay",
+                "expected": "high"
+            },
+            {
+                "value": "1.5 PerWeek",
+                "expected": "medium"
+            },
+            {
+                "value": "0.2 PerDay",
+                "expected": "low"
+            },
+            {
+                "value": "10 PerDay",
+                "expected": "high"
+            }
+        ],
+        "edgeCases": [
+            {
+                "input": "",
+                "expected": "unknown"
+            },
+            {
+                "input": "invalid",
+                "expected": "unknown"
+            },
+            {
+                "input": null,
+                "expected": "unknown"
+            }
+        ]
+    },
+    {
+        "behaviorId": 2,
+        "description": "Parse active_hours value and extract peak time range",
+        "inputs": [
+            {
+                "value": "peak: 20:00-22:00, active: 8hrs",
+                "expected": {
+                    "peak": "20:00-22:00",
+                    "active": "8hrs"
+                }
+            },
+            {
+                "value": "peak: 9:00-11:00, active: 6hrs",
+                "expected": {
+                    "peak": "9:00-11:00",
+                    "active": "6hrs"
+                }
+            },
+            {
+                "value": "morning: 09:00-11:00, evening: 20:00-22:00",
+                "expected": {
+                    "morning": "09:00-11:00",
+                    "evening": "20:00-22:00"
+                }
+            }
+        ],
+        "edgeCases": [
+            {
+                "input": "inactive",
+                "expected": {
+                    "status": "inactive"
+                }
+            },
+            {
+                "input": "",
+                "expected": null
+            },
+            {
+                "input": "invalid format",
+                "expected": null
+            }
+        ]
+    },
+    {
+        "behaviorId": 3,
+        "description": "Format raw field name to human-readable format",
+        "inputs": [
+            {
+                "input": "commit_density",
+                "expected": "Commit Density"
+            },
+            {
+                "input": "active_hours",
+                "expected": "Active Hours"
+            },
+            {
+                "input": "star_to_follower_ratio",
+                "expected": "Star To Follower Ratio"
+            }
+        ],
+        "edgeCases": [
+            {
+                "input": "",
+                "expected": ""
+            },
+            {
+                "input": "singleword",
+                "expected": "Singleword"
+            },
+            {
+                "input": "UPPERCASE_FIELD",
+                "expected": "Uppercase Field"
+            }
+        ]
+    },
+    {
+        "behaviorId": 4,
+        "description": "Format simple string value to capitalized format",
+        "inputs": [
+            {
+                "input": "high",
+                "expected": "High"
+            },
+            {
+                "input": "medium",
+                "expected": "Medium"
+            },
+            {
+                "input": "low",
+                "expected": "Low"
+            }
+        ],
+        "edgeCases": [
+            {
+                "input": "",
+                "expected": ""
+            },
+            {
+                "input": "UPPERCASE",
+                "expected": "Uppercase"
+            },
+            {
+                "input": "Mixed Case",
+                "expected": "Mixed case"
+            }
+        ]
+    },
+    {
+        "behaviorId": 5,
+        "description": "Parse JSON string value to array format",
+        "inputs": [
+            {
+                "input": "[\"React\", \"Vue\"]",
+                "expected": [
+                    "React",
+                    "Vue"
+                ]
+            },
+            {
+                "input": "[\"web_application\", \"api_service\"]",
+                "expected": [
+                    "web_application",
+                    "api_service"
+                ]
+            },
+            {
+                "input": "[\"TypeScript\"]",
+                "expected": [
+                    "TypeScript"
+                ]
+            }
+        ],
+        "edgeCases": [
+            {
+                "input": "[]",
+                "expected": []
+            },
+            {
+                "input": "[\"single\"]",
+                "expected": [
+                    "single"
+                ]
+            }
+        ]
+    },
+    {
+        "behaviorId": 6,
+        "description": "Return original string when JSON parsing fails",
+        "inputs": [
+            {
+                "input": "invalid json",
+                "expected": "invalid json"
+            },
+            {
+                "input": "{incomplete",
+                "expected": "{incomplete"
+            },
+            {
+                "input": "not a json",
+                "expected": "not a json"
+            }
+        ],
+        "edgeCases": [
+            {
+                "input": "",
+                "expected": ""
+            },
+            {
+                "input": "null",
+                "expected": "null"
+            }
+        ]
+    },
+    {
+        "behaviorId": 7,
+        "description": "Format boolean value strings to internationalized text",
+        "inputs": [
+            {
+                "input": "yes",
+                "lang": "en",
+                "expected": "Yes"
+            },
+            {
+                "input": "no",
+                "lang": "en",
+                "expected": "No"
+            },
+            {
+                "input": "yes",
+                "lang": "zh",
+                "expected": "是"
+            },
+            {
+                "input": "no",
+                "lang": "zh",
+                "expected": "否"
+            },
+            {
+                "input": "true",
+                "lang": "en",
+                "expected": "Yes"
+            },
+            {
+                "input": "false",
+                "lang": "en",
+                "expected": "No"
+            }
+        ],
+        "edgeCases": [
+            {
+                "input": "YES",
+                "lang": "en",
+                "expected": "Yes"
+            },
+            {
+                "input": "True",
+                "lang": "en",
+                "expected": "Yes"
+            }
+        ]
+    },
+    {
+        "behaviorId": 8,
+        "description": "Map special values to internationalized messages",
+        "inputs": [
+            {
+                "input": "analysis_failed",
+                "lang": "en",
+                "expected": "Analysis Failed"
+            },
+            {
+                "input": "analysis_failed",
+                "lang": "zh",
+                "expected": "分析失败"
+            },
+            {
+                "input": "insufficient_data",
+                "lang": "en",
+                "expected": "Insufficient Data"
+            },
+            {
+                "input": "insufficient_data",
+                "lang": "zh",
+                "expected": "数据不足"
+            },
+            {
+                "input": "inactive",
+                "lang": "en",
+                "expected": "Inactive"
+            },
+            {
+                "input": "inactive",
+                "lang": "zh",
+                "expected": "无活动"
+            }
+        ],
+        "edgeCases": [
+            {
+                "input": "llm_analysis_failed",
+                "lang": "en",
+                "expected": "LLM Analysis Failed"
+            }
+        ]
+    },
+    {
+        "behaviorId": 9,
+        "description": "Classify analysis items by field name into tier levels",
+        "inputs": [
+            {
+                "fieldName": "commit_density",
+                "expected": "tier1"
+            },
+            {
+                "fieldName": "commit_consistency",
+                "expected": "tier1"
+            },
+            {
+                "fieldName": "active_hours",
+                "expected": "tier1"
+            },
+            {
+                "fieldName": "weekend_dev",
+                "expected": "tier1"
+            },
+            {
+                "fieldName": "project_type",
+                "expected": "tier1"
+            },
+            {
+                "fieldName": "tech_stack_list",
+                "expected": "tier1"
+            },
+            {
+                "fieldName": "open_source_contribution",
+                "expected": "tier2"
+            },
+            {
+                "fieldName": "star_to_follower_ratio",
+                "expected": "tier2"
+            },
+            {
+                "fieldName": "commit_activity_type",
+                "expected": "tier3"
+            },
+            {
+                "fieldName": "long_pause_gaps",
+                "expected": "tier3"
+            },
+            {
+                "fieldName": "language_diversity",
+                "expected": "tier3"
+            },
+            {
+                "fieldName": "experimental_ratio",
+                "expected": "tier3"
+            }
+        ],
+        "edgeCases": [
+            {
+                "fieldName": "personality_analysis",
+                "expected": "independent"
+            },
+            {
+                "fieldName": "unknown_field",
+                "expected": "unknown"
+            }
+        ]
+    },
+    {
+        "behaviorId": 10,
+        "description": "Validate tier1 field merging pairs",
+        "inputs": [
+            {
+                "group": "developmentActivity",
+                "expected": [
+                    "commit_density",
+                    "commit_consistency"
+                ]
+            },
+            {
+                "group": "timeHabits",
+                "expected": [
+                    "active_hours",
+                    "weekend_dev"
+                ]
+            },
+            {
+                "group": "projectDirection",
+                "expected": [
+                    "project_type",
+                    "tech_stack_list"
+                ]
+            }
+        ],
+        "edgeCases": []
+    },
+    {
+        "behaviorId": 11,
+        "description": "Apply fallback formatting when field mapping is missing",
+        "inputs": [
+            {
+                "fieldName": "unknown_field",
+                "value": "some_value",
+                "expected": {
+                    "name": "Unknown Field",
+                    "value": "Some Value"
+                }
+            }
+        ],
+        "edgeCases": [
+            {
+                "fieldName": "",
+                "value": "",
+                "expected": {
+                    "name": "",
+                    "value": ""
+                }
+            }
+        ]
+    },
+    {
+        "behaviorId": 12,
+        "description": "Check if analyzerOutput is empty and return appropriate status",
+        "inputs": [
+            {
+                "input": [],
+                "expected": {
+                    "isEmpty": true,
+                    "hasData": false
+                }
+            },
+            {
+                "input": [
+                    {
+                        "name": "commit_density",
+                        "value": "high"
+                    }
+                ],
+                "expected": {
+                    "isEmpty": false,
+                    "hasData": true
+                }
+            }
+        ],
+        "edgeCases": [
+            {
+                "input": null,
+                "expected": {
+                    "isEmpty": true,
+                    "hasData": false
+                }
+            },
+            {
+                "input": undefined,
+                "expected": {
+                    "isEmpty": true,
+                    "hasData": false
+                }
+            }
+        ]
+    }
+]

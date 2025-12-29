@@ -409,6 +409,61 @@
       "timeStatsAriaLabel": "需要时间数据",
       "llmDataBasis": "基于 GitHub 仓库 README 内容，通过 AI 分析提取人格特质。",
       "llmDataBasisAriaLabel": "LLM 数据依据说明"
+    },
+    "panel": {
+      "tier1": {
+        "developmentActivity": {
+          "title": "开发活跃度",
+          "frequency": {
+            "label": "开发频率"
+          },
+          "stability": {
+            "label": "稳定程度"
+          }
+        },
+        "timeHabits": {
+          "title": "开发时间习惯",
+          "activePeriod": {
+            "label": "活跃时段"
+          },
+          "commitment": {
+            "label": "投入情况"
+          }
+        },
+        "projectDirection": {
+          "title": "项目与技术方向",
+          "projectFocus": {
+            "label": "项目方向"
+          },
+          "techFocus": {
+            "label": "技术侧重"
+          }
+        }
+      },
+      "tier2": {
+        "openSource": {
+          "title": "开源参与与影响力",
+          "contribution": {
+            "label": "开源参与度"
+          },
+          "communityFeedback": {
+            "label": "社区反馈"
+          }
+        }
+      },
+      "tier3": {
+        "title": "行为细节分析",
+        "expand": "展开",
+        "collapse": "收起",
+        "dataSource": {
+          "title": "数据来源说明",
+          "algorithm": "算法分析",
+          "llm": "AI 分析",
+          "scope": "分析范围"
+        }
+      },
+      "noData": "暂无数据",
+      "insufficientData": "数据不足，无法分析"
     }
   },
   "analysis": {
