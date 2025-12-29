@@ -451,15 +451,14 @@ export class PortraitPromptGenerator {
 请完成一件事：
 联想【一个】电影或小说角色，并输出 JSON，格式如下：
 {
-  "work": "",
-  "role": ""
+  "work": "${languageInstruction}作品名称",
+  "role": "${languageInstruction}角色名称"
 }
 
 要求：
 - 不是表层相似（职业、情节）
 - 只基于内在动机、冲突和气质
 - 不要列出多个候选
-- 输出${languageInstruction}名称
 
 凝视画像如下：
 `
