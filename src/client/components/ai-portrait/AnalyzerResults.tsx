@@ -2,16 +2,15 @@
  * AnalyzerResults Component
  *
  * Displays analysis results in a three-tier information hierarchy:
- * - Tier 1 (default expanded): Core information (development activity, time habits, project direction)
- * - Tier 2 (default expanded): Supporting information (open source contribution)
- * - Tier 3 (default collapsed): Detailed information (behavior details, data source)
+ * - Tier 1 (default expanded): Core information (development activity, time habits, project direction, open source contribution)
+ * - Tier 3 (default collapsed): Detailed information (behavior details)
  */
 
 import { useTranslation } from "react-i18next";
-import { useMemo } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
+import { Info } from "lucide-react";
 import type { AnalysisItem } from "@/shared/types/ai/core";
 import { Tier1Info } from "./Tier1Info";
-import { Tier2Info } from "./Tier2Info";
 import { Tier3Info } from "./Tier3Info";
 import { getDisplayText } from "@/lib/utils/analyzer-formatter";
 
@@ -56,62 +55,108 @@ export function AnalyzerResults({
   }
 
   return (
-    <div className={lightMode ? "" : "bg-base-200 rounded-lg p-4"}>
+    <div className={lightMode ? "" : "sm:bg-base-200 sm:rounded-lg sm:p-4"}>
       <div className="space-y-4">
         {/* Tier 1: Core Information (default expanded) - includes open source contribution for better layout */}
         {validItems.length > 0 && (
           <Tier1Info items={validItems} lightMode={lightMode} />
         )}
 
-        {/* Tier 3: Detailed Information (default collapsed) */}
-        {validItems.length > 0 && (
-          <Tier3Info items={validItems} lightMode={lightMode} />
-        )}
-
         {/* Personality Analysis (LLM Analysis, displayed separately) */}
         {personalityItem && (
-          <div className="mt-4">
-            <p className="text-xs text-base-content/40 mb-2 flex items-center gap-1">
-              <SparklesIcon />
-              {t("portrait.analyzer.llm", "LLM Analysis")}
-            </p>
-            <div
-              className={
-                lightMode
-                  ? "p-2 bg-base-100/60 rounded text-sm"
-                  : "p-2 bg-base-100 rounded text-sm"
-              }
-            >
-              <div className="text-xs text-base-content/50 mb-1">
-                {t("portrait.analyzer.llm", "LLM Analysis")}
-              </div>
-              <div className="font-medium text-base-content whitespace-pre-line">
-                {getDisplayText(personalityItem, locale).display}
-              </div>
+          <div
+            className={
+              lightMode
+                ? "p-3 bg-base-100/60 rounded-lg border border-base-300"
+                : "p-3 bg-base-100 rounded-lg border border-base-300"
+            }
+          >
+            <div className="text-xs text-base-content/50 mb-2 flex items-center gap-1">
+              <span>{t("portrait.analyzer.personalityAnalysis", "人格分析")}</span>
+              <LLMDataBasisIcon />
+            </div>
+            <div className="font-medium text-base-content whitespace-pre-line">
+              {getDisplayText(personalityItem, locale).display}
             </div>
           </div>
+        )}
+
+        {/* Tier 3: Detailed Information (default collapsed) - moved to bottom */}
+        {validItems.length > 0 && (
+          <Tier3Info items={validItems} lightMode={lightMode} />
         )}
       </div>
     </div>
   );
 }
 
-// Icons
-function SparklesIcon() {
+/**
+ * LLM Data Basis Icon with Tooltip Component
+ */
+function LLMDataBasisIcon() {
+  const { t } = useTranslation();
+  const [isOpen, setIsOpen] = useState(false);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // Click outside to close tooltip (mobile)
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        tooltipRef.current &&
+        !tooltipRef.current.contains(event.target as Node) &&
+        buttonRef.current &&
+        !buttonRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const timeoutId = setTimeout(() => {
+      document.addEventListener("mousedown", handleClickOutside);
+    }, 0);
+
+    return () => {
+      clearTimeout(timeoutId);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [isOpen]);
+
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      className="h-3 w-3"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={2}
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"
-      />
-    </svg>
+    <div className="relative inline-flex items-center">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="inline-flex items-center cursor-pointer"
+        onClick={() => setIsOpen(!isOpen)}
+        onMouseEnter={() => setIsOpen(true)}
+        onMouseLeave={() => {
+          setTimeout(() => setIsOpen(false), 100);
+        }}
+        aria-label={t("portrait.analyzer.llmDataBasisAriaLabel", "LLM data basis explanation")}
+      >
+        <Info className="h-3 w-3 text-base-content/50 hover:text-base-content/70 transition-colors" />
+      </button>
+      {isOpen && (
+        <div
+          ref={tooltipRef}
+          className="absolute left-full top-1/2 -translate-y-1/2 ml-2 z-50 w-[50vw] max-w-[300px]"
+          onMouseEnter={() => setIsOpen(true)}
+          onMouseLeave={() => setIsOpen(false)}
+        >
+          <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-2">
+            <div className="text-xs text-base-content/70 leading-relaxed wrap-break-word">
+              {t(
+                "portrait.analyzer.llmDataBasis",
+                "Based on GitHub repository README content, extracting personality traits through AI analysis."
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
+

@@ -404,8 +404,9 @@
     "analyzer": {
       "algorithm": "算法分析",
       "llm": "LLM 分析",
+      "personalityAnalysis": "人格分析",
       "timeStatsRequired": "依赖时间数据",
-      "timeStatsDescription": "此分析项需要时间统计数据。请在设置页面手动获取时间统计数据以提升分析准确性。",
+      "timeStatsDescription": "此分析项依赖可选时间统计数据。请在设置页面手动获取时间统计数据以提升分析准确性。",
       "timeStatsAriaLabel": "需要时间数据",
       "llmDataBasis": "基于 GitHub 仓库 README 内容，通过 AI 分析提取人格特质。",
       "llmDataBasisAriaLabel": "LLM 数据依据说明"
