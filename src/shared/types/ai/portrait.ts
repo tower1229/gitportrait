@@ -348,7 +348,6 @@ export interface PortraitAnalyzerMetadata {
 export interface PortraitDeepAnalysisOutput extends ModuleOutput {
   status: "success" | "error";
   content: PortraitDeepAnalysisContent;
-  confidence: number;
   metadata: PortraitDeepAnalysisMetadata;
 }
 
@@ -367,8 +366,6 @@ export interface PortraitDeepAnalysisMetadata {
   insightProcessingTime: number;
   portraitProcessingTime: number;
   totalProcessingTime: number;
-  insightConfidence: number;
-  portraitConfidence: number;
   analysisItemsCount: number;
   llmModel: string;
   costMetrics?: {

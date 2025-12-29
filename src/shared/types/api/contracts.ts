@@ -519,7 +519,6 @@ export namespace APIContracts {
       success: true;
       result: unknown; // 模块特定的输出
       processingTime: number;
-      confidence: number;
       metadata: ResponseMetadata;
     }
 

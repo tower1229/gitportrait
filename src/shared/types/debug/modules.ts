@@ -41,7 +41,6 @@ export interface DebugDeepAnalysisOutput {
   insights: string[];
   patterns: string[];
   recommendations: string[];
-  confidence: number;
   metadata: {
     processingTime: number;
     timestamp: number;
@@ -358,7 +357,6 @@ export type DebugRequest =
 export interface BaseDebugResponse {
   success: boolean;
   processingTime: number;
-  confidence?: number;
   error?: string;
 }
 
@@ -372,7 +370,6 @@ export interface SuccessDebugResponse extends BaseDebugResponse {
     | DebugDeepAnalysisOutput
     | WriterOutput
     | CriticOutput;
-  confidence: number;
   metadata: {
     module: DebugSupportedModuleType;
     sessionId: string;

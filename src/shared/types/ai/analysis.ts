@@ -107,15 +107,11 @@ export interface AnalysisDeepAnalysisOutput extends ModuleOutput {
     insight: string;
     portrait: string;
   };
-  /** 整体置信度 */
-  confidence: number;
   /** 元数据 */
   metadata: {
     insightProcessingTime: number;
     portraitProcessingTime: number;
     totalProcessingTime: number;
-    insightConfidence: number;
-    portraitConfidence: number;
     analysisItemsCount: number;
     llmModel: string;
     costMetrics?: {

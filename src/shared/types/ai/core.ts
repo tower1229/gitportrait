@@ -133,7 +133,6 @@ export interface ModuleOutput {
   content: any;
   error_details?: string;
   processing_time?: number;
-  confidence?: number;
   metadata?: Record<string, any>;
 }
 
@@ -155,7 +154,6 @@ export interface ModuleExecutionResult<T = any> {
     tokensUsed?: number;
     apiCalls?: number;
     cacheHit?: boolean;
-    confidence?: number;
   };
 }
 
@@ -292,7 +290,6 @@ export interface MetricAnalysis {
     | "highly_negative";
   analysis: string;
   talkingPoint?: string;
-  confidence?: number;
   contextualWeight?: number;
   patternRelevance?: number;
 }

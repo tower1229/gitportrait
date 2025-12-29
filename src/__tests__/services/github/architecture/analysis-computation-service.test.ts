@@ -187,7 +187,7 @@ describe("AnalysisComputationService", () => {
     });
   });
 
-  describe("RA-COMPUTE-004: project_type 计算 - 多维度 confidence", () => {
+  describe("RA-COMPUTE-004: project_type 计算 - 多维度权重", () => {
     it("应该正确计算项目类型的权重", async () => {
       const repositoryResults = new Map<string, RuleEngineResult>();
 

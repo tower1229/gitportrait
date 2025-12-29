@@ -32,9 +32,6 @@ export interface DeepAnalysisResult {
   /** 用户画像文本 - 最终的深度分析描述 */
   portrait: string;
 
-  /** 整体置信度 (0-1) - 综合洞见和画像的置信度 */
-  confidence: number;
-
   /** 分析过程的详细元数据 */
   metadata: {
     /** 洞见分析处理时间（毫秒） */
@@ -45,12 +42,6 @@ export interface DeepAnalysisResult {
 
     /** 总处理时间（毫秒） */
     totalProcessingTime: number;
-
-    /** 洞见分析置信度 (0-1) */
-    insightConfidence: number;
-
-    /** 画像分析置信度 (0-1) */
-    portraitConfidence: number;
 
     /** 输入分析项数量 */
     analysisItemsCount: number;

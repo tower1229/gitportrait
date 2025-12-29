@@ -500,7 +500,6 @@ export const aiModuleLogs = sqliteTable("ai_module_logs", {
   errorCode: text("error_code"),
   errorMessage: text("error_message"),
   qualityScore: real("quality_score"), // 0-1分数
-  confidenceScore: real("confidence_score"), // 0-1分数
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),

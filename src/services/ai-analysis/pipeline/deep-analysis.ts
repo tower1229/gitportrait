@@ -59,17 +59,10 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
     const portraitText = await this.runGazeAnalysis(insightText);
     const gazeProcessingTime = Date.now() - gazeStartTime;
 
-    // 计算置信度
-    const insightConfidence = this.calculateConfidence(insightText);
-    const portraitConfidence = this.calculateConfidence(portraitText);
-    const overallConfidence = (insightConfidence + portraitConfidence) / 2;
-
     const metadata: PortraitDeepAnalysisMetadata = {
       insightProcessingTime,
       portraitProcessingTime: gazeProcessingTime,
       totalProcessingTime: Date.now() - startTime,
-      insightConfidence,
-      portraitConfidence,
       analysisItemsCount: analyzerOutput.content.length,
       llmModel: "openai/gpt-4o",
     };
@@ -80,7 +73,6 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
         insight: insightText,
         portrait: portraitText,
       },
-      confidence: overallConfidence,
       metadata,
     };
   }
@@ -143,45 +135,5 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
 
     this.reportProgressWithStage("gaze", 100, "Gaze analysis complete");
     return response;
-  }
-
-  /**
-   * 计算置信度
-   * 基于输出长度和内容质量
-   */
-  private calculateConfidence(text: string): number {
-    if (!text) return 0;
-
-    // 基于长度的基础分数
-    const length = text.length;
-    let score = 0;
-
-    if (length >= 500) score = 0.8;
-    else if (length >= 300) score = 0.6;
-    else if (length >= 100) score = 0.4;
-    else score = 0.2;
-
-    // 基于内容特征的加分
-    // 检查是否包含分析性词汇
-    const analyticalWords = [
-      "模式",
-      "特征",
-      "倾向",
-      "风格",
-      "pattern",
-      "trait",
-      "style",
-      "tendency",
-    ];
-    const hasAnalyticalContent = analyticalWords.some((word) =>
-      text.toLowerCase().includes(word)
-    );
-    if (hasAnalyticalContent) score += 0.1;
-
-    // 检查结构化程度（段落数）
-    const paragraphs = text.split(/\n\n+/).filter((p) => p.trim().length > 20);
-    if (paragraphs.length >= 3) score += 0.1;
-
-    return Math.min(1, score);
   }
 }

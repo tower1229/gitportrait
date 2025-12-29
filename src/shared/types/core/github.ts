@@ -455,8 +455,6 @@ export interface TechStackItem {
   category: TechStackCategory;
   /** 重要性级别 */
   importance: "primary" | "secondary" | "supporting";
-  /** 置信度 (0-1) */
-  confidence: number;
   /** 版本信息 (如果可用) */
   version?: string;
 }
@@ -470,8 +468,6 @@ export interface ProjectTypeResult {
   primaryType: ProjectType;
   /** 次要项目类型列表 */
   secondaryTypes: ProjectType[];
-  /** 整体置信度 (0-1) */
-  confidence: number;
   /** 各数据源的权重贡献 */
   sources: {
     /** 技术栈文件分析权重 (40%) */
@@ -496,8 +492,6 @@ export interface TechStackResult {
   primaryStack: TechStackItem[];
   /** 支持工具列表 */
   supportingTools: TechStackItem[];
-  /** 整体置信度 (0-1) */
-  confidence: number;
   /** 各数据源的权重贡献 */
   sources: {
     /** 技术栈文件分析权重 (85%) */
@@ -567,8 +561,6 @@ export interface LLMAnalysisResult {
   projectTypeHints: {
     /** 建议的项目类型 */
     suggestedType: ProjectType;
-    /** 置信度 */
-    confidence: number;
     /** 推理依据 */
     reasoning: string;
   };
@@ -576,13 +568,9 @@ export interface LLMAnalysisResult {
   techStackHints: {
     /** 识别的技术栈 */
     identifiedStack: TechStackItem[];
-    /** 置信度 */
-    confidence: number;
     /** 推理依据 */
     reasoning: string;
   };
-  /** 整体置信度 */
-  confidence: number;
 }
 
 /**

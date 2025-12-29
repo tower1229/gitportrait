@@ -253,6 +253,13 @@
       "when": 1766922206212,
       "tag": "0035_mean_the_stranger",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1767006851975,
+      "tag": "0036_boring_yellow_claw",
+      "breakpoints": true
     }
   ]
 }

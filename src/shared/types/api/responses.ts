@@ -261,7 +261,6 @@ export interface AnalyzerDebugResponse {
   success: true;
   result: AnalyzerOutput;
   processingTime: number;
-  confidence: number;
   metadata: {
     module: "analyzer";
     sessionId: string;
@@ -278,7 +277,6 @@ export interface StrategistDebugResponse {
   success: true;
   result: StrategistOutput;
   processingTime: number;
-  confidence: number;
   metadata: {
     module: "strategist";
     sessionId: string;
@@ -295,7 +293,6 @@ export interface WriterDebugResponse {
   success: true;
   result: WriterOutput;
   processingTime: number;
-  confidence: number;
   metadata: {
     module: "writer";
     sessionId: string;
@@ -312,7 +309,6 @@ export interface CriticDebugResponse {
   success: true;
   result: CriticOutput;
   processingTime: number;
-  confidence: number;
   metadata: {
     module: "critic";
     sessionId: string;
