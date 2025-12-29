@@ -18,6 +18,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useSettings } from "@/hooks/use-settings";
+import { useAuth } from "@/hooks/use-auth";
 
 const languageConfig: Record<
   SupportedLanguage,
@@ -32,6 +34,8 @@ interface LanguageSwitchProps {
 }
 
 export function LanguageSwitch({ className = "" }: LanguageSwitchProps) {
+  const { isAuthenticated } = useAuth();
+  const { updateSettings } = useSettings();
   const [currentLang, setCurrentLang] = useState<SupportedLanguage>(
     getCurrentLanguage()
   );
@@ -47,10 +51,24 @@ export function LanguageSwitch({ className = "" }: LanguageSwitchProps) {
     return () => window.removeEventListener("storage", handleLanguageChange);
   }, []);
 
-  const handleLanguageSelect = (lang: SupportedLanguage) => {
+  const handleLanguageSelect = async (lang: SupportedLanguage) => {
     if (lang === currentLang) return;
+
+    // Update local storage and i18n immediately for UI responsiveness
     setLanguage(lang);
     setCurrentLang(lang);
+
+    // If user is authenticated, save to database (single source of truth)
+    if (isAuthenticated) {
+      try {
+        await updateSettings({ locale: lang });
+      } catch (error) {
+        console.error("[LanguageSwitch] Failed to save locale to database:", error);
+        // Note: We don't show error toast here to avoid interrupting the user experience
+        // The language change is already applied locally, and will be saved on next successful API call
+      }
+    }
+
     // Force re-render by reloading
     window.location.reload();
   };

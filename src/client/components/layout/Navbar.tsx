@@ -12,6 +12,8 @@ import {
   getCurrentLanguage,
   type SupportedLanguage,
 } from "@/lib/i18n";
+import { useSettings } from "@/hooks/use-settings";
+import { useAuth } from "@/hooks/use-auth";
 
 interface NavLink {
   href: string;
@@ -58,6 +60,8 @@ export function Navbar() {
     getCurrentLanguage()
   );
   const { t } = useTranslation();
+  const { updateSettings } = useSettings();
+  const { isAuthenticated } = useAuth();
 
   // Sync language state
   useEffect(() => {
@@ -89,10 +93,20 @@ export function Navbar() {
   }, [mobileMenuOpen]);
 
   // Handle language selection for mobile
-  const handleLanguageSelect = (lang: SupportedLanguage) => {
+  const handleLanguageSelect = async (lang: SupportedLanguage) => {
     if (lang === currentLang) return;
     setLanguage(lang);
     setCurrentLang(lang);
+
+    // If user is authenticated, save to database (single source of truth)
+    if (isAuthenticated) {
+      try {
+        await updateSettings({ locale: lang });
+      } catch (error) {
+        console.error("[Navbar] Failed to save locale to database:", error);
+      }
+    }
+
     // Force re-render by reloading
     window.location.reload();
   };

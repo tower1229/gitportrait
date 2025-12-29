@@ -549,14 +549,8 @@ export class PortraitImageService {
     portrait: PortraitDataForGeneration
   ): Promise<void> {
     try {
-      // Get user language preference
-      const userSettingsResult = await this.db
-        .select({ locale: userSettings.locale })
-        .from(userSettings)
-        .where(eq(userSettings.userId, userId))
-        .limit(1);
-
-      const locale = (userSettingsResult[0]?.locale as "en" | "zh") || "zh";
+      // Get user language preference (use unified method)
+      const locale = await this.getUserLocale(userId);
 
       console.log(
         `[PortraitImageService] Starting prompt generation (stage 1) for portrait: ${portrait.id}, ` +
@@ -679,14 +673,8 @@ export class PortraitImageService {
       let imagePrompt: string;
 
       if (portrait.movieWork && portrait.movieRole) {
-        // Get user language preference
-        const userSettingsResult = await this.db
-          .select({ locale: userSettings.locale })
-          .from(userSettings)
-          .where(eq(userSettings.userId, userId))
-          .limit(1);
-
-        const locale = (userSettingsResult[0]?.locale as "en" | "zh") || "zh";
+        // Get user language preference (use unified method)
+        const locale = await this.getUserLocale(userId);
 
         imagePrompt = this.promptGenerator.buildFinalPrompt(
           portrait.movieWork,
@@ -1415,7 +1403,15 @@ export class PortraitImageService {
         .limit(1);
 
       if (result.length > 0 && result[0].locale) {
-        return result[0].locale;
+        const locale = result[0].locale;
+        console.log(
+          `[PortraitImageService] Retrieved locale from user_settings for user ${userId}: ${locale}`
+        );
+        return locale;
+      } else {
+        console.warn(
+          `[PortraitImageService] No user_settings record found for user ${userId}, using default locale: en`
+        );
       }
     } catch (error) {
       console.error(
