@@ -690,6 +690,7 @@ export function usePortrait(options: UsePortraitOptions = {}) {
 
       try {
         // apiPost unwraps response, so we get GenerationResult directly
+        // Note: locale is fetched from user_settings by the backend (single source of truth)
         const result = await apiPost<GenerationResult>(
           "/api/ai/portrait/generate-image",
           request

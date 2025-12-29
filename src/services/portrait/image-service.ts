@@ -1373,13 +1373,15 @@ export class PortraitImageService {
     // This allows users to regenerate multiple times and see different results in history
     const portraitId = crypto.randomUUID();
     const now = Date.now();
+    // Get locale from user settings (single source of truth)
+    const locale = await this.getUserLocale(userId);
     // Create portrait record (prompt will be generated at runtime from movieWork/movieRole)
     await this.db.insert(aiPortraits).values({
       id: portraitId,
       userId,
       analysisId: analysis.id,
       tagline: (analysis.finalText || "").substring(0, 100), // Use first 100 chars as tagline
-      locale: "en",
+      locale,
       status: "not_generated",
       createdAt: now,
       updatedAt: now,
@@ -1396,6 +1398,34 @@ export class PortraitImageService {
       movieWork: null, // Will be set after prompt generation
       movieRole: null, // Will be set after prompt generation
     };
+  }
+
+  /**
+   * Get user's locale from user_settings table
+   * Returns the locale preference, defaulting to "en" if not found
+   */
+  private async getUserLocale(userId: string): Promise<string> {
+    try {
+      const result = await this.db
+        .select({
+          locale: userSettings.locale,
+        })
+        .from(userSettings)
+        .where(eq(userSettings.userId, userId))
+        .limit(1);
+
+      if (result.length > 0 && result[0].locale) {
+        return result[0].locale;
+      }
+    } catch (error) {
+      console.error(
+        `[PortraitImageService] Error getting locale for user ${userId}:`,
+        error
+      );
+    }
+
+    // Fallback to default locale
+    return "en";
   }
 
   /**

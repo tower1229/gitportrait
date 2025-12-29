@@ -192,6 +192,7 @@ portrait.post("/generate-image", authMiddleware, async (c) => {
     const isPro = await checkProStatus(c.env.DB, user.id);
 
     // Create service and generate image
+    // Note: locale is fetched from user_settings table by the service (single source of truth)
     const portraitService = createPortraitService(c.env);
     // Use waitUntil to mount long task to request lifecycle (non-blocking)
     const result = await portraitService.generateImage(
