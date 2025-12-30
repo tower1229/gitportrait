@@ -202,7 +202,7 @@ export default function GitInsightsPage() {
       <div className="container mx-auto pt-10 pb-8 px-4">
         <div className="flex flex-col items-center justify-center">
           {/* AI Analysis Section (Four-stage Pipeline) */}
-          <div className="w-full max-w-4xl mt-8">
+          <div className="w-full max-w-4xl">
             <AnalysisSection
               status={aiAnalysis.status?.status ?? "idle"}
               stage={aiAnalysis.status?.stage}
