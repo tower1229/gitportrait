@@ -35,7 +35,7 @@ function BehaviorDetails({
   items: AnalysisItem[];
   lightMode?: boolean;
 }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const locale = i18n.language;
 
   const tier3Items = useMemo(() => {
@@ -50,6 +50,7 @@ function BehaviorDetails({
     <div className="space-y-2">
       {tier3Items.map((item) => {
         const display = getDisplayText(item, locale);
+        const fieldLabel = t(`portrait.panel.tier3.fields.${item.name}`, formatFieldName(item.name));
         return (
           <div
             key={item.name}
@@ -60,7 +61,7 @@ function BehaviorDetails({
             }
           >
             <div className="text-xs text-base-content/50 mb-1">
-              {formatFieldName(item.name)}:
+              {fieldLabel}:
             </div>
             <div className="font-medium text-base-content">{display.display}</div>
             <div className="text-xs text-base-content/40 font-mono mt-1">

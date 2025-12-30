@@ -142,7 +142,11 @@
       "retry": "Fix Data",
       "retrying": "Fixing...",
       "retrySuccess": "Data retry completed successfully",
-      "retryError": "Data retry failed",
+      "retryError": {
+        "default": "Data retry failed",
+        "tokenExpired": "GitHub Token expired. Please try again later or contact administrator",
+        "fetchFailed": "Failed to fetch repository data. Please try again later"
+      },
       "alreadyComplete": "Data is already complete. No retry needed.",
       "timeStats": {
         "title": "Time Statistics Data (Optional)",
@@ -157,7 +161,9 @@
         "fetchError": "Failed to fetch time statistics data",
         "fetchTimeout": "Fetch timeout, please try again later",
         "coreDataRequired": "Core extended data is required, please fetch core extended data first",
-        "alreadyExists": "Time statistics data already exists, no need to fetch again"
+        "alreadyExists": "Time statistics data already exists, no need to fetch again",
+        "skipMessage": "Data is recent, update skipped",
+        "incrementalSuccess": "Time statistics data updated incrementally"
       }
     },
     "language": {
@@ -462,6 +468,12 @@
           "algorithm": "Algorithm Analysis",
           "llm": "AI Analysis",
           "scope": "Analysis Scope"
+        },
+        "fields": {
+          "commit_activity_type": "Commit Activity Type",
+          "long_pause_gaps": "Long Pause Gaps",
+          "language_diversity": "Language Diversity",
+          "experimental_ratio": "Experimental Ratio"
         }
       },
       "noData": "No data",
@@ -681,18 +693,6 @@
     "data": {
       "metric": "Metric",
       "value": "Value"
-    }
-  },
-  "settings": {
-    "data": {
-      "retryError": {
-        "tokenExpired": "GitHub Token expired. Please try again later or contact administrator",
-        "fetchFailed": "Failed to fetch repository data. Please try again later"
-      },
-      "timeStats": {
-        "skipMessage": "Data is recent, update skipped",
-        "incrementalSuccess": "Time statistics data updated incrementally"
-      }
     }
   },
   "errors": {

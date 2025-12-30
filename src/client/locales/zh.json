@@ -142,7 +142,11 @@
       "retry": "修复数据",
       "retrying": "修复中...",
       "retrySuccess": "数据重试修复成功",
-      "retryError": "数据重试修复失败",
+      "retryError": {
+        "default": "数据重试修复失败",
+        "tokenExpired": "GitHub Token 已失效，请稍后再试或联系管理员",
+        "fetchFailed": "无法获取仓库数据，请稍后再试"
+      },
       "alreadyComplete": "数据已完整，无需重试。",
       "timeStats": {
         "title": "时间统计数据（可选）",
@@ -462,6 +466,12 @@
           "algorithm": "算法分析",
           "llm": "AI 分析",
           "scope": "分析范围"
+        },
+        "fields": {
+          "commit_activity_type": "提交活动类型",
+          "long_pause_gaps": "长时间中断",
+          "language_diversity": "语言多样性",
+          "experimental_ratio": "实验性比例"
         }
       },
       "noData": "暂无数据",
@@ -681,18 +691,6 @@
     "data": {
       "metric": "指标",
       "value": "数值"
-    }
-  },
-  "settings": {
-    "data": {
-      "retryError": {
-        "tokenExpired": "GitHub Token 已失效，请稍后再试或联系管理员",
-        "fetchFailed": "无法获取仓库数据，请稍后再试"
-      },
-      "timeStats": {
-        "skipMessage": "数据较新，已跳过更新",
-        "incrementalSuccess": "时间统计数据增量更新成功"
-      }
     }
   },
   "errors": {

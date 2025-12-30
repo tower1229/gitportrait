@@ -56,7 +56,7 @@ export function AnalysisDetailDrawer() {
           setIsLoadingDetail(false);
         });
     }
-  }, [isDrawerOpen, selectedAnalysisId, detailData, setDetailData, setIsLoadingDetail, isZh]);
+  }, [isDrawerOpen, selectedAnalysisId, detailData, setDetailData, setIsLoadingDetail, t]);
 
   const handleCopyText = async (text: string) => {
     try {
