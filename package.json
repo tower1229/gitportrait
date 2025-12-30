@@ -43,7 +43,9 @@
         "quota:reset-refresh": "npx tsx scripts/reset-quotas.ts refresh",
         "quota:reset-all": "npx tsx scripts/reset-quotas.ts all",
         "stripe:sync-plans": "npx tsx scripts/sync-stripe-plans.ts",
-        "clear-portrait": "npx tsx scripts/clear-portrait.ts"
+        "clear-portrait": "npx tsx scripts/clear-portrait.ts",
+        "cleanup:portrait-images": "npx tsx scripts/cleanup-portrait-images.ts",
+        "cleanup:portrait-images:prod": "npx tsx scripts/cleanup-portrait-images.ts --remote"
     },
     "dependencies": {
         "@radix-ui/react-dropdown-menu": "^2.1.16",

@@ -435,6 +435,7 @@ try {
 - **实现代码**: `src/services/portrait/portrait-image-cleanup.ts`
 - **定时任务**: `src/worker/index.ts`
 - **管理 API**: `src/api/routes/portrait.ts`
+- **清理脚本**: `scripts/cleanup-portrait-images.ts`
 - **类型定义**: `src/shared/types/platform/bindings.ts`
 
 ## 更新日志
