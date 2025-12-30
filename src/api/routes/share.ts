@@ -13,7 +13,6 @@ import {
 import { createUserDataService } from "../../services/user-data-service";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 import { normalizePlanId } from "../../shared/constants/subscription";
-import { AnalysisService } from "../../services/ai-analysis/analysis-service";
 
 const share = new Hono<{ Bindings: Bindings }>();
 
@@ -22,26 +21,6 @@ const share = new Hono<{ Bindings: Bindings }>();
 const DEFAULT_EXPIRATION_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Helper function to check Pro status (imported from ai.ts pattern)
-async function checkProStatus(
-  db: D1Database,
-  userId: string
-): Promise<boolean> {
-  const { SubscriptionService } = await import(
-    "../../services/stripe/subscription"
-  );
-  const subscriptionService = new SubscriptionService(db);
-  const subscription = await subscriptionService.getUserSubscription(userId);
-
-  if (!subscription) {
-    return false;
-  }
-
-  // Check if subscription is active and not expired
-  const isActive = subscription.status === "active";
-  const isNotExpired = subscription.currentPeriodEnd > Date.now();
-
-  return isActive && isNotExpired;
-}
 
 // POST /api/share - Create a new share link
 async function createShareLink(c: any) {
@@ -134,7 +113,7 @@ async function createShareLink(c: any) {
 
     // If active link exists, return it (with optional update)
     if (activeLink && !body.forceUpdate) {
-      let updatedLink = { ...activeLink };
+      const updatedLink = { ...activeLink };
 
       // For ai-portrait: check if aiAnalysisId or aiPortraitId needs updating
       if (body.templateType === "ai-portrait") {
@@ -173,7 +152,7 @@ async function createShareLink(c: any) {
             .where(eq(shareLinks.id, activeLink.id));
 
           // Update local reference for response
-          updatedLink.backgroundId = body.backgroundId;
+          updatedLink.backgroundId = body.backgroundId || null;
         }
       }
 
@@ -200,44 +179,48 @@ async function createShareLink(c: any) {
     const expiresAt = now + (body.expiresIn || DEFAULT_EXPIRATION_MS);
 
     // Create share link in database
-    const insertData: {
-      id: string;
-      userId: string;
-      linkToken: string;
-      templateType: string;
-      backgroundId?: string | null;
-      aiAnalysisId?: string | null;
-      aiPortraitId?: string | null;
-      expiresAt: number;
-      createdAt: number;
-    } = {
-      id: crypto.randomUUID(),
-      userId: user.id,
-      linkToken,
-      templateType: body.templateType || "contribute",
-      expiresAt,
-      createdAt: now,
-    };
-
+    // Build insert data based on template type to avoid inserting unnecessary fields
     if (body.templateType === "ai-portrait") {
-      insertData.aiAnalysisId = body.aiAnalysisId || null;
-      insertData.aiPortraitId = body.aiPortraitId || null;
+      await db.insert(shareLinks).values({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        linkToken,
+        templateType: "ai-portrait",
+        expiresAt,
+        createdAt: now,
+        aiAnalysisId: body.aiAnalysisId || null,
+        aiPortraitId: body.aiPortraitId || null,
+      });
+
+      return c.json({
+        shareLink: `${c.env.APP_URL}/shared/${linkToken}`,
+        linkToken,
+        expiresAt,
+        exists: false,
+        templateType: "ai-portrait",
+        aiAnalysisId: body.aiAnalysisId || null,
+        aiPortraitId: body.aiPortraitId || null,
+      });
     } else {
-      insertData.backgroundId = body.backgroundId || null;
+      await db.insert(shareLinks).values({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        linkToken,
+        templateType: body.templateType || "contribute",
+        expiresAt,
+        createdAt: now,
+        backgroundId: body.backgroundId || null,
+      });
+
+      return c.json({
+        shareLink: `${c.env.APP_URL}/shared/${linkToken}`,
+        linkToken,
+        expiresAt,
+        exists: false,
+        templateType: body.templateType || "contribute",
+        backgroundId: body.backgroundId || null,
+      });
     }
-
-    await db.insert(shareLinks).values(insertData);
-
-    return c.json({
-      shareLink: `${c.env.APP_URL}/shared/${linkToken}`,
-      linkToken,
-      expiresAt,
-      exists: false,
-      templateType: body.templateType || "contribute",
-      backgroundId: insertData.backgroundId,
-      aiAnalysisId: insertData.aiAnalysisId,
-      aiPortraitId: insertData.aiPortraitId,
-    });
   } catch (error) {
     return handleError(c, error, "Failed to create share link");
   }
@@ -806,11 +789,6 @@ share.delete("/:token", authMiddleware, async (c) => {
     const db = drizzle(c.env.DB);
 
     // Verify ownership and delete
-    const result = await db
-      .delete(shareLinks)
-      .where(
-        and(eq(shareLinks.linkToken, token), eq(shareLinks.userId, user.id))
-      );
 
     return c.json({
       success: true,
