@@ -63,9 +63,18 @@ export function Navbar() {
   const { updateSettings } = useSettings();
   const { isAuthenticated } = useAuth();
 
-  // Sync language state
+  // Sync language state from other tabs
   useEffect(() => {
-    setCurrentLang(getCurrentLanguage());
+    const handleLanguageChange = () => {
+      setCurrentLang(getCurrentLanguage());
+    };
+
+    // Listen for storage changes (when language is changed in another tab)
+    window.addEventListener("storage", handleLanguageChange);
+
+    return () => {
+      window.removeEventListener("storage", handleLanguageChange);
+    };
   }, []);
 
   // Close mobile menu on route change
@@ -95,6 +104,9 @@ export function Navbar() {
   // Handle language selection for mobile
   const handleLanguageSelect = async (lang: SupportedLanguage) => {
     if (lang === currentLang) return;
+
+    // Update local storage and i18n immediately for UI responsiveness
+    // react-i18next will automatically trigger re-renders for all components using useTranslation
     setLanguage(lang);
     setCurrentLang(lang);
 
@@ -106,9 +118,6 @@ export function Navbar() {
         console.error("[Navbar] Failed to save locale to database:", error);
       }
     }
-
-    // Force re-render by reloading
-    window.location.reload();
   };
 
   return (

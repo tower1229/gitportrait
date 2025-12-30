@@ -40,7 +40,7 @@ export function LanguageSwitch({ className = "" }: LanguageSwitchProps) {
     getCurrentLanguage()
   );
 
-  // Sync with i18n language changes
+  // Sync with language changes from other tabs
   useEffect(() => {
     const handleLanguageChange = () => {
       setCurrentLang(getCurrentLanguage());
@@ -48,13 +48,17 @@ export function LanguageSwitch({ className = "" }: LanguageSwitchProps) {
 
     // Listen for storage changes (when language is changed in another tab)
     window.addEventListener("storage", handleLanguageChange);
-    return () => window.removeEventListener("storage", handleLanguageChange);
+
+    return () => {
+      window.removeEventListener("storage", handleLanguageChange);
+    };
   }, []);
 
   const handleLanguageSelect = async (lang: SupportedLanguage) => {
     if (lang === currentLang) return;
 
     // Update local storage and i18n immediately for UI responsiveness
+    // react-i18next will automatically trigger re-renders for all components using useTranslation
     setLanguage(lang);
     setCurrentLang(lang);
 
@@ -68,9 +72,6 @@ export function LanguageSwitch({ className = "" }: LanguageSwitchProps) {
         // The language change is already applied locally, and will be saved on next successful API call
       }
     }
-
-    // Force re-render by reloading
-    window.location.reload();
   };
 
   const current = languageConfig[currentLang];
