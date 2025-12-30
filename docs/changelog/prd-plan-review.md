@@ -11,7 +11,7 @@
 
 ## 1. 检查方法
 
-基于已更新的技术文档（`ai-system-design.md`, `ai-analysis-system.md`, `ai-portrait-system.md`），反向检查原始 PRD 和开发计划，识别：
+基于已更新的技术文档（`ai-analysis-system.md`, `ai-portrait-system.md`），反向检查原始 PRD 和开发计划，识别：
 
 1. **不一致之处**：PRD/计划与已更新文档描述不一致
 2. **缺失信息**：已更新文档中有但 PRD/计划中缺失
@@ -157,7 +157,7 @@ source: "analysis" | "portraitId";
 - `ProgressIndicator` - 步骤指示器组件（提取为公共组件，支持自定义步骤数量）
 ```
 
-**已更新文档描述**（`ai-module-split-analysis.md`）：
+**实现说明**：
 - 步骤指示器需要提取为公共组件，支持自定义步骤数量
 - `AnalyzerResults.tsx`、`InsightDisplay.tsx`、`PortraitDisplay.tsx` 可以直接复用
 

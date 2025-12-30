@@ -716,7 +716,7 @@ Promise<Map<string, RuleEngineResult>>;
 
 | 依赖 PRD                                                            | 交互点                             | 本 PRD 职责                  | 依赖方职责                 |
 | ------------------------------------------------------------------- | ---------------------------------- | ---------------------------- | -------------------------- |
-| [仓库架构分析技术方案 V2](./repository-architecture-analysis-v2.md) | 规则引擎输出（ArchitectureSignal） | 使用规则引擎的输出结构       | 提供规则引擎实现和类型定义 |
+| [AI 分析系统实现](../implementation/ai-analysis-system.md) | 规则引擎输出（ArchitectureSignal） | 使用规则引擎的输出结构       | 提供规则引擎实现和类型定义 |
 | [Rules.json 规范文档](./rules-json-specification.md)                | 规则引擎配置规范                   | 规则引擎实现必须遵循此规范   | 提供规则定义标准和约束     |
 | [技术栈文件解析方案](./todo-tech-stack-file-parsing.md)             | 解析后的技术栈文件数据             | 使用解析结果作为规则引擎输入 | 提供文件解析功能           |
 

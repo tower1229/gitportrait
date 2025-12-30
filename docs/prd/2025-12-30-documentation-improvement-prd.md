@@ -497,10 +497,6 @@
   - `subscription-system.md` - 订阅系统实现
   - `background-image-service.md` - 背景图片服务实现
   - `extended-data-time-stats-split.md` - 扩展数据时间统计分离实现
-  - `repository-architecture-analysis.md` - 仓库架构分析实现
-  - `r2-portrait-image-cleanup.md` - R2 肖像图片清理实现
-  - `ai-module-split-analysis.md` - AI 模块拆分分析实现
-  - `ai-waituntil-async-trigger.md` - AI waitUntil 异步触发实现
 
 **历史变更记录（移至 `docs/changelog/`）：**
 
@@ -704,13 +700,6 @@
 - `docs/implementation/subscription-system.md`
 - `docs/implementation/background-image-service.md`
 - `docs/implementation/extended-data-time-stats-split.md`
-- `docs/implementation/repository-architecture-analysis.md`
-- `docs/implementation/r2-portrait-image-cleanup.md`
-- `docs/implementation/ai-module-split-analysis.md`
-- `docs/implementation/ai-waituntil-async-trigger.md`
-- `docs/implementation/prd-plan-review.md`（历史变更，需移至 changelog）
-- `docs/implementation/refactoring-statistics.md`（历史变更，需移至 changelog）
-- `docs/implementation/share-link-background-fix.md`（历史变更，需移至 changelog）
 
 **指南文档：**
 

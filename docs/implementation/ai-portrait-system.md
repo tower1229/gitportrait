@@ -932,6 +932,4 @@ flowchart TB
 
 本项目测试用例文档以 `docs/test-cases/` 目录为准（可能会随功能拆分/重组）。
 
-建议结合以下文档进行回归与排障：
-
-- `docs/implementation/ai-waituntil-async-trigger.md`（触发与异步执行模型）
+**触发与异步执行模型**：AI 画像生成采用 `waitUntil` 异步任务模型，trigger 接口快速返回，pipeline 通过 `waitUntil` 后台执行，避免 Worker 超时中断。详见代码实现中的 `waitUntil` 使用。
