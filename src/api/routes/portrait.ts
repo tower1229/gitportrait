@@ -785,4 +785,96 @@ portrait.get("/download/:id", authMiddleware, async (c) => {
   }
 });
 
+/**
+ * POST /api/ai/portrait/admin
+ *
+ * Admin operations for portrait image cleanup
+ * Requires REFRESH_CACHE_TOKEN for authorization (same as background admin)
+ *
+ * Actions:
+ * - cleanup: Clean up orphaned R2 image files
+ * - stats: Get cleanup statistics (no auth required)
+ */
+portrait.post("/admin", async (c) => {
+  try {
+    const body = await c.req.json();
+    const { action, refreshToken, cursor, maxScanPerRun, batchDeleteSize } =
+      body as {
+        action: string;
+        refreshToken?: string;
+        cursor?: string;
+        maxScanPerRun?: number;
+        batchDeleteSize?: number;
+      };
+
+    // Verify token for protected actions
+    const expectedToken = c.env.REFRESH_CACHE_TOKEN;
+    const isAuthorized = !expectedToken || refreshToken === expectedToken;
+
+    // Stats action (no auth required)
+    if (action === "stats" || action === "health_check") {
+      // Return basic stats about cleanup capability
+      return c.json({
+        success: true,
+        stats: {
+          r2Available: !!c.env.R2,
+          cleanupEnabled: true,
+          defaultConfig: {
+            maxScanPerRun: 500,
+            batchDeleteSize: 100,
+          },
+        },
+        timestamp: Date.now(),
+      });
+    }
+
+    // Protected actions require authorization
+    if (!isAuthorized) {
+      return c.json({ success: false, error: "Unauthorized" }, 401);
+    }
+
+    // Cleanup action
+    if (action === "cleanup") {
+      if (!c.env.R2) {
+        return c.json(
+          { success: false, error: "R2 bucket not available" },
+          500
+        );
+      }
+
+      const { cleanupOrphanedPortraitImages } = await import(
+        "../../services/portrait/portrait-image-cleanup"
+      );
+
+      const result = await cleanupOrphanedPortraitImages(
+        c.env.DB,
+        c.env.R2,
+        cursor,
+        {
+          maxScanPerRun,
+          batchDeleteSize,
+          verbose: true,
+        }
+      );
+
+      return c.json({
+        success: true,
+        message: "Cleanup completed",
+        result,
+      });
+    }
+
+    return c.json({ success: false, error: "Unknown action" }, 400);
+  } catch (error) {
+    console.error("[Portrait API] Admin error:", error);
+    return c.json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      500
+    );
+  }
+});
+
 export { portrait };
