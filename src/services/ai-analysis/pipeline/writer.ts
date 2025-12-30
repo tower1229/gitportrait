@@ -12,7 +12,7 @@ import type {
   PortraitWriterMetadata,
   WriterInput,
 } from "./types";
-import { WRITER_SYSTEM_PROMPT, buildWriterUserPrompt } from "../prompts";
+import { getWriterSystemPrompt, buildWriterUserPrompt } from "../prompts";
 
 /**
  * Analysis Writer Module
@@ -40,16 +40,18 @@ export class PortraitWriterModule extends PortraitBaseModule<
     this.reportProgress(10, "Preparing writing context...");
 
     const portraitText = deepAnalysisOutput.content.portrait;
+    const locale = input.pipelineInput.locale || "zh";
 
     this.reportProgress(30, "Generating developer description...");
 
     // 调用 LLM 生成文案
-    const userPrompt = buildWriterUserPrompt(portraitText);
+    const userPrompt = buildWriterUserPrompt(portraitText, locale);
+    const systemPrompt = getWriterSystemPrompt(locale);
 
     const generatedText = await this.callLLMForTextWithModel(
       {
         messages: [
-          { role: "system", content: WRITER_SYSTEM_PROMPT },
+          { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
         temperature: 0.5,
@@ -86,7 +88,7 @@ export class PortraitWriterModule extends PortraitBaseModule<
       content: {
         generatedText,
         tagline: generatedText.slice(0, 50),
-        locale: "zh",
+        locale,
         usedTemplate: "lisp_perspective",
         iterations: 1,
       },

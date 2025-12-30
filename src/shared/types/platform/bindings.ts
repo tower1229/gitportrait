@@ -163,7 +163,23 @@ export interface R2BucketLike {
       customMetadata?: Record<string, string>;
     }
   ): Promise<unknown>;
-  delete(key: string): Promise<void>;
+  delete(key: string | string[]): Promise<void>;
+  list(options?: {
+    prefix?: string;
+    limit?: number;
+    cursor?: string;
+    delimiter?: string;
+    include?: ("httpMetadata" | "customMetadata")[];
+  }): Promise<{
+    objects: Array<{
+      key: string;
+      size: number;
+      uploaded: Date;
+      customMetadata?: Record<string, string>;
+    }>;
+    truncated: boolean;
+    cursor?: string;
+  }>;
 }
 
 // =================================================================

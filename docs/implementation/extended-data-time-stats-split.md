@@ -242,29 +242,36 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
     }, 400);
   }
 
-  // 2. Check if time stats already exists
-  if (status.timeStatsExists && status.timeStatsValid) {
-    return c.json({
-      success: false,
-      error: "时间统计数据已存在，无需重复获取",
-      code: "ALREADY_EXISTS",
-    }, 400);
-  }
+  // 2. Parse force parameter from request body
+  const body = await c.req.json().catch(() => ({}));
+  const force = body.force === true;
 
   // 3. Mark as updating
   await extendedService.markAsUpdating(user.id);
 
-  // 4. Use waitUntil to bind background update
-  const updatePromise = extendedService
-    .updateTimeStatsData(user.id, 28000)
-    .catch((error) => {
-      console.error("Time stats update failed:", error);
-    });
-  c.executionCtx.waitUntil(updatePromise);
+  // 4. Execute update and wait for result
+  // The endpoint now waits for completion instead of using waitUntil
+  // This allows returning detailed update mode information
+  const updateResult = await extendedService.updateTimeStatsData(user.id, {
+    force,
+  });
 
+  // 5. Return update result with mode information
   return c.json({
     success: true,
-    message: "时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态",
+    message:
+      updateResult.mode === "skipped"
+        ? "数据较新，已跳过更新"
+        : updateResult.mode === "incremental"
+        ? `增量更新完成，新增 ${updateResult.newReposCount} 个仓库`
+        : "全量更新完成",
+    data: {
+      mode: updateResult.mode, // "skipped" | "incremental" | "full"
+      newReposCount: updateResult.newReposCount,
+      totalReposCount: updateResult.totalReposCount,
+      skipped: updateResult.skipped,
+      skippedReason: updateResult.skippedReason,
+    },
   });
 });
 ```
@@ -307,9 +314,30 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
 const handleFetchTimeStats = async () => {
   try {
     setIsFetchingTimeStats(true);
-    await apiPost("/api/github/extended/time-stats");
 
-    // Poll for completion
+    // POST request with optional force parameter
+    const response = await apiPost("/api/github/extended/time-stats", {
+      force: false, // Optional: force update even if data exists
+    });
+
+    // Handle different update modes
+    const { mode, message, data } = response;
+
+    if (mode === "skipped") {
+      toast.info(message || "数据较新，已跳过更新");
+      await mutateValidity();
+      return;
+    }
+
+    if (mode === "incremental" || mode === "full") {
+      // Update completed synchronously (endpoint waits for completion)
+      toast.success(message);
+      await mutateValidity();
+      return;
+    }
+
+    // Legacy: If endpoint returns immediately, poll for completion
+    // This is now unlikely as endpoint waits for completion
     const POLL_INTERVAL = 5000; // 5 seconds
     const MAX_POLL_ATTEMPTS = 10; // 10 times (50 seconds)
     let pollAttempts = 0;
@@ -342,6 +370,11 @@ const handleFetchTimeStats = async () => {
     await mutateValidity();
   } catch (e) {
     // Error handling...
+    if (e.code === "CORE_DATA_REQUIRED") {
+      toast.error("请先获取核心扩展数据");
+    } else {
+      toast.error("获取失败，请稍后重试");
+    }
   } finally {
     setIsFetchingTimeStats(false);
   }

@@ -1,6 +1,8 @@
 # State Management
 
-GitPortrait uses a dual-layer state management approach:
+GitPortrait uses a dual-layer state management approach.
+
+> **相关文档：** [Frontend Architecture](../architecture/frontend.md) | [Coding Standards](../guides/coding-standards.md)
 
 - **Zustand** for client-only state (UI preferences, temporary data)
 - **SWR** for server state (data fetched from APIs)
@@ -21,7 +23,7 @@ This separation provides:
 
 ### Background Store
 
-Manages background image preferences with persistence:
+Manages background image preferences with persistence, supporting multiple template types:
 
 ```typescript
 // src/client/stores/background-store.ts
@@ -29,32 +31,52 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 interface BackgroundState {
-  backgroundId: string | null;
-  version: number;
-  setBackgroundId: (id: string | null) => void;
-  refreshBackground: () => void;
+  /** Background ID per template type */
+  backgrounds: Record<string, string | null>;
+  /** Get background ID for a specific template */
+  getBackgroundId: (templateType: string) => string | null;
+  /** Set background ID for a specific template */
+  setBackgroundId: (templateType: string, id: string | null) => void;
+  /** Trigger background refresh for a specific template by generating a new temporary ID */
+  refreshBackground: (templateType: string) => void;
 }
 
 export const useBackgroundStore = create<BackgroundState>()(
   persist(
-    (set) => ({
-      backgroundId: null,
-      version: 0,
-      setBackgroundId: (id) => set({ backgroundId: id }),
-      // Generate a temporary ID to trigger BingImg re-fetch
-      refreshBackground: () =>
+    (set, get) => ({
+      backgrounds: {},
+
+      getBackgroundId: (templateType) => {
+        return get().backgrounds[templateType] ?? null;
+      },
+
+      setBackgroundId: (templateType, id) =>
         set((state) => ({
-          backgroundId: `refresh-${Date.now()}`,
-          version: state.version + 1,
+          backgrounds: { ...state.backgrounds, [templateType]: id },
+        })),
+
+      // Generate a temporary ID to trigger BingImg re-fetch for a specific template
+      // The new backgroundId will be set by BingImg after fetching
+      refreshBackground: (templateType) =>
+        set((state) => ({
+          backgrounds: {
+            ...state.backgrounds,
+            [templateType]: `refresh-${Date.now()}`,
+          },
         })),
     }),
     {
-      name: "git-card-background",
-      partialize: (state) => ({ backgroundId: state.backgroundId }),
+      name: "git-card-backgrounds",
+      partialize: (state) => ({ backgrounds: state.backgrounds }),
     }
   )
 );
 ```
+
+**Key Design Points:**
+- Each template type has its own independent background ID
+- Background IDs are stored in a dictionary keyed by template type
+- The `refresh-` prefix pattern signals BingImg to fetch a new random background
 
 #### Background Image Lifecycle
 
@@ -63,12 +85,12 @@ The background system has three main flows:
 **1. Initial Load Flow:**
 
 ```
-Page Load
-  └→ BingImg mounts (backgroundId prop may be null or from localStorage)
+Page Load (for specific templateType)
+  └→ BingImg mounts (backgroundId prop from getBackgroundId(templateType))
        └→ shouldFetch() returns true (no displayed image yet)
             └→ Fetch /api/background (random)
                  └→ Receive Image-Id header
-                      └→ Update store: setBackgroundId(imageId)
+                      └→ Update store: setBackgroundId(templateType, imageId)
                            └→ GitCard useEffect sees valid backgroundId
                                 └→ Generate share link with this backgroundId
 ```
@@ -76,31 +98,32 @@ Page Load
 **2. Change Background Flow (Preview):**
 
 ```
-User clicks "Change Background"
-  └→ refreshBackground() sets backgroundId to "refresh-{timestamp}"
+User clicks "Change Background" (for specific templateType)
+  └→ refreshBackground(templateType) sets backgroundId to "refresh-{timestamp}"
        └→ BingImg detects refresh- prefix
             └→ Fetch /api/background (no backgroundId param = random)
                  └→ Receive new Image-Id header
-                      └→ Update store with new imageId
+                      └→ Update store: setBackgroundId(templateType, newImageId)
                            ⚠️ Share link NOT regenerated (shareLinkAttemptedRef prevents)
 ```
 
 **3. Apply Background Flow:**
 
 ```
-User clicks "Apply Background"
+User clicks "Apply Background" (for specific templateType)
   └→ handleGenerateAndCopyLink(true) called
-       └→ generateShareLink(templateType, currentBackgroundId, forceUpdate=true)
+       └→ generateShareLink(templateType, getBackgroundId(templateType), forceUpdate=true)
             └→ API updates share link's backgroundId in database
                  └→ Share link now points to new background ✓
 ```
 
 #### Key Design Decisions
 
-1. **Share link generated ONCE per template** - The `shareLinkAttemptedRef` prevents regeneration during background changes
-2. **Wait for valid backgroundId** - Share link generation waits until BingImg has loaded initial background
-3. **refresh- prefix pattern** - Temporary IDs starting with `refresh-` signal BingImg to fetch random, not cached
-4. **BingImg tracks displayedImageId** - Prevents redundant fetches when same background is already displayed
+1. **Multi-template support** - Each template type maintains its own background ID independently
+2. **Share link generated ONCE per template** - The `shareLinkAttemptedRef` prevents regeneration during background changes
+3. **Wait for valid backgroundId** - Share link generation waits until BingImg has loaded initial background for the specific template
+4. **refresh- prefix pattern** - Temporary IDs starting with `refresh-` signal BingImg to fetch random, not cached
+5. **BingImg tracks displayedImageId** - Prevents redundant fetches when same background is already displayed
 
 ### Share Links Store
 
@@ -146,15 +169,16 @@ export const useShareLinksStore = create<ShareLinksState>((set) => ({
 ```typescript
 import { useBackgroundStore } from "@/stores";
 
-function BackgroundSelector() {
-  // Subscribe to specific state slices
-  const backgroundId = useBackgroundStore((state) => state.backgroundId);
+function BackgroundSelector({ templateType }: { templateType: string }) {
+  // Subscribe to specific state slices for a template type
+  const getBackgroundId = useBackgroundStore((state) => state.getBackgroundId);
   const setBackgroundId = useBackgroundStore((state) => state.setBackgroundId);
+  const backgroundId = getBackgroundId(templateType);
 
   return (
     <select
       value={backgroundId ?? ""}
-      onChange={(e) => setBackgroundId(e.target.value)}
+      onChange={(e) => setBackgroundId(templateType, e.target.value)}
     >
       <option value="">Default</option>
       <option value="gradient-1">Gradient 1</option>
@@ -168,11 +192,12 @@ function BackgroundSelector() {
 Only re-render when specific state changes:
 
 ```typescript
-// Good: Component only re-renders when backgroundId changes
-const backgroundId = useBackgroundStore((state) => state.backgroundId);
+// Good: Component only re-renders when specific template's background changes
+const getBackgroundId = useBackgroundStore((state) => state.getBackgroundId);
+const backgroundId = getBackgroundId(templateType);
 
 // Avoid: Component re-renders on any state change
-const { backgroundId, setBackgroundId, refreshBackground } =
+const { backgrounds, getBackgroundId, setBackgroundId, refreshBackground } =
   useBackgroundStore();
 ```
 
@@ -257,11 +282,17 @@ export const swrConfigs = {
   extended: {
     ...globalSWROptions,
     refreshInterval: 0, // No auto-refresh
+    errorRetryCount: 2, // Fewer retries
   },
   subscription: {
     ...globalSWROptions,
-    revalidateOnFocus: true, // Check on tab focus
+    refreshInterval: 5 * 60 * 1000, // 5 minutes
   },
+  // Additional configurations in actual implementation:
+  // aiStats: { refreshInterval: 5 * 60 * 1000 },
+  // shareStats: { refreshInterval: 5 * 60 * 1000 },
+  // analytics: { refreshInterval: 30 * 60 * 1000 },
+  // settings: { refreshInterval: 0, revalidateOnFocus: true },
 };
 ```
 
@@ -319,8 +350,9 @@ useAppStore; // Everything in one place
 ### 3. Use Selectors
 
 ```typescript
-// Good: Selective subscription
-const backgroundId = useBackgroundStore((s) => s.backgroundId);
+// Good: Selective subscription for specific template
+const getBackgroundId = useBackgroundStore((s) => s.getBackgroundId);
+const backgroundId = getBackgroundId(templateType);
 
 // Avoid: Full store subscription
 const store = useBackgroundStore();
@@ -349,8 +381,9 @@ const { backgroundId, setBackground } = useBackgroundContext();
 
 // After (Zustand)
 import { useBackgroundStore } from "@/stores";
-const backgroundId = useBackgroundStore((s) => s.backgroundId);
+const getBackgroundId = useBackgroundStore((s) => s.getBackgroundId);
 const setBackgroundId = useBackgroundStore((s) => s.setBackgroundId);
+const backgroundId = getBackgroundId(templateType);
 ```
 
 ## Testing
@@ -362,18 +395,19 @@ import { useBackgroundStore } from "@/stores";
 
 describe("BackgroundStore", () => {
   beforeEach(() => {
-    useBackgroundStore.setState({ backgroundId: null });
+    useBackgroundStore.setState({ backgrounds: {} });
   });
 
-  it("should set background ID", () => {
-    useBackgroundStore.getState().setBackgroundId("gradient-1");
-    expect(useBackgroundStore.getState().backgroundId).toBe("gradient-1");
+  it("should set background ID for a template", () => {
+    useBackgroundStore.getState().setBackgroundId("contribute", "gradient-1");
+    expect(useBackgroundStore.getState().getBackgroundId("contribute")).toBe("gradient-1");
   });
 
-  it("should refresh background", () => {
-    useBackgroundStore.setState({ backgroundId: "gradient-1" });
-    useBackgroundStore.getState().refreshBackground();
-    expect(useBackgroundStore.getState().backgroundId).toBeNull();
+  it("should refresh background for a template", () => {
+    useBackgroundStore.getState().setBackgroundId("contribute", "gradient-1");
+    useBackgroundStore.getState().refreshBackground("contribute");
+    const newId = useBackgroundStore.getState().getBackgroundId("contribute");
+    expect(newId).toMatch(/^refresh-\d+$/);
   });
 });
 ```

@@ -29,6 +29,8 @@ if (import.meta.env.DEV) { ... }
 
 ### 2. 路由和导航
 
+> **完整文档：** 详细的 React Router 使用说明请参考 [Frontend Architecture](../architecture/frontend.md)
+
 | Next.js 写法                                    | Hono+SPA 写法                                    |
 | ----------------------------------------------- | ------------------------------------------------ |
 | `import { useRouter } from 'next/router'`       | `import { useNavigate } from 'react-router-dom'` |
@@ -179,7 +181,9 @@ const Page = lazy(() => import("./pages/ProfilePage"));
 
 ### 9. 布局和嵌套路由
 
-Next.js 使用 `layout.tsx` 自动嵌套，React Router 需要手动配置：
+Next.js 使用 `layout.tsx` 自动嵌套，React Router 需要手动配置。详见 [Frontend Architecture](../architecture/frontend.md)。
+
+**示例对比：**
 
 ```typescript
 // ✅ React Router 布局配置

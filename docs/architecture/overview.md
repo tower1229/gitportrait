@@ -47,19 +47,17 @@ GitPortrait v2 is built on a modern edge-first architecture, designed for perfor
 
 ## Technology Stack
 
+**核心技术栈：**
+
 | Layer         | Technology                 | Purpose                   |
 | ------------- | -------------------------- | ------------------------- |
 | Frontend      | React 19 + Vite            | Single Page Application   |
 | Routing       | React Router Dom           | Client-side routing       |
-| State         | Zustand                    | Client state management   |
-| Data Fetching | SWR                        | Server state + caching    |
-| Styling       | Tailwind CSS 4 + DaisyUI 5 | UI components             |
 | Backend       | Hono                       | Edge-native web framework |
-| Auth          | Better Auth                | Authentication            |
 | Database      | Cloudflare D1              | SQLite at the edge        |
-| Cache         | Cloudflare KV              | Key-value storage         |
-| Storage       | Cloudflare R2              | Object storage            |
 | Hosting       | Cloudflare Workers         | Edge compute              |
+
+> **完整技术栈列表：** 查看 [文档技术栈](../README.md#technology-stack) 获取所有技术栈的详细版本和用途说明。
 
 ## Key Design Decisions
 
@@ -110,7 +108,8 @@ Services receive their dependencies (D1, KV, etc.) through function parameters, 
 
 ## Related Documentation
 
-- [Frontend Architecture](./frontend.md)
-- [Backend Architecture](./backend.md)
-- [Data Flow](./data-flow.md)
-- [Development Guide](../guides/development.md)
+- [Frontend Architecture](./frontend.md) - React SPA architecture and routing
+- [Backend Architecture](./backend.md) - Hono API architecture
+- [Data Flow](./data-flow.md) - Data flow patterns and diagrams
+- [Database Schema](./database-schema.md) - Complete database schema reference
+- [Development Guide](../guides/development.md) - Local development setup

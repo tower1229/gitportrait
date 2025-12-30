@@ -14,11 +14,12 @@ import type {
   PortraitDeepAnalysisOutput,
   PortraitDeepAnalysisMetadata,
   DeepAnalysisInput,
+  AnalysisItem,
 } from "./types";
 import {
-  INSIGHT_SYSTEM_PROMPT,
+  getInsightSystemPrompt,
   buildInsightUserPrompt,
-  GAZE_SYSTEM_PROMPT,
+  getGazeSystemPrompt,
   buildGazeUserPrompt,
 } from "../prompts";
 
@@ -49,14 +50,20 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
       throw new Error("No analyzer output available for deep analysis");
     }
 
+    // 获取 locale
+    const locale = input.pipelineInput.locale || "zh";
+
     // Step 1: 洞见分析（报告为 insight 阶段）
     const insightStartTime = Date.now();
-    const insightText = await this.runInsightAnalysis(analyzerOutput.content);
+    const insightText = await this.runInsightAnalysis(
+      analyzerOutput.content,
+      locale
+    );
     const insightProcessingTime = Date.now() - insightStartTime;
 
     // Step 2: 凝视分析（报告为 gaze 阶段）
     const gazeStartTime = Date.now();
-    const portraitText = await this.runGazeAnalysis(insightText);
+    const portraitText = await this.runGazeAnalysis(insightText, locale);
     const gazeProcessingTime = Date.now() - gazeStartTime;
 
     const metadata: PortraitDeepAnalysisMetadata = {
@@ -81,15 +88,19 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
    * 执行洞见分析
    * 报告为 "insight" 阶段
    */
-  private async runInsightAnalysis(analysisItems: any[]): Promise<string> {
+  private async runInsightAnalysis(
+    analysisItems: AnalysisItem[],
+    locale: "en" | "zh"
+  ): Promise<string> {
     this.reportProgressWithStage("insight", 5, "Starting insight analysis...");
 
-    const userPrompt = buildInsightUserPrompt(analysisItems);
+    const userPrompt = buildInsightUserPrompt(analysisItems, locale);
+    const systemPrompt = getInsightSystemPrompt(locale);
 
     const response = await this.callLLMForTextWithModel(
       {
         messages: [
-          { role: "system", content: INSIGHT_SYSTEM_PROMPT },
+          { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
         temperature: 0.5,
@@ -111,15 +122,19 @@ export class PortraitDeepAnalysisModule extends PortraitBaseModule<
    * 执行凝视分析
    * 报告为 "gaze" 阶段
    */
-  private async runGazeAnalysis(insightText: string): Promise<string> {
+  private async runGazeAnalysis(
+    insightText: string,
+    locale: "en" | "zh"
+  ): Promise<string> {
     this.reportProgressWithStage("gaze", 5, "Starting gaze analysis...");
 
-    const userPrompt = buildGazeUserPrompt(insightText);
+    const userPrompt = buildGazeUserPrompt(insightText, locale);
+    const systemPrompt = getGazeSystemPrompt(locale);
 
     const response = await this.callLLMForTextWithModel(
       {
         messages: [
-          { role: "system", content: GAZE_SYSTEM_PROMPT },
+          { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
         temperature: 0.5,

@@ -299,32 +299,32 @@ interface PortraitManagerCardProps {
 /**
  * Get analysis status display (PRD-08)
  */
-function getAnalysisStatusDisplay(status: string, stage?: string, isZh?: boolean) {
+function getAnalysisStatusDisplay(status: string, stage: string | undefined, t: (key: string) => string) {
   switch (status) {
     case "generating": {
       const stageText = stage ? ` (${stage})` : "";
       return {
         icon: <Loader2 className="w-3 h-3 animate-spin" />,
-        text: isZh ? `分析中${stageText}` : `Analyzing${stageText}`,
+        text: `${t("analysis.mySpace.analyzing")}${stageText}`,
         className: "text-info",
       };
     }
     case "done":
       return {
         icon: <Check className="w-3 h-3" />,
-        text: isZh ? "已完成" : "Done",
+        text: t("analysis.mySpace.done"),
         className: "text-success",
       };
     case "failed":
       return {
         icon: <AlertTriangle className="w-3 h-3" />,
-        text: isZh ? "失败" : "Failed",
+        text: t("analysis.mySpace.failed"),
         className: "text-error",
       };
     default:
       return {
         icon: <Brain className="w-3 h-3" />,
-        text: isZh ? "未知" : "Unknown",
+        text: t("analysis.mySpace.idle"),
         className: "text-base-content/50",
       };
   }
@@ -333,31 +333,31 @@ function getAnalysisStatusDisplay(status: string, stage?: string, isZh?: boolean
 /**
  * Get image status display (PRD-08)
  */
-function getImageStatusDisplay(status: string, isZh?: boolean) {
+function getImageStatusDisplay(status: string, t: (key: string) => string) {
   switch (status) {
     case "generating":
       return {
         icon: <Loader2 className="w-3 h-3 animate-spin" />,
-        text: isZh ? "生成中" : "Generating",
+        text: t("portrait.mySpace.generating"),
         className: "text-info",
       };
     case "done":
       return {
         icon: <Check className="w-3 h-3" />,
-        text: isZh ? "已生成" : "Done",
+        text: t("portrait.mySpace.done"),
         className: "text-success",
       };
     case "failed":
       return {
         icon: <AlertTriangle className="w-3 h-3" />,
-        text: isZh ? "失败" : "Failed",
+        text: t("portrait.mySpace.failed"),
         className: "text-error",
       };
     case "not_generated":
     default:
       return {
         icon: <ImageIcon className="w-3 h-3" />,
-        text: isZh ? "未生成" : "Not generated",
+        text: t("portrait.mySpace.notGenerated"),
         className: "text-base-content/50",
       };
   }
@@ -378,13 +378,13 @@ export function PortraitManagerCard({
   canGenerate = false,
   isGenerating = false,
 }: PortraitManagerCardProps) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [pinningId, setPinningId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const icon = <Sparkles className="w-5 h-5" />;
-  const isZh = i18n.language?.startsWith("zh");
+  const locale = i18n.language === "zh" ? "zh-CN" : "en-US";
 
   // Get filters from store
   const {
@@ -440,9 +440,9 @@ export function PortraitManagerCard({
     setPinningId(portraitId);
     const success = await onPin(portraitId, !currentPinned);
     if (success) {
-      toast.success(currentPinned ? (isZh ? "已取消置顶" : "Unpinned") : (isZh ? "已置顶" : "Pinned as featured"));
+      toast.success(currentPinned ? t("portrait.mySpace.unpinned") : t("portrait.mySpace.pinnedAsFeatured"));
     } else {
-      toast.error(isZh ? "操作失败" : "Failed to update");
+      toast.error(t("portrait.mySpace.updateFailed"));
     }
     setPinningId(null);
   };
@@ -452,10 +452,10 @@ export function PortraitManagerCard({
     setDeletingId(portraitId);
     const success = await onDelete(portraitId);
     if (success) {
-      toast.success(isZh ? "已删除" : "Deleted");
+      toast.success(t("portrait.mySpace.deleted"));
       setConfirmDeleteId(null);
     } else {
-      toast.error(isZh ? "删除失败" : "Failed to delete");
+      toast.error(t("portrait.mySpace.deleteFailed"));
     }
     setDeletingId(null);
   };
@@ -465,7 +465,7 @@ export function PortraitManagerCard({
     setGeneratingId(portraitId);
     const success = await onGenerateImage(portraitId);
     if (!success) {
-      toast.error(isZh ? "生成失败" : "Failed to generate");
+      toast.error(t("portrait.mySpace.generationFailed"));
     }
     setGeneratingId(null);
   };
@@ -489,16 +489,16 @@ export function PortraitManagerCard({
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch {
-      toast.error(isZh ? "下载失败" : "Download failed");
+      toast.error(t("portrait.mySpace.downloadFailed"));
     }
   };
 
   const handleCopyUrl = async (imageUrl: string) => {
     try {
       await navigator.clipboard.writeText(imageUrl);
-      toast.success(isZh ? "已复制 URL" : "Image URL copied");
+      toast.success(t("portrait.mySpace.imageUrlCopied"));
     } catch {
-      toast.error(isZh ? "复制失败" : "Failed to copy");
+      toast.error(t("portrait.mySpace.copyFailed"));
     }
   };
 
@@ -511,7 +511,7 @@ export function PortraitManagerCard({
   const displayTagline = pinnedInFiltered ? pinnedInFiltered.tagline : null;
 
   return (
-    <ModuleCard title={isZh ? "AI 画像管理" : "AI Portraits"} icon={icon}>
+    <ModuleCard title={t("portrait.mySpace.title")} icon={icon}>
       {/* Summary Row */}
       <PortraitSummaryRow
         quota={quota ?? null}
@@ -527,7 +527,7 @@ export function PortraitManagerCard({
           <div className="card-body">
             <h3 className="card-title text-lg gap-2">
               <Sparkles className="w-5 h-5" />
-              {isZh ? "精选画像" : "Featured Portrait"}
+              {t("portrait.mySpace.featured")}
             </h3>
 
             <div className="flex flex-col md:flex-row gap-6 mt-4">
@@ -564,14 +564,14 @@ export function PortraitManagerCard({
                     <button
                       onClick={() => handleDownload(pinnedInFiltered)}
                       className="btn btn-circle btn-sm btn-ghost text-white"
-                      title={isZh ? "下载" : "Download"}
+                      title={t("portrait.mySpace.download")}
                     >
                       <Download className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleCopyUrl(pinnedInFiltered.imageUrl!)}
                       className="btn btn-circle btn-sm btn-ghost text-white"
-                      title={isZh ? "复制 URL" : "Copy URL"}
+                      title={t("portrait.mySpace.copyUrl")}
                     >
                       <Copy className="w-4 h-4" />
                     </button>
@@ -580,7 +580,7 @@ export function PortraitManagerCard({
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn btn-circle btn-sm btn-ghost text-white"
-                      title={isZh ? "新窗口打开" : "Open in new tab"}
+                      title={t("portrait.mySpace.openInNewTab")}
                     >
                       <ExternalLink className="w-4 h-4" />
                     </a>
@@ -597,10 +597,8 @@ export function PortraitManagerCard({
                   "{displayTagline}"
                 </p>
                 <div className="mt-4 text-sm text-base-content/50">
-                  {isZh ? "创建于" : "Created"}{" "}
-                  {new Date(pinnedInFiltered.createdAt).toLocaleDateString(
-                    isZh ? "zh-CN" : "en-US"
-                  )}
+                  {t("portrait.mySpace.created")}{" "}
+                  {new Date(pinnedInFiltered.createdAt).toLocaleDateString(locale)}
                 </div>
 
                 {/* Action buttons for mobile */}
@@ -612,14 +610,14 @@ export function PortraitManagerCard({
                         className="btn btn-outline btn-sm flex-1"
                       >
                         <Download className="w-4 h-4" />
-                        {isZh ? "下载" : "Download"}
+                        {t("portrait.mySpace.download")}
                       </button>
                       <button
                         onClick={() => handleCopyUrl(pinnedInFiltered.imageUrl!)}
                         className="btn btn-outline btn-sm flex-1"
                       >
                         <Copy className="w-4 h-4" />
-                        {isZh ? "复制" : "Copy"}
+                        {t("portrait.mySpace.copy")}
                       </button>
                     </>
                   )}
@@ -642,31 +640,29 @@ export function PortraitManagerCard({
           <div className="text-center py-12">
             <div className="text-base-content/30 text-4xl mb-3">✨</div>
             <p className="text-base-content/60 mb-2">
-              {isZh ? "还没有 AI 画像" : "No AI portraits yet"}
+              {t("portrait.mySpace.noPortraits")}
             </p>
             <p className="text-sm text-base-content/40 mb-4">
-              {isZh
-                ? "前往 Git Insights 页面，分析你的 GitHub 数据并生成专属画像"
-                : "Go to Git Insights to analyze your GitHub data and generate your unique portrait"}
+              {t("portrait.mySpace.goToInsightsDesc")}
             </p>
             <a
               href="/git-insights"
               className="btn btn-primary btn-sm"
             >
-              {isZh ? "前往 Insights" : "Go to Insights"}
+              {t("portrait.mySpace.goToInsights")}
             </a>
           </div>
         ) : filteredPortraits.length === 0 ? (
           /* Has data but filters result in empty */
           <div className="text-center py-8 text-base-content/50">
-            {isZh ? "没有符合筛选条件的记录" : "No portraits match your filters"}
+            {t("portrait.mySpace.noMatchingFilters")}
           </div>
         ) : (
           filteredPortraits.map((portrait) => {
             const analysisDisplay = getAnalysisStatusDisplay(
               portrait.analysisStatus,
               portrait.analysisStage,
-              isZh
+              t
             );
             const imageGenStages = ["generating_prompt", "generating_image", "uploading"];
             const imageStatusForDisplay =
@@ -674,7 +670,7 @@ export function PortraitManagerCard({
               portrait.status === "failed" ? "failed" :
               imageGenStages.includes(portrait.status) ? "generating" :
               "not_generated";
-            const imageDisplay = getImageStatusDisplay(imageStatusForDisplay, isZh);
+            const imageDisplay = getImageStatusDisplay(imageStatusForDisplay, t);
             const isPinning = pinningId === portrait.portraitId;
             const isDeleting = deletingId === portrait.portraitId;
             const isGeneratingThis = generatingId === portrait.portraitId;
@@ -735,13 +731,13 @@ export function PortraitManagerCard({
                     {/* Pinned Badge */}
                     {portrait.pinned && (
                       <span className="badge badge-xs badge-primary">
-                        {isZh ? "置顶" : "Pinned"}
+                        {t("portrait.mySpace.pinned")}
                       </span>
                     )}
 
                     {/* Date */}
                     <span className="text-xs text-base-content/50">
-                      {new Date(portrait.createdAt).toLocaleDateString(isZh ? "zh-CN" : "en-US")}
+                      {new Date(portrait.createdAt).toLocaleDateString(locale)}
                     </span>
                   </div>
                 </div>
@@ -752,7 +748,7 @@ export function PortraitManagerCard({
                   <button
                     onClick={() => handleOpenDetail(portrait.portraitId)}
                     className="btn btn-ghost btn-xs"
-                    title={isZh ? "查看详情" : "Details"}
+                    title={t("portrait.mySpace.details")}
                   >
                     <Eye className="w-3 h-3" />
                   </button>
@@ -763,7 +759,7 @@ export function PortraitManagerCard({
                       onClick={() => handleGenerateImage(portrait.portraitId)}
                       disabled={isGeneratingThis || isGenerating}
                       className="btn btn-ghost btn-xs text-primary"
-                      title={isZh ? "生成图片" : "Generate Image"}
+                      title={t("portrait.mySpace.generateImage")}
                     >
                       {isGeneratingThis ? (
                         <RefreshCw className="w-3 h-3 animate-spin" />
@@ -779,7 +775,7 @@ export function PortraitManagerCard({
                       onClick={() => handlePin(portrait.portraitId, portrait.pinned)}
                       disabled={isPinning}
                       className={`btn btn-ghost btn-xs ${portrait.pinned ? "text-primary" : ""}`}
-                      title={portrait.pinned ? (isZh ? "取消置顶" : "Unpin") : (isZh ? "置顶" : "Pin")}
+                      title={portrait.pinned ? t("portrait.mySpace.unpin") : t("portrait.mySpace.pin")}
                     >
                       {isPinning ? (
                         <RefreshCw className="w-3 h-3 animate-spin" />
@@ -796,7 +792,7 @@ export function PortraitManagerCard({
                     <button
                       onClick={() => handleDownload(portrait)}
                       className="btn btn-ghost btn-xs"
-                      title={isZh ? "下载" : "Download"}
+                      title={t("portrait.mySpace.download")}
                     >
                       <Download className="w-3 h-3" />
                     </button>
@@ -807,7 +803,7 @@ export function PortraitManagerCard({
                     <button
                       onClick={() => handleCopyUrl(portrait.imageUrl!)}
                       className="btn btn-ghost btn-xs"
-                      title={isZh ? "复制 URL" : "Copy URL"}
+                      title={t("portrait.mySpace.copyUrl")}
                     >
                       <Copy className="w-3 h-3" />
                     </button>
@@ -826,21 +822,21 @@ export function PortraitManagerCard({
                             {isDeleting ? (
                               <RefreshCw className="w-3 h-3 animate-spin" />
                             ) : (
-                              isZh ? "确认" : "Confirm"
+                              t("portrait.mySpace.confirm")
                             )}
                           </button>
                           <button
                             onClick={() => setConfirmDeleteId(null)}
                             className="btn btn-ghost btn-xs"
                           >
-                            {isZh ? "取消" : "Cancel"}
+                            {t("portrait.mySpace.cancel")}
                           </button>
                         </div>
                       ) : (
                         <button
                           onClick={() => setConfirmDeleteId(portrait.portraitId)}
                           className="btn btn-ghost btn-xs text-error"
-                          title={isZh ? "删除" : "Delete"}
+                          title={t("portrait.mySpace.delete")}
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>

@@ -251,7 +251,7 @@
 - **描述：** 更新相关文档和测试，移除 confidence 相关描述
 - **涉及文件：**
   - `docs/prd/repository-architecture-storage-and-analysis-prd.md`
-  - `docs/architecture/ai-system-design.md`
+  - `docs/implementation/ai-analysis-system.md`
   - `docs/test-cases/repository-architecture-analysis-refactor-test-cases.md`
   - `src/__tests__/services/github/architecture/analysis-computation-service.test.ts`
 - **输入：** 现有文档和测试
@@ -444,7 +444,7 @@ ALTER TABLE `ai_module_logs` DROP COLUMN `confidence_score`;
 #### 文档文件
 
 1. `docs/prd/repository-architecture-storage-and-analysis-prd.md`
-2. `docs/architecture/ai-system-design.md`
+2. `docs/implementation/ai-analysis-system.md`
 3. `docs/test-cases/repository-architecture-analysis-refactor-test-cases.md`
 
 #### 测试文件

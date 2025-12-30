@@ -8,6 +8,7 @@ import {
   TitleRewriter,
 } from "../services/share-meta";
 import { processExpiredShareLinks } from "../services/share-link-cleanup";
+import { cleanupOrphanedPortraitImages } from "../services/portrait/portrait-image-cleanup";
 
 // Import unified Bindings type from shared types
 // This is the single source of truth for all Cloudflare bindings
@@ -91,8 +92,48 @@ export default {
     env: Bindings,
     ctx: ExecutionContext
   ) => {
-    console.log("[Cron] Share link cleanup started");
-    const result = await processExpiredShareLinks(env.DB);
-    console.log(`[Cron] Share links cleanup: ${result.deleted} expired links deleted`);
+    const cronPattern = event.cron;
+
+    // 根据 cron 表达式区分不同的任务
+    // 默认 cron: "0 0 * * *" (每天 UTC 00:00)
+    // 可以配置多个 cron 任务，通过 cron 表达式区分
+
+    if (cronPattern === "0 0 * * *" || !cronPattern) {
+      // 默认任务：清理过期的 share links
+      console.log("[Cron] Share link cleanup started");
+      const shareLinkResult = await processExpiredShareLinks(env.DB);
+      console.log(
+        `[Cron] Share links cleanup: ${shareLinkResult.deleted} expired links deleted`
+      );
+
+      // 同时清理孤立的 AI 肖像图片（如果 R2 可用）
+      if (env.R2) {
+        console.log("[Cron] Portrait image cleanup started");
+        try {
+          const portraitResult = await cleanupOrphanedPortraitImages(
+            env.DB,
+            env.R2,
+            undefined, // 从开始扫描
+            {
+              maxScanPerRun: 500,
+              batchDeleteSize: 100,
+              verbose: true,
+            }
+          );
+          console.log(
+            `[Cron] Portrait images cleanup: ` +
+              `scanned=${portraitResult.scanned}, ` +
+              `orphaned=${portraitResult.orphaned}, ` +
+              `deleted=${portraitResult.deleted}, ` +
+              `failed=${portraitResult.failed}, ` +
+              `hasMore=${portraitResult.hasMore}`
+          );
+        } catch (error) {
+          console.error("[Cron] Portrait image cleanup failed:", error);
+        }
+      }
+    } else {
+      console.log(`[Cron] Unknown cron pattern: ${cronPattern}`);
+    }
   },
 };

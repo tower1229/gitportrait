@@ -5,9 +5,10 @@
  * AI生图功能独立化改造：从 PortraitSection 中分离出来
  */
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import toast from "react-hot-toast";
+import { Link } from "react-router-dom";
+import { Sparkles } from "lucide-react";
 import type { PortraitStatus, QuotaInfo } from "../../hooks/use-portrait";
 
 /**
@@ -36,6 +37,8 @@ interface AIDrawSectionProps {
   onRetry?: (portraitId: string) => Promise<void>;
   /** 当前 Portrait ID */
   currentPortraitId?: string | null;
+  /** 是否有可用的 AI analysis 结果 */
+  hasAnalysisResult?: boolean;
 }
 
 /**
@@ -53,6 +56,7 @@ export function AIDrawSection({
   onRegenerate,
   onRetry,
   currentPortraitId,
+  hasAnalysisResult = false,
 }: AIDrawSectionProps) {
   const { t } = useTranslation();
   const [isActionLoading, setIsActionLoading] = useState(false);
@@ -118,25 +122,6 @@ export function AIDrawSection({
     }
   }, [currentPortraitId, onRetry, onGenerate]);
 
-  // Handle copy
-  const handleCopy = useCallback(async () => {
-    if (!currentImageUrl) return;
-    try {
-      await navigator.clipboard.writeText(currentImageUrl);
-      toast.success(t("aidraw.copied", "Copied to clipboard"));
-    } catch {
-      toast.error(t("aidraw.copyFailed", "Failed to copy"));
-    }
-  }, [currentImageUrl, t]);
-
-  // Handle download
-  const handleDownload = useCallback(() => {
-    if (!currentImageUrl) return;
-    const link = document.createElement("a");
-    link.href = currentImageUrl;
-    link.download = `gitportrait-${currentPortraitId || Date.now()}.png`;
-    link.click();
-  }, [currentImageUrl, currentPortraitId]);
 
   const canGenerate = quota?.canGenerate ?? false;
 
@@ -167,13 +152,13 @@ export function AIDrawSection({
         <DoneState
           currentImageUrl={currentImageUrl}
           currentPortraitId={currentPortraitId}
+          currentStatus={currentStatus}
           canGenerate={canGenerate}
           isActionLoading={isActionLoading}
           quota={quota}
           isPro={isPro}
-          onCopy={handleCopy}
-          onDownload={handleDownload}
           onRegenerate={handleRegenerate}
+          hasAnalysisResult={hasAnalysisResult}
         />
       )}
 
@@ -349,26 +334,76 @@ function FailedState({
  */
 function DoneState({
   currentImageUrl,
-  currentPortraitId: _currentPortraitId,
+  currentPortraitId,
+  currentStatus,
   canGenerate,
   isActionLoading,
   quota,
   isPro,
-  onCopy,
-  onDownload,
   onRegenerate,
+  hasAnalysisResult,
 }: {
   currentImageUrl: string;
   currentPortraitId?: string | null;
+  currentStatus: PortraitStatus | null;
   canGenerate: boolean;
   isActionLoading: boolean;
   quota: QuotaInfo | null;
   isPro?: boolean;
-  onCopy: () => void;
-  onDownload: () => void;
   onRegenerate: () => void;
+  hasAnalysisResult: boolean;
 }) {
   const { t } = useTranslation();
+  const [showTooltip, setShowTooltip] = useState(false);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLDivElement>(null);
+
+  // 检查是否有可用的 AI portrait 结果（与 GitCard.tsx 的检查逻辑一致）
+  const hasPortraitResult = !!currentPortraitId && currentStatus === "done";
+
+  // 检查是否可以跳转（需要同时有 analysis 和 portrait 结果）
+  const canGoToCard = hasAnalysisResult && hasPortraitResult;
+
+  // 生成 tooltip 提示文本
+  const getTooltipText = () => {
+    if (!hasAnalysisResult && !hasPortraitResult) {
+      return t("aidraw.goToCardTooltip.missingBoth", "请先生成 AI 分析和 AI 画像");
+    }
+    if (!hasAnalysisResult) {
+      return t("aidraw.goToCardTooltip.missingAnalysis", "请先生成 AI 分析");
+    }
+    if (!hasPortraitResult) {
+      return t("aidraw.goToCardTooltip.missingPortrait", "请先生成 AI 画像");
+    }
+    return "";
+  };
+
+  // 点击外部关闭 tooltip（移动端）
+  useEffect(() => {
+    if (!showTooltip) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        tooltipRef.current &&
+        !tooltipRef.current.contains(event.target as Node) &&
+        buttonRef.current &&
+        !buttonRef.current.contains(event.target as Node)
+      ) {
+        setShowTooltip(false);
+      }
+    };
+
+    const timeoutId = setTimeout(() => {
+      document.addEventListener("mousedown", handleClickOutside);
+    }, 0);
+
+    return () => {
+      clearTimeout(timeoutId);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [showTooltip]);
+
+  const tooltipText = getTooltipText();
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -384,24 +419,6 @@ function DoneState({
 
       {/* Action Buttons */}
       <div className="flex flex-wrap justify-center gap-2">
-        <button
-          className="btn btn-sm btn-ghost"
-          onClick={onCopy}
-          title={t("aidraw.copy", "Copy")}
-        >
-          <CopyIcon />
-          {t("aidraw.copy", "Copy")}
-        </button>
-
-        <button
-          className="btn btn-sm btn-ghost"
-          onClick={onDownload}
-          title={t("aidraw.download", "Download")}
-        >
-          <DownloadIcon />
-          {t("aidraw.download", "Download")}
-        </button>
-
         <button
           className="btn btn-sm btn-outline btn-primary"
           onClick={onRegenerate}
@@ -419,6 +436,47 @@ function DoneState({
             </>
           )}
         </button>
+
+        <div
+          ref={buttonRef}
+          className="relative inline-flex"
+          onMouseEnter={() => !canGoToCard && setShowTooltip(true)}
+          onMouseLeave={() => setShowTooltip(false)}
+          onClick={() => !canGoToCard && setShowTooltip(!showTooltip)}
+        >
+          {canGoToCard ? (
+            <Link
+              to="/git-card?template=ai-portrait"
+              className="btn btn-sm btn-primary relative overflow-hidden transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-primary/50 active:scale-95 group"
+            >
+              <Sparkles className="w-4 h-4 animate-sparkle-rotate group-hover:animate-[sparkle-rotate_1s_ease-in-out_infinite]" />
+              <span className="relative z-10">{t("aidraw.goToCard", "去生成卡片")}</span>
+              <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer-slide"></span>
+            </Link>
+          ) : (
+            <button
+              className="btn btn-sm btn-primary relative overflow-hidden opacity-60 cursor-not-allowed"
+              disabled
+            >
+              <Sparkles className="w-4 h-4" />
+              <span className="relative z-10">{t("aidraw.goToCard", "去生成卡片")}</span>
+            </button>
+          )}
+
+          {/* Tooltip */}
+          {showTooltip && tooltipText && (
+            <div
+              ref={tooltipRef}
+              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 w-max max-w-xs"
+              onMouseEnter={() => setShowTooltip(true)}
+              onMouseLeave={() => setShowTooltip(false)}
+            >
+              <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-3 text-sm">
+                <div className="text-base-content">{tooltipText}</div>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       <QuotaDisplay quota={quota} isPro={isPro} />
@@ -490,12 +548,39 @@ function QuotaDisplay({
   }
 
   return (
-    <div className="text-xs text-base-content/60 text-center">
-      {quota.displayText}
+    <div className="text-xs text-base-content/60 text-center flex items-center justify-center gap-1.5">
+      <span className="text-base-content/50">
+        {t("aidraw.quota", "Quota")}:
+      </span>
+      <span>
+        {isPro ? (
+          <>
+            <span className="text-primary font-medium">
+              {quota.monthlyRemaining}
+            </span>
+            <span className="text-base-content/40">/mo</span>
+            {quota.lifetimeRemaining > 0 && (
+              <>
+                <span className="text-base-content/30"> + </span>
+                <span className="text-success font-medium">
+                  {quota.lifetimeRemaining}
+                </span>
+              </>
+            )}
+          </>
+        ) : (
+          <span className="text-primary font-medium">
+            {quota.lifetimeRemaining}
+          </span>
+        )}
+      </span>
       {quota.showUpgrade && !isPro && (
-        <a href="/subscription" className="ml-1 link link-primary font-medium">
+        <Link
+          to="/subscription"
+          className="text-primary hover:underline ml-1"
+        >
           {t("aidraw.upgrade", "Upgrade")}
-        </a>
+        </Link>
       )}
     </div>
   );
@@ -581,43 +666,6 @@ function LockIcon() {
   );
 }
 
-function CopyIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      className="h-4 w-4"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={2}
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-      />
-    </svg>
-  );
-}
-
-function DownloadIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      className="h-4 w-4"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={2}
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-      />
-    </svg>
-  );
-}
 
 export default AIDrawSection;
 

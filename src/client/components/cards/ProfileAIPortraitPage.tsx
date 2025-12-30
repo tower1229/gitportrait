@@ -11,7 +11,6 @@ import { useAIAnalysis } from "@/hooks/use-ai-analysis";
 import { useAIPortrait } from "@/hooks/use-ai-portrait";
 import { useAIPortraitState } from "@/hooks/use-ai-portrait-state";
 import { useTranslation } from "react-i18next";
-import { LiquidGlassBlock } from "@/components/MultiDimension";
 import { OptimizedImage } from "@/components/ui/OptimizedImage";
 import { AnalyzerResults } from "@/components/ai-portrait";
 import { formatNumber } from "@/components/MultiDimension/utils";
@@ -31,7 +30,6 @@ export function ProfileAIPortraitPage({
     hideMenu = false,
     sharedData,
     onDownloadStateChange,
-    backgroundId,
     templateType = "ai-portrait",
 }: ProfileAIPortraitPageProps) {
     const [isDownloading, setIsDownloading] = useState(false);
@@ -107,7 +105,6 @@ export function ProfileAIPortraitPage({
     const {
         status: analysisStatus,
         result: analysisResultFromHook,
-        isLoading: isAnalysisLoading,
         fetchDetail: fetchAnalysisDetail,
     } = useAIAnalysis(shouldEnableAnalysis);
 
@@ -274,7 +271,7 @@ export function ProfileAIPortraitPage({
     }
 
     // 直接使用统一数据结构
-    const { userData, multiDimensionScore } = data;
+    const { userData } = data;
 
     // 确定使用的 AI 分析数据
     const analysisResult = isSharedCard
@@ -290,7 +287,7 @@ export function ProfileAIPortraitPage({
         <div
             className={cn(
                 "flex flex-col min-h-screen text-base-content pb-4 relative sm:pb-8",
-                isDownloading ? "pt-0" : "pt-16"
+                hideMenu ? "pt-0" : (isDownloading ? "pt-0" : "pt-16")
             )}
             style={{ backgroundColor }}
         >

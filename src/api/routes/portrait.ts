@@ -53,7 +53,7 @@ async function checkProStatus(
 }
 
 /**
- * Check timeout for generating_image status and add timeout detection fields to response
+ * Check timeout for generating_image and uploading status and add timeout detection fields to response
  * @param portrait - Portrait record with imageGenerationStartedAt field
  * @param db - Database instance
  * @returns Timeout detection fields and updated portrait if timeout occurred
@@ -74,9 +74,10 @@ async function checkImageGenerationTimeout(
 }> {
   const WAITUNTIL_TIMEOUT_MS = 30 * 1000; // 30 seconds - waitUntil maximum delay time
 
-  // Only check timeout for generating_image status
+  // Check timeout for generating_image and uploading status
   if (
-    portrait.status !== "generating_image" ||
+    (portrait.status !== "generating_image" &&
+      portrait.status !== "uploading") ||
     !portrait.imageGenerationStartedAt
   ) {
     return {
@@ -91,10 +92,12 @@ async function checkImageGenerationTimeout(
 
   // If timeout, automatically mark as failed
   if (isTimeout) {
-    const errorMessage = `Image generation timeout (waitUntil exceeded ${WAITUNTIL_TIMEOUT_MS}ms)`;
+    const statusLabel =
+      portrait.status === "uploading" ? "upload" : "image generation";
+    const errorMessage = `${statusLabel} timeout (waitUntil exceeded ${WAITUNTIL_TIMEOUT_MS}ms)`;
     console.log(
-      `[Portrait API] Detected image generation timeout for portrait ${portrait.id}, ` +
-        `elapsed: ${elapsed}ms, marking as failed`
+      `[Portrait API] Detected ${statusLabel} timeout for portrait ${portrait.id}, ` +
+        `status: ${portrait.status}, elapsed: ${elapsed}ms, marking as failed`
     );
 
     await db
@@ -320,7 +323,7 @@ portrait.get("/status", authMiddleware, async (c) => {
 
     let portrait = inProgressPortraits[0];
 
-    // Check image generation timeout for generating_image status
+    // Check image generation timeout for generating_image and uploading status
     let timeoutInfo:
       | {
           startedAt?: number;
@@ -463,7 +466,7 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
 
     const portrait = result[0];
 
-    // Check image generation timeout for generating_image status
+    // Check image generation timeout for generating_image and uploading status
     const timeoutInfo = await checkImageGenerationTimeout(portrait, db);
     if (timeoutInfo.portrait) {
       // Cast to PortraitStatus to match type requirements
@@ -779,6 +782,98 @@ portrait.get("/download/:id", authMiddleware, async (c) => {
   } catch (error) {
     console.error("[Portrait API] download error:", error);
     return handleError(c, error, "Failed to download portrait");
+  }
+});
+
+/**
+ * POST /api/ai/portrait/admin
+ *
+ * Admin operations for portrait image cleanup
+ * Requires REFRESH_CACHE_TOKEN for authorization (same as background admin)
+ *
+ * Actions:
+ * - cleanup: Clean up orphaned R2 image files
+ * - stats: Get cleanup statistics (no auth required)
+ */
+portrait.post("/admin", async (c) => {
+  try {
+    const body = await c.req.json();
+    const { action, refreshToken, cursor, maxScanPerRun, batchDeleteSize } =
+      body as {
+        action: string;
+        refreshToken?: string;
+        cursor?: string;
+        maxScanPerRun?: number;
+        batchDeleteSize?: number;
+      };
+
+    // Verify token for protected actions
+    const expectedToken = c.env.REFRESH_CACHE_TOKEN;
+    const isAuthorized = !expectedToken || refreshToken === expectedToken;
+
+    // Stats action (no auth required)
+    if (action === "stats" || action === "health_check") {
+      // Return basic stats about cleanup capability
+      return c.json({
+        success: true,
+        stats: {
+          r2Available: !!c.env.R2,
+          cleanupEnabled: true,
+          defaultConfig: {
+            maxScanPerRun: 500,
+            batchDeleteSize: 100,
+          },
+        },
+        timestamp: Date.now(),
+      });
+    }
+
+    // Protected actions require authorization
+    if (!isAuthorized) {
+      return c.json({ success: false, error: "Unauthorized" }, 401);
+    }
+
+    // Cleanup action
+    if (action === "cleanup") {
+      if (!c.env.R2) {
+        return c.json(
+          { success: false, error: "R2 bucket not available" },
+          500
+        );
+      }
+
+      const { cleanupOrphanedPortraitImages } = await import(
+        "../../services/portrait/portrait-image-cleanup"
+      );
+
+      const result = await cleanupOrphanedPortraitImages(
+        c.env.DB,
+        c.env.R2,
+        cursor,
+        {
+          maxScanPerRun,
+          batchDeleteSize,
+          verbose: true,
+        }
+      );
+
+      return c.json({
+        success: true,
+        message: "Cleanup completed",
+        result,
+      });
+    }
+
+    return c.json({ success: false, error: "Unknown action" }, 400);
+  } catch (error) {
+    console.error("[Portrait API] Admin error:", error);
+    return c.json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      500
+    );
   }
 });
 

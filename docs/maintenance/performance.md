@@ -17,20 +17,21 @@ GitPortrait's edge-first architecture provides inherent performance benefits:
 
 ### Code Splitting
 
-React Router lazy loading for route-level code splitting:
+React Router lazy loading for route-level code splitting. For complete routing documentation, see [Frontend Architecture](../architecture/frontend.md).
+
+**Example:**
 
 ```typescript
 // src/client/router.tsx
 import { lazy } from "react";
+import { createBrowserRouter } from "react-router-dom";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const GitCard = lazy(() => import("./pages/GitCard"));
-const GitInsights = lazy(() => import("./pages/GitInsights"));
 
 export const router = createBrowserRouter([
   { path: "/dashboard", element: <Dashboard /> },
   { path: "/git-card", element: <GitCard /> },
-  { path: "/git-insights", element: <GitInsights /> },
 ]);
 ```
 

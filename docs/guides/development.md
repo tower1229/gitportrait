@@ -115,20 +115,18 @@ src/
 
 ### Local Development (`.dev.vars`)
 
+**Required variables:**
+
 ```bash
-# Required
 APP_URL=http://localhost:3000
 BETTER_AUTH_SECRET=your-secret-key
 GITHUB_ID=your-github-oauth-id
 GITHUB_SECRET=your-github-oauth-secret
 GITHUB_TOKENS=ghp_your_token
-
-# Optional (for full features)
-STRIPE_SECRET_KEY=sk_test_...
-STRIPE_WEBHOOK_SECRET=whsec_...
-DOUBAO_API_KEY=...
-OPENROUTER_API_KEY=...
+R2_PUBLIC_URL=https://pub-xxx.r2.dev
 ```
+
+**For complete environment variable documentation including all optional variables (Stripe, AI services, image providers, etc.), see [Environment Variables Guide](./environment-variables.md).**
 
 ### Client-Side Environment
 

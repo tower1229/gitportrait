@@ -6,6 +6,8 @@
 | Date    | 2025-01-15            |
 | Status  | 拆分后独立模块        |
 
+> **相关文档：** [Backend Architecture](../architecture/backend.md) | [Database Schema](../architecture/database-schema.md) | [API Reference](../api/api-reference.md#ai-analysis)
+
 ---
 
 ## 1. 系统概述
@@ -122,7 +124,7 @@ if (this.computationService && extendedData.techStackFiles.length > 0) {
 }
 ```
 
-**详细技术方案**：参见 `docs/implementation/repository-architecture-analysis.md`
+**技术实现**：仓库架构分析采用运行时计算 + KV 缓存的策略，详见 `RepositoryAnalysisService` 和 `AnalysisComputationService`。
 
 ---
 

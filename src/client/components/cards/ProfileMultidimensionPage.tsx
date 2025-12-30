@@ -1,6 +1,7 @@
 
 import { Footer } from "@/components/footer";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { ShareButton } from "@/components/share-button";
 import { MultiDimensionCard } from "@/components/cards/MultiDimensionCard";
 import { apiGet } from "@/lib/api-client";
@@ -26,6 +27,7 @@ export function ProfileMultiDimensionPage({
   backgroundId,
   templateType = "multidimension",
 }: ProfileMultiDimensionPageProps) {
+  const { t } = useTranslation();
   const [isDownloading, setIsDownloading] = useState(false);
   // CompleteUserResponse
   const [data, setData] = useState<CompleteUserResponse | null>(null);
@@ -188,10 +190,6 @@ export function ProfileMultiDimensionPage({
             {/* 错误图标 */}
             <div className="mb-4 text-red-400 text-4xl">⚠️</div>
 
-            <h2 className="font-bold text-xl mb-4">数据加载失败</h2>
-            <p className="text-sm mb-6 leading-relaxed text-base-content/80">
-              {error || "无法获取用户数据，可能是网络连接问题或服务暂时不可用"}
-            </p>
 
             {/* 操作按钮 */}
             <div className="space-y-3">

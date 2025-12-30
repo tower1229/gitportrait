@@ -8,11 +8,10 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
-import { useAIAnalysis, type AnalysisStatusData } from "./use-ai-analysis";
-import { useAIPortrait, type PortraitStatus } from "./use-ai-portrait";
+import { useAIAnalysis } from "./use-ai-analysis";
+import { useAIPortrait } from "./use-ai-portrait";
 import { useShareLinksStore } from "@/stores/share-links-store";
 import { generateShareLink } from "@/stores/share-links-store";
-import type { ShareLinkResponse } from "@/stores/share-links-store";
 
 /**
  * AI Portrait state interface
@@ -77,14 +76,18 @@ export function useAIPortraitState(
   // Type-safe wrappers for fetchDetail (they accept optional ID parameter)
   const fetchAnalysisDetail = useCallback(
     async (analysisId?: string) => {
-      return (fetchAnalysisDetailRaw as (id?: string) => Promise<void>)(analysisId);
+      return (fetchAnalysisDetailRaw as (id?: string) => Promise<void>)(
+        analysisId
+      );
     },
     [fetchAnalysisDetailRaw]
   );
 
   const fetchPortraitDetail = useCallback(
     async (portraitId?: string) => {
-      return (fetchPortraitDetailRaw as (id?: string) => Promise<void>)(portraitId);
+      return (fetchPortraitDetailRaw as (id?: string) => Promise<void>)(
+        portraitId
+      );
     },
     [fetchPortraitDetailRaw]
   );
@@ -130,9 +133,7 @@ export function useAIPortraitState(
     // Check if shareLink has valid AI IDs
     const shareLinkAnalysisId = shareLink?.aiAnalysisId || null;
     const shareLinkPortraitId = shareLink?.aiPortraitId || null;
-    const hasValidShareLink =
-      shareLinkAnalysisId && shareLinkPortraitId;
-
+    const hasValidShareLink = shareLinkAnalysisId && shareLinkPortraitId;
 
     // Check if we need to initialize
     const currentKey = JSON.stringify({
@@ -162,7 +163,7 @@ export function useAIPortraitState(
         savedAnalysisId: shareLinkAnalysisId,
         savedPortraitId: shareLinkPortraitId,
         hasUnsavedChanges: false,
-        hasNewVersion: hasNewVersionAvailable,
+        hasNewVersion: Boolean(hasNewVersionAvailable),
       });
     } else if (latestAnalysisId && latestPortraitId) {
       // Use latest records as initial values
@@ -300,10 +301,16 @@ export function useAIPortraitState(
       // We just need to update the state, and ProfileAIPortraitPage will react to the ID changes
       await Promise.all([
         fetchAnalysisDetail(latestAnalysisId).catch((err) => {
-          console.error("[useAIPortraitState] Failed to fetch analysis detail:", err);
+          console.error(
+            "[useAIPortraitState] Failed to fetch analysis detail:",
+            err
+          );
         }),
         fetchPortraitDetail(latestPortraitId).catch((err) => {
-          console.error("[useAIPortraitState] Failed to fetch portrait detail:", err);
+          console.error(
+            "[useAIPortraitState] Failed to fetch portrait detail:",
+            err
+          );
         }),
       ]);
 
@@ -363,29 +370,7 @@ export function useAIPortraitState(
     } finally {
       setIsLoading(false);
     }
-  }, [
-    isEnabled,
-    isLoading,
-    hasUnsavedChanges,
-    state,
-    templateType,
-    t,
-  ]);
-
-
-  // Debug logging in development
-  if (import.meta.env.DEV && isEnabled) {
-    console.log("[useAIPortraitState] Return values:", {
-      hasNewVersion,
-      hasUnsavedChanges,
-      currentAnalysisId: state.currentAnalysisId,
-      currentPortraitId: state.currentPortraitId,
-      savedAnalysisId: state.savedAnalysisId,
-      savedPortraitId: state.savedPortraitId,
-      latestAnalysisId: analysisStatus?.status === "done" ? analysisStatus.analysisId : null,
-      latestPortraitId: portraitStatus?.status === "done" ? portraitStatus.portraitId : null,
-    });
-  }
+  }, [isEnabled, isLoading, hasUnsavedChanges, state, templateType, t]);
 
   return {
     hasNewVersion,

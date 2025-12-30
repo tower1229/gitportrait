@@ -368,7 +368,9 @@ useSubscription(); // Subscription status
 
 ## Related Documentation
 
-- [Frontend Architecture](./frontend.md)
-- [Backend Architecture](./backend.md)
-- [State Management](../implementation/state-management.md)
-- [Extended Data Time Stats Split](../implementation/extended-data-time-stats-split.md)
+- [Frontend Architecture](./frontend.md) - React SPA architecture
+- [Backend Architecture](./backend.md) - Backend API architecture
+- [Database Schema](./database-schema.md) - Database structure and relationships
+- [State Management](../implementation/state-management.md) - State management patterns
+- [GitHub Integration](../implementation/github-integration.md) - GitHub API integration
+- [Extended Data Time Stats Split](../implementation/extended-data-time-stats-split.md) - Extended data implementation

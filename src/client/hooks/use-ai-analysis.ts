@@ -17,7 +17,6 @@ import type {
   AnalysisResult,
   AnalysisStatusResponse,
   AnalysisDetailResponse,
-  AnalysisHistoryResponse,
 } from "@/shared/types/ai/analysis";
 
 /**
@@ -53,8 +52,7 @@ export interface UseAIAnalysisReturn {
   trigger: (
     userData: any,
     extendedData: any,
-    reason?: "data_refresh" | "manual",
-    locale?: "en" | "zh"
+    reason?: "data_refresh" | "manual"
   ) => Promise<void>;
   refetch: () => void;
   fetchDetail: () => Promise<void>;
@@ -156,8 +154,7 @@ export function useAIAnalysis(
     async (
       userData: any,
       extendedData: any,
-      reason: "data_refresh" | "manual" = "data_refresh",
-      locale: "en" | "zh" = "en"
+      reason: "data_refresh" | "manual" = "data_refresh"
     ) => {
       setIsTriggering(true);
       setFetchedAnalysisId(null);
@@ -169,7 +166,6 @@ export function useAIAnalysis(
             userData,
             extendedData,
             reason,
-            locale,
           }
         );
 
@@ -245,4 +241,3 @@ export function useAIAnalysis(
     fetchDetail,
   };
 }
-

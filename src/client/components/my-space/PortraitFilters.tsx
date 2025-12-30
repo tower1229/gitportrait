@@ -15,8 +15,7 @@ import {
 } from "../../stores/portrait-manager-store";
 
 export function PortraitFilters() {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language?.startsWith("zh");
+  const { t } = useTranslation();
 
   const {
     statusFilter,
@@ -41,10 +40,10 @@ export function PortraitFilters() {
         onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
         className={`select select-xs select-bordered ${controlClass}`}
       >
-        <option value="all">{isZh ? "状态" : "Status"}</option>
-        <option value="in_progress">{isZh ? "进行中" : "Running"}</option>
-        <option value="done">{isZh ? "完成" : "Done"}</option>
-        <option value="failed">{isZh ? "失败" : "Failed"}</option>
+        <option value="all">{t("portrait.mySpace.status")}</option>
+        <option value="in_progress">{t("portrait.mySpace.running")}</option>
+        <option value="done">{t("portrait.mySpace.done")}</option>
+        <option value="failed">{t("portrait.mySpace.failed")}</option>
       </select>
 
       {/* Time Range Filter */}
@@ -56,7 +55,7 @@ export function PortraitFilters() {
         <option value="7d">7d</option>
         <option value="30d">30d</option>
         <option value="90d">90d</option>
-        <option value="all">{isZh ? "全部" : "All"}</option>
+        <option value="all">{t("portrait.mySpace.all")}</option>
       </select>
 
       {/* Reset Button */}
@@ -64,7 +63,7 @@ export function PortraitFilters() {
         <button
           onClick={resetFilters}
           className="btn btn-xs btn-ghost px-1.5 min-h-0 h-7"
-          title={isZh ? "重置" : "Reset"}
+          title={t("portrait.mySpace.reset")}
         >
           <RotateCcw className="w-3 h-3" />
         </button>

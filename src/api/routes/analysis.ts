@@ -10,17 +10,65 @@
  */
 
 import { Hono } from "hono";
+import { drizzle } from "drizzle-orm/d1";
+import { eq } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { AnalysisService } from "../../services/ai-analysis";
 import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
 import { SubscriptionService } from "../../services/stripe/subscription";
-import { errorResponse, HttpStatus } from "../utils/response";
+import { errorResponse, handleError, HttpStatus } from "../utils/response";
 import type { AnalysisPipelineInput } from "@/shared/types/ai/analysis";
+import type { UserData, GitHubExtendedData } from "@/shared/types";
+import { userSettings } from "@/services/db/schema";
 
 // =================================================================
 // Helper Functions
 // =================================================================
+
+/**
+ * Get user locale from user_settings table
+ */
+async function getUserLocale(
+  db: D1Database,
+  userId: string
+): Promise<"en" | "zh"> {
+  try {
+    const drizzleDb = drizzle(db);
+    const result = await drizzleDb
+      .select({
+        locale: userSettings.locale,
+      })
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId))
+      .limit(1);
+
+    if (result.length > 0 && result[0].locale) {
+      const locale = result[0].locale;
+      // Validate locale is one of the supported values
+      if (locale === "en" || locale === "zh") {
+        console.log(
+          `[Analysis Route] Retrieved locale from user_settings for user ${userId}: ${locale}`
+        );
+        return locale;
+      } else {
+        console.warn(
+          `[Analysis Route] Invalid locale value "${locale}" for user ${userId}, using default locale: en`
+        );
+      }
+    } else {
+      console.warn(
+        `[Analysis Route] No user_settings record found for user ${userId}, using default locale: en`
+      );
+    }
+  } catch (error) {
+    console.error(
+      `[Analysis Route] Error getting locale for user ${userId}:`,
+      error
+    );
+  }
+  return "en"; // Default locale
+}
 
 /**
  * Check if user has active Pro subscription
@@ -65,14 +113,11 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     console.log(`[Analysis Route] User authenticated: ${user.id}`);
 
     const body = await c.req.json<{
-      userData: any;
-      extendedData: any;
+      userData: UserData;
+      extendedData: GitHubExtendedData;
       reason?: "data_refresh" | "manual";
-      locale?: "en" | "zh";
     }>();
-    console.log(
-      `[Analysis Route] Request body parsed: reason=${body.reason}, locale=${body.locale}`
-    );
+    console.log(`[Analysis Route] Request body parsed: reason=${body.reason}`);
 
     // Validate required fields
     if (!body.userData || !body.extendedData) {
@@ -103,13 +148,21 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     console.log("[Analysis Route] Creating AnalysisService...");
     const analysisService = new AnalysisService(c.env.DB, c.env);
 
+    // Get locale from user settings (single source of truth)
+    const locale = await getUserLocale(c.env.DB, user.id);
+    console.log(
+      `[Analysis Route] Using locale: ${locale} for user ${user.id} (from user_settings)`
+    );
+
     const input: AnalysisPipelineInput = {
       userData: body.userData,
       extendedData: body.extendedData,
-      locale: body.locale || "en",
+      locale,
     };
 
-    console.log("[Analysis Route] Calling analysisService.trigger with waitUntil...");
+    console.log(
+      "[Analysis Route] Calling analysisService.trigger with waitUntil..."
+    );
     // NOTE: Use waitUntil to mount long task to request lifecycle
     const result = await analysisService.trigger(
       user.id,
@@ -142,9 +195,7 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     return errorResponse(
       c,
       HttpStatus.INTERNAL_SERVER_ERROR,
-      error instanceof Error
-        ? error.message
-        : "Failed to trigger analysis"
+      error instanceof Error ? error.message : "Failed to trigger analysis"
     );
   }
 });
@@ -195,11 +246,7 @@ analysis.get("/detail", authMiddleware, async (c) => {
     );
 
     if (!detail) {
-      return errorResponse(
-        c,
-        HttpStatus.NOT_FOUND,
-        "Analysis not found"
-      );
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Analysis not found");
     }
 
     return c.json({
@@ -278,17 +325,23 @@ analysis.post("/reset", authMiddleware, async (c) => {
     const analysisId = c.req.query("id"); // Optional: reset specific analysis
 
     const analysisService = new AnalysisService(c.env.DB, c.env);
-    await analysisService.reset(user.id, analysisId);
 
-    return c.json({
-      success: true,
-      message: analysisId
-        ? `Analysis ${analysisId} reset to failed.`
-        : "All generating analyses reset to failed.",
-    });
+    if (analysisId && typeof analysisId === "string") {
+      await analysisService.deleteAnalysis(user.id, analysisId);
+      return c.json({
+        success: true,
+        message: `Analysis ${analysisId} deleted.`,
+      });
+    } else {
+      await analysisService.reset(user.id);
+      return c.json({
+        success: true,
+        message: "All analyses reset.",
+      });
+    }
   } catch (error) {
     console.error("[Analysis Route] Analysis reset failed:", error);
-    return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, error);
+    return handleError(c, error, "Failed to reset analysis");
   }
 });
 
@@ -322,9 +375,8 @@ analysis.delete("/:id", authMiddleware, async (c) => {
     });
   } catch (error) {
     console.error("[Analysis Route] Delete analysis failed:", error);
-    return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, error);
+    return handleError(c, error, "Failed to delete analysis");
   }
 });
 
 export { analysis };
-

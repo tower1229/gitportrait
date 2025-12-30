@@ -142,7 +142,11 @@
       "retry": "修复数据",
       "retrying": "修复中...",
       "retrySuccess": "数据重试修复成功",
-      "retryError": "数据重试修复失败",
+      "retryError": {
+        "default": "数据重试修复失败",
+        "tokenExpired": "GitHub Token 已失效，请稍后再试或联系管理员",
+        "fetchFailed": "无法获取仓库数据，请稍后再试"
+      },
       "alreadyComplete": "数据已完整，无需重试。",
       "timeStats": {
         "title": "时间统计数据（可选）",
@@ -353,7 +357,7 @@
     "title": "AI 画像",
     "generateImage": "生成图片",
     "generating": "生成中...",
-    "regenerate": "重新生成",
+    "regenerate": "重新绘制",
     "regenerating": "正在重新生成...",
     "retry": "重试",
     "retrying": "正在重试...",
@@ -365,6 +369,7 @@
     "copied": "已复制到剪贴板",
     "copyFailed": "复制失败",
     "upgrade": "升级",
+    "quota": "配额",
     "quotaExceeded": "配额已用完",
     "notReady": "请先完成 AI 简报才能生成图片",
     "pleaseWait": "这可能需要最多 30 秒",
@@ -377,6 +382,12 @@
     "failed": {
       "title": "生成失败",
       "description": "出了点问题，请重试。"
+    },
+    "goToCard": "去生成卡片",
+    "goToCardTooltip": {
+      "missingBoth": "请先生成 AI 分析和 AI 画像",
+      "missingAnalysis": "请先生成 AI 分析",
+      "missingPortrait": "请先生成 AI 画像"
     }
   },
   "portrait": {
@@ -461,10 +472,83 @@
           "algorithm": "算法分析",
           "llm": "AI 分析",
           "scope": "分析范围"
+        },
+        "fields": {
+          "commit_activity_type": "提交活动类型",
+          "long_pause_gaps": "长时间中断",
+          "language_diversity": "语言多样性",
+          "experimental_ratio": "实验性比例"
         }
       },
       "noData": "暂无数据",
       "insufficientData": "数据不足，无法分析"
+    },
+    "summary": {
+      "noResult": "暂无分析结果",
+      "legacyData": "这可能是旧版本数据，请点击下方按钮重新生成"
+    },
+    "mySpace": {
+      "title": "AI 画像管理",
+      "quota": "配额",
+      "upgrade": "升级",
+      "running": "进行中",
+      "status": "状态",
+      "all": "全部",
+      "reset": "重置",
+      "noPortraits": "还没有 AI 画像",
+      "goToInsights": "前往 Insights",
+      "goToInsightsDesc": "前往 Git Insights 页面，分析你的 GitHub 数据并生成专属画像",
+      "noMatching": "没有匹配的画像",
+      "view": "查看",
+      "generateImage": "生成图片",
+      "download": "下载",
+      "copy": "复制",
+      "delete": "删除",
+      "confirmDelete": "确认删除",
+      "cancel": "取消",
+      "confirm": "确认",
+      "deleted": "已删除",
+      "deleteFailed": "删除失败",
+      "generationStarted": "开始生成图片",
+      "generationFailed": "生成失败",
+      "copied": "已复制",
+      "copyFailed": "复制失败",
+      "generating": "生成中",
+      "done": "已生成",
+      "failed": "失败",
+      "notGenerated": "未生成",
+      "featured": "精选画像",
+      "pinned": "置顶",
+      "pin": "置顶",
+      "unpin": "取消置顶",
+      "pinnedAsFeatured": "已置顶",
+      "unpinned": "已取消置顶",
+      "updateFailed": "操作失败",
+      "created": "创建于",
+      "details": "查看详情",
+      "openInNewTab": "新窗口打开",
+      "imageUrlCopied": "已复制 URL",
+      "downloadFailed": "下载失败",
+      "noMatchingFilters": "没有符合筛选条件的记录",
+      "copyUrl": "复制 URL"
+    },
+    "detail": {
+      "title": "画像详情",
+      "overview": "概览",
+      "created": "创建时间",
+      "updated": "更新时间",
+      "status": "状态",
+      "pipelineVersion": "流水线版本",
+      "inProgress": "进行中",
+      "done": "完成",
+      "failed": "失败",
+      "image": "图片",
+      "copyUrl": "复制 URL",
+      "downloadSuccess": "下载成功",
+      "downloadFailed": "下载失败",
+      "urlCopied": "已复制 URL",
+      "copyFailed": "复制失败",
+      "loadFailed": "无法加载详情"
     }
   },
   "analysis": {
@@ -476,7 +560,7 @@
     "generating": "生成中...",
     "generate": "生成分析",
     "regenerating": "正在重新生成...",
-    "regenerateAnalysis": "重新生成分析",
+    "regenerateAnalysis": "重新分析",
     "dataVersion": "分析基于",
     "outdated": "已过期",
     "tabEmpty": "此标签页暂无数据",
@@ -486,7 +570,56 @@
       "gaze": "凝视分析",
       "summary": "AI 简报"
     },
-    "quotaExhaustedTooltip": "免费分析配额已用尽。升级到 Pro 获取更多！"
+    "quota": "配额",
+    "quotaExhaustedTooltip": "免费分析配额已用尽。升级到 Pro 获取更多！",
+    "mySpace": {
+      "title": "AI 分析管理",
+      "quota": "配额",
+      "upgrade": "升级",
+      "running": "进行中",
+      "status": "状态",
+      "all": "全部",
+      "reset": "重置",
+      "noAnalysis": "还没有 AI 分析",
+      "goToInsights": "前往 Insights",
+      "goToInsightsDesc": "前往 Git Insights 页面，分析你的 GitHub 数据",
+      "noMatching": "没有匹配的分析",
+      "view": "查看",
+      "delete": "删除",
+      "confirmDelete": "确认删除",
+      "cancel": "取消",
+      "deleted": "已删除",
+      "deleteFailed": "删除失败",
+      "analyzing": "分析中",
+      "done": "已完成",
+      "failed": "失败",
+      "idle": "待处理",
+      "inProgress": "分析进行中...",
+      "data": "数据版本"
+    },
+    "detail": {
+      "title": "分析详情",
+      "overview": "概览",
+      "created": "创建时间",
+      "updated": "更新时间",
+      "status": "状态",
+      "pipelineVersion": "流水线版本",
+      "dataVersion": "数据版本",
+      "processingTime": "处理时间",
+      "inProgress": "进行中",
+      "done": "完成",
+      "failed": "失败",
+      "result": "分析结果",
+      "finalText": "最终文案",
+      "writerOriginal": "Writer 原始文案",
+      "insightAnalysis": "洞见分析",
+      "portraitText": "凝视画像",
+      "analyzerOutput": "12项分析",
+      "error": "错误信息",
+      "copied": "已复制",
+      "copyFailed": "复制失败",
+      "loadFailed": "无法加载详情"
+    }
   },
   "pvAnalysis": {
     "title": "PV 分析",
@@ -565,5 +698,9 @@
       "metric": "指标",
       "value": "数值"
     }
+  },
+  "errors": {
+    "dataLoadFailed": "数据加载失败",
+    "dataLoadFailedDesc": "无法获取用户数据，可能是网络连接问题或服务暂时不可用"
   }
 }

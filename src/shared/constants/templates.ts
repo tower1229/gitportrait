@@ -63,7 +63,6 @@ export const TEMPLATES: TemplateConfig[] = [
     description:
       "A beautiful card showcasing your social links and developer insights",
     image: "/preview/flomo.jpg",
-    tag: "New",
     value: "flomo",
     color: "bg-rose-100 text-rose-800",
   },

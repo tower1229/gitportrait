@@ -1520,13 +1520,15 @@ export class PortraitImageService {
     const extension = mimeType.split("/")[1] || "png";
     const r2Key = `ai-portraits/${userId}/${year}/${month}/${portraitId}.${extension}`;
 
-    // Decode base64 to binary
-    const binaryData = Uint8Array.from(atob(base64Data), (c) =>
-      c.charCodeAt(0)
-    );
+    // Decode base64 to binary (use safe method compatible with Cloudflare Workers)
+    const binary = atob(base64Data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
 
     // Upload to R2
-    await this.r2.put(r2Key, binaryData.buffer, {
+    await this.r2.put(r2Key, bytes.buffer, {
       httpMetadata: {
         contentType: mimeType,
         cacheControl: "public, max-age=31536000, immutable",
