@@ -20,7 +20,32 @@ export interface PersonalityAnalysisResult {
 /**
  * 构建人格分析第一阶段 prompt（线索提取）
  */
-export function buildPersonalityAnalysisPrompt(readmeContent: string): string {
+export function buildPersonalityAnalysisPrompt(
+  readmeContent: string,
+  locale: "en" | "zh" = "zh"
+): string {
+  if (locale === "en") {
+    return `Below is a single GitHub README from a developer.
+
+Please judge based on language, structure, and narrative style,
+but do not output the analysis process or text evidence.
+
+Output only 2–3 [personality or value clues],
+Requirements:
+
+Use brief, humanized natural language
+Do not use psychological terms
+Allow uncertainty (e.g., "tends to", "more like")
+Each clue should not exceed 20 words
+Output as a pure array, no explanations.
+
+[README Content]
+
+${readmeContent}
+`;
+  }
+
+  // 中文版本
   return `以下是某位开发者的单个 GitHub README。
 
 请在心中基于语言、结构和叙述方式进行判断,
@@ -37,13 +62,54 @@ export function buildPersonalityAnalysisPrompt(readmeContent: string): string {
 
 【readme 内容】
 
-${readmeContent}`;
+${readmeContent}
+`;
 }
 
 /**
  * 构建人格分析第二阶段 prompt（人格收敛）
  */
-export function buildPersonalityConvergencePrompt(clues: string[]): string {
+export function buildPersonalityConvergencePrompt(
+  clues: string[],
+  locale: "en" | "zh" = "zh"
+): string {
+  if (locale === "en") {
+    return `Below is a list of personality clues extracted from multiple READMEs
+from the same developer.
+
+Your task is to merge and converge, not to analyze or explain.
+
+Strictly follow these rules:
+1. Output only JSON, no extra text
+2. Do not output analysis process, do not explain, do not give examples
+3. Merge semantically similar clues
+4. Remove one-time or unstable judgments
+5. Keep only personality traits that are most likely to be long-lasting
+
+The JSON format must be:
+
+{
+  "traits": [
+    "string",
+    "string",
+    "string"
+  ],
+  "overall": "string"
+}
+
+Constraints:
+- traits count must be 3 or 4
+- Each string uses plain, publicly shareable natural language
+- Do not use psychological terms
+- overall is a single overall impression, no more than 25 words
+
+[Personality Clues]
+
+${clues.join("\n")}
+`;
+  }
+
+  // 中文版本
   return `以下是同一位开发者从多个 README 中
 分别抽取出的性格线索列表。
 
@@ -75,7 +141,8 @@ JSON 格式必须且只能是：
 
 【性格线索】
 
-${clues.join("\n")}`;
+${clues.join("\n")}
+`;
 }
 
 /**
@@ -84,7 +151,7 @@ ${clues.join("\n")}`;
  */
 export function buildTechStackPrompt(
   userData: UserData,
-  extendedData: GitHubExtendedData
+  _extendedData: GitHubExtendedData
 ): string {
   // 降级逻辑：基于语言统计（后续将被新逻辑替换）
   const languageStats = userData.languageStats;
@@ -157,10 +224,24 @@ export function parsePersonalityCluesResponse(llmResponse: string): string[] {
 }
 
 /**
+ * 获取错误信息（支持双语）
+ */
+function getErrorMessages(locale: "en" | "zh" = "zh") {
+  return {
+    insufficientData:
+      locale === "en"
+        ? "Insufficient data, unable to analyze"
+        : "数据不足,无法分析",
+    analysisFailed: locale === "en" ? "Analysis failed" : "分析失败",
+  };
+}
+
+/**
  * 解析人格分析第二阶段响应（人格收敛）
  */
 export function parsePersonalityConvergenceResponse(
-  llmResponse: string
+  llmResponse: string,
+  locale: "en" | "zh" = "zh"
 ): PersonalityAnalysisResult {
   try {
     // 去除 markdown 代码块标记
@@ -203,9 +284,10 @@ export function parsePersonalityConvergenceResponse(
     };
   } catch (error) {
     console.error("Failed to parse personality convergence response:", error);
+    const errorMessages = getErrorMessages(locale);
     return {
       traits: [],
-      overall: "分析失败",
+      overall: errorMessages.analysisFailed,
     };
   }
 }
@@ -257,7 +339,8 @@ export const LLM_RESULT_PARSERS = {
 export async function analyzePersonality(
   userData: UserData,
   extendedData: GitHubExtendedData,
-  client: ILLMClient
+  client: ILLMClient,
+  locale: "en" | "zh" = "zh"
 ): Promise<{
   result: PersonalityAnalysisResult;
   metadata: {
@@ -268,20 +351,31 @@ export async function analyzePersonality(
   // 调试日志：检查输入数据
   console.log("[analyzePersonality] 输入数据检查:");
   console.log(`  - extendedData.readmes 存在: ${!!extendedData.readmes}`);
-  console.log(`  - extendedData.readmes 长度: ${extendedData.readmes?.length || 0}`);
-  console.log(`  - extendedData.popularRepositories 长度: ${extendedData.popularRepositories?.length || 0}`);
+  console.log(
+    `  - extendedData.readmes 长度: ${extendedData.readmes?.length || 0}`
+  );
+  console.log(
+    `  - extendedData.popularRepositories 长度: ${
+      extendedData.popularRepositories?.length || 0
+    }`
+  );
 
   // 提取 README
   const readmes = extractTopReadmes(extendedData);
 
-  console.log(`[analyzePersonality] 提取结果: ${readmes.length} 个有效的 README`);
+  console.log(
+    `[analyzePersonality] 提取结果: ${readmes.length} 个有效的 README`
+  );
 
   if (readmes.length === 0) {
-    console.warn("[analyzePersonality] ⚠️ 没有提取到有效的 README，返回'数据不足'");
+    console.warn(
+      "[analyzePersonality] ⚠️ 没有提取到有效的 README，返回'数据不足'"
+    );
+    const errorMessages = getErrorMessages(locale);
     return {
       result: {
         traits: [],
-        overall: "数据不足,无法分析",
+        overall: errorMessages.insufficientData,
       },
       metadata: {
         readmeCount: 0,
@@ -294,7 +388,7 @@ export async function analyzePersonality(
   // 并行处理所有 README，提高执行效率
   const cluePromises = readmes.map(async (readme) => {
     try {
-      const prompt = buildPersonalityAnalysisPrompt(readme);
+      const prompt = buildPersonalityAnalysisPrompt(readme, locale);
       const response = await client.chat({
         messages: [{ role: "user", content: prompt }],
         model: "anthropic/claude-3.5-sonnet",
@@ -319,10 +413,11 @@ export async function analyzePersonality(
 
   // 如果第一阶段没有提取到线索，返回默认结果
   if (clues.length === 0) {
+    const errorMessages = getErrorMessages(locale);
     return {
       result: {
         traits: [],
-        overall: "数据不足,无法分析",
+        overall: errorMessages.insufficientData,
       },
       metadata: {
         readmeCount: readmes.length,
@@ -333,7 +428,7 @@ export async function analyzePersonality(
 
   // 第二阶段：人格收敛（使用 GPT-4.1）
   try {
-    const convergencePrompt = buildPersonalityConvergencePrompt(clues);
+    const convergencePrompt = buildPersonalityConvergencePrompt(clues, locale);
     const convergenceResponse = await client.chat({
       messages: [{ role: "user", content: convergencePrompt }],
       model: "openai/gpt-4.1",
@@ -342,7 +437,8 @@ export async function analyzePersonality(
     });
 
     const result = parsePersonalityConvergenceResponse(
-      convergenceResponse.choices[0]?.message?.content || ""
+      convergenceResponse.choices[0]?.message?.content || "",
+      locale
     );
 
     return {
@@ -354,10 +450,11 @@ export async function analyzePersonality(
     };
   } catch (error) {
     console.error("Failed to converge personality traits:", error);
+    const errorMessages = getErrorMessages(locale);
     return {
       result: {
         traits: [],
-        overall: "分析失败",
+        overall: errorMessages.analysisFailed,
       },
       metadata: {
         readmeCount: readmes.length,

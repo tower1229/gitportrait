@@ -10,6 +10,7 @@
  */
 
 import { Hono } from "hono";
+import { eq } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { AnalysisService } from "../../services/ai-analysis";
@@ -17,10 +18,54 @@ import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-ser
 import { SubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, HttpStatus } from "../utils/response";
 import type { AnalysisPipelineInput } from "@/shared/types/ai/analysis";
+import { userSettings } from "@/services/db/schema";
 
 // =================================================================
 // Helper Functions
 // =================================================================
+
+/**
+ * Get user locale from user_settings table
+ */
+async function getUserLocale(
+  db: D1Database,
+  userId: string
+): Promise<"en" | "zh"> {
+  try {
+    const result = await db
+      .select({
+        locale: userSettings.locale,
+      })
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId))
+      .limit(1);
+
+    if (result.length > 0 && result[0].locale) {
+      const locale = result[0].locale;
+      // Validate locale is one of the supported values
+      if (locale === "en" || locale === "zh") {
+        console.log(
+          `[Analysis Route] Retrieved locale from user_settings for user ${userId}: ${locale}`
+        );
+        return locale;
+      } else {
+        console.warn(
+          `[Analysis Route] Invalid locale value "${locale}" for user ${userId}, using default locale: en`
+        );
+      }
+    } else {
+      console.warn(
+        `[Analysis Route] No user_settings record found for user ${userId}, using default locale: en`
+      );
+    }
+  } catch (error) {
+    console.error(
+      `[Analysis Route] Error getting locale for user ${userId}:`,
+      error
+    );
+  }
+  return "en"; // Default locale
+}
 
 /**
  * Check if user has active Pro subscription
@@ -103,10 +148,14 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     console.log("[Analysis Route] Creating AnalysisService...");
     const analysisService = new AnalysisService(c.env.DB, c.env);
 
+    // Get locale from user settings (not from request body)
+    const locale = await getUserLocale(c.env.DB, user.id);
+    console.log(`[Analysis Route] Using locale: ${locale} for user ${user.id}`);
+
     const input: AnalysisPipelineInput = {
       userData: body.userData,
       extendedData: body.extendedData,
-      locale: body.locale || "en",
+      locale,
     };
 
     console.log("[Analysis Route] Calling analysisService.trigger with waitUntil...");

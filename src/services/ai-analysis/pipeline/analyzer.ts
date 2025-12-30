@@ -274,8 +274,13 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
         try {
           // 特殊处理 personality_analysis（两阶段 LLM 调用）
           if (itemName === "personality_analysis") {
-            const { result, metadata: analysisMetadata } =
-              await analyzePersonality(userData, extendedData, this.client);
+            const locale = input.locale || "zh";
+            const { result, metadata: analysisMetadata } = await analyzePersonality(
+              userData,
+              extendedData,
+              this.client,
+              locale
+            );
 
             // 如果 README 数据不足，返回 insufficient_data
             if (analysisMetadata.readmeCount === 0) {

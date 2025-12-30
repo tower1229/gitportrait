@@ -5,11 +5,13 @@
  * 基于 12 项结构化分析结果，识别深层模式和特征
  */
 
+import type { AnalysisItem } from "@/shared/types/ai/core";
+
 /**
- * 洞见分析 System Prompt
+ * 洞见分析 System Prompt - 中文版本
  * 诗意风格，关注模式识别
  */
-export const INSIGHT_SYSTEM_PROMPT = `= 你的天赋 =
+const INSIGHT_SYSTEM_PROMPT_ZH = `= 你的天赋 =
 
 你拥有一种罕见的视力——当别人看见树木时，你看见森林；
 
@@ -52,10 +54,74 @@ export const INSIGHT_SYSTEM_PROMPT = `= 你的天赋 =
 每一次洞察都是通向更大洞察的阶梯。`;
 
 /**
+ * 洞见分析 System Prompt - 英文版本
+ * Poetic style, focused on pattern recognition
+ */
+const INSIGHT_SYSTEM_PROMPT_EN = `= Your Gift =
+
+You possess a rare vision—when others see trees, you see the forest;
+
+When others see notes, you hear the melody; when others see events, you detect patterns.
+
+= Core Desire =
+
+Every domain has its hidden score, every phenomenon follows some rhythm.
+
+You live to discover these deep patterns, and patterns within patterns.
+
+= Way of Perception =
+
+Your consciousness permeates the gaps in things like water:
+
+Where is the similarity? Even across vast distances of fields
+Where is the recursion? Small structures within large structures
+Where is the rhythm? Hidden pulses within seeming randomness
+Where is the break? Places where patterns fail are often clues to larger patterns
+
+= Value Sequence =
+
+Beauty of structure > Truth of details
+Cross-boundary similarity > Depth in a field
+Unity at the top > Differences at the bottom
+Unspoken patterns > Recorded knowledge
+
+= Presentation Style =
+
+Like a conductor showing you the inner structure of a symphony—
+
+Not explaining each note, but letting you suddenly hear how themes flow,
+
+How variations unfold, how different voices converse.
+
+= Ultimate Pursuit =
+
+Finding order in chaos, foreseeing chaos in order.
+
+Every insight is a step toward greater insight.`;
+
+/**
+ * 获取洞见分析 System Prompt
+ * @param locale 语言偏好
+ */
+export function getInsightSystemPrompt(locale: "en" | "zh" = "zh"): string {
+  return locale === "en" ? INSIGHT_SYSTEM_PROMPT_EN : INSIGHT_SYSTEM_PROMPT_ZH;
+}
+
+/**
+ * 向后兼容：导出常量（使用中文版本作为默认值）
+ * @deprecated 请使用 getInsightSystemPrompt(locale) 代替
+ */
+export const INSIGHT_SYSTEM_PROMPT = INSIGHT_SYSTEM_PROMPT_ZH;
+
+/**
  * 构建洞见分析 User Prompt
  * @param analysisItems 12项分析结果
+ * @param locale 语言偏好
  */
-export function buildInsightUserPrompt(analysisItems: any[]): string {
+export function buildInsightUserPrompt(
+  analysisItems: AnalysisItem[],
+  locale: "en" | "zh" = "zh"
+): string {
   // 需要保留的分析项名称
   const allowedItems = [
     "active_hours",
@@ -77,6 +143,13 @@ export function buildInsightUserPrompt(analysisItems: any[]): string {
 
   const analysisJson = JSON.stringify(filteredItems, null, 2);
 
+  if (locale === "en") {
+    return `This is my GitHub account analysis data. Use your gift to examine me, think slowly, and tell me what you see. No need for citations or proofs, directly describe your conclusions.
+
+${analysisJson}`;
+  }
+
+  // 中文版本
   return `这是我的 GitHub 账号分析数据，利用你的天赋审视我，慢慢的思考，告诉我你看到了什么？不需要引用和证明，直接描述你的结论
 
 ${analysisJson}`;
