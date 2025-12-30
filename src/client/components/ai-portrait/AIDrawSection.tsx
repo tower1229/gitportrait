@@ -8,7 +8,7 @@
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import toast from "react-hot-toast";
+import { Sparkles } from "lucide-react";
 import type { PortraitStatus, QuotaInfo } from "../../hooks/use-portrait";
 
 /**
@@ -119,25 +119,6 @@ export function AIDrawSection({
     }
   }, [currentPortraitId, onRetry, onGenerate]);
 
-  // Handle copy
-  const handleCopy = useCallback(async () => {
-    if (!currentImageUrl) return;
-    try {
-      await navigator.clipboard.writeText(currentImageUrl);
-      toast.success(t("aidraw.copied", "Copied to clipboard"));
-    } catch {
-      toast.error(t("aidraw.copyFailed", "Failed to copy"));
-    }
-  }, [currentImageUrl, t]);
-
-  // Handle download
-  const handleDownload = useCallback(() => {
-    if (!currentImageUrl) return;
-    const link = document.createElement("a");
-    link.href = currentImageUrl;
-    link.download = `gitportrait-${currentPortraitId || Date.now()}.png`;
-    link.click();
-  }, [currentImageUrl, currentPortraitId]);
 
   const canGenerate = quota?.canGenerate ?? false;
 
@@ -172,8 +153,6 @@ export function AIDrawSection({
           isActionLoading={isActionLoading}
           quota={quota}
           isPro={isPro}
-          onCopy={handleCopy}
-          onDownload={handleDownload}
           onRegenerate={handleRegenerate}
         />
       )}
@@ -355,8 +334,6 @@ function DoneState({
   isActionLoading,
   quota,
   isPro,
-  onCopy,
-  onDownload,
   onRegenerate,
 }: {
   currentImageUrl: string;
@@ -365,8 +342,6 @@ function DoneState({
   isActionLoading: boolean;
   quota: QuotaInfo | null;
   isPro?: boolean;
-  onCopy: () => void;
-  onDownload: () => void;
   onRegenerate: () => void;
 }) {
   const { t } = useTranslation();
@@ -386,24 +361,6 @@ function DoneState({
       {/* Action Buttons */}
       <div className="flex flex-wrap justify-center gap-2">
         <button
-          className="btn btn-sm btn-ghost"
-          onClick={onCopy}
-          title={t("aidraw.copy", "Copy")}
-        >
-          <CopyIcon />
-          {t("aidraw.copy", "Copy")}
-        </button>
-
-        <button
-          className="btn btn-sm btn-ghost"
-          onClick={onDownload}
-          title={t("aidraw.download", "Download")}
-        >
-          <DownloadIcon />
-          {t("aidraw.download", "Download")}
-        </button>
-
-        <button
           className="btn btn-sm btn-outline btn-primary"
           onClick={onRegenerate}
           disabled={!canGenerate || isActionLoading}
@@ -420,6 +377,15 @@ function DoneState({
             </>
           )}
         </button>
+
+        <Link
+          to="/git-card?template=ai-portrait"
+          className="btn btn-sm btn-primary relative overflow-hidden transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-primary/50 active:scale-95 group"
+        >
+          <Sparkles className="w-4 h-4 animate-sparkle-rotate group-hover:animate-[sparkle-rotate_1s_ease-in-out_infinite]" />
+          <span className="relative z-10">{t("aidraw.goToCard", "去生成卡片")}</span>
+          <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer-slide"></span>
+        </Link>
       </div>
 
       <QuotaDisplay quota={quota} isPro={isPro} />
@@ -609,43 +575,6 @@ function LockIcon() {
   );
 }
 
-function CopyIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      className="h-4 w-4"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={2}
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-      />
-    </svg>
-  );
-}
-
-function DownloadIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      className="h-4 w-4"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={2}
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-      />
-    </svg>
-  );
-}
 
 export default AIDrawSection;
 
