@@ -258,6 +258,8 @@ yarn build:worker  # Worker bundle only
 
 ## Related Documentation
 
-- [State Management Guide](../implementation/state-management.md)
-- [Coding Standards](../guides/coding-standards.md)
-- [Development Guide](../guides/development.md)
+- [Backend Architecture](./backend.md) - Backend API architecture
+- [Data Flow](./data-flow.md) - Data flow diagrams and patterns
+- [State Management Guide](../implementation/state-management.md) - Zustand and SWR usage
+- [Coding Standards](../guides/coding-standards.md) - Development conventions
+- [Development Guide](../guides/development.md) - Local development setup

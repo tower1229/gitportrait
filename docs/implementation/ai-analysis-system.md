@@ -6,6 +6,8 @@
 | Date    | 2025-01-15            |
 | Status  | 拆分后独立模块        |
 
+> **相关文档：** [Backend Architecture](../architecture/backend.md) | [Database Schema](../architecture/database-schema.md) | [API Reference](../api/api-reference.md#ai-analysis)
+
 ---
 
 ## 1. 系统概述

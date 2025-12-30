@@ -25,6 +25,8 @@ interface PortraitSectionProps {
   onRetryImage?: (portraitId: string) => Promise<void>;
   currentPortraitId?: string | null;
   isPro?: boolean;
+  /** 是否有可用的 AI analysis 结果 */
+  hasAnalysisResult?: boolean;
 }
 
 /**
@@ -42,6 +44,7 @@ export function PortraitSection({
   onRetryImage,
   currentPortraitId,
   isPro,
+  hasAnalysisResult = false,
 }: PortraitSectionProps) {
   const { t } = useTranslation();
 
@@ -65,6 +68,7 @@ export function PortraitSection({
           onRegenerate={onRegenerateImage}
           onRetry={onRetryImage}
           currentPortraitId={currentPortraitId}
+          hasAnalysisResult={hasAnalysisResult}
         />
       </div>
     </div>

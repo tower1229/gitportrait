@@ -196,6 +196,9 @@ export default function GitInsightsPage() {
   // Determine if Analysis is ready for image generation
   const isAnalysisReady = aiAnalysis.status?.status === "done" && !!aiAnalysis.result?.finalText;
 
+  // Check if AI analysis result is available
+  const hasAnalysisResult = aiAnalysis.status?.status === "done" && !!aiAnalysis.status?.analysisId;
+
   return (
     <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
       <Navbar />
@@ -233,6 +236,7 @@ export default function GitInsightsPage() {
               onRetryImage={handleRetryImage}
               currentPortraitId={portrait.currentPortraitId}
               isPro={isPro}
+              hasAnalysisResult={hasAnalysisResult}
             />
           </div>
 

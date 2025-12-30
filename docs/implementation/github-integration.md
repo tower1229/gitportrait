@@ -2,6 +2,8 @@
 
 GitPortrait integrates with the GitHub API to fetch user profile data, repositories, and contribution statistics.
 
+> **相关文档：** [Data Flow](../architecture/data-flow.md) | [Backend Architecture](../architecture/backend.md) | [Database Schema](../architecture/database-schema.md)
+
 ## Overview
 
 ```

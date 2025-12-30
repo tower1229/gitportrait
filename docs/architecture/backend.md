@@ -88,7 +88,9 @@ export default {
 
 ## Authentication
 
-Better Auth handles GitHub OAuth and session management:
+Better Auth handles GitHub OAuth and session management. For complete configuration details, see [Auth System Implementation](../implementation/auth-system.md).
+
+**Quick Overview:**
 
 ```typescript
 // src/auth/index.ts
@@ -99,9 +101,9 @@ export function createAuth(env: Bindings) {
   const db = drizzle(env.DB, { schema });
 
   return betterAuth({
-    database: drizzleAdapter(db, {
-      provider: "sqlite",
-    }),
+    database: drizzleAdapter(db, { provider: "sqlite" }),
+    basePath: "/api/auth",
+    baseURL: env.APP_URL,
     socialProviders: {
       github: {
         clientId: env.GITHUB_ID,
@@ -109,17 +111,12 @@ export function createAuth(env: Bindings) {
         scope: ["read:user", "user:email"],
       },
     },
-    session: {
-      expiresIn: 60 * 60 * 24 * 30, // 30 days
-      updateAge: 60 * 60 * 24, // 1 day
-      cookieCache: {
-        enabled: true,
-        maxAge: 60 * 5, // 5 minutes
-      },
-    },
+    // ... session configuration, hooks, etc.
   });
 }
 ```
+
+**See also:** [Auth System Implementation](../implementation/auth-system.md) for complete setup, client usage, and troubleshooting.
 
 ## API Route Pattern
 
@@ -331,6 +328,9 @@ yarn deploy        # Deploy to Cloudflare Workers
 
 ## Related Documentation
 
-- [API Reference](../api/api-reference.md)
-- [GitHub Integration](../implementation/github-integration.md)
-- [Authentication System](../implementation/auth-system.md)
+- [Frontend Architecture](./frontend.md) - React SPA architecture
+- [Data Flow](./data-flow.md) - Data flow patterns
+- [Database Schema](./database-schema.md) - Complete database schema reference
+- [API Reference](../api/api-reference.md) - API endpoints documentation
+- [Authentication System](../implementation/auth-system.md) - Better Auth implementation
+- [GitHub Integration](../implementation/github-integration.md) - GitHub API integration

@@ -6,6 +6,8 @@
 | Date    | 2025-01-27     |
 | Status  | 拆分后独立模块 |
 
+> **相关文档：** [Backend Architecture](../architecture/backend.md) | [Database Schema](../architecture/database-schema.md) | [API Reference](../api/api-reference.md#ai-portrait-prd-06)
+
 **v3.4 更新（2025-01-27）**：
 
 - **超时检测与重试机制优化**：实现多层面超时检测、状态恢复机制和用户友好的重试流程

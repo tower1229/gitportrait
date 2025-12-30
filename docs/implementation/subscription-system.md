@@ -2,6 +2,8 @@
 
 会员付费系统的完整设计文档，包含架构、数据流、配置方式和常见问题。
 
+> **相关文档：** [Backend Architecture](../architecture/backend.md) | [Database Schema](../architecture/database-schema.md) | [API Reference](../api/api-reference.md#subscription)
+
 ## 系统架构
 
 ### 组件概览

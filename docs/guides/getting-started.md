@@ -31,7 +31,7 @@ Create a `.dev.vars` file in the project root:
 cp .env.example .dev.vars
 ```
 
-Edit `.dev.vars` with your credentials:
+Edit `.dev.vars` with your credentials. **Required variables:**
 
 ```bash
 # Application URL (must match GitHub OAuth callback)
@@ -47,10 +47,11 @@ GITHUB_SECRET=your-github-oauth-app-secret
 # GitHub Personal Access Token (for API access)
 GITHUB_TOKENS=ghp_your_personal_access_token
 
-# Stripe (optional, for subscription features)
-STRIPE_SECRET_KEY=sk_test_your_stripe_secret_key
-STRIPE_WEBHOOK_SECRET=whsec_your_webhook_secret
+# R2 Public URL
+R2_PUBLIC_URL=https://pub-xxx.r2.dev
 ```
+
+**For complete environment variable documentation including optional variables, see [Environment Variables Guide](./environment-variables.md).**
 
 ### 3. Create GitHub OAuth App
 

@@ -5,7 +5,7 @@
  * AI生图功能独立化改造：从 PortraitSection 中分离出来
  */
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Sparkles } from "lucide-react";
@@ -37,6 +37,8 @@ interface AIDrawSectionProps {
   onRetry?: (portraitId: string) => Promise<void>;
   /** 当前 Portrait ID */
   currentPortraitId?: string | null;
+  /** 是否有可用的 AI analysis 结果 */
+  hasAnalysisResult?: boolean;
 }
 
 /**
@@ -54,6 +56,7 @@ export function AIDrawSection({
   onRegenerate,
   onRetry,
   currentPortraitId,
+  hasAnalysisResult = false,
 }: AIDrawSectionProps) {
   const { t } = useTranslation();
   const [isActionLoading, setIsActionLoading] = useState(false);
@@ -149,11 +152,13 @@ export function AIDrawSection({
         <DoneState
           currentImageUrl={currentImageUrl}
           currentPortraitId={currentPortraitId}
+          currentStatus={currentStatus}
           canGenerate={canGenerate}
           isActionLoading={isActionLoading}
           quota={quota}
           isPro={isPro}
           onRegenerate={handleRegenerate}
+          hasAnalysisResult={hasAnalysisResult}
         />
       )}
 
@@ -329,22 +334,76 @@ function FailedState({
  */
 function DoneState({
   currentImageUrl,
-  currentPortraitId: _currentPortraitId,
+  currentPortraitId,
+  currentStatus,
   canGenerate,
   isActionLoading,
   quota,
   isPro,
   onRegenerate,
+  hasAnalysisResult,
 }: {
   currentImageUrl: string;
   currentPortraitId?: string | null;
+  currentStatus: PortraitStatus | null;
   canGenerate: boolean;
   isActionLoading: boolean;
   quota: QuotaInfo | null;
   isPro?: boolean;
   onRegenerate: () => void;
+  hasAnalysisResult: boolean;
 }) {
   const { t } = useTranslation();
+  const [showTooltip, setShowTooltip] = useState(false);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLDivElement>(null);
+
+  // 检查是否有可用的 AI portrait 结果（与 GitCard.tsx 的检查逻辑一致）
+  const hasPortraitResult = !!currentPortraitId && currentStatus === "done";
+
+  // 检查是否可以跳转（需要同时有 analysis 和 portrait 结果）
+  const canGoToCard = hasAnalysisResult && hasPortraitResult;
+
+  // 生成 tooltip 提示文本
+  const getTooltipText = () => {
+    if (!hasAnalysisResult && !hasPortraitResult) {
+      return t("aidraw.goToCardTooltip.missingBoth", "请先生成 AI 分析和 AI 画像");
+    }
+    if (!hasAnalysisResult) {
+      return t("aidraw.goToCardTooltip.missingAnalysis", "请先生成 AI 分析");
+    }
+    if (!hasPortraitResult) {
+      return t("aidraw.goToCardTooltip.missingPortrait", "请先生成 AI 画像");
+    }
+    return "";
+  };
+
+  // 点击外部关闭 tooltip（移动端）
+  useEffect(() => {
+    if (!showTooltip) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        tooltipRef.current &&
+        !tooltipRef.current.contains(event.target as Node) &&
+        buttonRef.current &&
+        !buttonRef.current.contains(event.target as Node)
+      ) {
+        setShowTooltip(false);
+      }
+    };
+
+    const timeoutId = setTimeout(() => {
+      document.addEventListener("mousedown", handleClickOutside);
+    }, 0);
+
+    return () => {
+      clearTimeout(timeoutId);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [showTooltip]);
+
+  const tooltipText = getTooltipText();
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -378,14 +437,46 @@ function DoneState({
           )}
         </button>
 
-        <Link
-          to="/git-card?template=ai-portrait"
-          className="btn btn-sm btn-primary relative overflow-hidden transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-primary/50 active:scale-95 group"
+        <div
+          ref={buttonRef}
+          className="relative inline-flex"
+          onMouseEnter={() => !canGoToCard && setShowTooltip(true)}
+          onMouseLeave={() => setShowTooltip(false)}
+          onClick={() => !canGoToCard && setShowTooltip(!showTooltip)}
         >
-          <Sparkles className="w-4 h-4 animate-sparkle-rotate group-hover:animate-[sparkle-rotate_1s_ease-in-out_infinite]" />
-          <span className="relative z-10">{t("aidraw.goToCard", "去生成卡片")}</span>
-          <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer-slide"></span>
-        </Link>
+          {canGoToCard ? (
+            <Link
+              to="/git-card?template=ai-portrait"
+              className="btn btn-sm btn-primary relative overflow-hidden transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-primary/50 active:scale-95 group"
+            >
+              <Sparkles className="w-4 h-4 animate-sparkle-rotate group-hover:animate-[sparkle-rotate_1s_ease-in-out_infinite]" />
+              <span className="relative z-10">{t("aidraw.goToCard", "去生成卡片")}</span>
+              <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer-slide"></span>
+            </Link>
+          ) : (
+            <button
+              className="btn btn-sm btn-primary relative overflow-hidden opacity-60 cursor-not-allowed"
+              disabled
+            >
+              <Sparkles className="w-4 h-4" />
+              <span className="relative z-10">{t("aidraw.goToCard", "去生成卡片")}</span>
+            </button>
+          )}
+
+          {/* Tooltip */}
+          {showTooltip && tooltipText && (
+            <div
+              ref={tooltipRef}
+              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 w-max max-w-xs"
+              onMouseEnter={() => setShowTooltip(true)}
+              onMouseLeave={() => setShowTooltip(false)}
+            >
+              <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-3 text-sm">
+                <div className="text-base-content">{tooltipText}</div>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       <QuotaDisplay quota={quota} isPro={isPro} />

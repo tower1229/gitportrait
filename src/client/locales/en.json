@@ -384,6 +384,12 @@
     "failed": {
       "title": "Generation Failed",
       "description": "Something went wrong. Please try again."
+    },
+    "goToCard": "Generate Card",
+    "goToCardTooltip": {
+      "missingBoth": "Please generate AI Analysis and AI Portrait first",
+      "missingAnalysis": "Please generate AI Analysis first",
+      "missingPortrait": "Please generate AI Portrait first"
     }
   },
   "portrait": {

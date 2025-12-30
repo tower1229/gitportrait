@@ -1,6 +1,8 @@
 # State Management
 
-GitPortrait uses a dual-layer state management approach:
+GitPortrait uses a dual-layer state management approach.
+
+> **相关文档：** [Frontend Architecture](../architecture/frontend.md) | [Coding Standards](../guides/coding-standards.md)
 
 - **Zustand** for client-only state (UI preferences, temporary data)
 - **SWR** for server state (data fetched from APIs)

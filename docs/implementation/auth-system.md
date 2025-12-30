@@ -400,6 +400,8 @@ if (status.updateStatus === 'updating') {
 
 ## Related Documentation
 
-- [Backend Architecture](../architecture/backend.md)
-- [GitHub Integration](./github-integration.md)
-- [API Reference](../api/api-reference.md)
+- [Backend Architecture](../architecture/backend.md) - Backend API architecture
+- [Data Flow](../architecture/data-flow.md) - Authentication flow diagram
+- [Database Schema](../architecture/database-schema.md) - Better Auth tables (session, account, verification)
+- [GitHub Integration](./github-integration.md) - GitHub OAuth integration
+- [API Reference](../api/api-reference.md) - Authentication endpoints
