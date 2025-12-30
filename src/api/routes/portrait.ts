@@ -53,7 +53,7 @@ async function checkProStatus(
 }
 
 /**
- * Check timeout for generating_image status and add timeout detection fields to response
+ * Check timeout for generating_image and uploading status and add timeout detection fields to response
  * @param portrait - Portrait record with imageGenerationStartedAt field
  * @param db - Database instance
  * @returns Timeout detection fields and updated portrait if timeout occurred
@@ -74,9 +74,10 @@ async function checkImageGenerationTimeout(
 }> {
   const WAITUNTIL_TIMEOUT_MS = 30 * 1000; // 30 seconds - waitUntil maximum delay time
 
-  // Only check timeout for generating_image status
+  // Check timeout for generating_image and uploading status
   if (
-    portrait.status !== "generating_image" ||
+    (portrait.status !== "generating_image" &&
+      portrait.status !== "uploading") ||
     !portrait.imageGenerationStartedAt
   ) {
     return {
@@ -91,10 +92,12 @@ async function checkImageGenerationTimeout(
 
   // If timeout, automatically mark as failed
   if (isTimeout) {
-    const errorMessage = `Image generation timeout (waitUntil exceeded ${WAITUNTIL_TIMEOUT_MS}ms)`;
+    const statusLabel =
+      portrait.status === "uploading" ? "upload" : "image generation";
+    const errorMessage = `${statusLabel} timeout (waitUntil exceeded ${WAITUNTIL_TIMEOUT_MS}ms)`;
     console.log(
-      `[Portrait API] Detected image generation timeout for portrait ${portrait.id}, ` +
-        `elapsed: ${elapsed}ms, marking as failed`
+      `[Portrait API] Detected ${statusLabel} timeout for portrait ${portrait.id}, ` +
+        `status: ${portrait.status}, elapsed: ${elapsed}ms, marking as failed`
     );
 
     await db
@@ -320,7 +323,7 @@ portrait.get("/status", authMiddleware, async (c) => {
 
     let portrait = inProgressPortraits[0];
 
-    // Check image generation timeout for generating_image status
+    // Check image generation timeout for generating_image and uploading status
     let timeoutInfo:
       | {
           startedAt?: number;
@@ -463,7 +466,7 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
 
     const portrait = result[0];
 
-    // Check image generation timeout for generating_image status
+    // Check image generation timeout for generating_image and uploading status
     const timeoutInfo = await checkImageGenerationTimeout(portrait, db);
     if (timeoutInfo.portrait) {
       // Cast to PortraitStatus to match type requirements
