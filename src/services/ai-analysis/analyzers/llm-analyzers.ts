@@ -273,14 +273,10 @@ export function parsePersonalityConvergenceResponse(
       );
     }
 
-    let overall = parsed.overall;
-    if (overall.length > 25) {
-      overall = overall.substring(0, 25) + "...";
-    }
-
+    // 直接使用 LLM 输出的 overall，不进行截断
     return {
       traits: traits.slice(0, 4), // 最多 4 条
-      overall,
+      overall: parsed.overall,
     };
   } catch (error) {
     console.error("Failed to parse personality convergence response:", error);
