@@ -7,6 +7,7 @@
 
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import type { PortraitStatus, QuotaInfo } from "../../hooks/use-portrait";
 
@@ -490,12 +491,39 @@ function QuotaDisplay({
   }
 
   return (
-    <div className="text-xs text-base-content/60 text-center">
-      {quota.displayText}
+    <div className="text-xs text-base-content/60 text-center flex items-center justify-center gap-1.5">
+      <span className="text-base-content/50">
+        {t("aidraw.quota", "Quota")}:
+      </span>
+      <span>
+        {isPro ? (
+          <>
+            <span className="text-primary font-medium">
+              {quota.monthlyRemaining}
+            </span>
+            <span className="text-base-content/40">/mo</span>
+            {quota.lifetimeRemaining > 0 && (
+              <>
+                <span className="text-base-content/30"> + </span>
+                <span className="text-success font-medium">
+                  {quota.lifetimeRemaining}
+                </span>
+              </>
+            )}
+          </>
+        ) : (
+          <span className="text-primary font-medium">
+            {quota.lifetimeRemaining}
+          </span>
+        )}
+      </span>
       {quota.showUpgrade && !isPro && (
-        <a href="/subscription" className="ml-1 link link-primary font-medium">
+        <Link
+          to="/subscription"
+          className="text-primary hover:underline ml-1"
+        >
           {t("aidraw.upgrade", "Upgrade")}
-        </a>
+        </Link>
       )}
     </div>
   );

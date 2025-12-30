@@ -353,7 +353,7 @@
     "title": "AI 画像",
     "generateImage": "生成图片",
     "generating": "生成中...",
-    "regenerate": "重新生成",
+    "regenerate": "重新绘制",
     "regenerating": "正在重新生成...",
     "retry": "重试",
     "retrying": "正在重试...",
@@ -365,6 +365,7 @@
     "copied": "已复制到剪贴板",
     "copyFailed": "复制失败",
     "upgrade": "升级",
+    "quota": "配额",
     "quotaExceeded": "配额已用完",
     "notReady": "请先完成 AI 简报才能生成图片",
     "pleaseWait": "这可能需要最多 30 秒",
@@ -476,7 +477,7 @@
     "generating": "生成中...",
     "generate": "生成分析",
     "regenerating": "正在重新生成...",
-    "regenerateAnalysis": "重新生成分析",
+    "regenerateAnalysis": "重新分析",
     "dataVersion": "分析基于",
     "outdated": "已过期",
     "tabEmpty": "此标签页暂无数据",
@@ -486,6 +487,7 @@
       "gaze": "凝视分析",
       "summary": "AI 简报"
     },
+    "quota": "配额",
     "quotaExhaustedTooltip": "免费分析配额已用尽。升级到 Pro 获取更多！"
   },
   "pvAnalysis": {

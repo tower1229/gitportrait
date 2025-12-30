@@ -353,7 +353,7 @@
     "title": "AI Portrait",
     "generateImage": "Generate Image",
     "generating": "Generating...",
-    "regenerate": "Regenerate",
+    "regenerate": "Repaint",
     "regenerating": "Regenerating...",
     "retry": "Retry",
     "retrying": "Retrying...",
@@ -365,6 +365,7 @@
     "copied": "Copied to clipboard",
     "copyFailed": "Failed to copy",
     "upgrade": "Upgrade",
+    "quota": "Quota",
     "quotaExceeded": "Quota Exceeded",
     "notReady": "Complete AI Brief first to generate images",
     "pleaseWait": "This may take up to 30 seconds",
@@ -396,7 +397,7 @@
     "quotaExhaustedTooltip": "Free analysis quota exhausted. Upgrade to Pro for more!",
     "regenerate": "Regenerate Portrait",
     "regenerating": "Regenerating...",
-    "regenerateAnalysis": "Regenerate Analysis",
+    "regenerateAnalysis": "Reanalyze",
     "analysisBasedOn": "Analysis based on:",
     "newVersionAvailable": "New data version available",
     "currentDataVersion": "Current GitHub data version:",
@@ -476,7 +477,7 @@
     "generating": "Generating...",
     "generate": "Generate Analysis",
     "regenerating": "Regenerating...",
-    "regenerateAnalysis": "Regenerate Analysis",
+    "regenerateAnalysis": "Reanalyze",
     "dataVersion": "Analysis based on",
     "outdated": "Outdated",
     "tabEmpty": "No data available for this tab",
@@ -486,6 +487,7 @@
       "gaze": "Gaze Analysis",
       "summary": "AI Sloan"
     },
+    "quota": "Quota",
     "quotaExhaustedTooltip": "Free analysis quota exhausted. Upgrade to Pro for more!"
   },
   "pvAnalysis": {
