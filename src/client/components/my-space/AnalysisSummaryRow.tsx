@@ -30,8 +30,7 @@ export function AnalysisSummaryRow({
   quotaLoading,
   analyses,
 }: AnalysisSummaryRowProps) {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language?.startsWith("zh");
+  const { t } = useTranslation();
 
   // Calculate in-progress count from analyses
   const inProgressCount = analyses.filter(
@@ -43,7 +42,7 @@ export function AnalysisSummaryRow({
       {/* Quota Info */}
       <div className="flex items-center gap-1.5">
         <span className="text-base-content/50">
-          {isZh ? "配额" : "Quota"}:
+          {t("analysis.mySpace.quota")}:
         </span>
         {quotaLoading ? (
           <span className="text-base-content/30">...</span>
@@ -72,7 +71,7 @@ export function AnalysisSummaryRow({
             to="/subscription"
             className="text-xs text-primary hover:underline ml-1"
           >
-            {isZh ? "升级" : "Upgrade"}
+            {t("analysis.mySpace.upgrade")}
           </Link>
         )}
       </div>
@@ -83,7 +82,7 @@ export function AnalysisSummaryRow({
       {/* In Progress */}
       <div className="flex items-center gap-1.5">
         <span className="text-base-content/50">
-          {isZh ? "进行中" : "Running"}:
+          {t("analysis.mySpace.running")}:
         </span>
         <span className={inProgressCount > 0 ? "text-info font-medium" : "text-base-content/30"}>
           {inProgressCount}

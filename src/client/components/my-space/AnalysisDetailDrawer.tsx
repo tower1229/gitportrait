@@ -28,8 +28,7 @@ import { apiGet } from "../../lib/api-client";
 import type { AnalysisDetailResponse, AnalysisResult } from "@/shared/types/ai/analysis";
 
 export function AnalysisDetailDrawer() {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language?.startsWith("zh");
+  const { t } = useTranslation();
 
   const {
     isDrawerOpen,
@@ -53,7 +52,7 @@ export function AnalysisDetailDrawer() {
         })
         .catch((error) => {
           console.error("[AnalysisDetailDrawer] Fetch detail failed:", error);
-          toast.error(isZh ? "加载详情失败" : "Failed to load details");
+          toast.error(t("analysis.detail.loadFailed"));
           setIsLoadingDetail(false);
         });
     }
@@ -62,9 +61,9 @@ export function AnalysisDetailDrawer() {
   const handleCopyText = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      toast.success(isZh ? "已复制" : "Copied");
+      toast.success(t("analysis.detail.copied"));
     } catch {
-      toast.error(isZh ? "复制失败" : "Failed to copy");
+      toast.error(t("analysis.detail.copyFailed"));
     }
   };
 
@@ -86,7 +85,7 @@ export function AnalysisDetailDrawer() {
           {/* Header */}
           <div className="sticky top-0 bg-base-100 z-10 p-4 border-b border-base-300 flex items-center justify-between">
             <h3 className="text-lg font-semibold">
-              {isZh ? "分析详情" : "Analysis Details"}
+              {t("analysis.detail.title")}
             </h3>
             <button onClick={closeDrawer} className="btn btn-ghost btn-sm btn-circle">
               <X className="w-5 h-5" />
@@ -102,25 +101,24 @@ export function AnalysisDetailDrawer() {
             ) : detailData ? (
               <>
                 {/* Overview Section */}
-                <OverviewSection data={detailData} isZh={isZh} />
+                <OverviewSection data={detailData} />
 
                 {/* Analysis Result Section */}
                 {detailData.result && (
                   <AnalysisResultSection
                     result={detailData.result}
                     onCopy={handleCopyText}
-                    isZh={isZh}
                   />
                 )}
 
                 {/* Error Section */}
                 {detailData.error && (
-                  <ErrorSection error={detailData.error} isZh={isZh} />
+                  <ErrorSection error={detailData.error} />
                 )}
               </>
             ) : (
               <div className="text-center py-12 text-base-content/50">
-                {isZh ? "无法加载详情" : "Failed to load details"}
+                {t("analysis.detail.loadFailed")}
               </div>
             )}
           </div>
@@ -136,16 +134,18 @@ export function AnalysisDetailDrawer() {
 
 interface OverviewSectionProps {
   data: AnalysisDetailResponse;
-  isZh?: boolean;
 }
 
-function OverviewSection({ data, isZh }: OverviewSectionProps) {
+function OverviewSection({ data }: OverviewSectionProps) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language === "zh" ? "zh-CN" : "en-US";
+
   const getStatusBadge = () => {
     if (data.status === "generating" || data.status === "analyzer" || data.status === "insight" || data.status === "gaze" || data.status === "writer") {
       return (
         <span className="badge badge-info badge-sm gap-1">
           <Loader2 className="w-3 h-3 animate-spin" />
-          {isZh ? "进行中" : "In Progress"}
+          {t("analysis.detail.inProgress")}
         </span>
       );
     }
@@ -153,14 +153,14 @@ function OverviewSection({ data, isZh }: OverviewSectionProps) {
       return (
         <span className="badge badge-error badge-sm gap-1">
           <AlertTriangle className="w-3 h-3" />
-          {isZh ? "失败" : "Failed"}
+          {t("analysis.detail.failed")}
         </span>
       );
     }
     return (
       <span className="badge badge-success badge-sm gap-1">
         <Check className="w-3 h-3" />
-        {isZh ? "完成" : "Done"}
+        {t("analysis.detail.done")}
       </span>
     );
   };
@@ -169,42 +169,42 @@ function OverviewSection({ data, isZh }: OverviewSectionProps) {
     <div className="bg-base-200 rounded-lg p-4 space-y-3">
       <h4 className="font-medium flex items-center gap-2">
         <Tag className="w-4 h-4" />
-        {isZh ? "概览" : "Overview"}
+        {t("analysis.detail.overview")}
       </h4>
 
       <div className="grid grid-cols-2 gap-2 text-sm">
         <div className="flex items-center gap-2 text-base-content/60">
           <Calendar className="w-3 h-3" />
-          {isZh ? "创建时间" : "Created"}
+          {t("analysis.detail.created")}
         </div>
-        <div>{new Date(data.createdAt).toLocaleString(isZh ? "zh-CN" : "en-US")}</div>
+        <div>{new Date(data.createdAt).toLocaleString(locale)}</div>
 
         <div className="flex items-center gap-2 text-base-content/60">
           <Clock className="w-3 h-3" />
-          {isZh ? "更新时间" : "Updated"}
+          {t("analysis.detail.updated")}
         </div>
-        <div>{new Date(data.updatedAt).toLocaleString(isZh ? "zh-CN" : "en-US")}</div>
+        <div>{new Date(data.updatedAt).toLocaleString(locale)}</div>
 
-        <div className="text-base-content/60">{isZh ? "状态" : "Status"}</div>
+        <div className="text-base-content/60">{t("analysis.detail.status")}</div>
         <div>{getStatusBadge()}</div>
 
         {data.result?.pipelineVersion && data.result.pipelineVersion !== "unknown" && (
           <>
-            <div className="text-base-content/60">{isZh ? "流水线版本" : "Pipeline Version"}</div>
+            <div className="text-base-content/60">{t("analysis.detail.pipelineVersion")}</div>
             <div className="font-mono text-xs">{data.result.pipelineVersion}</div>
           </>
         )}
 
         {data.result?.analysisDataVersion && (
           <>
-            <div className="text-base-content/60">{isZh ? "数据版本" : "Data Version"}</div>
+            <div className="text-base-content/60">{t("analysis.detail.dataVersion")}</div>
             <div className="font-mono text-xs">{data.result.analysisDataVersion}</div>
           </>
         )}
 
         {data.result?.processingTime !== undefined && data.result.processingTime > 0 && (
           <>
-            <div className="text-base-content/60">{isZh ? "处理时间" : "Processing Time"}</div>
+            <div className="text-base-content/60">{t("analysis.detail.processingTime")}</div>
             <div className="text-xs">{(data.result.processingTime / 1000).toFixed(1)}s</div>
           </>
         )}
@@ -216,15 +216,16 @@ function OverviewSection({ data, isZh }: OverviewSectionProps) {
 interface AnalysisResultSectionProps {
   result: AnalysisResult;
   onCopy: (text: string) => void;
-  isZh?: boolean;
 }
 
-function AnalysisResultSection({ result, onCopy, isZh }: AnalysisResultSectionProps) {
+function AnalysisResultSection({ result, onCopy }: AnalysisResultSectionProps) {
+  const { t } = useTranslation();
+
   return (
     <div className="bg-base-200 rounded-lg p-4 space-y-3">
       <h4 className="font-medium flex items-center gap-2">
         <Brain className="w-4 h-4" />
-        {isZh ? "分析结果" : "Analysis Result"}
+        {t("analysis.detail.result")}
       </h4>
 
       {/* Final Text */}
@@ -232,7 +233,7 @@ function AnalysisResultSection({ result, onCopy, isZh }: AnalysisResultSectionPr
         <div className="space-y-1">
           <div className="flex items-center justify-between">
             <span className="text-sm text-base-content/60">
-              {isZh ? "最终文案" : "Final Text"}
+              {t("analysis.detail.finalText")}
             </span>
             <button
               onClick={() => onCopy(result.finalText)}
@@ -251,7 +252,7 @@ function AnalysisResultSection({ result, onCopy, isZh }: AnalysisResultSectionPr
       {result.writerText && result.writerText !== result.finalText && (
         <details className="collapse collapse-arrow bg-base-300 rounded-lg">
           <summary className="collapse-title text-sm font-medium min-h-0 py-2">
-            {isZh ? "Writer 原始文案" : "Writer Original Text"}
+            {t("analysis.detail.writerOriginal")}
           </summary>
           <div className="collapse-content">
             <div className="text-sm whitespace-pre-wrap">{result.writerText}</div>
@@ -263,7 +264,7 @@ function AnalysisResultSection({ result, onCopy, isZh }: AnalysisResultSectionPr
       {result.insightText && (
         <details className="collapse collapse-arrow bg-base-300 rounded-lg">
           <summary className="collapse-title text-sm font-medium min-h-0 py-2">
-            {isZh ? "洞见分析" : "Insight Analysis"}
+            {t("analysis.detail.insightAnalysis")}
           </summary>
           <div className="collapse-content">
             <div className="text-sm whitespace-pre-wrap">{result.insightText}</div>
@@ -275,7 +276,7 @@ function AnalysisResultSection({ result, onCopy, isZh }: AnalysisResultSectionPr
       {result.portraitText && (
         <details className="collapse collapse-arrow bg-base-300 rounded-lg">
           <summary className="collapse-title text-sm font-medium min-h-0 py-2">
-            {isZh ? "凝视画像" : "Portrait Text"}
+            {t("analysis.detail.portraitText")}
           </summary>
           <div className="collapse-content">
             <div className="text-sm whitespace-pre-wrap">{result.portraitText}</div>
@@ -287,7 +288,7 @@ function AnalysisResultSection({ result, onCopy, isZh }: AnalysisResultSectionPr
       {result.analyzerOutput && (
         <details className="collapse collapse-arrow bg-base-300 rounded-lg">
           <summary className="collapse-title text-sm font-medium min-h-0 py-2">
-            {isZh ? "12项分析" : "Analyzer Output"}
+            {t("analysis.detail.analyzerOutput")}
           </summary>
           <div className="collapse-content">
             <pre className="text-xs overflow-x-auto">
@@ -306,15 +307,16 @@ function AnalysisResultSection({ result, onCopy, isZh }: AnalysisResultSectionPr
 
 interface ErrorSectionProps {
   error: string;
-  isZh?: boolean;
 }
 
-function ErrorSection({ error, isZh }: ErrorSectionProps) {
+function ErrorSection({ error }: ErrorSectionProps) {
+  const { t } = useTranslation();
+
   return (
     <div className="bg-error/10 border border-error/20 rounded-lg p-4">
       <h4 className="font-medium flex items-center gap-2 text-error mb-2">
         <AlertTriangle className="w-4 h-4" />
-        {isZh ? "错误信息" : "Error"}
+        {t("analysis.detail.error")}
       </h4>
       <p className="text-sm text-error/80">{error}</p>
     </div>

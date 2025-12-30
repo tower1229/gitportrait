@@ -46,31 +46,31 @@ interface PortraitManagerProps {
 /**
  * Get image status display (only image generation status, no analysis)
  */
-function getImageStatusDisplay(status: string, isZh?: boolean) {
+function getImageStatusDisplay(status: string, t: (key: string) => string) {
   switch (status) {
     case "generating":
       return {
         icon: <Loader2 className="w-3 h-3 animate-spin" />,
-        text: isZh ? "生成中" : "Generating",
+        text: t("portrait.mySpace.generating"),
         className: "text-info",
       };
     case "done":
       return {
         icon: <Check className="w-3 h-3" />,
-        text: isZh ? "已生成" : "Done",
+        text: t("portrait.mySpace.done"),
         className: "text-success",
       };
     case "failed":
       return {
         icon: <AlertTriangle className="w-3 h-3" />,
-        text: isZh ? "失败" : "Failed",
+        text: t("portrait.mySpace.failed"),
         className: "text-error",
       };
     case "not_generated":
     default:
       return {
         icon: <Image className="w-3 h-3" />,
-        text: isZh ? "未生成" : "Not generated",
+        text: t("portrait.mySpace.notGenerated"),
         className: "text-base-content/50",
       };
   }
@@ -89,12 +89,11 @@ export function PortraitManager({
   canGenerate = false,
   isGenerating = false,
 }: PortraitManagerProps) {
-  const { i18n } = useTranslation();
+  const { t } = useTranslation();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const icon = <Sparkles className="w-5 h-5" />;
-  const isZh = i18n.language?.startsWith("zh");
 
   // Use portraits directly from API response (already filtered on server)
   const portraitList = portraits || [];
@@ -120,10 +119,10 @@ export function PortraitManager({
     setDeletingId(portraitId);
     const success = await onDelete(portraitId);
     if (success) {
-      toast.success(isZh ? "已删除" : "Deleted");
+      toast.success(t("portrait.mySpace.deleted"));
       setConfirmDeleteId(null);
     } else {
-      toast.error(isZh ? "删除失败" : "Failed to delete");
+      toast.error(t("portrait.mySpace.deleteFailed"));
     }
     setDeletingId(null);
   };
@@ -133,9 +132,9 @@ export function PortraitManager({
     setGeneratingId(portraitId);
     const success = await onGenerateImage(portraitId);
     if (success) {
-      toast.success(isZh ? "开始生成图片" : "Image generation started");
+      toast.success(t("portrait.mySpace.generationStarted"));
     } else {
-      toast.error(isZh ? "生成失败" : "Failed to generate");
+      toast.error(t("portrait.mySpace.generationFailed"));
     }
     setGeneratingId(null);
   };
@@ -152,9 +151,9 @@ export function PortraitManager({
     if (!portrait.imageUrl) return;
     try {
       await navigator.clipboard.writeText(portrait.imageUrl);
-      toast.success(isZh ? "已复制" : "Copied");
+      toast.success(t("portrait.mySpace.copied"));
     } catch {
-      toast.error(isZh ? "复制失败" : "Failed to copy");
+      toast.error(t("portrait.mySpace.copyFailed"));
     }
   };
 
@@ -165,7 +164,7 @@ export function PortraitManager({
   const isDeleting = deletingId !== null;
 
   return (
-    <ModuleCard title={isZh ? "AI 画像管理" : "AI Portraits"} icon={icon}>
+    <ModuleCard title={t("portrait.mySpace.title")} icon={icon}>
       {/* Summary Row */}
       <PortraitSummaryRow
         quota={quota ?? null}
@@ -185,32 +184,30 @@ export function PortraitManager({
           <div className="text-center py-12">
             <div className="text-base-content/30 text-4xl mb-3">✨</div>
             <p className="text-base-content/60 mb-2">
-              {isZh ? "还没有 AI 画像" : "No AI portraits yet"}
+              {t("portrait.mySpace.noPortraits")}
             </p>
             <p className="text-sm text-base-content/40 mb-4">
-              {isZh
-                ? "前往 Git Insights 页面，分析你的 GitHub 数据并生成专属画像"
-                : "Go to Git Insights to analyze your GitHub data and generate your unique portrait"}
+              {t("portrait.mySpace.goToInsightsDesc")}
             </p>
             <Link
               to="/git-insights"
               className="btn btn-primary btn-sm"
             >
-              {isZh ? "前往 Insights" : "Go to Insights"}
+              {t("portrait.mySpace.goToInsights")}
             </Link>
           </div>
         ) : portraitList.length === 0 ? (
           /* Has data but filtered out */
           <div className="text-center py-8">
             <p className="text-base-content/60">
-              {isZh ? "没有匹配的画像" : "No matching portraits"}
+              {t("portrait.mySpace.noMatching")}
             </p>
           </div>
         ) : (
           portraitList.map((portrait) => {
             const imageDisplay = getImageStatusDisplay(
               portrait.status,
-              isZh
+              t
             );
             const isDeletingThis = deletingId === portrait.portraitId;
             const isGeneratingThis = generatingId === portrait.portraitId;
@@ -277,7 +274,7 @@ export function PortraitManager({
                   <button
                     onClick={() => handleOpenDetail(portrait.portraitId)}
                     className="btn btn-ghost btn-xs"
-                    title={isZh ? "查看" : "View"}
+                    title={t("portrait.mySpace.view")}
                   >
                     <Eye className="w-3 h-3" />
                   </button>
@@ -288,7 +285,7 @@ export function PortraitManager({
                       onClick={() => handleGenerate(portrait.portraitId)}
                       disabled={isGeneratingThis}
                       className="btn btn-ghost btn-xs"
-                      title={isZh ? "生成图片" : "Generate image"}
+                      title={t("portrait.mySpace.generateImage")}
                     >
                       {isGeneratingThis ? (
                         <RefreshCw className="w-3 h-3 animate-spin" />
@@ -304,7 +301,7 @@ export function PortraitManager({
                     <button
                       onClick={() => handleDownload(portrait)}
                       className="btn btn-ghost btn-xs"
-                      title={isZh ? "下载" : "Download"}
+                      title={t("portrait.mySpace.download")}
                     >
                       <Download className="w-3 h-3" />
                     </button>
@@ -315,7 +312,7 @@ export function PortraitManager({
                     <button
                       onClick={() => handleCopy(portrait)}
                       className="btn btn-ghost btn-xs"
-                      title={isZh ? "复制" : "Copy"}
+                      title={t("portrait.mySpace.copy")}
                     >
                       <Copy className="w-3 h-3" />
                     </button>
@@ -330,7 +327,7 @@ export function PortraitManager({
                             onClick={() => handleDelete(portrait.portraitId)}
                             disabled={isDeletingThis}
                             className="btn btn-error btn-xs"
-                            title={isZh ? "确认删除" : "Confirm delete"}
+                            title={t("portrait.mySpace.confirmDelete")}
                           >
                             {isDeletingThis ? (
                               <RefreshCw className="w-3 h-3 animate-spin" />
@@ -341,7 +338,7 @@ export function PortraitManager({
                           <button
                             onClick={() => setConfirmDeleteId(null)}
                             className="btn btn-ghost btn-xs"
-                            title={isZh ? "取消" : "Cancel"}
+                            title={t("portrait.mySpace.cancel")}
                           >
                             ×
                           </button>
@@ -351,7 +348,7 @@ export function PortraitManager({
                           onClick={() => setConfirmDeleteId(portrait.portraitId)}
                           disabled={isDeletingThis}
                           className="btn btn-ghost btn-xs text-error hover:text-error"
-                          title={isZh ? "删除" : "Delete"}
+                          title={t("portrait.mySpace.delete")}
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>

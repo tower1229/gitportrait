@@ -15,8 +15,7 @@ import {
 } from "../../stores/analysis-manager-store";
 
 export function AnalysisFilters() {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language?.startsWith("zh");
+  const { t } = useTranslation();
 
   const {
     statusFilter,
@@ -41,10 +40,10 @@ export function AnalysisFilters() {
         onChange={(e) => setStatusFilter(e.target.value as AnalysisStatusFilter)}
         className={`select select-xs select-bordered ${controlClass}`}
       >
-        <option value="all">{isZh ? "状态" : "Status"}</option>
-        <option value="in_progress">{isZh ? "进行中" : "Running"}</option>
-        <option value="done">{isZh ? "完成" : "Done"}</option>
-        <option value="failed">{isZh ? "失败" : "Failed"}</option>
+        <option value="all">{t("analysis.mySpace.status")}</option>
+        <option value="in_progress">{t("analysis.mySpace.running")}</option>
+        <option value="done">{t("analysis.mySpace.done")}</option>
+        <option value="failed">{t("analysis.mySpace.failed")}</option>
       </select>
 
       {/* Time Range Filter */}
@@ -56,7 +55,7 @@ export function AnalysisFilters() {
         <option value="7d">7d</option>
         <option value="30d">30d</option>
         <option value="90d">90d</option>
-        <option value="all">{isZh ? "全部" : "All"}</option>
+        <option value="all">{t("analysis.mySpace.all")}</option>
       </select>
 
       {/* Reset Button */}
@@ -64,7 +63,7 @@ export function AnalysisFilters() {
         <button
           onClick={resetFilters}
           className="btn btn-xs btn-ghost px-1.5 min-h-0 h-7"
-          title={isZh ? "重置" : "Reset"}
+          title={t("analysis.mySpace.reset")}
         >
           <RotateCcw className="w-3 h-3" />
         </button>

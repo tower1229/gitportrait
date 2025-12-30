@@ -18,8 +18,7 @@ export function PortraitSummary({
   processingTime,
   pipelineVersion,
 }: PortraitSummaryProps) {
-  const { t, i18n } = useTranslation();
-  const isZh = i18n.language?.startsWith("zh");
+  const { t } = useTranslation();
 
   // 格式化处理时间（处理空值）
   const formatTime = (ms: number | null | undefined): string => {
@@ -34,12 +33,10 @@ export function PortraitSummary({
       <div className="bg-base-200 rounded-lg p-6 text-center">
         <AlertCircle className="w-8 h-8 mx-auto mb-3 text-base-content/30" />
         <p className="text-sm text-base-content/50">
-          {isZh ? "暂无分析结果" : "No analysis result available"}
+          {t("portrait.summary.noResult")}
         </p>
         <p className="text-xs text-base-content/30 mt-1">
-          {isZh
-            ? "这可能是旧版本数据，请点击下方按钮重新生成"
-            : "This may be legacy data. Please regenerate below."}
+          {t("portrait.summary.legacyData")}
         </p>
       </div>
     );

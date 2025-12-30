@@ -28,8 +28,7 @@ import { usePortraitManagerStore } from "../../stores/portrait-manager-store";
 import { usePortrait, type PortraitDetailItem } from "../../hooks/use-portrait";
 
 export function PortraitDetailDrawer() {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language?.startsWith("zh");
+  const { t } = useTranslation();
 
   const {
     isDrawerOpen,
@@ -67,9 +66,9 @@ export function PortraitDetailDrawer() {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      toast.success(isZh ? "下载成功" : "Downloaded");
+      toast.success(t("portrait.detail.downloadSuccess"));
     } catch {
-      toast.error(isZh ? "下载失败" : "Download failed");
+      toast.error(t("portrait.detail.downloadFailed"));
     }
   };
 
@@ -77,9 +76,9 @@ export function PortraitDetailDrawer() {
     if (!detailData?.imageUrl) return;
     try {
       await navigator.clipboard.writeText(detailData.imageUrl);
-      toast.success(isZh ? "已复制 URL" : "URL copied");
+      toast.success(t("portrait.detail.urlCopied"));
     } catch {
-      toast.error(isZh ? "复制失败" : "Failed to copy");
+      toast.error(t("portrait.detail.copyFailed"));
     }
   };
 
@@ -102,7 +101,7 @@ export function PortraitDetailDrawer() {
           {/* Header */}
           <div className="sticky top-0 bg-base-100 z-10 p-4 border-b border-base-300 flex items-center justify-between">
             <h3 className="text-lg font-semibold">
-              {isZh ? "画像详情" : "Portrait Details"}
+              {t("portrait.detail.title")}
             </h3>
             <button onClick={closeDrawer} className="btn btn-ghost btn-sm btn-circle">
               <X className="w-5 h-5" />
@@ -118,7 +117,7 @@ export function PortraitDetailDrawer() {
             ) : detailData ? (
               <>
                 {/* Overview Section */}
-                <OverviewSection data={detailData} isZh={isZh} />
+                <OverviewSection data={detailData} />
 
                 {/* Image Section */}
                 {detailData.imageUrl && (
@@ -126,14 +125,13 @@ export function PortraitDetailDrawer() {
                     imageUrl={detailData.imageUrl}
                     onDownload={handleDownload}
                     onCopyUrl={handleCopyUrl}
-                    isZh={isZh}
                   />
                 )}
 
               </>
             ) : (
               <div className="text-center py-12 text-base-content/50">
-                {isZh ? "无法加载详情" : "Failed to load details"}
+                {t("portrait.detail.loadFailed")}
               </div>
             )}
           </div>
@@ -149,10 +147,12 @@ export function PortraitDetailDrawer() {
 
 interface OverviewSectionProps {
   data: PortraitDetailItem;
-  isZh?: boolean;
 }
 
-function OverviewSection({ data, isZh }: OverviewSectionProps) {
+function OverviewSection({ data }: OverviewSectionProps) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language === "zh" ? "zh-CN" : "en-US";
+
   const getStatusBadge = () => {
     const imageGenStages = ["generating_prompt", "generating_image", "uploading"];
     const isInProgress = data.analysisStatus === "generating" || imageGenStages.includes(data.status);
@@ -160,7 +160,7 @@ function OverviewSection({ data, isZh }: OverviewSectionProps) {
       return (
         <span className="badge badge-info badge-sm gap-1">
           <Loader2 className="w-3 h-3 animate-spin" />
-          {isZh ? "进行中" : "In Progress"}
+          {t("portrait.detail.inProgress")}
         </span>
       );
     }
@@ -168,14 +168,14 @@ function OverviewSection({ data, isZh }: OverviewSectionProps) {
       return (
         <span className="badge badge-error badge-sm gap-1">
           <AlertTriangle className="w-3 h-3" />
-          {isZh ? "失败" : "Failed"}
+          {t("portrait.detail.failed")}
         </span>
       );
     }
     return (
       <span className="badge badge-success badge-sm gap-1">
         <Check className="w-3 h-3" />
-        {isZh ? "完成" : "Done"}
+        {t("portrait.detail.done")}
       </span>
     );
   };
@@ -184,28 +184,28 @@ function OverviewSection({ data, isZh }: OverviewSectionProps) {
     <div className="bg-base-200 rounded-lg p-4 space-y-3">
       <h4 className="font-medium flex items-center gap-2">
         <Tag className="w-4 h-4" />
-        {isZh ? "概览" : "Overview"}
+        {t("portrait.detail.overview")}
       </h4>
 
       <div className="grid grid-cols-2 gap-2 text-sm">
         <div className="flex items-center gap-2 text-base-content/60">
           <Calendar className="w-3 h-3" />
-          {isZh ? "创建时间" : "Created"}
+          {t("portrait.detail.created")}
         </div>
-        <div>{new Date(data.createdAt).toLocaleString(isZh ? "zh-CN" : "en-US")}</div>
+        <div>{new Date(data.createdAt).toLocaleString(locale)}</div>
 
         <div className="flex items-center gap-2 text-base-content/60">
           <Clock className="w-3 h-3" />
-          {isZh ? "更新时间" : "Updated"}
+          {t("portrait.detail.updated")}
         </div>
-        <div>{new Date(data.updatedAt).toLocaleString(isZh ? "zh-CN" : "en-US")}</div>
+        <div>{new Date(data.updatedAt).toLocaleString(locale)}</div>
 
-        <div className="text-base-content/60">{isZh ? "状态" : "Status"}</div>
+        <div className="text-base-content/60">{t("portrait.detail.status")}</div>
         <div>{getStatusBadge()}</div>
 
         {data.result?.pipelineVersion && data.result.pipelineVersion !== "unknown" && (
           <>
-            <div className="text-base-content/60">{isZh ? "流水线版本" : "Pipeline Version"}</div>
+            <div className="text-base-content/60">{t("portrait.detail.pipelineVersion")}</div>
             <div className="font-mono text-xs">{data.result.pipelineVersion}</div>
           </>
         )}
@@ -218,15 +218,16 @@ interface ImageSectionProps {
   imageUrl: string;
   onDownload: () => void;
   onCopyUrl: () => void;
-  isZh?: boolean;
 }
 
-function ImageSection({ imageUrl, onDownload, onCopyUrl, isZh }: ImageSectionProps) {
+function ImageSection({ imageUrl, onDownload, onCopyUrl }: ImageSectionProps) {
+  const { t } = useTranslation();
+
   return (
     <div className="bg-base-200 rounded-lg p-4 space-y-3">
       <h4 className="font-medium flex items-center gap-2">
         <ImageIcon className="w-4 h-4" />
-        {isZh ? "图片" : "Image"}
+        {t("portrait.detail.image")}
       </h4>
 
       {/* Image Preview */}
@@ -238,11 +239,11 @@ function ImageSection({ imageUrl, onDownload, onCopyUrl, isZh }: ImageSectionPro
       <div className="flex gap-2">
         <button onClick={onDownload} className="btn btn-sm btn-outline flex-1 gap-1">
           <Download className="w-4 h-4" />
-          {isZh ? "下载" : "Download"}
+          {t("portrait.detail.downloadSuccess")}
         </button>
         <button onClick={onCopyUrl} className="btn btn-sm btn-outline flex-1 gap-1">
           <Copy className="w-4 h-4" />
-          {isZh ? "复制 URL" : "Copy URL"}
+          {t("portrait.detail.copyUrl")}
         </button>
         <a
           href={imageUrl}

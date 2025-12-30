@@ -52,7 +52,7 @@ interface AnalysisManagerProps {
 /**
  * Get analysis status display
  */
-function getAnalysisStatusDisplay(status: string, isZh?: boolean) {
+function getAnalysisStatusDisplay(status: string, t: (key: string) => string) {
   switch (status) {
     case "generating":
     case "analyzer":
@@ -61,26 +61,26 @@ function getAnalysisStatusDisplay(status: string, isZh?: boolean) {
     case "writer":
       return {
         icon: <Loader2 className="w-3 h-3 animate-spin" />,
-        text: isZh ? "分析中" : "Analyzing",
+        text: t("analysis.mySpace.analyzing"),
         className: "text-info",
       };
     case "done":
       return {
         icon: <Check className="w-3 h-3" />,
-        text: isZh ? "已完成" : "Done",
+        text: t("analysis.mySpace.done"),
         className: "text-success",
       };
     case "failed":
       return {
         icon: <AlertTriangle className="w-3 h-3" />,
-        text: isZh ? "失败" : "Failed",
+        text: t("analysis.mySpace.failed"),
         className: "text-error",
       };
     case "idle":
     default:
       return {
         icon: <Clock className="w-3 h-3" />,
-        text: isZh ? "待处理" : "Idle",
+        text: t("analysis.mySpace.idle"),
         className: "text-base-content/50",
       };
   }
@@ -96,11 +96,10 @@ export function AnalysisManager({
   onViewDetail,
   onDelete,
 }: AnalysisManagerProps) {
-  const { i18n } = useTranslation();
+  const { t } = useTranslation();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const icon = <Brain className="w-5 h-5" />;
-  const isZh = i18n.language?.startsWith("zh");
 
   // Use items directly from API response (already filtered on server)
   const analyses = history?.items ?? [];
@@ -125,10 +124,10 @@ export function AnalysisManager({
     setDeletingId(analysisId);
     const success = await onDelete(analysisId);
     if (success) {
-      toast.success(isZh ? "已删除" : "Deleted");
+      toast.success(t("analysis.mySpace.deleted"));
       setConfirmDeleteId(null);
     } else {
-      toast.error(isZh ? "删除失败" : "Failed to delete");
+      toast.error(t("analysis.mySpace.deleteFailed"));
     }
     setDeletingId(null);
   };
@@ -138,7 +137,7 @@ export function AnalysisManager({
   };
 
   return (
-    <ModuleCard title={isZh ? "AI 分析管理" : "AI Analysis"} icon={icon}>
+    <ModuleCard title={t("analysis.mySpace.title")} icon={icon}>
       {/* Summary Row */}
       <AnalysisSummaryRow
         quota={quota ?? null}
@@ -158,30 +157,28 @@ export function AnalysisManager({
           <div className="text-center py-12">
             <div className="text-base-content/30 text-4xl mb-3">🧠</div>
             <p className="text-base-content/60 mb-2">
-              {isZh ? "还没有 AI 分析" : "No AI analysis yet"}
+              {t("analysis.mySpace.noAnalysis")}
             </p>
             <p className="text-sm text-base-content/40 mb-4">
-              {isZh
-                ? "前往 Git Insights 页面，分析你的 GitHub 数据"
-                : "Go to Git Insights to analyze your GitHub data"}
+              {t("analysis.mySpace.goToInsightsDesc")}
             </p>
             <Link
               to="/git-insights"
               className="btn btn-primary btn-sm"
             >
-              {isZh ? "前往 Insights" : "Go to Insights"}
+              {t("analysis.mySpace.goToInsights")}
             </Link>
           </div>
         ) : analyses.length === 0 ? (
           /* Has data but filtered out */
           <div className="text-center py-8">
             <p className="text-base-content/60">
-              {isZh ? "没有匹配的分析" : "No matching analyses"}
+              {t("analysis.mySpace.noMatching")}
             </p>
           </div>
         ) : (
           analyses.map((analysis) => {
-            const statusDisplay = getAnalysisStatusDisplay(analysis.status, isZh);
+            const statusDisplay = getAnalysisStatusDisplay(analysis.status, t);
             const isDeletingThis = deletingId === analysis.id;
 
             return (
@@ -204,7 +201,7 @@ export function AnalysisManager({
                       className="text-sm text-base-content/50 cursor-pointer hover:text-primary transition-colors"
                       onClick={() => handleOpenDetail(analysis.id)}
                     >
-                      {isZh ? "分析进行中..." : "Analysis in progress..."}
+                      {t("analysis.mySpace.inProgress")}
                     </p>
                   )}
 
@@ -223,7 +220,7 @@ export function AnalysisManager({
                     )}
                     {analysis.analysisDataVersion && (
                       <span className="text-xs text-base-content/50">
-                        {isZh ? "数据版本" : "Data"}: {analysis.analysisDataVersion}
+                        {t("analysis.mySpace.data")}: {analysis.analysisDataVersion}
                       </span>
                     )}
                     <span className="text-xs text-base-content/50">
@@ -242,7 +239,7 @@ export function AnalysisManager({
                   <button
                     onClick={() => handleOpenDetail(analysis.id)}
                     className="btn btn-ghost btn-xs"
-                    title={isZh ? "查看" : "View"}
+                    title={t("analysis.mySpace.view")}
                   >
                     <Eye className="w-3 h-3" />
                   </button>
@@ -256,7 +253,7 @@ export function AnalysisManager({
                             onClick={() => handleDelete(analysis.id)}
                             disabled={isDeletingThis}
                             className="btn btn-error btn-xs"
-                            title={isZh ? "确认删除" : "Confirm delete"}
+                            title={t("analysis.mySpace.confirmDelete")}
                           >
                             {isDeletingThis ? (
                               <RefreshCw className="w-3 h-3 animate-spin" />
@@ -267,7 +264,7 @@ export function AnalysisManager({
                           <button
                             onClick={() => setConfirmDeleteId(null)}
                             className="btn btn-ghost btn-xs"
-                            title={isZh ? "取消" : "Cancel"}
+                            title={t("analysis.mySpace.cancel")}
                           >
                             ×
                           </button>
@@ -277,7 +274,7 @@ export function AnalysisManager({
                           onClick={() => setConfirmDeleteId(analysis.id)}
                           disabled={isDeletingThis}
                           className="btn btn-ghost btn-xs text-error hover:text-error"
-                          title={isZh ? "删除" : "Delete"}
+                          title={t("analysis.mySpace.delete")}
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>

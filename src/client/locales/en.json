@@ -466,6 +466,73 @@
       },
       "noData": "No data",
       "insufficientData": "Insufficient data for analysis"
+    },
+    "summary": {
+      "noResult": "No analysis result available",
+      "legacyData": "This may be legacy data. Please regenerate below."
+    },
+    "mySpace": {
+      "title": "AI Portraits",
+      "quota": "Quota",
+      "upgrade": "Upgrade",
+      "running": "Running",
+      "status": "Status",
+      "all": "All",
+      "reset": "Reset",
+      "noPortraits": "No AI portraits yet",
+      "goToInsights": "Go to Insights",
+      "goToInsightsDesc": "Go to Git Insights to analyze your GitHub data and generate your unique portrait",
+      "noMatching": "No matching portraits",
+      "view": "View",
+      "generateImage": "Generate image",
+      "download": "Download",
+      "copy": "Copy",
+      "delete": "Delete",
+      "confirmDelete": "Confirm delete",
+      "cancel": "Cancel",
+      "confirm": "Confirm",
+      "deleted": "Deleted",
+      "deleteFailed": "Failed to delete",
+      "generationStarted": "Image generation started",
+      "generationFailed": "Failed to generate",
+      "copied": "Copied",
+      "copyFailed": "Failed to copy",
+      "generating": "Generating",
+      "done": "Done",
+      "failed": "Failed",
+      "notGenerated": "Not generated",
+      "featured": "Featured Portrait",
+      "pinned": "Pinned",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "pinnedAsFeatured": "Pinned as featured",
+      "unpinned": "Unpinned",
+      "updateFailed": "Failed to update",
+      "created": "Created",
+      "details": "Details",
+      "openInNewTab": "Open in new tab",
+      "imageUrlCopied": "Image URL copied",
+      "downloadFailed": "Download failed",
+      "noMatchingFilters": "No portraits match your filters",
+      "copyUrl": "Copy URL"
+    },
+    "detail": {
+      "title": "Portrait Details",
+      "overview": "Overview",
+      "created": "Created",
+      "updated": "Updated",
+      "status": "Status",
+      "pipelineVersion": "Pipeline Version",
+      "inProgress": "In Progress",
+      "done": "Done",
+      "failed": "Failed",
+      "image": "Image",
+      "copyUrl": "Copy URL",
+      "downloadSuccess": "Downloaded",
+      "downloadFailed": "Download failed",
+      "urlCopied": "URL copied",
+      "copyFailed": "Failed to copy",
+      "loadFailed": "Failed to load details"
     }
   },
   "analysis": {
@@ -488,7 +555,55 @@
       "summary": "AI Sloan"
     },
     "quota": "Quota",
-    "quotaExhaustedTooltip": "Free analysis quota exhausted. Upgrade to Pro for more!"
+    "quotaExhaustedTooltip": "Free analysis quota exhausted. Upgrade to Pro for more!",
+    "mySpace": {
+      "title": "AI Analysis",
+      "quota": "Quota",
+      "upgrade": "Upgrade",
+      "running": "Running",
+      "status": "Status",
+      "all": "All",
+      "reset": "Reset",
+      "noAnalysis": "No AI analysis yet",
+      "goToInsights": "Go to Insights",
+      "goToInsightsDesc": "Go to Git Insights to analyze your GitHub data",
+      "noMatching": "No matching analyses",
+      "view": "View",
+      "delete": "Delete",
+      "confirmDelete": "Confirm delete",
+      "cancel": "Cancel",
+      "deleted": "Deleted",
+      "deleteFailed": "Failed to delete",
+      "analyzing": "Analyzing",
+      "done": "Done",
+      "failed": "Failed",
+      "idle": "Idle",
+      "inProgress": "Analysis in progress...",
+      "data": "Data"
+    },
+    "detail": {
+      "title": "Analysis Details",
+      "overview": "Overview",
+      "created": "Created",
+      "updated": "Updated",
+      "status": "Status",
+      "pipelineVersion": "Pipeline Version",
+      "dataVersion": "Data Version",
+      "processingTime": "Processing Time",
+      "inProgress": "In Progress",
+      "done": "Done",
+      "failed": "Failed",
+      "result": "Analysis Result",
+      "finalText": "Final Text",
+      "writerOriginal": "Writer Original Text",
+      "insightAnalysis": "Insight Analysis",
+      "portraitText": "Portrait Text",
+      "analyzerOutput": "Analyzer Output",
+      "error": "Error",
+      "copied": "Copied",
+      "copyFailed": "Failed to copy",
+      "loadFailed": "Failed to load details"
+    }
   },
   "pvAnalysis": {
     "title": "PV Analysis",
@@ -567,5 +682,21 @@
       "metric": "Metric",
       "value": "Value"
     }
+  },
+  "settings": {
+    "data": {
+      "retryError": {
+        "tokenExpired": "GitHub Token expired. Please try again later or contact administrator",
+        "fetchFailed": "Failed to fetch repository data. Please try again later"
+      },
+      "timeStats": {
+        "skipMessage": "Data is recent, update skipped",
+        "incrementalSuccess": "Time statistics data updated incrementally"
+      }
+    }
+  },
+  "errors": {
+    "dataLoadFailed": "Data load failed",
+    "dataLoadFailedDesc": "Unable to fetch user data. This may be a network connection issue or the service is temporarily unavailable"
   }
 }

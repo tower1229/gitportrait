@@ -7,9 +7,8 @@
  * Contains four tabs: Summary, Multi-Item Analysis, Insight Analysis, Gaze Analysis.
  */
 
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import toast from "react-hot-toast";
 import { Sun } from "lucide-react";
 import { PortraitSummary } from "../ai-portrait/PortraitSummary";
 import { AnalyzerResults } from "../ai-portrait/AnalyzerResults";

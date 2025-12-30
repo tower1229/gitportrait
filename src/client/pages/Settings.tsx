@@ -113,9 +113,9 @@ export function Settings() {
           if (errorMessage) {
             // 如果是 401 错误，显示 GitHub Token 失效的提示
             if (errorMessage.includes("401") || errorMessage.includes("Unauthorized")) {
-              errorText = t("settings.data.retryError.tokenExpired", "GitHub Token 已失效，请稍后再试或联系管理员");
+              errorText = t("settings.data.retryError.tokenExpired");
             } else if (errorMessage.includes("Failed to fetch repositories")) {
-              errorText = t("settings.data.retryError.fetchFailed", "无法获取仓库数据，请稍后再试");
+              errorText = t("settings.data.retryError.fetchFailed");
             } else {
               // 显示原始错误信息
               errorText = `${t("settings.data.retryError")}: ${errorMessage}`;
@@ -181,7 +181,7 @@ export function Settings() {
       if (response.data?.skipped) {
         // Skipped update
         toast.success(
-          response.message || t("settings.data.timeStats.skipMessage") || "数据较新，已跳过更新"
+          response.message || t("settings.data.timeStats.skipMessage")
         );
       } else if (response.data?.mode === "incremental") {
         // Incremental update
