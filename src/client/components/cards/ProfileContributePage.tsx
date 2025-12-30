@@ -76,7 +76,7 @@ export function ProfileContributePage({
     );
 
   return (
-    <div className={cn("bg-linear-to-b min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
+    <div className={cn("bg-linear-to-b min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative sm:pb-8", (hideMenu || isDownloading) ? "pt-4" : "pt-20")}>
       <BingImg
         className="h-full object-cover w-full top-0 left-0 absolute"
         backgroundId={backgroundId}

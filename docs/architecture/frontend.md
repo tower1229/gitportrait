@@ -110,16 +110,32 @@ React Router Dom handles all client-side routing:
 
 ```typescript
 // src/client/router.tsx
-import { createBrowserRouter } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter } from "react-router-dom";
 
-export const router = createBrowserRouter([
-  { path: "/", element: <Home /> },
-  { path: "/git-card", element: <GitCard /> },
-  { path: "/git-insights", element: <GitInsights /> },
-  { path: "/dashboard", element: <Dashboard /> },
-  { path: "/shared/:token", element: <SharedCard /> },
-  // ...
-]);
+// In main.tsx or App.tsx
+function AppRouter() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/git-card" element={<GitCard />} />
+        <Route path="/git-insights" element={<GitInsights />} />
+        <Route path="/shared/:token" element={<SharedCard />} />
+        {/* Protected routes with wrapper */}
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
+        {/* ... */}
+      </Routes>
+    </BrowserRouter>
+  );
+}
 ```
 
 ## Component Patterns

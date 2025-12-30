@@ -293,12 +293,61 @@ Manually trigger time statistics data fetch (optional enhancement). This endpoin
 
 **Authentication:** Required
 
+**Request Body:**
+
+```json
+{
+  "force": false  // Optional: Force update even if data exists
+}
+```
+
 **Response (Success):**
+
+Returns detailed update result with one of three modes:
+
+**Mode: Skipped** (data is up-to-date):
 
 ```json
 {
   "success": true,
-  "message": "时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态"
+  "message": "数据较新，已跳过更新",
+  "data": {
+    "mode": "skipped",
+    "skipped": true,
+    "skippedReason": "Data is up-to-date",
+    "newReposCount": 0,
+    "totalReposCount": 5
+  }
+}
+```
+
+**Mode: Incremental** (only new repositories updated):
+
+```json
+{
+  "success": true,
+  "message": "增量更新完成，新增 2 个仓库",
+  "data": {
+    "mode": "incremental",
+    "skipped": false,
+    "newReposCount": 2,
+    "totalReposCount": 7
+  }
+}
+```
+
+**Mode: Full** (complete update):
+
+```json
+{
+  "success": true,
+  "message": "全量更新完成",
+  "data": {
+    "mode": "full",
+    "skipped": false,
+    "newReposCount": 0,
+    "totalReposCount": 5
+  }
 }
 ```
 
@@ -312,22 +361,14 @@ Manually trigger time statistics data fetch (optional enhancement). This endpoin
 }
 ```
 
-**Error Response (400 - Already Exists):**
-
-```json
-{
-  "success": false,
-  "error": "时间统计数据已存在，无需重复获取",
-  "code": "ALREADY_EXISTS"
-}
-```
-
 **Notes:**
 
-- This endpoint uses `waitUntil` to bind background task (28s timeout)
-- Frontend should poll `/api/github/data/validity` to check completion status
-- Polling interval: 5 seconds, max attempts: 10 (50 seconds total)
-- Only updates `timeStatsData` and `timeStatsCount` fields, does not update `fetchedAt` or `expiresAt`
+- The endpoint automatically determines update mode based on repository changes
+- **Skipped**: No new repositories since last update
+- **Incremental**: Only fetches time stats for new repositories
+- **Full**: Complete refresh of all repositories
+- Updates `timeStatsData` and `timeStatsCount` fields only, does not update `fetchedAt` or `expiresAt`
+- The endpoint waits for completion (not background task), so response may take 15-30 seconds for full updates
 
 ---
 

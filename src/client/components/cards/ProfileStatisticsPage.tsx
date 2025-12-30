@@ -99,7 +99,7 @@ export function ProfileStatisticsPage({
   const { userData, multiDimensionScore } = data;
 
   return (
-    <div className={cn("bg-gradient-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative justify-center sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
+    <div className={cn("bg-linear-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative justify-center sm:pb-8", (hideMenu || isDownloading) ? "pt-4" : "pt-20")}>
       {/* 背景图片 */}
       <BingImg
         className={
@@ -111,7 +111,7 @@ export function ProfileStatisticsPage({
       />
 
       {/* 主要内容 */}
-      <div className="mx-auto w-content max-w-[100%] z-10 relative">
+      <div className="mx-auto w-content max-w-full z-10 relative">
         {/* 导航栏 */}
         {!hideMenu && !isDownloading && (
           <div className="flex h-10 relative overflow-hidden justify-end">

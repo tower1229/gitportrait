@@ -40,15 +40,19 @@ export function createAuth(env: Bindings) {
 
     socialProviders: {
       github: {
-        clientId: env.GITHUB_CLIENT_ID,
-        clientSecret: env.GITHUB_CLIENT_SECRET,
-        scope: ["read:user", "user:email", "repo"],
+        clientId: env.GITHUB_ID,
+        clientSecret: env.GITHUB_SECRET,
+        scope: ["read:user", "user:email"],
       },
     },
 
     session: {
-      expiresIn: 60 * 60 * 24 * 7, // 7 days
+      expiresIn: 60 * 60 * 24 * 30, // 30 days
       updateAge: 60 * 60 * 24, // 1 day
+      cookieCache: {
+        enabled: true,
+        maxAge: 60 * 5, // 5 minutes
+      },
     },
 
     account: {
@@ -261,11 +265,13 @@ Required environment variables:
 
 ```env
 # .dev.vars (development)
-GITHUB_CLIENT_ID=your_github_client_id
-GITHUB_CLIENT_SECRET=your_github_client_secret
+GITHUB_ID=your_github_client_id
+GITHUB_SECRET=your_github_client_secret
 APP_URL=http://localhost:3000
 BETTER_AUTH_SECRET=your_random_secret_key
 ```
+
+**Note:** The actual environment variable names used in code are `GITHUB_ID` and `GITHUB_SECRET`, not `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 
 ### Setting Up GitHub OAuth App
 

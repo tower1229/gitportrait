@@ -62,13 +62,13 @@ export function ProfileFlomoPage({
   if (loading) return <Loading />;
   if (!data || !multiDimensionScore)
     return (
-      <div className="bg-gradient-to-b flex min-h-screen from-primary via-primary-focus to-base-300 text-primary-content items-center justify-center">
+      <div className="bg-linear-to-b flex min-h-screen from-primary via-primary-focus to-base-300 text-primary-content items-center justify-center">
         User not found
       </div>
     );
 
   return (
-    <div className={cn("bg-gradient-to-b flex flex-col min-h-screen from-primary via-primary-focus to-base-300 text-primary-content pb-4 px-4 relative justify-center sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
+    <div className={cn("bg-linear-to-b flex flex-col min-h-screen from-primary via-primary-focus to-base-300 text-primary-content pb-4 px-4 relative justify-center sm:pb-8", (hideMenu || isDownloading) ? "pt-4" : "pt-20")}>
       <BingImg
         className="h-full object-cover w-full top-0 left-0 absolute"
         backgroundId={backgroundId}
@@ -76,7 +76,7 @@ export function ProfileFlomoPage({
       />
 
       <div
-        className={`relative z-10 w-content max-w-[100%] mx-auto ${isDownloading ? "bg-gray-900/70" : "bg-gray-900/20"
+        className={`relative z-10 w-content max-w-full mx-auto ${isDownloading ? "bg-gray-900/70" : "bg-gray-900/20"
           } backdrop-blur-lg rounded-lg p-4 pt-8`}
       >
         {/* Settings button - only shown if hideMenu is false */}
