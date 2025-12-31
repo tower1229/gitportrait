@@ -1008,6 +1008,20 @@ export class ExtendedFetchService {
 
         // 规范化数据，确保类型安全
         const normalizedTimeStats = normalizeTimeStatsData(rawTimeStats);
+
+        // 调试日志：检查规范化后的数据
+        const hasValidData =
+          normalizedTimeStats.commitActivity.length > 0 ||
+          normalizedTimeStats.contributors.length > 0;
+
+        if (!hasValidData) {
+          console.warn(
+            `⚠️ [ExtendedFetch] No valid timeStats data for ${repo.full_name} after normalization. ` +
+            `Raw: commitActivity=${rawTimeStats.commitActivity ? 'exists' : 'null'}, ` +
+            `contributors=${rawTimeStats.contributors ? 'exists' : 'null'}`
+          );
+        }
+
         timeStatsData.push(normalizedTimeStats);
       } catch (error) {
         console.error(`❌ Error fetching time stats for ${repo.full_name}:`, error);

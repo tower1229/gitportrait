@@ -1,6 +1,7 @@
 import { Component, ErrorInfo, ReactNode } from "react";
 import { Toaster } from "react-hot-toast";
 import { AppRouter } from "./router";
+import { LocaleSync } from "./components/locale-sync";
 
 // Error Boundary to catch and display runtime errors
 class ErrorBoundary extends Component<
@@ -51,6 +52,7 @@ class ErrorBoundary extends Component<
 export default function App() {
   return (
     <ErrorBoundary>
+      <LocaleSync />
       <AppRouter />
       <Toaster position="top-center" />
     </ErrorBoundary>

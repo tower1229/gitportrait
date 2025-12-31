@@ -672,6 +672,7 @@ export function analyzeTotalLinesOfCode(
 
   let totalAdded = 0;
   let totalDeleted = 0;
+  let hasValidData = false;
 
   // 遍历所有仓库的timeStats数据
   for (const repoStats of timeStats) {
@@ -683,11 +684,22 @@ export function analyzeTotalLinesOfCode(
     for (const contributor of contributors) {
       if (contributor.weeks && Array.isArray(contributor.weeks)) {
         for (const week of contributor.weeks) {
-          totalAdded += week.a || 0;
-          totalDeleted += week.d || 0;
+          const added = week.a || 0;
+          const deleted = week.d || 0;
+          totalAdded += added;
+          totalDeleted += deleted;
+          // 如果至少有一个有效的周数据，标记为有有效数据
+          if (added > 0 || deleted > 0) {
+            hasValidData = true;
+          }
         }
       }
     }
+  }
+
+  // 如果 timeStats 存在但没有任何有效的 contributors 数据，返回 requires_time_stats
+  if (!hasValidData) {
+    return "requires_time_stats";
   }
 
   const net = totalAdded - totalDeleted;
@@ -921,6 +933,7 @@ export function analyzeBusiestDay(
 
   // 使用Map按日期聚合提交数
   const dayMap = new Map<string, number>();
+  let hasValidData = false;
 
   // 遍历所有仓库的commitActivity数据
   for (const repoStats of timeStats) {
@@ -945,14 +958,15 @@ export function analyzeBusiestDay(
 
             const existing = dayMap.get(dateStr) || 0;
             dayMap.set(dateStr, existing + commits);
+            hasValidData = true;
           }
         }
       }
     }
   }
 
-  // 找出提交数最多的日期
-  if (dayMap.size === 0) {
+  // 如果 timeStats 存在但没有任何有效的 commitActivity 数据，返回 requires_time_stats
+  if (!hasValidData || dayMap.size === 0) {
     return "requires_time_stats";
   }
 

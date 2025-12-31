@@ -429,12 +429,18 @@ export function isContributorWeek(value: unknown): value is ContributorWeek {
 export function isContributorStats(value: unknown): value is ContributorStats {
   if (!value || typeof value !== "object") return false;
   const stats = value as Record<string, unknown>;
+  const author = stats.author as Record<string, unknown> | undefined;
+
+  // GitHub API 返回的 author 可能使用 avatar_url (下划线) 或 avatarUrl (驼峰)
+  const hasAuthor =
+    author !== undefined &&
+    typeof author === "object" &&
+    author !== null &&
+    typeof author.login === "string" &&
+    typeof author.id === "number";
+
   return (
-    stats.author !== undefined &&
-    typeof stats.author === "object" &&
-    stats.author !== null &&
-    typeof (stats.author as Record<string, unknown>).login === "string" &&
-    typeof (stats.author as Record<string, unknown>).id === "number" &&
+    hasAuthor &&
     typeof stats.total === "number" &&
     Array.isArray(stats.weeks) &&
     stats.weeks.every(isContributorWeek)
