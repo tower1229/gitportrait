@@ -450,8 +450,6 @@ function RepositoryContributionOverview({
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const [isHovering, setIsHovering] = useState(false);
-  const tooltipRef = useRef<HTMLDivElement>(null);
 
   const topRepositoriesItem = items.find(
     (item) => item.name === "top_repositories"
@@ -460,11 +458,6 @@ function RepositoryContributionOverview({
   const overviewDisplay = useMemo(() => {
     if (!topRepositoriesItem) return null;
     return getDisplayText(topRepositoriesItem, locale, "overview");
-  }, [topRepositoriesItem, locale]);
-
-  const detailDisplay = useMemo(() => {
-    if (!topRepositoriesItem) return null;
-    return getDisplayText(topRepositoriesItem, locale, "detail");
   }, [topRepositoriesItem, locale]);
 
   // If missing, show no data
@@ -487,17 +480,6 @@ function RepositoryContributionOverview({
     );
   }
 
-  // Parse repositories for tooltip
-  let repositoriesList: Array<{ repository: string; commits: number }> = [];
-  try {
-    const parsed = JSON.parse(topRepositoriesItem.value);
-    if (Array.isArray(parsed)) {
-      repositoriesList = parsed.slice(0, 3);
-    }
-  } catch {
-    // Ignore parse errors
-  }
-
   return (
     <div
       className={
@@ -505,13 +487,11 @@ function RepositoryContributionOverview({
           ? "p-3 bg-base-100/60 rounded-lg border border-base-300"
           : "p-3 bg-base-100 rounded-lg border border-base-300"
       }
-      onMouseEnter={() => setIsHovering(true)}
-      onMouseLeave={() => setIsHovering(false)}
     >
       <div className="text-xs text-base-content/50 mb-2">
         {t("portrait.panel.tier1.repoContribution.title")}
       </div>
-      <div className="space-y-1 relative">
+      <div className="space-y-1">
         {overviewDisplay && (
           <div>
             <div className="text-xs text-base-content/50">
@@ -525,25 +505,6 @@ function RepositoryContributionOverview({
                 {overviewDisplay.display}
               </div>
             </ValueTooltip>
-          </div>
-        )}
-        {isHovering && repositoriesList.length > 1 && (
-          <div
-            ref={tooltipRef}
-            className="absolute bottom-full left-0 mb-2 z-50 w-max max-w-xs"
-          >
-            <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-2">
-              <div className="text-xs font-medium mb-1">
-                {t("portrait.panel.tier1.repoContribution.viewAll")}:
-              </div>
-              <div className="text-xs text-base-content/70 space-y-1">
-                {repositoriesList.map((repo, idx) => (
-                  <div key={idx}>
-                    {repo.repository} ({repo.commits} commits)
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
         )}
       </div>
