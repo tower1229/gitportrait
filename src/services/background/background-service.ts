@@ -368,7 +368,7 @@ class BackgroundServiceImpl implements BackgroundService {
       const now = Date.now();
       const queuedImage: QueuedImage = {
         id: imageId,
-        r2Url: uploadResult.publicUrl,
+        r2Url: uploadResult.r2Key, // Store R2 key instead of full URL
         contentType: fetchedImage.contentType,
         addedAt: now,
         expiry: now + this.config.ttl,
@@ -393,7 +393,7 @@ class BackgroundServiceImpl implements BackgroundService {
       return {
         success: true,
         imageId,
-        r2Url: uploadResult.publicUrl,
+        r2Url: uploadResult.r2Key, // Return R2 key instead of full URL
         queueSize: queue.images.length,
       };
     } catch (error) {

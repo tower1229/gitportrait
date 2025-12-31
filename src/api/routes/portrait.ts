@@ -26,6 +26,10 @@ import type {
   PortraitStatusResponse,
   PortraitStatus,
 } from "@/shared/types/ai/portrait";
+import {
+  extractR2Key,
+  formatPortraitImageUrl,
+} from "@/shared/utils/image-url";
 
 // =================================================================
 // Helper Functions
@@ -411,7 +415,7 @@ portrait.get("/status", authMiddleware, async (c) => {
     const response: PortraitStatusResponse = {
       portraitId: portrait.id,
       status: portrait.status || "not_generated",
-      imageUrl: portrait.imageUrl ?? undefined,
+      imageUrl: formatPortraitImageUrl(portrait.imageUrl, portrait.id),
       tagline: portrait.tagline ?? undefined,
       error: portrait.errorMessage ?? undefined,
       remainingQuota: remainingQuota,
@@ -482,7 +486,7 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
     const response: PortraitStatusResponse = {
       portraitId: portrait.id,
       status: portrait.status || "not_generated",
-      imageUrl: portrait.imageUrl ?? undefined,
+      imageUrl: formatPortraitImageUrl(portrait.imageUrl, portrait.id),
       tagline: portrait.tagline ?? undefined,
       error: portrait.errorMessage ?? undefined,
       remainingQuota: remainingQuota,
@@ -626,14 +630,15 @@ portrait.delete("/:id", authMiddleware, async (c) => {
  * View portrait image (proxy to avoid CORS issues)
  * - id: Portrait ID
  * - Returns image data for display in browser
+ * - Public access (no authentication required) for sharing
  */
-portrait.get("/view/:id", authMiddleware, async (c) => {
+portrait.get("/view/:id", async (c) => {
   try {
     const portraitId = c.req.param("id");
 
     const db = drizzle(c.env.DB);
 
-    // Get portrait and verify ownership
+    // Get portrait (no ownership verification - public access for sharing)
     const portrait = await db
       .select({
         imageUrl: aiPortraits.imageUrl,
@@ -651,12 +656,11 @@ portrait.get("/view/:id", authMiddleware, async (c) => {
     }
 
     // Extract R2 key from imageUrl
-    // Format: {R2_PUBLIC_URL}/ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}
-    let r2Key: string;
-    try {
-      const url = new URL(portrait.imageUrl);
-      r2Key = url.pathname.substring(1); // Remove leading slash
-    } catch (error) {
+    // Supports both formats:
+    // - Full URL: https://pub-xxx.r2.dev/ai-portraits/...
+    // - R2 key: ai-portraits/user123/2025/12/portrait.png
+    const r2Key = extractR2Key(portrait.imageUrl);
+    if (!r2Key) {
       console.error(
         "[Portrait API] Invalid imageUrl format:",
         portrait.imageUrl
@@ -733,12 +737,11 @@ portrait.get("/download/:id", authMiddleware, async (c) => {
     }
 
     // Extract R2 key from imageUrl
-    // Format: {R2_PUBLIC_URL}/ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}
-    let r2Key: string;
-    try {
-      const url = new URL(portrait.imageUrl);
-      r2Key = url.pathname.substring(1); // Remove leading slash
-    } catch (error) {
+    // Supports both formats:
+    // - Full URL: https://pub-xxx.r2.dev/ai-portraits/...
+    // - R2 key: ai-portraits/user123/2025/12/portrait.png
+    const r2Key = extractR2Key(portrait.imageUrl);
+    if (!r2Key) {
       console.error(
         "[Portrait API] Invalid imageUrl format:",
         portrait.imageUrl

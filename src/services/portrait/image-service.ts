@@ -42,6 +42,10 @@ import type {
   KVNamespaceLike,
   R2BucketLike,
 } from "../../shared/types/platform/bindings";
+import {
+  formatPortraitImageUrl,
+  extractR2Key,
+} from "../../shared/utils/image-url";
 
 // =================================================================
 // Types
@@ -1005,7 +1009,7 @@ export class PortraitImageService {
         return {
           portraitId: p.id,
           tagline: p.tagline,
-          imageUrl: p.imageUrl || undefined,
+          imageUrl: formatPortraitImageUrl(p.imageUrl, p.id),
           status: p.status,
           createdAt: new Date(p.createdAt).toISOString(),
           hasAnalysis,
@@ -1062,11 +1066,12 @@ export class PortraitImageService {
     // Best-effort delete R2 image if exists
     if (portrait.imageUrl) {
       try {
-        // Extract R2 key from URL: {R2_PUBLIC_URL}/ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}
-        const url = new URL(portrait.imageUrl);
-        const r2Key = url.pathname.substring(1); // Remove leading slash
-        await this.r2.delete(r2Key);
-        console.log(`[PortraitImageService] Deleted R2 object: ${r2Key}`);
+        // Extract R2 key from URL (supports both full URL and R2 key format)
+        const r2Key = extractR2Key(portrait.imageUrl);
+        if (r2Key) {
+          await this.r2.delete(r2Key);
+          console.log(`[PortraitImageService] Deleted R2 object: ${r2Key}`);
+        }
       } catch (error) {
         // Best-effort: log error but don't fail the delete operation
         console.warn(
@@ -1176,7 +1181,7 @@ export class PortraitImageService {
       status: p.status,
       createdAt: new Date(p.createdAt).toISOString(),
       updatedAt: new Date(p.updatedAt).toISOString(),
-      imageUrl: p.imageUrl || undefined,
+      imageUrl: formatPortraitImageUrl(p.imageUrl, p.id),
       error: p.errorMessage || undefined,
       result: analysisData,
       hasAnalysis,
@@ -1540,11 +1545,10 @@ export class PortraitImageService {
       },
     });
 
-    // Return public URL
-    const publicUrl = `${this.r2PublicUrl}/${r2Key}`;
-    console.log(`[PortraitImageService] Uploaded image to R2: ${publicUrl}`);
+    // Return R2 key (not full URL) - URL will be generated via proxy endpoint
+    console.log(`[PortraitImageService] Uploaded image to R2: ${r2Key}`);
 
-    return publicUrl;
+    return r2Key;
   }
 }
 
