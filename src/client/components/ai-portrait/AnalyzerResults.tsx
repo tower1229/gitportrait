@@ -11,6 +11,7 @@ import { useMemo, useState, useEffect, useRef } from "react";
 import { Info } from "lucide-react";
 import type { AnalysisItem } from "@/shared/types/ai/core";
 import { Tier1Info } from "./Tier1Info";
+import { Tier2Info } from "./Tier2Info";
 import { Tier3Info } from "./Tier3Info";
 import { getDisplayText } from "@/lib/utils/analyzer-formatter";
 
@@ -79,6 +80,11 @@ export function AnalyzerResults({
               {getDisplayText(personalityItem, locale).display}
             </div>
           </div>
+        )}
+
+        {/* Tier 2: Medium Importance Information (default collapsed) */}
+        {validItems.length > 0 && (
+          <Tier2Info items={validItems} lightMode={lightMode} />
         )}
 
         {/* Tier 3: Detailed Information (default collapsed) - moved to bottom */}

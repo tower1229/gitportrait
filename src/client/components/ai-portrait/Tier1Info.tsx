@@ -40,12 +40,6 @@ function DevelopmentActivity({
   const maxConsecutiveDaysItem = items.find(
     (item) => item.name === "max_consecutive_days"
   );
-  const longestBreakItem = items.find(
-    (item) => item.name === "longest_break"
-  );
-  const topRepositoriesItem = items.find(
-    (item) => item.name === "top_repositories"
-  );
 
   const densityDisplay = useMemo(() => {
     if (!densityItem) return null;
@@ -62,23 +56,11 @@ function DevelopmentActivity({
     return getDisplayText(maxConsecutiveDaysItem, locale);
   }, [maxConsecutiveDaysItem, locale]);
 
-  const longestBreakDisplay = useMemo(() => {
-    if (!longestBreakItem) return null;
-    return getDisplayText(longestBreakItem, locale);
-  }, [longestBreakItem, locale]);
-
-  const topRepositoriesDisplay = useMemo(() => {
-    if (!topRepositoriesItem) return null;
-    return getDisplayText(topRepositoriesItem, locale);
-  }, [topRepositoriesItem, locale]);
-
   // If all are missing, show no data
   if (
     !densityItem &&
     !consistencyItem &&
-    !maxConsecutiveDaysItem &&
-    !longestBreakItem &&
-    !topRepositoriesItem
+    !maxConsecutiveDaysItem
   ) {
     return (
       <div
@@ -155,36 +137,6 @@ function DevelopmentActivity({
             </ValueTooltip>
           </div>
         )}
-        {longestBreakDisplay && (
-          <div>
-            <div className="text-xs text-base-content/50">
-              {formatFieldName("longest_break")}:
-            </div>
-            <ValueTooltip
-              rawValue={longestBreakDisplay.raw}
-              fieldName={formatFieldName("longest_break")}
-            >
-              <div className="text-sm font-medium text-base-content">
-                {longestBreakDisplay.display}
-              </div>
-            </ValueTooltip>
-          </div>
-        )}
-        {topRepositoriesDisplay && (
-          <div>
-            <div className="text-xs text-base-content/50">
-              {formatFieldName("top_repositories")}:
-            </div>
-            <ValueTooltip
-              rawValue={topRepositoriesDisplay.raw}
-              fieldName={formatFieldName("top_repositories")}
-            >
-              <div className="text-sm font-medium text-base-content">
-                {topRepositoriesDisplay.display}
-              </div>
-            </ValueTooltip>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -205,15 +157,6 @@ function TimeHabits({
 
   const activeHoursItem = items.find((item) => item.name === "active_hours");
   const weekendDevItem = items.find((item) => item.name === "weekend_dev");
-  const totalLinesItem = items.find(
-    (item) => item.name === "total_lines_of_code"
-  );
-  const weeklyTrendItem = items.find(
-    (item) => item.name === "weekly_code_trend"
-  );
-  const monthlyStatsItem = items.find(
-    (item) => item.name === "monthly_code_stats"
-  );
   const busiestDayItem = items.find((item) => item.name === "busiest_day");
 
   const activeHoursDisplay = useMemo(() => {
@@ -226,39 +169,17 @@ function TimeHabits({
     return getDisplayText(weekendDevItem, locale);
   }, [weekendDevItem, locale]);
 
-  const totalLinesDisplay = useMemo(() => {
-    if (!totalLinesItem) return null;
-    return getDisplayText(totalLinesItem, locale);
-  }, [totalLinesItem, locale]);
-
-  const weeklyTrendDisplay = useMemo(() => {
-    if (!weeklyTrendItem) return null;
-    return getDisplayText(weeklyTrendItem, locale);
-  }, [weeklyTrendItem, locale]);
-
-  const monthlyStatsDisplay = useMemo(() => {
-    if (!monthlyStatsItem) return null;
-    return getDisplayText(monthlyStatsItem, locale);
-  }, [monthlyStatsItem, locale]);
-
   const busiestDayDisplay = useMemo(() => {
     if (!busiestDayItem) return null;
     return getDisplayText(busiestDayItem, locale);
   }, [busiestDayItem, locale]);
 
-  const hasTimeStatsItems =
-    totalLinesItem ||
-    weeklyTrendItem ||
-    monthlyStatsItem ||
-    busiestDayItem;
+  const hasTimeStatsItems = busiestDayItem;
 
   // If all are missing, show no data
   if (
     !activeHoursItem &&
     !weekendDevItem &&
-    !totalLinesItem &&
-    !weeklyTrendItem &&
-    !monthlyStatsItem &&
     !busiestDayItem
   ) {
     return (
@@ -318,54 +239,6 @@ function TimeHabits({
             >
               <div className="text-sm font-medium text-base-content">
                 {weekendDevDisplay.display}
-              </div>
-            </ValueTooltip>
-          </div>
-        )}
-        {totalLinesDisplay && (
-          <div>
-            <div className="text-xs text-base-content/50 flex items-center gap-1">
-              <span>{formatFieldName("total_lines_of_code")}:</span>
-              <TimeStatsDependencyIcon />
-            </div>
-            <ValueTooltip
-              rawValue={totalLinesDisplay.raw}
-              fieldName={formatFieldName("total_lines_of_code")}
-            >
-              <div className="text-sm font-medium text-base-content">
-                {totalLinesDisplay.display}
-              </div>
-            </ValueTooltip>
-          </div>
-        )}
-        {weeklyTrendDisplay && (
-          <div>
-            <div className="text-xs text-base-content/50 flex items-center gap-1">
-              <span>{formatFieldName("weekly_code_trend")}:</span>
-              <TimeStatsDependencyIcon />
-            </div>
-            <ValueTooltip
-              rawValue={weeklyTrendDisplay.raw}
-              fieldName={formatFieldName("weekly_code_trend")}
-            >
-              <div className="text-sm font-medium text-base-content">
-                {weeklyTrendDisplay.display}
-              </div>
-            </ValueTooltip>
-          </div>
-        )}
-        {monthlyStatsDisplay && (
-          <div>
-            <div className="text-xs text-base-content/50 flex items-center gap-1">
-              <span>{formatFieldName("monthly_code_stats")}:</span>
-              <TimeStatsDependencyIcon />
-            </div>
-            <ValueTooltip
-              rawValue={monthlyStatsDisplay.raw}
-              fieldName={formatFieldName("monthly_code_stats")}
-            >
-              <div className="text-sm font-medium text-base-content">
-                {monthlyStatsDisplay.display}
               </div>
             </ValueTooltip>
           </div>
@@ -477,6 +350,200 @@ function ProjectDirection({
                 {techStackDisplay.display}
               </div>
             </ValueTooltip>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Code Output Overview Component
+ */
+function CodeOutputOverview({
+  items,
+  lightMode,
+}: {
+  items: AnalysisItem[];
+  lightMode?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
+
+  const totalLinesItem = items.find(
+    (item) => item.name === "total_lines_of_code"
+  );
+
+  const totalLinesDisplay = useMemo(() => {
+    if (!totalLinesItem) return null;
+    return getDisplayText(totalLinesItem, locale, "overview");
+  }, [totalLinesItem, locale]);
+
+  // If missing, show no data
+  if (!totalLinesItem) {
+    return (
+      <div
+        className={
+          lightMode
+            ? "p-3 bg-base-100/60 rounded-lg border border-base-300"
+            : "p-3 bg-base-100 rounded-lg border border-base-300"
+        }
+      >
+        <div className="text-xs text-base-content/50 mb-1">
+          {t("portrait.panel.tier1.codeOutput.title")}
+        </div>
+        <div className="text-sm text-base-content/50">
+          {t("portrait.panel.noData")}
+        </div>
+      </div>
+    );
+  }
+
+  const isRequiresTimeStats = totalLinesItem.value === "requires_time_stats";
+
+  return (
+    <div
+      className={
+        lightMode
+          ? "p-3 bg-base-100/60 rounded-lg border border-base-300"
+          : "p-3 bg-base-100 rounded-lg border border-base-300"
+      }
+    >
+      <div className="text-xs text-base-content/50 mb-2 flex items-center gap-1">
+        <span>{t("portrait.panel.tier1.codeOutput.title")}</span>
+        <TimeStatsDependencyIcon />
+      </div>
+      <div className="space-y-1">
+        {isRequiresTimeStats ? (
+          <div className="text-sm text-base-content/50">
+            {t("portrait.panel.tier1.codeOutput.viewDetails")}
+          </div>
+        ) : totalLinesDisplay ? (
+          <div>
+            <div className="text-xs text-base-content/50">
+              {t("portrait.panel.tier1.codeOutput.totalLines")}:
+            </div>
+            <ValueTooltip
+              rawValue={totalLinesDisplay.raw}
+              fieldName={formatFieldName("total_lines_of_code")}
+            >
+              <div className="text-sm font-medium text-base-content">
+                {totalLinesDisplay.display}
+              </div>
+            </ValueTooltip>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Repository Contribution Overview Component
+ */
+function RepositoryContributionOverview({
+  items,
+  lightMode,
+}: {
+  items: AnalysisItem[];
+  lightMode?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
+  const [isHovering, setIsHovering] = useState(false);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+
+  const topRepositoriesItem = items.find(
+    (item) => item.name === "top_repositories"
+  );
+
+  const overviewDisplay = useMemo(() => {
+    if (!topRepositoriesItem) return null;
+    return getDisplayText(topRepositoriesItem, locale, "overview");
+  }, [topRepositoriesItem, locale]);
+
+  const detailDisplay = useMemo(() => {
+    if (!topRepositoriesItem) return null;
+    return getDisplayText(topRepositoriesItem, locale, "detail");
+  }, [topRepositoriesItem, locale]);
+
+  // If missing, show no data
+  if (!topRepositoriesItem) {
+    return (
+      <div
+        className={
+          lightMode
+            ? "p-3 bg-base-100/60 rounded-lg border border-base-300"
+            : "p-3 bg-base-100 rounded-lg border border-base-300"
+        }
+      >
+        <div className="text-xs text-base-content/50 mb-1">
+          {t("portrait.panel.tier1.repoContribution.title")}
+        </div>
+        <div className="text-sm text-base-content/50">
+          {t("portrait.panel.tier1.repoContribution.noData")}
+        </div>
+      </div>
+    );
+  }
+
+  // Parse repositories for tooltip
+  let repositoriesList: Array<{ repository: string; commits: number }> = [];
+  try {
+    const parsed = JSON.parse(topRepositoriesItem.value);
+    if (Array.isArray(parsed)) {
+      repositoriesList = parsed.slice(0, 3);
+    }
+  } catch {
+    // Ignore parse errors
+  }
+
+  return (
+    <div
+      className={
+        lightMode
+          ? "p-3 bg-base-100/60 rounded-lg border border-base-300"
+          : "p-3 bg-base-100 rounded-lg border border-base-300"
+      }
+      onMouseEnter={() => setIsHovering(true)}
+      onMouseLeave={() => setIsHovering(false)}
+    >
+      <div className="text-xs text-base-content/50 mb-2">
+        {t("portrait.panel.tier1.repoContribution.title")}
+      </div>
+      <div className="space-y-1 relative">
+        {overviewDisplay && (
+          <div>
+            <div className="text-xs text-base-content/50">
+              {t("portrait.panel.tier1.repoContribution.topRepo")}:
+            </div>
+            <ValueTooltip
+              rawValue={overviewDisplay.raw}
+              fieldName={formatFieldName("top_repositories")}
+            >
+              <div className="text-sm font-medium text-base-content">
+                {overviewDisplay.display}
+              </div>
+            </ValueTooltip>
+          </div>
+        )}
+        {isHovering && repositoriesList.length > 1 && (
+          <div
+            ref={tooltipRef}
+            className="absolute bottom-full left-0 mb-2 z-50 w-max max-w-xs"
+          >
+            <div className="bg-base-100 border border-base-300 rounded-lg shadow-lg p-2">
+              <div className="text-xs font-medium mb-1">
+                {t("portrait.panel.tier1.repoContribution.viewAll")}:
+              </div>
+              <div className="text-xs text-base-content/70 space-y-1">
+                {repositoriesList.map((repo, idx) => (
+                  <div key={idx}>
+                    {repo.repository} ({repo.commits} commits)
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -661,11 +728,13 @@ function TimeStatsDependencyIcon() {
  */
 export function Tier1Info({ items, lightMode = false }: Tier1InfoProps) {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
       <DevelopmentActivity items={items} lightMode={lightMode} />
       <TimeHabits items={items} lightMode={lightMode} />
       <ProjectDirection items={items} lightMode={lightMode} />
       <OpenSourceContribution items={items} lightMode={lightMode} />
+      <CodeOutputOverview items={items} lightMode={lightMode} />
+      <RepositoryContributionOverview items={items} lightMode={lightMode} />
     </div>
   );
 }

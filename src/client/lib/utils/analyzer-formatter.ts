@@ -8,6 +8,11 @@ import { getMappedText, hasMapping, extractPeakTime } from "@/components/ai-port
 import type { AnalysisItem } from "@/shared/types/ai/core";
 
 /**
+ * Display mode type
+ */
+export type DisplayMode = "overview" | "detail";
+
+/**
  * Format field name from snake_case to Title Case
  * Example: "commit_density" → "Commit Density"
  */
@@ -151,10 +156,14 @@ export function formatActiveHours(value: string, locale: string): string {
 /**
  * Get display text for an analysis item
  * Returns both the mapped text and the raw value for tooltip
+ * @param item Analysis item
+ * @param locale Language locale
+ * @param mode Display mode: 'overview' for simplified display, 'detail' for full information (default: 'detail')
  */
 export function getDisplayText(
   item: AnalysisItem,
-  locale: string
+  locale: string,
+  mode: DisplayMode = "detail"
 ): { display: string; raw: string } {
   const { name, value } = item;
 
@@ -195,7 +204,7 @@ export function getDisplayText(
     };
   }
 
-  // Handle new JSON format fields
+  // Handle new JSON format fields with mode support
   if (
     name === "top_repositories" ||
     name === "total_lines_of_code" ||
@@ -205,34 +214,69 @@ export function getDisplayText(
   ) {
     try {
       const parsed = JSON.parse(value);
-      if (name === "top_repositories" && Array.isArray(parsed)) {
-        return {
-          display: parsed
-            .map((repo: { repository: string; commits: number }) => {
-              return `${repo.repository} (${repo.commits})`;
-            })
-            .join(", "),
-          raw: value,
-        };
-      }
+
+      // total_lines_of_code: overview mode shows only net, detail mode shows all
       if (name === "total_lines_of_code" && typeof parsed === "object") {
-        return {
-          display: `Added: ${parsed.added?.toLocaleString() || 0}, Deleted: ${parsed.deleted?.toLocaleString() || 0}, Net: ${parsed.net?.toLocaleString() || 0}`,
-          raw: value,
-        };
+        if (mode === "overview") {
+          const netFormatted = (parsed.net || 0).toLocaleString();
+          const label = locale.startsWith("zh") ? "行代码" : " lines of code";
+          return {
+            display: `${netFormatted}${label}`,
+            raw: value,
+          };
+        } else {
+          return {
+            display: `Added: ${parsed.added?.toLocaleString() || 0}, Deleted: ${parsed.deleted?.toLocaleString() || 0}, Net: ${parsed.net?.toLocaleString() || 0}`,
+            raw: value,
+          };
+        }
       }
+
+      // top_repositories: overview mode shows only first repo, detail mode shows all
+      if (name === "top_repositories" && Array.isArray(parsed)) {
+        if (mode === "overview") {
+          if (parsed.length > 0) {
+            const first = parsed[0];
+            return {
+              display: `${first.repository} (${first.commits} commits)`,
+              raw: value,
+            };
+          } else {
+            return {
+              display: locale.startsWith("zh") ? "暂无仓库数据" : "No repository data",
+              raw: value,
+            };
+          }
+        } else {
+          return {
+            display: parsed
+              .map((repo: { repository: string; commits: number }) => {
+                return `${repo.repository} (${repo.commits})`;
+              })
+              .join(", "),
+            raw: value,
+          };
+        }
+      }
+
+      // weekly_code_trend: show summary in both modes (chart handles visualization)
       if (name === "weekly_code_trend" && Array.isArray(parsed)) {
+        const weeksLabel = locale.startsWith("zh") ? "周" : "weeks";
         return {
-          display: `${parsed.length} weeks of data`,
+          display: `${parsed.length} ${weeksLabel}`,
           raw: value,
         };
       }
+
+      // monthly_code_stats: show summary in both modes (chart handles visualization)
       if (name === "monthly_code_stats" && Array.isArray(parsed)) {
+        const monthsLabel = locale.startsWith("zh") ? "个月" : "months";
         return {
-          display: `${parsed.length} months of data`,
+          display: `${parsed.length} ${monthsLabel}`,
           raw: value,
         };
       }
+
       if (name === "busiest_day" && typeof parsed === "object") {
         return {
           display: `${parsed.date} (${parsed.commits} commits)`,

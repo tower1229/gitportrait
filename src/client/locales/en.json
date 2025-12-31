@@ -452,6 +452,17 @@
           "techFocus": {
             "label": "Tech Focus"
           }
+        },
+        "codeOutput": {
+          "title": "Code Output Overview",
+          "totalLines": "Net Lines of Code",
+          "viewDetails": "View Details"
+        },
+        "repoContribution": {
+          "title": "Repository Contribution Overview",
+          "topRepo": "Top Contributing Repository",
+          "viewAll": "View All",
+          "noData": "No repository data"
         }
       },
       "tier2": {
@@ -463,6 +474,21 @@
           "communityFeedback": {
             "label": "Community Feedback"
           }
+        },
+        "codeDetails": {
+          "title": "Code Output Details",
+          "added": "Lines Added",
+          "deleted": "Lines Deleted",
+          "net": "Net Lines",
+          "longestBreak": "Longest Break",
+          "requiresTimeStats": "Requires time data"
+        },
+        "codeTrend": {
+          "title": "Code Trend Analysis",
+          "weeklyTrend": "Weekly Code Trend",
+          "monthlyStats": "Monthly Code Stats",
+          "weeks": "weeks",
+          "months": "months"
         }
       },
       "tier3": {
@@ -484,6 +510,20 @@
       },
       "noData": "No data",
       "insufficientData": "Insufficient data for analysis"
+    },
+    "chart": {
+      "tooltip": {
+        "week": "Week",
+        "month": "Month",
+        "added": "Added",
+        "deleted": "Deleted",
+        "net": "Net",
+        "lines": "lines"
+      },
+      "label": {
+        "linesOfCode": "Lines of Code"
+      },
+      "noData": "No trend data available"
     },
     "summary": {
       "noResult": "No analysis result available",
