@@ -1,7 +1,7 @@
 -- Portrait Pipeline (AI Portrait) 新增字段迁移
 -- 为 ai_portraits 表添加四阶段流水线分析结果存储字段
 
--- 12项结构化分析结果 (JSON)
+-- 多维结构化分析结果 (JSON)
 ALTER TABLE ai_portraits ADD COLUMN analyzer_output TEXT;
 
 -- 洞见分析文本

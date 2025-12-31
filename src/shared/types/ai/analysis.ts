@@ -2,8 +2,8 @@
  * AI Analysis 类型定义
  *
  * 独立的 AI 分析模块类型系统，用于 4-stage 分析流水线：
- * 1. Analyzer - 12项结构化分析（10项算法 + 2项LLM）
- * 2. Insight - 洞见分析：基于12项分析结果识别模式
+ * 1. Analyzer - 多维结构化分析
+ * 2. Insight - 洞见分析：基于多维分析结果识别模式
  * 3. Gaze - 凝视分析：基于洞见生成深度人物画像
  * 4. Writer - 机灵鬼角色文案生成
  *
@@ -49,7 +49,7 @@ export type AnalysisStage = "analyzer" | "insight" | "gaze" | "writer";
  * 包含 4-stage 流水线的完整输出
  */
 export interface AnalysisResult {
-  /** 12项结构化分析结果 */
+  /** 多维结构化分析结果 */
   analyzerOutput: AnalysisItem[];
   /** 洞见分析文本 */
   insightText: string;
@@ -76,7 +76,7 @@ export interface AnalysisResult {
  */
 export interface AnalysisAnalyzerOutput extends ModuleOutput {
   status: "success" | "error" | "partial";
-  /** 12项分析结果 */
+  /** 多维分析结果 */
   content: AnalysisItem[];
   /** 元数据 */
   metadata: {
@@ -211,7 +211,7 @@ export interface AnalysisPipelineOutput {
  * Analysis 阶段进度
  *
  * 四阶段流水线进度报告：
- * - analyzer: 12项结构化分析（0-25%）
+ * - analyzer: 多维结构化分析（0-25%）
  * - insight: 洞见分析（25-50%）
  * - gaze: 凝视分析（50-75%）
  * - writer: 文案生成（75-100%）

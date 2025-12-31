@@ -115,7 +115,7 @@ export const INSIGHT_SYSTEM_PROMPT = INSIGHT_SYSTEM_PROMPT_ZH;
 
 /**
  * 构建洞见分析 User Prompt
- * @param analysisItems 12项分析结果
+ * @param analysisItems 多维分析结果
  * @param locale 语言偏好
  */
 export function buildInsightUserPrompt(

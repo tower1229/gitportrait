@@ -206,7 +206,7 @@ CREATE TABLE ai_analyses (
   status TEXT NOT NULL DEFAULT 'idle', -- idle|generating|analyzer|insight|gaze|writer|done|failed
 
   -- 分析结果字段
-  analyzer_output TEXT, -- JSON: 12项结构化分析结果
+  analyzer_output TEXT, -- JSON: 多维结构化分析结果
   insight_text TEXT,    -- 洞见分析文本
   portrait_text TEXT,   -- 凝视画像文本
   writer_text TEXT,     -- Writer生成的原始文案

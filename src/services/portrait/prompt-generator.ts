@@ -27,7 +27,7 @@ import { LLMClientFactory, LLMClientError } from "../llm-clients/clients";
 export interface PortraitAnalysisData {
   /** 凝视画像文本 */
   portraitText?: string;
-  /** 12项分析结果 (JSON string or parsed array) */
+  /** 多维分析结果 (JSON string or parsed array) */
   analyzerOutput?: string | AnalysisItem[];
 }
 

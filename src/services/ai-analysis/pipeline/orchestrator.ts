@@ -2,7 +2,7 @@
  * Analysis Pipeline Orchestrator
  *
  * 协调四阶段 AI Analysis 生成流水线：
- * 1. Analyzer -> 12项结构化分析 (0-25%)
+ * 1. Analyzer -> 多维结构化分析 (0-25%)
  * 2. Insight -> 洞见分析 (25-50%)
  * 3. Gaze -> 凝视分析 (50-75%)
  * 4. Writer -> 机灵鬼角色文案生成 (75-100%)

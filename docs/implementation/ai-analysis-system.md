@@ -33,7 +33,7 @@ flowchart TB
 
     subgraph AnalysisService["AnalysisService"]
         C1[trigger] --> C2[Pipeline Orchestrator]
-        C2 --> C3[Analyzer\n12项结构化分析\n0-25%]
+        C2 --> C3[Analyzer\n多维结构化分析\n0-25%]
         C3 --> C4[Insight\n洞见分析\n25-50%]
         C4 --> C5[Gaze\n凝视分析\n50-75%]
         C5 --> C6[Writer\n机灵鬼文案\n75-100%]
@@ -70,7 +70,7 @@ AI 分析系统依赖以下核心服务：
 ```
 AnalysisService
 ├── AnalysisOrchestrator (Pipeline 协调器)
-│   ├── PortraitAnalyzerModule (12项分析)
+│   ├── PortraitAnalyzerModule (多维分析)
 │   ├── PortraitDeepAnalysisModule (Insight + Gaze)
 │   └── PortraitWriterModule (Writer)
 ├── AnalysisQuotaService (配额管理)
@@ -139,7 +139,7 @@ if (this.computationService && extendedData.techStackFiles.length > 0) {
 | id                  | TEXT    | 主键                                    |
 | user_id             | TEXT    | 用户ID，外键                            |
 | status              | TEXT    | 分析状态：idle\|generating\|analyzer\|insight\|gaze\|writer\|done\|failed |
-| analyzer_output     | TEXT    | 12项分析结果 (JSON)                     |
+| analyzer_output     | TEXT    | 多维分析结果 (JSON)                     |
 | insight_text        | TEXT    | 洞见分析文本                            |
 | portrait_text       | TEXT    | 凝视画像文本                            |
 | writer_text         | TEXT    | Writer 生成文案                         |
@@ -321,7 +321,7 @@ src/client/components/ai-analysis/
 ├── AnalysisSection.tsx           # 主容器组件
 ├── AnalysisHeader.tsx            # 标题区域（数据版本标签 + 重新生成按钮）
 ├── AnalysisProgressIndicator.tsx # 步骤指示器（4步骤）
-├── AnalyzerResults.tsx           # 12项分析展示（复用）
+├── AnalyzerResults.tsx           # 多维分析展示（复用）
 ├── InsightDisplay.tsx            # 洞见展示（复用）
 ├── PortraitDisplay.tsx           # 凝视画像展示（复用，注意：这是文本，不是图片）
 └── AnalysisSummary.tsx           # 分析摘要（复用）
