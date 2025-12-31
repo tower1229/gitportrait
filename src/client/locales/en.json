@@ -422,7 +422,10 @@
       "timeStatsDescription": "This analysis item depends on optional time statistics data. Please manually fetch time statistics data in Settings to improve analysis accuracy.",
       "timeStatsAriaLabel": "Time data required",
       "llmDataBasis": "Based on GitHub repository README content, extracting personality traits through AI analysis.",
-      "llmDataBasisAriaLabel": "LLM data basis explanation"
+      "llmDataBasisAriaLabel": "LLM data basis explanation",
+      "maxConsecutiveDays": "Max Consecutive Days",
+      "busiestDay": "Busiest Day",
+      "totalLinesOfCode": "Total Lines Of Code"
     },
     "panel": {
       "tier1": {
@@ -463,6 +466,9 @@
           "topRepo": "Top Contributing Repository",
           "viewAll": "View All",
           "noData": "No repository data"
+        },
+        "totalLinesOfCode": {
+          "title": "Total Lines Of Code"
         }
       },
       "tier2": {

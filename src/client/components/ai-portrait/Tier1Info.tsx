@@ -125,7 +125,7 @@ function DevelopmentActivity({
         {maxConsecutiveDaysDisplay && (
           <div>
             <div className="text-xs text-base-content/50">
-              {formatFieldName("max_consecutive_days")}:
+              {t("portrait.analyzer.maxConsecutiveDays", "Max Consecutive Days")}:
             </div>
             <ValueTooltip
               rawValue={maxConsecutiveDaysDisplay.raw}
@@ -246,7 +246,7 @@ function TimeHabits({
         {busiestDayDisplay && (
           <div>
             <div className="text-xs text-base-content/50 flex items-center gap-1">
-              <span>{formatFieldName("busiest_day")}:</span>
+              <span>{t("portrait.analyzer.busiestDay", "Busiest Day")}:</span>
               <TimeStatsDependencyIcon />
             </div>
             <ValueTooltip
@@ -480,13 +480,23 @@ function RepositoryContributionOverview({
     (item) => item.name === "top_repositories"
   );
 
-  const overviewDisplay = useMemo(() => {
+  // Parse top_repositories data to get top 3 repositories
+  const topRepositories = useMemo(() => {
     if (!topRepositoriesItem) return null;
-    return getDisplayText(topRepositoriesItem, locale, "overview");
-  }, [topRepositoriesItem, locale]);
+    try {
+      const parsed = JSON.parse(topRepositoriesItem.value);
+      if (Array.isArray(parsed)) {
+        // Take first 3 repositories
+        return parsed.slice(0, 3);
+      }
+    } catch {
+      // Ignore parse errors
+    }
+    return null;
+  }, [topRepositoriesItem]);
 
   // If missing, show no data
-  if (!topRepositoriesItem) {
+  if (!topRepositoriesItem || !topRepositories || topRepositories.length === 0) {
     return (
       <div
         className={
@@ -517,21 +527,24 @@ function RepositoryContributionOverview({
         {t("portrait.panel.tier1.repoContribution.title")}
       </div>
       <div className="space-y-1">
-        {overviewDisplay && (
-          <div>
+        {topRepositories.map((repo: { repository: string; commits: number }, index: number) => (
+          <div key={repo.repository || index}>
             <div className="text-xs text-base-content/50">
-              {t("portrait.panel.tier1.repoContribution.topRepo")}:
+              {index === 0
+                ? t("portrait.panel.tier1.repoContribution.topRepo") + ":"
+                : `${index + 1}.`}
             </div>
             <ValueTooltip
-              rawValue={overviewDisplay.raw}
+              rawValue={topRepositoriesItem.value}
               fieldName={formatFieldName("top_repositories")}
             >
               <div className="text-sm font-medium text-base-content">
-                {overviewDisplay.display}
+                {repo.repository} ({repo.commits}{" "}
+                {locale.startsWith("zh") ? "次提交" : "commits"})
               </div>
             </ValueTooltip>
           </div>
-        )}
+        ))}
       </div>
     </div>
   );

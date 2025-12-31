@@ -420,7 +420,10 @@
       "timeStatsDescription": "此分析项依赖可选时间统计数据。请在设置页面手动获取时间统计数据以提升分析准确性。",
       "timeStatsAriaLabel": "需要时间数据",
       "llmDataBasis": "基于 GitHub 仓库 README 内容，通过 AI 分析提取人格特质。",
-      "llmDataBasisAriaLabel": "LLM 数据依据说明"
+      "llmDataBasisAriaLabel": "LLM 数据依据说明",
+      "maxConsecutiveDays": "最大连续提交天数",
+      "busiestDay": "最繁忙的一天",
+      "totalLinesOfCode": "代码总量"
     },
     "panel": {
       "tier1": {
@@ -461,6 +464,9 @@
           "topRepo": "主要贡献仓库",
           "viewAll": "查看全部",
           "noData": "暂无仓库数据"
+        },
+        "totalLinesOfCode": {
+          "title": "代码总量"
         }
       },
       "tier2": {
