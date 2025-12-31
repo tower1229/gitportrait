@@ -462,7 +462,7 @@ export function ProfileAIPortraitPage({
                             <div className="text-xs text-base-content/60 mb-1">
                                 {t("portrait.analyzer.busiestDay", "最繁忙的一天")}
                             </div>
-                            <div className="text-sm font-medium text-base-content">
+                            <div className="text-xs font-medium text-base-content">
                                 {extractBusiestDay()}
                             </div>
                         </div>
@@ -472,7 +472,7 @@ export function ProfileAIPortraitPage({
                             <div className="text-xs text-base-content/60 mb-1">
                                 {t("portrait.analyzer.projectType", "项目类型")}
                             </div>
-                            <div className="text-sm font-medium text-base-content">
+                            <div className="text-xs font-medium text-base-content">
                                 {(() => {
                                     const item = getAnalysisItem("project_type");
                                     if (!item) return "-";
@@ -505,7 +505,7 @@ export function ProfileAIPortraitPage({
                             <div className="text-xs text-base-content/60 mb-1">
                                 {t("portrait.analyzer.techStack", "技术栈")}
                             </div>
-                            <div className="text-sm font-medium text-base-content">
+                            <div className="text-xs font-medium text-base-content">
                                 {(() => {
                                     const item = getAnalysisItem("tech_stack_list");
                                     if (!item) return "-";
