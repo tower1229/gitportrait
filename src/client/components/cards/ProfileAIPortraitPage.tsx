@@ -393,7 +393,7 @@ export function ProfileAIPortraitPage({
                 {/* 信息卡片 */}
                 <div className="px-4 mb-8 ">
                     {/* 标题 */}
-                    <h1 className="text-xl sm:text-2xl font-bold text-center mb-2">
+                    <h1 className="text-xl sm:text-2xl font-bold text-center my-4">
                         AI Portrait for {displayName}
                     </h1>
 
@@ -405,7 +405,7 @@ export function ProfileAIPortraitPage({
                     )}
 
                     {/* 6宫格布局：分析数据展示 */}
-                    <div className="grid grid-cols-3 border border-base-content/20 mt-8">
+                    <div className="grid grid-cols-3 mt-8">
                         {/* 1. Commit 总数 */}
                         <div className="p-4 border-r border-b border-base-content/20">
                             <div className="text-xs text-base-content/60 mb-1">
