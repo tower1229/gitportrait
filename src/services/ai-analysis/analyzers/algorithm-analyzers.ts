@@ -675,13 +675,16 @@ export function analyzeTotalLinesOfCode(
 
   // 遍历所有仓库的timeStats数据
   for (const repoStats of timeStats) {
-    if (repoStats.contributors && Array.isArray(repoStats.contributors)) {
-      for (const contributor of repoStats.contributors) {
-        if (contributor.weeks && Array.isArray(contributor.weeks)) {
-          for (const week of contributor.weeks) {
-            totalAdded += week.a || 0;
-            totalDeleted += week.d || 0;
-          }
+    // 确保 contributors 是数组（处理向后兼容：可能是对象）
+    const contributors = Array.isArray(repoStats.contributors)
+      ? repoStats.contributors
+      : [];
+
+    for (const contributor of contributors) {
+      if (contributor.weeks && Array.isArray(contributor.weeks)) {
+        for (const week of contributor.weeks) {
+          totalAdded += week.a || 0;
+          totalDeleted += week.d || 0;
         }
       }
     }
@@ -714,30 +717,40 @@ export function analyzeWeeklyCodeTrend(
 
   // 遍历所有仓库的timeStats数据
   for (const repoStats of timeStats) {
-    if (repoStats.contributors && Array.isArray(repoStats.contributors)) {
-      for (const contributor of repoStats.contributors) {
-        if (contributor.weeks && Array.isArray(contributor.weeks)) {
-          for (const week of contributor.weeks) {
-            const weekTimestamp = week.w;
-            const existing = weekMap.get(weekTimestamp) || { added: 0, deleted: 0 };
-            weekMap.set(weekTimestamp, {
-              added: existing.added + (week.a || 0),
-              deleted: existing.deleted + (week.d || 0),
-            });
-          }
+    // 确保 contributors 是数组（处理向后兼容：可能是对象）
+    const contributors = Array.isArray(repoStats.contributors)
+      ? repoStats.contributors
+      : [];
+
+    for (const contributor of contributors) {
+      if (contributor.weeks && Array.isArray(contributor.weeks)) {
+        for (const week of contributor.weeks) {
+          const weekTimestamp = week.w;
+          const existing = weekMap.get(weekTimestamp) || { added: 0, deleted: 0 };
+          weekMap.set(weekTimestamp, {
+            added: existing.added + (week.a || 0),
+            deleted: existing.deleted + (week.d || 0),
+          });
         }
       }
     }
   }
 
-  // 转换为数组并按周时间戳升序排序
+  // 转换为数组并按周时间戳升序排序，取最近52周
   const trend = Array.from(weekMap.entries())
-    .map(([weekTimestamp, data]) => ({
-      week: new Date(weekTimestamp * 1000).toISOString().split("T")[0],
-      added: data.added,
-      deleted: data.deleted,
-    }))
-    .sort((a, b) => a.week.localeCompare(b.week));
+    .map(([weekTimestamp, data]) => {
+      const added = data.added;
+      const deleted = data.deleted;
+      const net = added - deleted;
+      return {
+        week: new Date(weekTimestamp * 1000).toISOString().split("T")[0],
+        added: added,
+        deleted: deleted,
+        net: net,
+      };
+    })
+    .sort((a, b) => a.week.localeCompare(b.week))
+    .slice(-52); // 取最近52周
 
   return JSON.stringify(trend);
 }
@@ -760,38 +773,97 @@ export function analyzeMonthlyCodeStats(
 
   // 遍历所有仓库的timeStats数据
   for (const repoStats of timeStats) {
-    if (repoStats.contributors && Array.isArray(repoStats.contributors)) {
-      for (const contributor of repoStats.contributors) {
-        if (contributor.weeks && Array.isArray(contributor.weeks)) {
-          for (const week of contributor.weeks) {
-            const weekTimestamp = week.w;
-            const date = new Date(weekTimestamp * 1000);
-            const monthStr = `${date.getUTCFullYear()}-${String(
-              date.getUTCMonth() + 1
-            ).padStart(2, "0")}`;
+    // 确保 contributors 是数组（处理向后兼容：可能是对象）
+    const contributors = Array.isArray(repoStats.contributors)
+      ? repoStats.contributors
+      : [];
 
-            const existing = monthMap.get(monthStr) || { added: 0, deleted: 0 };
-            monthMap.set(monthStr, {
-              added: existing.added + (week.a || 0),
-              deleted: existing.deleted + (week.d || 0),
-            });
-          }
+    for (const contributor of contributors) {
+      if (contributor.weeks && Array.isArray(contributor.weeks)) {
+        for (const week of contributor.weeks) {
+          const weekTimestamp = week.w;
+          const date = new Date(weekTimestamp * 1000);
+          const monthStr = `${date.getUTCFullYear()}-${String(
+            date.getUTCMonth() + 1
+          ).padStart(2, "0")}`;
+
+          const existing = monthMap.get(monthStr) || { added: 0, deleted: 0 };
+          monthMap.set(monthStr, {
+            added: existing.added + (week.a || 0),
+            deleted: existing.deleted + (week.d || 0),
+          });
         }
       }
     }
   }
 
-  // 转换为数组，按月份升序排序，取最近12个月
-  const stats = Array.from(monthMap.entries())
-    .map(([month, data]) => ({
-      month: month,
-      added: data.added,
-      deleted: data.deleted,
-    }))
-    .sort((a, b) => a.month.localeCompare(b.month))
-    .slice(-12); // 取最近12个月
+  // 转换为数组，按月份升序排序
+  const allStats = Array.from(monthMap.entries())
+    .map(([month, data]) => {
+      const added = data.added;
+      const deleted = data.deleted;
+      const net = added - deleted;
+      return {
+        month: month,
+        added: added,
+        deleted: deleted,
+        net: net,
+      };
+    })
+    .sort((a, b) => a.month.localeCompare(b.month));
 
-  return JSON.stringify(stats);
+  // 如果数据不足12个月，确保显示最近12个月的所有月份（包括0数据的月份）
+  if (allStats.length > 0) {
+    const latestMonth = allStats[allStats.length - 1].month;
+    const [latestYear, latestMonthNum] = latestMonth.split("-").map(Number);
+
+    // 生成最近12个月的所有月份（从最早到最晚）
+    const last12Months: string[] = [];
+    for (let i = 11; i >= 0; i--) {
+      // 计算目标月份：从最新月份往前推 i 个月
+      let targetYear = latestYear;
+      let targetMonth = latestMonthNum - i;
+
+      // 处理跨年情况
+      while (targetMonth <= 0) {
+        targetMonth += 12;
+        targetYear -= 1;
+      }
+      while (targetMonth > 12) {
+        targetMonth -= 12;
+        targetYear += 1;
+      }
+
+      const monthStr = `${targetYear}-${String(targetMonth).padStart(2, "0")}`;
+      last12Months.push(monthStr);
+    }
+
+    // 创建月份到数据的映射
+    const statsMap = new Map<string, { added: number; deleted: number; net: number }>();
+    for (const stat of allStats) {
+      statsMap.set(stat.month, {
+        added: stat.added,
+        deleted: stat.deleted,
+        net: stat.net,
+      });
+    }
+
+    // 生成最近12个月的数据，缺失的月份填充为0
+    const stats = last12Months.map((month) => {
+      const data = statsMap.get(month) || { added: 0, deleted: 0, net: 0 };
+      return {
+        month: month,
+        added: data.added,
+        deleted: data.deleted,
+        net: data.net,
+      };
+    });
+
+    return JSON.stringify(stats);
+  }
+
+  // 如果没有数据，返回空数组
+  return JSON.stringify([]);
 }
 
 /**
@@ -812,24 +884,27 @@ export function analyzeBusiestDay(
 
   // 遍历所有仓库的commitActivity数据
   for (const repoStats of timeStats) {
-    if (repoStats.commitActivity && Array.isArray(repoStats.commitActivity)) {
-      for (const week of repoStats.commitActivity) {
-        if (week.days && Array.isArray(week.days) && week.days.length === 7) {
-          const weekStartTimestamp = week.week;
-          const weekStartDate = new Date(weekStartTimestamp * 1000);
+    // 确保 commitActivity 是数组（处理向后兼容：可能是对象）
+    const commitActivity = Array.isArray(repoStats.commitActivity)
+      ? repoStats.commitActivity
+      : [];
 
-          // 遍历一周的每一天（周日-周六，索引0-6）
-          for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
-            const commits = week.days[dayIndex] || 0;
-            if (commits > 0) {
-              // 计算具体日期：weekStartDate是周日，dayIndex是偏移天数
-              const dayDate = new Date(weekStartDate);
-              dayDate.setUTCDate(weekStartDate.getUTCDate() + dayIndex);
-              const dateStr = dayDate.toISOString().split("T")[0];
+    for (const week of commitActivity) {
+      if (week.days && Array.isArray(week.days) && week.days.length === 7) {
+        const weekStartTimestamp = week.week;
+        const weekStartDate = new Date(weekStartTimestamp * 1000);
 
-              const existing = dayMap.get(dateStr) || 0;
-              dayMap.set(dateStr, existing + commits);
-            }
+        // 遍历一周的每一天（周日-周六，索引0-6）
+        for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
+          const commits = week.days[dayIndex] || 0;
+          if (commits > 0) {
+            // 计算具体日期：weekStartDate是周日，dayIndex是偏移天数
+            const dayDate = new Date(weekStartDate);
+            dayDate.setUTCDate(weekStartDate.getUTCDate() + dayIndex);
+            const dateStr = dayDate.toISOString().split("T")[0];
+
+            const existing = dayMap.get(dateStr) || 0;
+            dayMap.set(dateStr, existing + commits);
           }
         }
       }

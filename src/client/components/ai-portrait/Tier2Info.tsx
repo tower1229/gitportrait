@@ -327,17 +327,24 @@ function CodeTrendAnalysis({
     try {
       const parsed = JSON.parse(weeklyTrendItem.value);
       if (Array.isArray(parsed)) {
-        return parsed.map((item: any) => ({
-          week: item.week_start
-            ? new Date(item.week_start).toLocaleDateString(locale, {
-                month: "short",
-                day: "numeric",
-              })
-            : "",
-          net: item.net || 0,
-          added: item.added || 0,
-          deleted: item.deleted || 0,
-        }));
+        return parsed.map((item: any) => {
+          const added = item.added || 0;
+          const deleted = item.deleted || 0;
+          const net = added - deleted;
+          // 后端返回的是 week 字段（YYYY-MM-DD 格式），不是 week_start
+          const weekDate = item.week || item.week_start;
+          return {
+            week: weekDate
+              ? new Date(weekDate).toLocaleDateString(locale, {
+                  month: "short",
+                  day: "numeric",
+                })
+              : "",
+            net: net,
+            added: added,
+            deleted: deleted,
+          };
+        });
       }
     } catch {
       // Ignore parse errors

@@ -17,10 +17,14 @@ import type {
   TechStackFileData,
   TechStackFileType,
   TimeStatsData,
+  RawTimeStatsData,
+  CommitActivityWeek,
+  ContributorStats,
   CommitSyncState,
   CommitSyncHistoryEntry,
   IncrementalUpdateResult,
 } from "../../shared/types";
+import { normalizeTimeStatsData } from "../../shared/types";
 import {
   API_CACHE_CONFIG,
   EXTENDED_FETCH_CONFIG,
@@ -953,11 +957,11 @@ export class ExtendedFetchService {
 
     for (const repo of targetRepos) {
       try {
-        const timeStats: TimeStatsData = {
+        const rawTimeStats: RawTimeStatsData = {
           repository: repo.full_name,
-          punchCard: [],
-          commitActivity: [],
-          contributors: [],
+          punchCard: null,
+          commitActivity: null,
+          contributors: null,
         };
 
         // Fetch punch card (最重要的活跃度数据)
@@ -965,8 +969,11 @@ export class ExtendedFetchService {
         const punchCardResponse = await this.fetchWithAuth(
           `https://api.github.com/repos/${repo.full_name}/stats/punch_card`
         );
-        if (punchCardResponse.ok) {
-          timeStats.punchCard = await punchCardResponse.json();
+        if (punchCardResponse.ok && punchCardResponse.status !== 202) {
+          const punchCardData = await punchCardResponse.json();
+          if (Array.isArray(punchCardData)) {
+            rawTimeStats.punchCard = punchCardData;
+          }
         }
 
         // Fetch commit activity (优化：减少延迟以提升性能)
@@ -974,8 +981,14 @@ export class ExtendedFetchService {
         const commitActivityResponse = await this.fetchWithAuth(
           `https://api.github.com/repos/${repo.full_name}/stats/commit_activity`
         );
-        if (commitActivityResponse.ok) {
-          timeStats.commitActivity = await commitActivityResponse.json();
+        if (commitActivityResponse.ok && commitActivityResponse.status !== 202) {
+          const commitActivityData = await commitActivityResponse.json();
+          // GitHub API 可能返回对象（202 Accepted 响应），需要验证
+          rawTimeStats.commitActivity =
+            commitActivityData as
+              | CommitActivityWeek[]
+              | Record<string, unknown>
+              | null;
         }
 
         // Fetch contributors (优化：减少延迟以提升性能)
@@ -983,13 +996,21 @@ export class ExtendedFetchService {
         const contributorsResponse = await this.fetchWithAuth(
           `https://api.github.com/repos/${repo.full_name}/stats/contributors`
         );
-        if (contributorsResponse.ok) {
-          timeStats.contributors = await contributorsResponse.json();
+        if (contributorsResponse.ok && contributorsResponse.status !== 202) {
+          const contributorsData = await contributorsResponse.json();
+          // GitHub API 可能返回对象（202 Accepted 响应），需要验证
+          rawTimeStats.contributors =
+            contributorsData as
+              | ContributorStats[]
+              | Record<string, unknown>
+              | null;
         }
 
-        timeStatsData.push(timeStats);
+        // 规范化数据，确保类型安全
+        const normalizedTimeStats = normalizeTimeStatsData(rawTimeStats);
+        timeStatsData.push(normalizedTimeStats);
       } catch (error) {
-        console.error(`❌ Error fetching time stats for ${repo.full_name}`);
+        console.error(`❌ Error fetching time stats for ${repo.full_name}:`, error);
       }
     }
 

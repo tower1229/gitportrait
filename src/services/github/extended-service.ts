@@ -42,6 +42,7 @@ import type {
   CommitDetailData,
   TimeStatsSyncState,
 } from "../../shared/types";
+import { normalizeTimeStatsData } from "../../shared/types";
 
 // ==================== Serialization Utils ====================
 
@@ -71,6 +72,23 @@ function serializeExtendedData(data: GitHubExtendedData): {
  */
 function deserializeExtendedData(record: any): GitHubExtendedData | null {
   try {
+    // 解析 timeStats 数据并规范化（处理可能存在的对象格式）
+    let timeStats: TimeStatsData[] = [];
+    if (record.timeStatsData) {
+      try {
+        const parsed = JSON.parse(record.timeStatsData);
+        if (Array.isArray(parsed)) {
+          // 使用规范化函数确保数据格式正确
+          timeStats = parsed.map((item) => normalizeTimeStatsData(item));
+        }
+      } catch (parseError) {
+        console.warn(
+          `⚠️ [ExtendedService] Failed to parse timeStatsData:`,
+          parseError
+        );
+      }
+    }
+
     return {
       version: record.dataVersion,
       fetchedAt: record.fetchedAt,
@@ -80,7 +98,7 @@ function deserializeExtendedData(record: any): GitHubExtendedData | null {
       commits: JSON.parse(record.commitsData || "[]"),
       readmes: JSON.parse(record.readmeData || "[]"),
       techStackFiles: JSON.parse(record.techStackFilesData || "[]"),
-      timeStats: JSON.parse(record.timeStatsData || "[]"),
+      timeStats,
     };
   } catch (error) {
     console.error("Failed to deserialize extended data:", error);
@@ -977,9 +995,13 @@ export class GitHubExtendedService {
         // Get existing time stats
         if (record.timeStatsData) {
           try {
-            existingTimeStats = JSON.parse(
-              record.timeStatsData
-            ) as TimeStatsData[];
+            const parsed = JSON.parse(record.timeStatsData);
+            if (Array.isArray(parsed)) {
+              // 规范化现有数据，确保格式正确
+              existingTimeStats = parsed.map((item) =>
+                normalizeTimeStatsData(item)
+              );
+            }
           } catch (error) {
             console.warn(
               `⚠️ [ExtendedService] Failed to parse existing timeStatsData:`,

@@ -317,8 +317,54 @@ export type TechStackFileType =
 // ==================== 时间统计数据类型 ====================
 
 /**
+ * 提交活动周数据
+ */
+export interface CommitActivityWeek {
+  /** 周开始时间戳（秒） */
+  week: number;
+  /** 每天提交数 [周日-周六]，长度为 7 */
+  days: number[];
+  /** 本周总提交数 */
+  total: number;
+}
+
+/**
+ * 贡献者周统计数据
+ */
+export interface ContributorWeek {
+  /** 周开始时间戳（秒） */
+  w: number;
+  /** 添加行数 */
+  a: number;
+  /** 删除行数 */
+  d: number;
+  /** 提交数 */
+  c: number;
+}
+
+/**
+ * 贡献者统计数据
+ */
+export interface ContributorStats {
+  /** 作者信息 */
+  author: {
+    login: string;
+    id: number;
+    avatarUrl: string;
+  };
+  /** 总提交数 */
+  total: number;
+  /** 每周统计 */
+  weeks: ContributorWeek[];
+}
+
+/**
  * 时间分布统计数据
  * 包含仓库的提交时间分布、活动统计和贡献者信息
+ *
+ * 注意：此类型定义了理想的数据结构。实际从 GitHub API 获取时，
+ * contributors 和 commitActivity 可能是对象（当 API 返回 202 Accepted 时）。
+ * 使用 validateTimeStatsData 函数来验证和规范化数据。
  */
 export interface TimeStatsData {
   /** 仓库名称 */
@@ -326,36 +372,123 @@ export interface TimeStatsData {
   /** 每小时提交统计 [day, hour, commits] */
   punchCard: Array<[number, number, number]>;
   /** 每周提交活动 */
-  commitActivity: Array<{
-    /** 周开始时间戳 */
-    week: number;
-    /** 每天提交数 [周日-周六] */
-    days: number[];
-    /** 本周总提交数 */
-    total: number;
-  }>;
+  commitActivity: CommitActivityWeek[];
   /** 贡献者统计 */
-  contributors: Array<{
-    /** 作者信息 */
-    author: {
-      login: string;
-      id: number;
-      avatarUrl: string;
-    };
-    /** 总提交数 */
-    total: number;
-    /** 每周统计 */
-    weeks: Array<{
-      /** 周开始时间戳 */
-      w: number;
-      /** 添加行数 */
-      a: number;
-      /** 删除行数 */
-      d: number;
-      /** 提交数 */
-      c: number;
-    }>;
-  }>;
+  contributors: ContributorStats[];
+}
+
+/**
+ * 原始时间统计数据（从 API 获取，可能包含非数组格式）
+ * 用于处理 GitHub API 可能返回的对象格式数据
+ */
+export interface RawTimeStatsData {
+  /** 仓库名称 */
+  repository: string;
+  /** 每小时提交统计 [day, hour, commits] */
+  punchCard?: Array<[number, number, number]> | null;
+  /** 每周提交活动（可能是数组或对象） */
+  commitActivity?: CommitActivityWeek[] | Record<string, unknown> | null;
+  /** 贡献者统计（可能是数组或对象） */
+  contributors?: ContributorStats[] | Record<string, unknown> | null;
+}
+
+/**
+ * 类型守卫：检查是否为有效的 CommitActivityWeek
+ */
+export function isCommitActivityWeek(
+  value: unknown
+): value is CommitActivityWeek {
+  if (!value || typeof value !== "object") return false;
+  const week = value as Record<string, unknown>;
+  return (
+    typeof week.week === "number" &&
+    Array.isArray(week.days) &&
+    week.days.length === 7 &&
+    week.days.every((d) => typeof d === "number") &&
+    typeof week.total === "number"
+  );
+}
+
+/**
+ * 类型守卫：检查是否为有效的 ContributorWeek
+ */
+export function isContributorWeek(value: unknown): value is ContributorWeek {
+  if (!value || typeof value !== "object") return false;
+  const week = value as Record<string, unknown>;
+  return (
+    typeof week.w === "number" &&
+    typeof week.a === "number" &&
+    typeof week.d === "number" &&
+    typeof week.c === "number"
+  );
+}
+
+/**
+ * 类型守卫：检查是否为有效的 ContributorStats
+ */
+export function isContributorStats(value: unknown): value is ContributorStats {
+  if (!value || typeof value !== "object") return false;
+  const stats = value as Record<string, unknown>;
+  return (
+    stats.author !== undefined &&
+    typeof stats.author === "object" &&
+    stats.author !== null &&
+    typeof (stats.author as Record<string, unknown>).login === "string" &&
+    typeof (stats.author as Record<string, unknown>).id === "number" &&
+    typeof stats.total === "number" &&
+    Array.isArray(stats.weeks) &&
+    stats.weeks.every(isContributorWeek)
+  );
+}
+
+/**
+ * 类型守卫：检查是否为有效的 TimeStatsData
+ */
+export function isTimeStatsData(value: unknown): value is TimeStatsData {
+  if (!value || typeof value !== "object") return false;
+  const data = value as Record<string, unknown>;
+  return (
+    typeof data.repository === "string" &&
+    Array.isArray(data.punchCard) &&
+    Array.isArray(data.commitActivity) &&
+    data.commitActivity.every(isCommitActivityWeek) &&
+    Array.isArray(data.contributors) &&
+    data.contributors.every(isContributorStats)
+  );
+}
+
+/**
+ * 规范化时间统计数据
+ * 将可能包含对象格式的原始数据转换为标准的 TimeStatsData 格式
+ *
+ * @param rawData 原始数据（可能包含对象格式的 contributors 或 commitActivity）
+ * @returns 规范化后的 TimeStatsData，确保 contributors 和 commitActivity 是数组
+ */
+export function normalizeTimeStatsData(
+  rawData: RawTimeStatsData
+): TimeStatsData {
+  return {
+    repository: rawData.repository,
+    punchCard: Array.isArray(rawData.punchCard) ? rawData.punchCard : [],
+    commitActivity: Array.isArray(rawData.commitActivity)
+      ? rawData.commitActivity.filter(isCommitActivityWeek)
+      : [],
+    contributors: Array.isArray(rawData.contributors)
+      ? rawData.contributors.filter(isContributorStats)
+      : [],
+  };
+}
+
+/**
+ * 验证并规范化时间统计数据数组
+ *
+ * @param rawDataArray 原始数据数组
+ * @returns 规范化后的 TimeStatsData 数组
+ */
+export function normalizeTimeStatsDataArray(
+  rawDataArray: RawTimeStatsData[]
+): TimeStatsData[] {
+  return rawDataArray.map(normalizeTimeStatsData);
 }
 
 /**
