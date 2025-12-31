@@ -29,6 +29,7 @@
         "db:studio": "drizzle-kit studio",
         "db:push": "wrangler d1 migrations apply github-card-db",
         "db:push-remote": "wrangler d1 migrations apply github-card-db --remote",
+        "db:init-wsl": "bash scripts/init-dev-db-wsl.sh",
         "db:reset-data": "npx tsx scripts/reset-dev-db.ts",
         "db:reset-user": "npx tsx scripts/reset-dev-db.ts --user",
         "db:clear-extended": "npx tsx scripts/clear-extended-data.ts",

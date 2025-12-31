@@ -22,13 +22,23 @@ CREATE TABLE `__new_ai_portraits` (
 	`image_status` text DEFAULT 'not_generated',
 	`error_message` text,
 	`image_generation_started_at` integer,
+	-- Analysis-related fields added by 0033_add_portrait_fields.sql
+	`analyzer_output` text,
+	`insight_text` text,
+	`portrait_text` text,
+	`writer_text` text,
+	`final_text` text,
+	`pipeline_version` text,
+	`processing_time` integer,
 	`created_at` integer DEFAULT (unixepoch('now', 'subsec') * 1000) NOT NULL,
 	`updated_at` integer DEFAULT (unixepoch('now', 'subsec') * 1000) NOT NULL,
-	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`analysis_id`) REFERENCES `ai_analyses`(`id`) ON UPDATE no action ON DELETE set null
+	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
+	-- Note: analysis_id foreign key constraint removed here because ai_analyses table
+	-- is created in migration 0037, which runs after this migration (0033).
+	-- The foreign key will be added in migration 0038_refactor_ai_portraits_table.sql
 );
 --> statement-breakpoint
-INSERT INTO `__new_ai_portraits`("id", "user_id", "analysis_id", "tagline", "why", "tagline_zh", "why_zh", "movie_work", "movie_role", "image_prompt", "image_url", "prompt_version", "locale", "status", "image_status", "error_message", "image_generation_started_at", "created_at", "updated_at") SELECT "id", "user_id", "analysis_id", "tagline", "why", "tagline_zh", "why_zh", "movie_work", "movie_role", "image_prompt", "image_url", "prompt_version", "locale", "status", "image_status", "error_message", "image_generation_started_at", "created_at", "updated_at" FROM `ai_portraits`;--> statement-breakpoint
+INSERT INTO `__new_ai_portraits`("id", "user_id", "analysis_id", "tagline", "why", "tagline_zh", "why_zh", "movie_work", "movie_role", "image_prompt", "image_url", "prompt_version", "locale", "status", "image_status", "error_message", "image_generation_started_at", "analyzer_output", "insight_text", "portrait_text", "writer_text", "final_text", "pipeline_version", "processing_time", "created_at", "updated_at") SELECT "id", "user_id", "analysis_id", "tagline", "why", "tagline_zh", "why_zh", "movie_work", "movie_role", "image_prompt", "image_url", "prompt_version", "locale", "status", "image_status", "error_message", "image_generation_started_at", "analyzer_output", "insight_text", "portrait_text", "writer_text", "final_text", "pipeline_version", "processing_time", "created_at", "updated_at" FROM `ai_portraits`;--> statement-breakpoint
 DROP TABLE `ai_portraits`;--> statement-breakpoint
 ALTER TABLE `__new_ai_portraits` RENAME TO `ai_portraits`;--> statement-breakpoint
 PRAGMA foreign_keys=ON;
