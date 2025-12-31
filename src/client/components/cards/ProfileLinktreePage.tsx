@@ -55,7 +55,7 @@ export function ProfileLinktreePage({
         templateType={templateType}
       />
 
-      <div className={`relative z-10 w-content max-w-[100%] mx-auto`}>
+      <div className={`relative z-10 w-content max-w-full mx-auto`}>
         {/* Settings button */}
         {!isDownloading && !hideMenu && (
           <BlurFade delay={100}>

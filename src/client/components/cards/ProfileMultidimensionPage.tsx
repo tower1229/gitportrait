@@ -108,7 +108,7 @@ export function ProfileMultiDimensionPage({
   // 增强的加载体验
   if (isLoading) {
     return (
-      <div className="bg-gradient-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content py-4 px-4 relative justify-center items-center">
+      <div className="bg-linear-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content py-4 px-4 relative justify-center items-center">
         {/* 背景图片 */}
         <BingImg
           className="h-full object-cover w-full top-0 left-0 fixed"
@@ -176,7 +176,7 @@ export function ProfileMultiDimensionPage({
     };
 
     return (
-      <div className="bg-gradient-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content py-4 px-4 relative justify-center items-center">
+      <div className="bg-linear-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content py-4 px-4 relative justify-center items-center">
         {/* 背景图片 */}
         <BingImg
           className="h-full object-cover w-full top-0 left-0 fixed"
@@ -225,7 +225,7 @@ export function ProfileMultiDimensionPage({
   const { userData, multiDimensionScore } = data;
 
   return (
-    <div className={cn("bg-gradient-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative justify-center sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
+    <div className={cn("bg-linear-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative justify-center sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
       {/* 背景图片 */}
       <BingImg
         className={
@@ -237,7 +237,7 @@ export function ProfileMultiDimensionPage({
       />
 
       {/* 主要内容 */}
-      <div className="mx-auto w-content max-w-[100%] z-10 relative">
+      <div className="mx-auto w-content max-w-full z-10 relative">
         {/* 导航栏 */}
         {!hideMenu && !isDownloading && (
           <div className="flex h-10 relative overflow-hidden justify-end">
