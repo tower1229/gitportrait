@@ -358,9 +358,9 @@ function ProjectDirection({
 }
 
 /**
- * Code Output Overview Component
+ * Total Lines Of Code Component
  */
-function CodeOutputOverview({
+function TotalLinesOfCode({
   items,
   lightMode,
 }: {
@@ -374,10 +374,22 @@ function CodeOutputOverview({
     (item) => item.name === "total_lines_of_code"
   );
 
-  const totalLinesDisplay = useMemo(() => {
-    if (!totalLinesItem) return null;
-    return getDisplayText(totalLinesItem, locale, "overview");
-  }, [totalLinesItem, locale]);
+  // Parse total_lines_of_code for detailed display
+  let codeStats: { added: number; deleted: number; net: number } | null = null;
+  if (totalLinesItem && totalLinesItem.value !== "requires_time_stats") {
+    try {
+      const parsed = JSON.parse(totalLinesItem.value);
+      if (typeof parsed === "object" && parsed !== null) {
+        codeStats = {
+          added: parsed.added || 0,
+          deleted: parsed.deleted || 0,
+          net: parsed.net || 0,
+        };
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }
 
   // If missing, show no data
   if (!totalLinesItem) {
@@ -390,7 +402,7 @@ function CodeOutputOverview({
         }
       >
         <div className="text-xs text-base-content/50 mb-1">
-          {t("portrait.panel.tier1.codeOutput.title")}
+          {t("portrait.panel.tier1.totalLinesOfCode.title", "Total Lines Of Code")}
         </div>
         <div className="text-sm text-base-content/50">
           {t("portrait.panel.noData")}
@@ -410,28 +422,41 @@ function CodeOutputOverview({
       }
     >
       <div className="text-xs text-base-content/50 mb-2 flex items-center gap-1">
-        <span>{t("portrait.panel.tier1.codeOutput.title")}</span>
+        <span>{t("portrait.panel.tier1.totalLinesOfCode.title", "Total Lines Of Code")}</span>
         <TimeStatsDependencyIcon />
       </div>
       <div className="space-y-1">
         {isRequiresTimeStats ? (
           <div className="text-sm text-base-content/50">
-            {t("portrait.panel.tier1.codeOutput.viewDetails")}
+            {t("portrait.analyzer.timeStatsDescription", "需要时间数据")}
           </div>
-        ) : totalLinesDisplay ? (
-          <div>
-            <div className="text-xs text-base-content/50">
-              {t("portrait.panel.tier1.codeOutput.totalLines")}:
+        ) : codeStats ? (
+          <>
+            <div className="text-sm">
+              <span className="text-base-content/70">
+                {t("portrait.panel.tier2.codeDetails.added")}:
+              </span>{" "}
+              <span className="font-medium text-base-content">
+                {codeStats.added.toLocaleString()}
+              </span>
             </div>
-            <ValueTooltip
-              rawValue={totalLinesDisplay.raw}
-              fieldName={formatFieldName("total_lines_of_code")}
-            >
-              <div className="text-sm font-medium text-base-content">
-                {totalLinesDisplay.display}
-              </div>
-            </ValueTooltip>
-          </div>
+            <div className="text-sm">
+              <span className="text-base-content/70">
+                {t("portrait.panel.tier2.codeDetails.deleted")}:
+              </span>{" "}
+              <span className="font-medium text-base-content">
+                {codeStats.deleted.toLocaleString()}
+              </span>
+            </div>
+            <div className="text-sm">
+              <span className="text-base-content/70">
+                {t("portrait.panel.tier2.codeDetails.net")}:
+              </span>{" "}
+              <span className="font-medium text-base-content">
+                {codeStats.net.toLocaleString()}
+              </span>
+            </div>
+          </>
         ) : null}
       </div>
     </div>
@@ -694,7 +719,7 @@ export function Tier1Info({ items, lightMode = false }: Tier1InfoProps) {
       <TimeHabits items={items} lightMode={lightMode} />
       <ProjectDirection items={items} lightMode={lightMode} />
       <OpenSourceContribution items={items} lightMode={lightMode} />
-      <CodeOutputOverview items={items} lightMode={lightMode} />
+      <TotalLinesOfCode items={items} lightMode={lightMode} />
       <RepositoryContributionOverview items={items} lightMode={lightMode} />
     </div>
   );

@@ -2,7 +2,6 @@
  * Tier2Info Component
  *
  * Displays tier 2 information (default collapsed):
- * - Code Output Details (total_lines_of_code + longest_break)
  * - Code Trend Analysis (monthly_code_stats with charts)
  */
 
@@ -19,8 +18,6 @@ import {
   CartesianGrid,
 } from "recharts";
 import type { AnalysisItem } from "@/shared/types/ai/core";
-import { getDisplayText, formatFieldName } from "@/lib/utils/analyzer-formatter";
-import { ValueTooltip } from "./ValueTooltip";
 
 interface Tier2InfoProps {
   items: AnalysisItem[];
@@ -102,165 +99,6 @@ function TimeStatsDependencyIcon() {
   );
 }
 
-/**
- * Code Output Details Component
- */
-function CodeOutputDetails({
-  items,
-  lightMode,
-}: {
-  items: AnalysisItem[];
-  lightMode?: boolean;
-}) {
-  const { t, i18n } = useTranslation();
-  const locale = i18n.language;
-
-  const totalLinesItem = items.find(
-    (item) => item.name === "total_lines_of_code"
-  );
-  const longestBreakItem = items.find(
-    (item) => item.name === "longest_break"
-  );
-
-  const totalLinesDisplay = useMemo(() => {
-    if (!totalLinesItem) return null;
-    return getDisplayText(totalLinesItem, locale, "detail");
-  }, [totalLinesItem, locale]);
-
-  const longestBreakDisplay = useMemo(() => {
-    if (!longestBreakItem) return null;
-    return getDisplayText(longestBreakItem, locale);
-  }, [longestBreakItem, locale]);
-
-  // Parse total_lines_of_code for detailed display
-  let codeStats: { added: number; deleted: number; net: number } | null = null;
-  if (totalLinesItem && totalLinesItem.value !== "requires_time_stats") {
-    try {
-      const parsed = JSON.parse(totalLinesItem.value);
-      if (typeof parsed === "object" && parsed !== null) {
-        codeStats = {
-          added: parsed.added || 0,
-          deleted: parsed.deleted || 0,
-          net: parsed.net || 0,
-        };
-      }
-    } catch {
-      // Ignore parse errors
-    }
-  }
-
-  const hasData = totalLinesItem || longestBreakItem;
-  if (!hasData) {
-    return null;
-  }
-
-  const isRequiresTimeStats =
-    totalLinesItem?.value === "requires_time_stats";
-
-  return (
-    <div className="space-y-2">
-      {isRequiresTimeStats ? (
-        <div
-          className={
-            lightMode
-              ? "p-2 bg-base-100/60 rounded text-sm"
-              : "p-2 bg-base-100 rounded text-sm"
-          }
-        >
-          <div className="text-xs text-base-content/50 mb-1 flex items-center gap-1">
-            <span>{formatFieldName("total_lines_of_code")}:</span>
-            <TimeStatsDependencyIcon />
-          </div>
-          <div className="text-base-content/50">
-            {t("portrait.analyzer.timeStatsDescription", "需要时间数据")}
-          </div>
-        </div>
-      ) : codeStats ? (
-        <div
-          className={
-            lightMode
-              ? "p-2 bg-base-100/60 rounded text-sm"
-              : "p-2 bg-base-100 rounded text-sm"
-          }
-        >
-          <div className="text-xs text-base-content/50 mb-1 flex items-center gap-1">
-            <span>{formatFieldName("total_lines_of_code")}:</span>
-            <TimeStatsDependencyIcon />
-          </div>
-          <div className="space-y-1">
-            <div className="text-sm">
-              <span className="text-base-content/70">
-                {t("portrait.panel.tier2.codeDetails.added")}:
-              </span>{" "}
-              <span className="font-medium text-base-content">
-                {codeStats.added.toLocaleString()}
-              </span>
-            </div>
-            <div className="text-sm">
-              <span className="text-base-content/70">
-                {t("portrait.panel.tier2.codeDetails.deleted")}:
-              </span>{" "}
-              <span className="font-medium text-base-content">
-                {codeStats.deleted.toLocaleString()}
-              </span>
-            </div>
-            <div className="text-sm">
-              <span className="text-base-content/70">
-                {t("portrait.panel.tier2.codeDetails.net")}:
-              </span>{" "}
-              <span className="font-medium text-base-content">
-                {codeStats.net.toLocaleString()}
-              </span>
-            </div>
-          </div>
-        </div>
-      ) : totalLinesDisplay ? (
-        <div
-          className={
-            lightMode
-              ? "p-2 bg-base-100/60 rounded text-sm"
-              : "p-2 bg-base-100 rounded text-sm"
-          }
-        >
-          <div className="text-xs text-base-content/50 mb-1 flex items-center gap-1">
-            <span>{formatFieldName("total_lines_of_code")}:</span>
-            <TimeStatsDependencyIcon />
-          </div>
-          <ValueTooltip
-            rawValue={totalLinesDisplay.raw}
-            fieldName={formatFieldName("total_lines_of_code")}
-          >
-            <div className="font-medium text-base-content">
-              {totalLinesDisplay.display}
-            </div>
-          </ValueTooltip>
-        </div>
-      ) : null}
-
-      {longestBreakDisplay && (
-        <div
-          className={
-            lightMode
-              ? "p-2 bg-base-100/60 rounded text-sm"
-              : "p-2 bg-base-100 rounded text-sm"
-          }
-        >
-          <div className="text-xs text-base-content/50 mb-1">
-            {t("portrait.panel.tier2.codeDetails.longestBreak")}:
-          </div>
-          <ValueTooltip
-            rawValue={longestBreakDisplay.raw}
-            fieldName={formatFieldName("longest_break")}
-          >
-            <div className="font-medium text-base-content">
-              {longestBreakDisplay.display}
-            </div>
-          </ValueTooltip>
-        </div>
-      )}
-    </div>
-  );
-}
 
 /**
  * Chart Tooltip Component
@@ -421,41 +259,20 @@ function CodeTrendAnalysis({
 export function Tier2Info({ items, lightMode = false }: Tier2InfoProps) {
   const { t } = useTranslation();
 
-  const codeDetailsItems = useMemo(() => {
-    return items.filter(
-      (item) =>
-        item.name === "total_lines_of_code" || item.name === "longest_break"
-    );
-  }, [items]);
-
   const trendItems = useMemo(() => {
     return items.filter(
       (item) => item.name === "monthly_code_stats"
     );
   }, [items]);
 
-  const hasCodeDetails = codeDetailsItems.length > 0;
   const hasTrend = trendItems.length > 0;
 
-  if (!hasCodeDetails && !hasTrend) {
+  if (!hasTrend) {
     return null;
   }
 
   return (
     <div className="space-y-2">
-      {hasCodeDetails && (
-        <details className="collapse collapse-arrow bg-base-200 rounded-lg">
-          <summary className="collapse-title text-xs text-base-content/50 min-h-0 py-2">
-            {t("portrait.panel.tier2.codeDetails.title")}
-          </summary>
-          <div className="collapse-content">
-            <div className="pt-2">
-              <CodeOutputDetails items={items} lightMode={lightMode} />
-            </div>
-          </div>
-        </details>
-      )}
-
       {hasTrend && (
         <details className="collapse collapse-arrow bg-base-200 rounded-lg">
           <summary className="collapse-title text-xs text-base-content/50 min-h-0 py-2">
