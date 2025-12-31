@@ -129,6 +129,60 @@ export const ANALYZER_MAP: AnalyzerConfigMap = {
       "contribution_level: {1-5}",
     ],
   },
+  max_consecutive_days: {
+    source: "extendedData.commits",
+    extractor: "计算最大连续提交天数",
+    requiresLLM: false,
+    values: ["{number}", "insufficient_data"],
+  },
+  top_repositories: {
+    source: "extendedData.commits",
+    extractor: "统计累计提交最多的前三个仓库",
+    requiresLLM: false,
+    values: ['JSON格式: [{"repository": "owner/repo", "commits": 123}, ...]'],
+  },
+  longest_break: {
+    source: "extendedData.commits",
+    extractor: "计算最长休息期（天数）",
+    requiresLLM: false,
+    values: ["{number}", "insufficient_data"],
+  },
+  total_lines_of_code: {
+    source: "extendedData.timeStats",
+    extractor: "累计代码量统计（添加、删除、净增行数）",
+    requiresLLM: false,
+    values: [
+      'JSON格式: {"added": 158432, "deleted": 42156, "net": 116276}',
+      "requires_time_stats",
+    ],
+  },
+  weekly_code_trend: {
+    source: "extendedData.timeStats",
+    extractor: "52周代码行数趋势",
+    requiresLLM: false,
+    values: [
+      'JSON格式: [{"week": "2024-01-07", "added": 1523, "deleted": 342}, ...]',
+      "requires_time_stats",
+    ],
+  },
+  monthly_code_stats: {
+    source: "extendedData.timeStats",
+    extractor: "最近12个月每月代码量统计",
+    requiresLLM: false,
+    values: [
+      'JSON格式: [{"month": "2024-01", "added": 12345, "deleted": 3456}, ...]',
+      "requires_time_stats",
+    ],
+  },
+  busiest_day: {
+    source: "extendedData.timeStats",
+    extractor: "最繁忙的一天（提交次数最多）",
+    requiresLLM: false,
+    values: [
+      'JSON格式: {"date": "2024-03-15", "commits": 47}',
+      "requires_time_stats",
+    ],
+  },
 };
 
 /**

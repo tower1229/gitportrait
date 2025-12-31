@@ -94,7 +94,14 @@ export type AnalysisItemName =
   | "star_to_follower_ratio"
   | "project_type"
   | "tech_stack_list"
-  | "open_source_contribution";
+  | "open_source_contribution"
+  | "max_consecutive_days"
+  | "top_repositories"
+  | "longest_break"
+  | "total_lines_of_code"
+  | "weekly_code_trend"
+  | "monthly_code_stats"
+  | "busiest_day";
 
 /**
  * Analysis item value types
@@ -652,6 +659,14 @@ export const ALGORITHM_ITEMS: AnalysisItemName[] = [
   "star_to_follower_ratio",
   "project_type",
   "tech_stack_list",
+  "open_source_contribution",
+  "max_consecutive_days",
+  "top_repositories",
+  "longest_break",
+  "total_lines_of_code",
+  "weekly_code_trend",
+  "monthly_code_stats",
+  "busiest_day",
 ];
 
 // =================================================================

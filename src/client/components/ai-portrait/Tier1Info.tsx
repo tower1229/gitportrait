@@ -37,6 +37,15 @@ function DevelopmentActivity({
   const consistencyItem = items.find(
     (item) => item.name === "commit_consistency"
   );
+  const maxConsecutiveDaysItem = items.find(
+    (item) => item.name === "max_consecutive_days"
+  );
+  const longestBreakItem = items.find(
+    (item) => item.name === "longest_break"
+  );
+  const topRepositoriesItem = items.find(
+    (item) => item.name === "top_repositories"
+  );
 
   const densityDisplay = useMemo(() => {
     if (!densityItem) return null;
@@ -48,8 +57,29 @@ function DevelopmentActivity({
     return getDisplayText(consistencyItem, locale);
   }, [consistencyItem, locale]);
 
-  // If both are missing, show no data
-  if (!densityItem && !consistencyItem) {
+  const maxConsecutiveDaysDisplay = useMemo(() => {
+    if (!maxConsecutiveDaysItem) return null;
+    return getDisplayText(maxConsecutiveDaysItem, locale);
+  }, [maxConsecutiveDaysItem, locale]);
+
+  const longestBreakDisplay = useMemo(() => {
+    if (!longestBreakItem) return null;
+    return getDisplayText(longestBreakItem, locale);
+  }, [longestBreakItem, locale]);
+
+  const topRepositoriesDisplay = useMemo(() => {
+    if (!topRepositoriesItem) return null;
+    return getDisplayText(topRepositoriesItem, locale);
+  }, [topRepositoriesItem, locale]);
+
+  // If all are missing, show no data
+  if (
+    !densityItem &&
+    !consistencyItem &&
+    !maxConsecutiveDaysItem &&
+    !longestBreakItem &&
+    !topRepositoriesItem
+  ) {
     return (
       <div
         className={
@@ -110,6 +140,51 @@ function DevelopmentActivity({
             </ValueTooltip>
           </div>
         )}
+        {maxConsecutiveDaysDisplay && (
+          <div>
+            <div className="text-xs text-base-content/50">
+              {formatFieldName("max_consecutive_days")}:
+            </div>
+            <ValueTooltip
+              rawValue={maxConsecutiveDaysDisplay.raw}
+              fieldName={formatFieldName("max_consecutive_days")}
+            >
+              <div className="text-sm font-medium text-base-content">
+                {maxConsecutiveDaysDisplay.display}
+              </div>
+            </ValueTooltip>
+          </div>
+        )}
+        {longestBreakDisplay && (
+          <div>
+            <div className="text-xs text-base-content/50">
+              {formatFieldName("longest_break")}:
+            </div>
+            <ValueTooltip
+              rawValue={longestBreakDisplay.raw}
+              fieldName={formatFieldName("longest_break")}
+            >
+              <div className="text-sm font-medium text-base-content">
+                {longestBreakDisplay.display}
+              </div>
+            </ValueTooltip>
+          </div>
+        )}
+        {topRepositoriesDisplay && (
+          <div>
+            <div className="text-xs text-base-content/50">
+              {formatFieldName("top_repositories")}:
+            </div>
+            <ValueTooltip
+              rawValue={topRepositoriesDisplay.raw}
+              fieldName={formatFieldName("top_repositories")}
+            >
+              <div className="text-sm font-medium text-base-content">
+                {topRepositoriesDisplay.display}
+              </div>
+            </ValueTooltip>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -130,6 +205,16 @@ function TimeHabits({
 
   const activeHoursItem = items.find((item) => item.name === "active_hours");
   const weekendDevItem = items.find((item) => item.name === "weekend_dev");
+  const totalLinesItem = items.find(
+    (item) => item.name === "total_lines_of_code"
+  );
+  const weeklyTrendItem = items.find(
+    (item) => item.name === "weekly_code_trend"
+  );
+  const monthlyStatsItem = items.find(
+    (item) => item.name === "monthly_code_stats"
+  );
+  const busiestDayItem = items.find((item) => item.name === "busiest_day");
 
   const activeHoursDisplay = useMemo(() => {
     if (!activeHoursItem) return null;
@@ -141,8 +226,41 @@ function TimeHabits({
     return getDisplayText(weekendDevItem, locale);
   }, [weekendDevItem, locale]);
 
-  // If both are missing, show no data
-  if (!activeHoursItem && !weekendDevItem) {
+  const totalLinesDisplay = useMemo(() => {
+    if (!totalLinesItem) return null;
+    return getDisplayText(totalLinesItem, locale);
+  }, [totalLinesItem, locale]);
+
+  const weeklyTrendDisplay = useMemo(() => {
+    if (!weeklyTrendItem) return null;
+    return getDisplayText(weeklyTrendItem, locale);
+  }, [weeklyTrendItem, locale]);
+
+  const monthlyStatsDisplay = useMemo(() => {
+    if (!monthlyStatsItem) return null;
+    return getDisplayText(monthlyStatsItem, locale);
+  }, [monthlyStatsItem, locale]);
+
+  const busiestDayDisplay = useMemo(() => {
+    if (!busiestDayItem) return null;
+    return getDisplayText(busiestDayItem, locale);
+  }, [busiestDayItem, locale]);
+
+  const hasTimeStatsItems =
+    totalLinesItem ||
+    weeklyTrendItem ||
+    monthlyStatsItem ||
+    busiestDayItem;
+
+  // If all are missing, show no data
+  if (
+    !activeHoursItem &&
+    !weekendDevItem &&
+    !totalLinesItem &&
+    !weeklyTrendItem &&
+    !monthlyStatsItem &&
+    !busiestDayItem
+  ) {
     return (
       <div
         className={
@@ -171,7 +289,7 @@ function TimeHabits({
     >
       <div className="text-xs text-base-content/50 mb-2 flex items-center gap-1">
         <span>{t("portrait.panel.tier1.timeHabits.title")}</span>
-        <TimeStatsDependencyIcon />
+        {hasTimeStatsItems && <TimeStatsDependencyIcon />}
       </div>
       <div className="space-y-1">
         {activeHoursDisplay && (
@@ -200,6 +318,70 @@ function TimeHabits({
             >
               <div className="text-sm font-medium text-base-content">
                 {weekendDevDisplay.display}
+              </div>
+            </ValueTooltip>
+          </div>
+        )}
+        {totalLinesDisplay && (
+          <div>
+            <div className="text-xs text-base-content/50 flex items-center gap-1">
+              <span>{formatFieldName("total_lines_of_code")}:</span>
+              <TimeStatsDependencyIcon />
+            </div>
+            <ValueTooltip
+              rawValue={totalLinesDisplay.raw}
+              fieldName={formatFieldName("total_lines_of_code")}
+            >
+              <div className="text-sm font-medium text-base-content">
+                {totalLinesDisplay.display}
+              </div>
+            </ValueTooltip>
+          </div>
+        )}
+        {weeklyTrendDisplay && (
+          <div>
+            <div className="text-xs text-base-content/50 flex items-center gap-1">
+              <span>{formatFieldName("weekly_code_trend")}:</span>
+              <TimeStatsDependencyIcon />
+            </div>
+            <ValueTooltip
+              rawValue={weeklyTrendDisplay.raw}
+              fieldName={formatFieldName("weekly_code_trend")}
+            >
+              <div className="text-sm font-medium text-base-content">
+                {weeklyTrendDisplay.display}
+              </div>
+            </ValueTooltip>
+          </div>
+        )}
+        {monthlyStatsDisplay && (
+          <div>
+            <div className="text-xs text-base-content/50 flex items-center gap-1">
+              <span>{formatFieldName("monthly_code_stats")}:</span>
+              <TimeStatsDependencyIcon />
+            </div>
+            <ValueTooltip
+              rawValue={monthlyStatsDisplay.raw}
+              fieldName={formatFieldName("monthly_code_stats")}
+            >
+              <div className="text-sm font-medium text-base-content">
+                {monthlyStatsDisplay.display}
+              </div>
+            </ValueTooltip>
+          </div>
+        )}
+        {busiestDayDisplay && (
+          <div>
+            <div className="text-xs text-base-content/50 flex items-center gap-1">
+              <span>{formatFieldName("busiest_day")}:</span>
+              <TimeStatsDependencyIcon />
+            </div>
+            <ValueTooltip
+              rawValue={busiestDayDisplay.raw}
+              fieldName={formatFieldName("busiest_day")}
+            >
+              <div className="text-sm font-medium text-base-content">
+                {busiestDayDisplay.display}
               </div>
             </ValueTooltip>
           </div>

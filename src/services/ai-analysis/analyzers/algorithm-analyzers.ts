@@ -530,6 +530,334 @@ export function analyzeOpenSourceContribution(
 }
 
 /**
+ * 最大连续提交天数分析
+ */
+export function analyzeMaxConsecutiveDays(
+  userData: UserData,
+  extendedData: GitHubExtendedData
+): string {
+  const commits = extendedData.commits;
+
+  if (!commits || commits.length === 0) {
+    return "insufficient_data";
+  }
+
+  // 提取所有提交日期（UTC格式），去重并按日期排序
+  const dateSet = new Set<string>();
+  for (const commit of commits) {
+    if (commit.author?.date) {
+      const dateStr = new Date(commit.author.date).toISOString().split("T")[0];
+      dateSet.add(dateStr);
+    }
+  }
+
+  const dates = Array.from(dateSet).sort();
+
+  if (dates.length === 0) {
+    return "insufficient_data";
+  }
+
+  if (dates.length === 1) {
+    return "1";
+  }
+
+  // 计算最大连续天数
+  let maxConsecutive = 1;
+  let currentConsecutive = 1;
+
+  for (let i = 1; i < dates.length; i++) {
+    const prevDate = new Date(dates[i - 1]);
+    const currDate = new Date(dates[i]);
+    const daysDiff = Math.round(
+      (currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24)
+    );
+
+    if (daysDiff === 1) {
+      currentConsecutive++;
+      maxConsecutive = Math.max(maxConsecutive, currentConsecutive);
+    } else {
+      currentConsecutive = 1;
+    }
+  }
+
+  return String(maxConsecutive);
+}
+
+/**
+ * 累计提交最多的前三个仓库分析
+ */
+export function analyzeTopRepositories(
+  userData: UserData,
+  extendedData: GitHubExtendedData
+): string {
+  const commits = extendedData.commits;
+
+  if (!commits || commits.length === 0) {
+    return "[]";
+  }
+
+  // 按仓库分组统计提交数
+  const repoCounts = new Map<string, number>();
+  for (const commit of commits) {
+    if (commit.repository) {
+      const count = repoCounts.get(commit.repository) || 0;
+      repoCounts.set(commit.repository, count + 1);
+    }
+  }
+
+  // 按提交数降序排序，取前3个
+  const sortedRepos = Array.from(repoCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([repository, commits]) => ({ repository, commits }));
+
+  return JSON.stringify(sortedRepos);
+}
+
+/**
+ * 最长休息期分析
+ */
+export function analyzeLongestBreak(
+  userData: UserData,
+  extendedData: GitHubExtendedData
+): string {
+  const commits = extendedData.commits;
+
+  if (!commits || commits.length < 2) {
+    return "insufficient_data";
+  }
+
+  // 提取所有提交日期（UTC格式），去重并按日期排序
+  const dateSet = new Set<string>();
+  for (const commit of commits) {
+    if (commit.author?.date) {
+      const dateStr = new Date(commit.author.date).toISOString().split("T")[0];
+      dateSet.add(dateStr);
+    }
+  }
+
+  const dates = Array.from(dateSet).sort();
+
+  if (dates.length < 2) {
+    return "insufficient_data";
+  }
+
+  // 计算相邻日期间隔，返回最大值
+  let maxBreak = 0;
+
+  for (let i = 1; i < dates.length; i++) {
+    const prevDate = new Date(dates[i - 1]);
+    const currDate = new Date(dates[i]);
+    const daysDiff = Math.round(
+      (currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24)
+    );
+    maxBreak = Math.max(maxBreak, daysDiff);
+  }
+
+  return String(maxBreak);
+}
+
+/**
+ * 累计代码量分析
+ */
+export function analyzeTotalLinesOfCode(
+  userData: UserData,
+  extendedData: GitHubExtendedData
+): string {
+  const timeStats = extendedData.timeStats;
+
+  if (!timeStats || timeStats.length === 0) {
+    return "requires_time_stats";
+  }
+
+  let totalAdded = 0;
+  let totalDeleted = 0;
+
+  // 遍历所有仓库的timeStats数据
+  for (const repoStats of timeStats) {
+    if (repoStats.contributors && Array.isArray(repoStats.contributors)) {
+      for (const contributor of repoStats.contributors) {
+        if (contributor.weeks && Array.isArray(contributor.weeks)) {
+          for (const week of contributor.weeks) {
+            totalAdded += week.a || 0;
+            totalDeleted += week.d || 0;
+          }
+        }
+      }
+    }
+  }
+
+  const net = totalAdded - totalDeleted;
+
+  return JSON.stringify({
+    added: totalAdded,
+    deleted: totalDeleted,
+    net: net,
+  });
+}
+
+/**
+ * 52 周代码趋势分析
+ */
+export function analyzeWeeklyCodeTrend(
+  userData: UserData,
+  extendedData: GitHubExtendedData
+): string {
+  const timeStats = extendedData.timeStats;
+
+  if (!timeStats || timeStats.length === 0) {
+    return "requires_time_stats";
+  }
+
+  // 使用Map按周时间戳聚合数据
+  const weekMap = new Map<number, { added: number; deleted: number }>();
+
+  // 遍历所有仓库的timeStats数据
+  for (const repoStats of timeStats) {
+    if (repoStats.contributors && Array.isArray(repoStats.contributors)) {
+      for (const contributor of repoStats.contributors) {
+        if (contributor.weeks && Array.isArray(contributor.weeks)) {
+          for (const week of contributor.weeks) {
+            const weekTimestamp = week.w;
+            const existing = weekMap.get(weekTimestamp) || { added: 0, deleted: 0 };
+            weekMap.set(weekTimestamp, {
+              added: existing.added + (week.a || 0),
+              deleted: existing.deleted + (week.d || 0),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // 转换为数组并按周时间戳升序排序
+  const trend = Array.from(weekMap.entries())
+    .map(([weekTimestamp, data]) => ({
+      week: new Date(weekTimestamp * 1000).toISOString().split("T")[0],
+      added: data.added,
+      deleted: data.deleted,
+    }))
+    .sort((a, b) => a.week.localeCompare(b.week));
+
+  return JSON.stringify(trend);
+}
+
+/**
+ * 最近 12 个月代码量统计
+ */
+export function analyzeMonthlyCodeStats(
+  userData: UserData,
+  extendedData: GitHubExtendedData
+): string {
+  const timeStats = extendedData.timeStats;
+
+  if (!timeStats || timeStats.length === 0) {
+    return "requires_time_stats";
+  }
+
+  // 使用Map按月份聚合数据
+  const monthMap = new Map<string, { added: number; deleted: number }>();
+
+  // 遍历所有仓库的timeStats数据
+  for (const repoStats of timeStats) {
+    if (repoStats.contributors && Array.isArray(repoStats.contributors)) {
+      for (const contributor of repoStats.contributors) {
+        if (contributor.weeks && Array.isArray(contributor.weeks)) {
+          for (const week of contributor.weeks) {
+            const weekTimestamp = week.w;
+            const date = new Date(weekTimestamp * 1000);
+            const monthStr = `${date.getUTCFullYear()}-${String(
+              date.getUTCMonth() + 1
+            ).padStart(2, "0")}`;
+
+            const existing = monthMap.get(monthStr) || { added: 0, deleted: 0 };
+            monthMap.set(monthStr, {
+              added: existing.added + (week.a || 0),
+              deleted: existing.deleted + (week.d || 0),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // 转换为数组，按月份升序排序，取最近12个月
+  const stats = Array.from(monthMap.entries())
+    .map(([month, data]) => ({
+      month: month,
+      added: data.added,
+      deleted: data.deleted,
+    }))
+    .sort((a, b) => a.month.localeCompare(b.month))
+    .slice(-12); // 取最近12个月
+
+  return JSON.stringify(stats);
+}
+
+/**
+ * 最繁忙的一天分析
+ */
+export function analyzeBusiestDay(
+  userData: UserData,
+  extendedData: GitHubExtendedData
+): string {
+  const timeStats = extendedData.timeStats;
+
+  if (!timeStats || timeStats.length === 0) {
+    return "requires_time_stats";
+  }
+
+  // 使用Map按日期聚合提交数
+  const dayMap = new Map<string, number>();
+
+  // 遍历所有仓库的commitActivity数据
+  for (const repoStats of timeStats) {
+    if (repoStats.commitActivity && Array.isArray(repoStats.commitActivity)) {
+      for (const week of repoStats.commitActivity) {
+        if (week.days && Array.isArray(week.days) && week.days.length === 7) {
+          const weekStartTimestamp = week.week;
+          const weekStartDate = new Date(weekStartTimestamp * 1000);
+
+          // 遍历一周的每一天（周日-周六，索引0-6）
+          for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
+            const commits = week.days[dayIndex] || 0;
+            if (commits > 0) {
+              // 计算具体日期：weekStartDate是周日，dayIndex是偏移天数
+              const dayDate = new Date(weekStartDate);
+              dayDate.setUTCDate(weekStartDate.getUTCDate() + dayIndex);
+              const dateStr = dayDate.toISOString().split("T")[0];
+
+              const existing = dayMap.get(dateStr) || 0;
+              dayMap.set(dateStr, existing + commits);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 找出提交数最多的日期
+  if (dayMap.size === 0) {
+    return "requires_time_stats";
+  }
+
+  let busiestDate = "";
+  let maxCommits = 0;
+
+  for (const [date, commits] of dayMap.entries()) {
+    if (commits > maxCommits) {
+      maxCommits = commits;
+      busiestDate = date;
+    }
+  }
+
+  return JSON.stringify({
+    date: busiestDate,
+    commits: maxCommits,
+  });
+}
+
+/**
  * 算法分析器映射
  */
 export const ALGORITHM_ANALYZERS: Record<
@@ -547,6 +875,13 @@ export const ALGORITHM_ANALYZERS: Record<
   star_to_follower_ratio: analyzeStarToFollowerRatio,
   project_type: analyzeProjectType, // 注意：将在分析管道中更新为使用新的运行时计算服务
   open_source_contribution: analyzeOpenSourceContribution,
+  max_consecutive_days: analyzeMaxConsecutiveDays,
+  top_repositories: analyzeTopRepositories,
+  longest_break: analyzeLongestBreak,
+  total_lines_of_code: analyzeTotalLinesOfCode,
+  weekly_code_trend: analyzeWeeklyCodeTrend,
+  monthly_code_stats: analyzeMonthlyCodeStats,
+  busiest_day: analyzeBusiestDay,
   // LLM 分析项设为 null
   personality_analysis: null,
   tech_stack_list: null,

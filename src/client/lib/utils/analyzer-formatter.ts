@@ -30,6 +30,9 @@ export function formatFieldValue(value: string, fieldName: string): string {
   if (value === "insufficient_data") {
     return "Insufficient Data";
   }
+  if (value === "requires_time_stats") {
+    return "Requires Time Statistics Data";
+  }
   if (value === "inactive" && fieldName === "active_hours") {
     return "Inactive";
   }
@@ -155,6 +158,14 @@ export function getDisplayText(
 ): { display: string; raw: string } {
   const { name, value } = item;
 
+  // Handle requires_time_stats state
+  if (value === "requires_time_stats") {
+    return {
+      display: formatFieldValue(value, name),
+      raw: value,
+    };
+  }
+
   // Special handling for different field types
   if (name === "project_type") {
     return {
@@ -184,6 +195,69 @@ export function getDisplayText(
     };
   }
 
+  // Handle new JSON format fields
+  if (
+    name === "top_repositories" ||
+    name === "total_lines_of_code" ||
+    name === "weekly_code_trend" ||
+    name === "monthly_code_stats" ||
+    name === "busiest_day"
+  ) {
+    try {
+      const parsed = JSON.parse(value);
+      if (name === "top_repositories" && Array.isArray(parsed)) {
+        return {
+          display: parsed
+            .map((repo: { repository: string; commits: number }) => {
+              return `${repo.repository} (${repo.commits})`;
+            })
+            .join(", "),
+          raw: value,
+        };
+      }
+      if (name === "total_lines_of_code" && typeof parsed === "object") {
+        return {
+          display: `Added: ${parsed.added?.toLocaleString() || 0}, Deleted: ${parsed.deleted?.toLocaleString() || 0}, Net: ${parsed.net?.toLocaleString() || 0}`,
+          raw: value,
+        };
+      }
+      if (name === "weekly_code_trend" && Array.isArray(parsed)) {
+        return {
+          display: `${parsed.length} weeks of data`,
+          raw: value,
+        };
+      }
+      if (name === "monthly_code_stats" && Array.isArray(parsed)) {
+        return {
+          display: `${parsed.length} months of data`,
+          raw: value,
+        };
+      }
+      if (name === "busiest_day" && typeof parsed === "object") {
+        return {
+          display: `${parsed.date} (${parsed.commits} commits)`,
+          raw: value,
+        };
+      }
+    } catch {
+      // Not valid JSON, fall through to default handling
+    }
+  }
+
+  // Handle numeric fields
+  if (name === "max_consecutive_days" || name === "longest_break") {
+    if (value === "insufficient_data") {
+      return {
+        display: formatFieldValue(value, name),
+        raw: value,
+      };
+    }
+    return {
+      display: `${value} days`,
+      raw: value,
+    };
+  }
+
   // Default: use mapping with fallback
   const mapped = getFieldMapping(name, value, locale);
   return {
@@ -197,8 +271,9 @@ export function getDisplayText(
  */
 export function isDataMissing(value: string): boolean {
   return (
-    value === "analysis_failed" ||
     value === "insufficient_data" ||
+    value === "requires_time_stats" ||
+    value === "analysis_failed" ||
     value === "inactive"
   );
 }
