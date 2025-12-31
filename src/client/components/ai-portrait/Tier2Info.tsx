@@ -279,9 +279,15 @@ function ChartTooltip({
   const { t } = useTranslation();
   if (!active || !payload?.length || !label) return null;
 
+  // 如果是月份格式 "YYYY-MM"，只显示月份数字
+  const displayLabel =
+    labelKey === "month" && String(label).includes("-")
+      ? String(label).split("-")[1]
+      : label;
+
   return (
     <div className="rounded-lg border border-base-300 bg-base-200 px-3 py-2 shadow">
-      <div className="text-xs text-base-content/60 mb-1">{label}</div>
+      <div className="text-xs text-base-content/60 mb-1">{displayLabel}</div>
       {payload.map((entry, idx) => {
         const value = entry.value ?? 0;
         const name = entry.name || entry.dataKey || "";
@@ -377,10 +383,14 @@ function CodeTrendAnalysis({
                     <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                     <XAxis
                       dataKey="month"
-                      tickFormatter={(value) => value}
+                      tickFormatter={(value) => {
+                        // 从 "YYYY-MM" 格式中提取月份数字
+                        const parts = String(value).split("-");
+                        return parts.length > 1 ? parts[1] : value;
+                      }}
                       fontSize={11}
                     />
-                    <YAxis fontSize={11} width={40} />
+                    <YAxis hide={true} />
                     <Tooltip
                       content={
                         <ChartTooltip labelKey="month" />

@@ -851,73 +851,59 @@ export function analyzeMonthlyCodeStats(
     }
   }
 
-  // 转换为数组，按月份升序排序
+  // 转换为数组，按月份升序排序，并计算 net
   const allStats = Array.from(monthMap.entries())
-    .map(([month, data]) => {
-      const added = data.added;
-      const deleted = data.deleted;
-      const net = added - deleted;
-      return {
-        month: month,
-        added: added,
-        deleted: deleted,
-        net: net,
-      };
-    })
+    .map(([month, data]) => ({
+      month,
+      added: data.added,
+      deleted: data.deleted,
+      net: data.added - data.deleted,
+    }))
     .sort((a, b) => a.month.localeCompare(b.month));
 
-  // 如果数据不足12个月，确保显示最近12个月的所有月份（包括0数据的月份）
-  if (allStats.length > 0) {
-    const latestMonth = allStats[allStats.length - 1].month;
-    const [latestYear, latestMonthNum] = latestMonth.split("-").map(Number);
-
-    // 生成最近12个月的所有月份（从最早到最晚）
-    const last12Months: string[] = [];
-    for (let i = 11; i >= 0; i--) {
-      // 计算目标月份：从最新月份往前推 i 个月
-      let targetYear = latestYear;
-      let targetMonth = latestMonthNum - i;
-
-      // 处理跨年情况
-      while (targetMonth <= 0) {
-        targetMonth += 12;
-        targetYear -= 1;
-      }
-      while (targetMonth > 12) {
-        targetMonth -= 12;
-        targetYear += 1;
-      }
-
-      const monthStr = `${targetYear}-${String(targetMonth).padStart(2, "0")}`;
-      last12Months.push(monthStr);
-    }
-
-    // 创建月份到数据的映射
-    const statsMap = new Map<string, { added: number; deleted: number; net: number }>();
-    for (const stat of allStats) {
-      statsMap.set(stat.month, {
-        added: stat.added,
-        deleted: stat.deleted,
-        net: stat.net,
-      });
-    }
-
-    // 生成最近12个月的数据，缺失的月份填充为0
-    const stats = last12Months.map((month) => {
-      const data = statsMap.get(month) || { added: 0, deleted: 0, net: 0 };
-      return {
-        month: month,
-        added: data.added,
-        deleted: data.deleted,
-        net: data.net,
-      };
-    });
-
-    return JSON.stringify(stats);
+  if (allStats.length === 0) {
+    return JSON.stringify([]);
   }
 
-  // 如果没有数据，返回空数组
-  return JSON.stringify([]);
+  // 找到第一个非0的月份（只考虑 added > 0）
+  const firstNonZeroIndex = allStats.findIndex((stat) => stat.added > 0);
+  if (firstNonZeroIndex === -1) {
+    return JSON.stringify([]);
+  }
+
+  // 获取第一个非0月份和最新月份
+  const firstNonZeroMonth = allStats[firstNonZeroIndex].month;
+  const latestMonth = allStats[allStats.length - 1].month;
+
+  // 解析月份并创建数据映射
+  const [firstYear, firstMonthNum] = firstNonZeroMonth.split("-").map(Number);
+  const [latestYear, latestMonthNum] = latestMonth.split("-").map(Number);
+  const statsMap = new Map(allStats.map((stat) => [stat.month, stat]));
+
+  // 生成从第一个非0月份到最新月份的所有月份，并填充数据
+  const stats: Array<{
+    month: string;
+    added: number;
+    deleted: number;
+    net: number;
+  }> = [];
+  const currentDate = new Date(firstYear, firstMonthNum - 1, 1);
+  const latestDate = new Date(latestYear, latestMonthNum - 1, 1);
+
+  while (currentDate <= latestDate) {
+    const monthStr = `${currentDate.getFullYear()}-${String(
+      currentDate.getMonth() + 1
+    ).padStart(2, "0")}`;
+    const data = statsMap.get(monthStr) || {
+      added: 0,
+      deleted: 0,
+      net: 0,
+    };
+    stats.push({ month: monthStr, ...data });
+    currentDate.setMonth(currentDate.getMonth() + 1);
+  }
+
+  return JSON.stringify(stats);
 }
 
 /**
