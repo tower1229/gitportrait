@@ -11,10 +11,10 @@ import { useAIAnalysis } from "@/hooks/use-ai-analysis";
 import { useAIPortrait } from "@/hooks/use-ai-portrait";
 import { useAIPortraitState } from "@/hooks/use-ai-portrait-state";
 import { useTranslation } from "react-i18next";
-import { OptimizedImage } from "@/components/ui/OptimizedImage";
-import { AnalyzerResults } from "@/components/ai-portrait";
-import { formatNumber } from "@/components/MultiDimension/utils";
 import { Link } from "react-router-dom";
+import { formatProjectTypeArray, formatTechStackList } from "@/lib/utils/analyzer-formatter";
+import { extractPeakTime } from "@/components/ai-portrait/field-mappings";
+import type { AnalysisItem } from "@/shared/types/ai/core";
 
 interface ProfileAIPortraitPageProps {
     username: string;
@@ -39,7 +39,7 @@ export function ProfileAIPortraitPage({
     const [backgroundColor, setBackgroundColor] = useState<string>("#1a1a1a");
     const [imageLoadState, setImageLoadState] = useState<"loading" | "loaded" | "error">("loading");
     const imageRef = useRef<HTMLImageElement>(null);
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
 
     // Forward downloading state to parent component if the prop exists
     useEffect(() => {
@@ -283,6 +283,45 @@ export function ProfileAIPortraitPage({
         ? !!(sharedData as SharedCardResponse).analysisResult
         : analysisStatus?.status === "done" && !!analysisStatus.analysisId;
 
+    // 数据提取辅助函数
+    const getAnalysisItem = (name: string): AnalysisItem | undefined => {
+        if (!analysisResult?.analyzerOutput) return undefined;
+        return analysisResult.analyzerOutput.find((item) => item.name === name);
+    };
+
+    // 从 commit_consistency 值中提取天数
+    const extractStreakDays = (value: string): string => {
+        if (!value) return "-";
+        const match = value.match(/streak:\s*(\d+)\s*days?/i);
+        if (match) {
+            return `${match[1]} 天`;
+        }
+        // 处理其他格式
+        if (value.toLowerCase().includes("consistent daily activity")) {
+            return "持续活跃";
+        }
+        if (value.toLowerCase().includes("seasonal")) {
+            return "季节性";
+        }
+        if (value.toLowerCase().includes("random")) {
+            return "随机";
+        }
+        return value;
+    };
+
+    // 从 commit_density 值中提取 PerDay 数值
+    const extractPerDay = (value: string): string => {
+        if (!value) return "-";
+        const match = value.match(/(\d+\.?\d*)\s*PerDay/i);
+        if (match) {
+            return match[1];
+        }
+        return "-";
+    };
+
+    // 获取用户显示名称
+    const displayName = userData.name || userData.login;
+
     return (
         <div
             className={cn(
@@ -353,68 +392,115 @@ export function ProfileAIPortraitPage({
 
                 {/* 信息卡片 */}
                 <div className="px-4 mb-8 ">
+                    {/* 标题 */}
+                    <h1 className="text-xl sm:text-2xl font-bold text-center mb-2">
+                        AI Portrait for {displayName}
+                    </h1>
+
                     {/* Slogan */}
                     {analysisResult?.finalText && (
-                        <p className="text-base text-center sm:text-lg md:text-xl my-6 sm:my-8 font-serif">
+                        <p className="text-base text-center sm:text-lg md:text-xl my-4 sm:my-6 font-serif">
                             {analysisResult.finalText}
                         </p>
                     )}
-                    <div className="p-3 max-w-2xl w-full rounded-lg border border-base-content/50 bg-base-200/20 mb-8">
-                        {/* 第一行：头像 + GitHub 名称 */}
-                        <div className="flex items-center gap-4">
-                            <OptimizedImage
-                                src={userData.avatarUrl}
-                                alt={userData.login}
-                                className="w-15 h-15 rounded-full object-cover"
-                            />
-                            <div className="flex-1">
-                                <h2 className="semibold">
-                                    {userData.name}
-                                </h2>
-                                {/* 第二行：三组数据 */}
-                                <div className="flex items-center gap-6 sm:gap-8">
-                                    {/* 综合等级 */}
-                                    <div className="flex flex-col flex-1">
-                                        <span className="text-sm text-primary">
-                                            {userData.totalStars}
-                                        </span>
-                                        <span className="text-xs text-base-content/70">Stars</span>
-                                    </div>
-                                    {/* Commit 数 */}
-                                    <div className="flex flex-col flex-1">
-                                        <span className="text-sm text-primary">
-                                            {formatNumber(userData.commits)}
-                                        </span>
-                                        <span className="text-xs text-base-content/70">Commits</span>
-                                    </div>
-                                    {/* 仓库数 */}
-                                    <div className="flex flex-col flex-1">
-                                        <span className="text-sm text-primary">
-                                            {formatNumber(userData.contributedRepos)}
-                                        </span>
-                                        <span className="text-xs text-base-content/70">Repos</span>
-                                    </div>
-                                    {/* followers */}
-                                    <div className="flex flex-col flex-1">
-                                        <span className="text-sm text-primary">
-                                            {formatNumber(userData.followers)}
-                                        </span>
-                                        <span className="text-xs text-base-content/70">Followers</span>
-                                    </div>
-                                </div>
+
+                    {/* 6宫格布局：分析数据展示 */}
+                    <div className="grid grid-cols-3 border border-base-content/20 mt-8">
+                        {/* 1. Commit 总数 */}
+                        <div className="p-4 border-r border-b border-base-content/20">
+                            <div className="text-xs text-base-content/60 mb-1">
+                                {t("portrait.analyzer.commitTotal", "Commit 总数")}
+                            </div>
+                            <div className="text-sm font-medium text-base-content">
+                                {userData.commits.toLocaleString()}
                             </div>
                         </div>
 
-                    </div>
+                        {/* 2. 连续提交天数 */}
+                        <div className="p-4 border-r border-b border-base-content/20">
+                            <div className="text-xs text-base-content/60 mb-1">
+                                {t("portrait.analyzer.maxConsecutiveDays", "连续提交天数")}
+                            </div>
+                            <div className="text-sm font-medium text-base-content">
+                                {(() => {
+                                    const item = getAnalysisItem("commit_consistency");
+                                    return item ? extractStreakDays(item.value) : "-";
+                                })()}
+                            </div>
+                        </div>
 
-                    {/* 第四行：Multi-Item Analysis */}
-                    {analysisResult?.analyzerOutput &&
-                        analysisResult.analyzerOutput.length > 0 && (
-                            <AnalyzerResults
-                                items={analysisResult.analyzerOutput}
-                                lightMode
-                            />
-                        )}
+                        {/* 3. 单日最多 commit 数 */}
+                        <div className="p-4 border-b border-base-content/20">
+                            <div className="text-xs text-base-content/60 mb-1">
+                                {t("portrait.analyzer.maxCommitsPerDay", "单日最多 Commit 数")}
+                            </div>
+                            <div className="text-sm font-medium text-base-content">
+                                {(() => {
+                                    const item = getAnalysisItem("commit_density");
+                                    return item ? extractPerDay(item.value) : "-";
+                                })()}
+                            </div>
+                        </div>
+
+                        {/* 4. 项目类型 */}
+                        <div className="p-4 border-r border-base-content/20">
+                            <div className="text-xs text-base-content/60 mb-1">
+                                {t("portrait.analyzer.projectType", "项目类型")}
+                            </div>
+                            <div className="text-sm font-medium text-base-content">
+                                {(() => {
+                                    const item = getAnalysisItem("project_type");
+                                    if (!item) return "-";
+                                    try {
+                                        return formatProjectTypeArray(item.value, i18n.language);
+                                    } catch {
+                                        return "-";
+                                    }
+                                })()}
+                            </div>
+                        </div>
+
+                        {/* 5. 活跃时段 */}
+                        <div className="p-4 border-r border-base-content/20">
+                            <div className="text-xs text-base-content/60 mb-1">
+                                {t("portrait.analyzer.activeHours", "活跃时段")}
+                            </div>
+                            <div className="text-sm font-medium text-base-content">
+                                {(() => {
+                                    const item = getAnalysisItem("active_hours");
+                                    if (!item) return "-";
+                                    const peakTime = extractPeakTime(item.value);
+                                    return peakTime || "-";
+                                })()}
+                            </div>
+                        </div>
+
+                        {/* 6. 技术栈 */}
+                        <div className="p-4">
+                            <div className="text-xs text-base-content/60 mb-1">
+                                {t("portrait.analyzer.techStack", "技术栈")}
+                            </div>
+                            <div className="text-sm font-medium text-base-content">
+                                {(() => {
+                                    const item = getAnalysisItem("tech_stack_list");
+                                    if (!item) return "-";
+                                    try {
+                                        const parsed = JSON.parse(item.value);
+                                        if (Array.isArray(parsed)) {
+                                            return parsed.slice(0, 2).join(", ");
+                                        }
+                                        return formatTechStackList(item.value);
+                                    } catch {
+                                        // 如果不是 JSON，尝试按逗号分割并取前两项
+                                        if (item.value.includes(",")) {
+                                            return item.value.split(",").slice(0, 2).map(s => s.trim()).join(", ");
+                                        }
+                                        return item.value;
+                                    }
+                                })()}
+                            </div>
+                        </div>
+                    </div>
 
                     {/* 第五行：Generate Mine 按钮 */}
                     {/* <Link
