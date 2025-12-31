@@ -3,7 +3,7 @@
  *
  * Displays tier 2 information (default collapsed):
  * - Code Output Details (total_lines_of_code + longest_break)
- * - Code Trend Analysis (weekly_code_trend + monthly_code_stats with charts)
+ * - Code Trend Analysis (monthly_code_stats with charts)
  */
 
 import { useTranslation } from "react-i18next";
@@ -11,15 +11,12 @@ import { useMemo, useState, useEffect, useRef } from "react";
 import { Info } from "lucide-react";
 import {
   ResponsiveContainer,
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   Tooltip,
   CartesianGrid,
-  Legend,
 } from "recharts";
 import type { AnalysisItem } from "@/shared/types/ai/core";
 import { getDisplayText, formatFieldName } from "@/lib/utils/analyzer-formatter";
@@ -312,45 +309,9 @@ function CodeTrendAnalysis({
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
 
-  const weeklyTrendItem = items.find(
-    (item) => item.name === "weekly_code_trend"
-  );
   const monthlyStatsItem = items.find(
     (item) => item.name === "monthly_code_stats"
   );
-
-  // Parse weekly_code_trend data
-  const weeklyData = useMemo(() => {
-    if (!weeklyTrendItem || weeklyTrendItem.value === "requires_time_stats") {
-      return null;
-    }
-    try {
-      const parsed = JSON.parse(weeklyTrendItem.value);
-      if (Array.isArray(parsed)) {
-        return parsed.map((item: any) => {
-          const added = item.added || 0;
-          const deleted = item.deleted || 0;
-          const net = added - deleted;
-          // 后端返回的是 week 字段（YYYY-MM-DD 格式），不是 week_start
-          const weekDate = item.week || item.week_start;
-          return {
-            week: weekDate
-              ? new Date(weekDate).toLocaleDateString(locale, {
-                  month: "short",
-                  day: "numeric",
-                })
-              : "",
-            net: net,
-            added: added,
-            deleted: deleted,
-          };
-        });
-      }
-    } catch {
-      // Ignore parse errors
-    }
-    return null;
-  }, [weeklyTrendItem, locale]);
 
   // Parse monthly_code_stats data
   const monthlyData = useMemo(() => {
@@ -373,9 +334,8 @@ function CodeTrendAnalysis({
     return null;
   }, [monthlyStatsItem]);
 
-  const hasData = weeklyData || monthlyData;
+  const hasData = monthlyData;
   const isRequiresTimeStats =
-    weeklyTrendItem?.value === "requires_time_stats" ||
     monthlyStatsItem?.value === "requires_time_stats";
 
   if (!hasData && !isRequiresTimeStats) {
@@ -393,7 +353,7 @@ function CodeTrendAnalysis({
           }
         >
           <div className="text-xs text-base-content/50 mb-1 flex items-center gap-1">
-            <span>{t("portrait.panel.tier2.codeTrend.title")}:</span>
+            <span>{t("portrait.panel.tier2.codeTrend.monthlyStats")}:</span>
             <TimeStatsDependencyIcon />
           </div>
           <div className="text-base-content/50">
@@ -402,52 +362,15 @@ function CodeTrendAnalysis({
         </div>
       ) : (
         <>
-          {weeklyData && weeklyData.length > 0 && (
-            <div>
-              <div className="text-xs text-base-content/50 mb-2">
-                {t("portrait.panel.tier2.codeTrend.weeklyTrend")}
-              </div>
-              <div className="w-full h-48">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart
-                    data={weeklyData}
-                    margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                    <XAxis
-                      dataKey="week"
-                      tickFormatter={(value) => value}
-                      minTickGap={20}
-                      fontSize={11}
-                    />
-                    <YAxis fontSize={11} width={40} />
-                    <Tooltip
-                      content={
-                        <ChartTooltip labelKey="week" />
-                      }
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="net"
-                      stroke="var(--color-primary)"
-                      strokeWidth={2}
-                      dot={false}
-                      name={t("portrait.chart.tooltip.net", "Net")}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          )}
-
           {monthlyData && monthlyData.length > 0 && (
             <div>
-              <div className="text-xs text-base-content/50 mb-2">
-                {t("portrait.panel.tier2.codeTrend.monthlyStats")}
+              <div className="text-xs text-base-content/50 mb-2 flex items-center gap-1">
+                <span>{t("portrait.panel.tier2.codeTrend.monthlyStats")}</span>
+                <TimeStatsDependencyIcon />
               </div>
               <div className="w-full h-48">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
+                  <AreaChart
                     data={monthlyData}
                     margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
                   >
@@ -463,18 +386,15 @@ function CodeTrendAnalysis({
                         <ChartTooltip labelKey="month" />
                       }
                     />
-                    <Legend />
-                    <Bar
+                    <Area
+                      type="monotone"
                       dataKey="added"
+                      stroke="var(--color-success)"
                       fill="var(--color-success)"
+                      fillOpacity={0.6}
                       name={t("portrait.chart.tooltip.added", "Added")}
                     />
-                    <Bar
-                      dataKey="deleted"
-                      fill="var(--color-error)"
-                      name={t("portrait.chart.tooltip.deleted", "Deleted")}
-                    />
-                  </BarChart>
+                  </AreaChart>
                 </ResponsiveContainer>
               </div>
             </div>
@@ -500,9 +420,7 @@ export function Tier2Info({ items, lightMode = false }: Tier2InfoProps) {
 
   const trendItems = useMemo(() => {
     return items.filter(
-      (item) =>
-        item.name === "weekly_code_trend" ||
-        item.name === "monthly_code_stats"
+      (item) => item.name === "monthly_code_stats"
     );
   }, [items]);
 
@@ -530,9 +448,8 @@ export function Tier2Info({ items, lightMode = false }: Tier2InfoProps) {
 
       {hasTrend && (
         <details className="collapse collapse-arrow bg-base-200 rounded-lg">
-          <summary className="collapse-title text-xs text-base-content/50 min-h-0 py-2 flex items-center gap-1">
-            <span>{t("portrait.panel.tier2.codeTrend.title")}</span>
-            <TimeStatsDependencyIcon />
+          <summary className="collapse-title text-xs text-base-content/50 min-h-0 py-2">
+            {t("portrait.panel.tier2.codeTrend.title")}
           </summary>
           <div className="collapse-content">
             <div className="pt-2">

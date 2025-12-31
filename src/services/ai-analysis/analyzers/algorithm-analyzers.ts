@@ -736,23 +736,77 @@ export function analyzeWeeklyCodeTrend(
     }
   }
 
-  // 转换为数组并按周时间戳升序排序，取最近52周
-  const trend = Array.from(weekMap.entries())
+  // 转换为数组并按周时间戳升序排序
+  const allWeeks = Array.from(weekMap.entries())
     .map(([weekTimestamp, data]) => {
       const added = data.added;
       const deleted = data.deleted;
       const net = added - deleted;
       return {
         week: new Date(weekTimestamp * 1000).toISOString().split("T")[0],
+        weekTimestamp: weekTimestamp,
         added: added,
         deleted: deleted,
         net: net,
       };
     })
-    .sort((a, b) => a.week.localeCompare(b.week))
-    .slice(-52); // 取最近52周
+    .sort((a, b) => a.week.localeCompare(b.week));
 
-  return JSON.stringify(trend);
+  // 如果数据不足52周，确保显示最近52周的所有周（包括0数据的周）
+  if (allWeeks.length > 0) {
+    // 获取最新周的时间戳
+    const latestWeek = allWeeks[allWeeks.length - 1];
+    const latestWeekTimestamp = latestWeek.weekTimestamp;
+    const latestDate = new Date(latestWeekTimestamp * 1000);
+
+    // 生成最近52周的所有周（从最早到最晚）
+    // GitHub API 的 week.w 是周日 00:00:00 UTC 的时间戳
+    const last52Weeks: Array<{ week: string; weekTimestamp: number }> = [];
+    for (let i = 51; i >= 0; i--) {
+      // 计算目标周：从最新周往前推 i 周
+      const targetDate = new Date(latestDate);
+      targetDate.setUTCDate(targetDate.getUTCDate() - i * 7);
+
+      // 获取该周的周日（GitHub API 使用周日作为周的开始）
+      const dayOfWeek = targetDate.getUTCDay();
+      const sundayOffset = -dayOfWeek; // 周日是0，所以偏移量是 -dayOfWeek
+      targetDate.setUTCDate(targetDate.getUTCDate() + sundayOffset);
+
+      // 设置为周日 00:00:00 UTC
+      targetDate.setUTCHours(0, 0, 0, 0);
+
+      const weekTimestamp = Math.floor(targetDate.getTime() / 1000);
+      const weekStr = targetDate.toISOString().split("T")[0];
+
+      last52Weeks.push({ week: weekStr, weekTimestamp });
+    }
+
+    // 创建周时间戳到数据的映射
+    const weekDataMap = new Map<number, { added: number; deleted: number; net: number }>();
+    for (const weekData of allWeeks) {
+      weekDataMap.set(weekData.weekTimestamp, {
+        added: weekData.added,
+        deleted: weekData.deleted,
+        net: weekData.net,
+      });
+    }
+
+    // 生成最近52周的数据，缺失的周填充为0
+    const trend = last52Weeks.map(({ week, weekTimestamp }) => {
+      const data = weekDataMap.get(weekTimestamp) || { added: 0, deleted: 0, net: 0 };
+      return {
+        week: week,
+        added: data.added,
+        deleted: data.deleted,
+        net: data.net,
+      };
+    });
+
+    return JSON.stringify(trend);
+  }
+
+  // 如果没有数据，返回空数组
+  return JSON.stringify([]);
 }
 
 /**
