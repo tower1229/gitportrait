@@ -319,6 +319,37 @@ export function ProfileAIPortraitPage({
         return "-";
     };
 
+    // 从 total_lines_of_code 值中提取新增代码行数
+    const extractTotalLinesOfCode = (): string => {
+        const item = getAnalysisItem("total_lines_of_code");
+        if (!item || !item.value) return "-";
+        try {
+            const parsed = JSON.parse(item.value);
+            if (typeof parsed === "object" && parsed.added !== undefined) {
+                return parsed.added.toLocaleString();
+            }
+        } catch {
+            // 如果解析失败，返回原始值
+        }
+        return "-";
+    };
+
+    // 从 busiest_day 值中提取最忙的一天和提交数
+    const extractBusiestDay = (): string => {
+        const item = getAnalysisItem("busiest_day");
+        if (!item || !item.value) return "-";
+        try {
+            const parsed = JSON.parse(item.value);
+            if (typeof parsed === "object" && parsed.date !== undefined) {
+                const commits = parsed.commits || 0;
+                return `${parsed.date} (${commits} commits)`;
+            }
+        } catch {
+            // 如果解析失败，返回原始值
+        }
+        return "-";
+    };
+
     // 获取用户显示名称
     const displayName = userData.name || userData.login;
 
@@ -406,39 +437,33 @@ export function ProfileAIPortraitPage({
 
                     {/* 6宫格布局：分析数据展示 */}
                     <div className="grid grid-cols-3 mt-8">
-                        {/* 1. Commit 总数 */}
+                        {/* 1. 总新增代码行数 */}
                         <div className="p-4 border-r border-b border-base-content/20">
                             <div className="text-xs text-base-content/60 mb-1">
-                                {t("portrait.analyzer.commitTotal", "Commit 总数")}
+                                {t("portrait.analyzer.totalLinesOfCode", "新增代码")}
                             </div>
                             <div className="text-sm font-medium text-base-content">
-                                {userData.commits.toLocaleString()}
+                                {extractTotalLinesOfCode()} Lines
                             </div>
                         </div>
 
-                        {/* 2. 连续提交天数 */}
+                        {/* 2. Commit 数 */}
                         <div className="p-4 border-r border-b border-base-content/20">
                             <div className="text-xs text-base-content/60 mb-1">
-                                {t("portrait.analyzer.maxConsecutiveDays", "连续提交天数")}
+                                {t("portrait.data.commits", "提交数")}
                             </div>
                             <div className="text-sm font-medium text-base-content">
-                                {(() => {
-                                    const item = getAnalysisItem("commit_consistency");
-                                    return item ? extractStreakDays(item.value) : "-";
-                                })()}
+                                {userData.commits.toLocaleString()} Commits
                             </div>
                         </div>
 
-                        {/* 3. 单日最多 commit 数 */}
+                        {/* 3. 最忙的一天 */}
                         <div className="p-4 border-b border-base-content/20">
                             <div className="text-xs text-base-content/60 mb-1">
-                                {t("portrait.analyzer.maxCommitsPerDay", "单日最多 Commit 数")}
+                                {t("portrait.analyzer.busiestDay", "最繁忙的一天")}
                             </div>
                             <div className="text-sm font-medium text-base-content">
-                                {(() => {
-                                    const item = getAnalysisItem("commit_density");
-                                    return item ? extractPerDay(item.value) : "-";
-                                })()}
+                                {extractBusiestDay()}
                             </div>
                         </div>
 
@@ -487,7 +512,7 @@ export function ProfileAIPortraitPage({
                                     try {
                                         const parsed = JSON.parse(item.value);
                                         if (Array.isArray(parsed)) {
-                                            return parsed.slice(0, 2).join(", ");
+                                            return parsed.slice(0, 3).join(", ");
                                         }
                                         return formatTechStackList(item.value);
                                     } catch {

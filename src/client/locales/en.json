@@ -425,7 +425,7 @@
       "llmDataBasisAriaLabel": "LLM data basis explanation",
       "maxConsecutiveDays": "Max Consecutive Days",
       "busiestDay": "Busiest Day",
-      "totalLinesOfCode": "Total Lines Of Code"
+      "totalLinesOfCode": "New Code"
     },
     "panel": {
       "tier1": {

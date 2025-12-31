@@ -423,7 +423,7 @@
       "llmDataBasisAriaLabel": "LLM 数据依据说明",
       "maxConsecutiveDays": "最大连续提交天数",
       "busiestDay": "最繁忙的一天",
-      "totalLinesOfCode": "代码总量"
+      "totalLinesOfCode": "新增代码"
     },
     "panel": {
       "tier1": {
