@@ -70,9 +70,6 @@ function DevelopmentActivity({
             : "p-3 bg-base-100 rounded-lg border border-base-300"
         }
       >
-        <div className="text-xs text-base-content/50 mb-1">
-          {t("portrait.panel.tier1.developmentActivity.title")}
-        </div>
         <div className="text-sm text-base-content/50">
           {t("portrait.panel.noData")}
         </div>
@@ -88,9 +85,6 @@ function DevelopmentActivity({
           : "p-3 bg-base-100 rounded-lg border border-base-300"
       }
     >
-      <div className="text-xs text-base-content/50 mb-2">
-        {t("portrait.panel.tier1.developmentActivity.title")}
-      </div>
       <div className="space-y-1">
         {densityDisplay && (
           <div>
@@ -190,9 +184,6 @@ function TimeHabits({
             : "p-3 bg-base-100 rounded-lg border border-base-300"
         }
       >
-        <div className="text-xs text-base-content/50 mb-1">
-          {t("portrait.panel.tier1.timeHabits.title")}
-        </div>
         <div className="text-sm text-base-content/50">
           {t("portrait.panel.noData")}
         </div>
@@ -208,15 +199,12 @@ function TimeHabits({
           : "p-3 bg-base-100 rounded-lg border border-base-300"
       }
     >
-      <div className="text-xs text-base-content/50 mb-2 flex items-center gap-1">
-        <span>{t("portrait.panel.tier1.timeHabits.title")}</span>
-        {hasTimeStatsItems && <TimeStatsDependencyIcon />}
-      </div>
       <div className="space-y-1">
         {activeHoursDisplay && (
           <div>
-            <div className="text-xs text-base-content/50">
-              {t("portrait.panel.tier1.timeHabits.activePeriod.label")}:
+            <div className="text-xs text-base-content/50 flex items-center gap-1">
+              <span>{t("portrait.panel.tier1.timeHabits.activePeriod.label")}:</span>
+              <TimeStatsDependencyIcon />
             </div>
             <ValueTooltip
               rawValue={activeHoursDisplay.raw}
@@ -230,8 +218,9 @@ function TimeHabits({
         )}
         {weekendDevDisplay && (
           <div>
-            <div className="text-xs text-base-content/50">
-              {t("portrait.panel.tier1.timeHabits.commitment.label")}:
+            <div className="text-xs text-base-content/50 flex items-center gap-1">
+              <span>{t("portrait.panel.tier1.timeHabits.commitment.label")}:</span>
+              <TimeStatsDependencyIcon />
             </div>
             <ValueTooltip
               rawValue={weekendDevDisplay.raw}
@@ -300,9 +289,6 @@ function ProjectDirection({
             : "p-3 bg-base-100 rounded-lg border border-base-300"
         }
       >
-        <div className="text-xs text-base-content/50 mb-1">
-          {t("portrait.panel.tier1.projectDirection.title")}
-        </div>
         <div className="text-sm text-base-content/50">
           {t("portrait.panel.noData")}
         </div>
@@ -318,9 +304,6 @@ function ProjectDirection({
           : "p-3 bg-base-100 rounded-lg border border-base-300"
       }
     >
-      <div className="text-xs text-base-content/50 mb-2">
-        {t("portrait.panel.tier1.projectDirection.title")}
-      </div>
       <div className="space-y-1">
         {projectTypeDisplay && (
           <div>
@@ -401,9 +384,6 @@ function TotalLinesOfCode({
             : "p-3 bg-base-100 rounded-lg border border-base-300"
         }
       >
-        <div className="text-xs text-base-content/50 mb-1">
-          {t("portrait.panel.tier1.totalLinesOfCode.title", "Total Lines Of Code")}
-        </div>
         <div className="text-sm text-base-content/50">
           {t("portrait.panel.noData")}
         </div>
@@ -421,11 +401,11 @@ function TotalLinesOfCode({
           : "p-3 bg-base-100 rounded-lg border border-base-300"
       }
     >
-      <div className="text-xs text-base-content/50 mb-2 flex items-center gap-1">
-        <span>{t("portrait.panel.tier1.totalLinesOfCode.title", "Total Lines Of Code")}</span>
-        <TimeStatsDependencyIcon />
-      </div>
       <div className="space-y-1">
+        <div className="text-xs text-base-content/50 mb-1 flex items-center gap-1">
+          <span>{t("portrait.panel.tier1.totalLinesOfCode.title", "Total Lines Of Code")}</span>
+          <TimeStatsDependencyIcon />
+        </div>
         {isRequiresTimeStats ? (
           <div className="text-sm text-base-content/50">
             {t("portrait.analyzer.timeStatsDescription", "需要时间数据")}
@@ -505,9 +485,6 @@ function RepositoryContributionOverview({
             : "p-3 bg-base-100 rounded-lg border border-base-300"
         }
       >
-        <div className="text-xs text-base-content/50 mb-1">
-          {t("portrait.panel.tier1.repoContribution.title")}
-        </div>
         <div className="text-sm text-base-content/50">
           {t("portrait.panel.tier1.repoContribution.noData")}
         </div>
@@ -523,17 +500,14 @@ function RepositoryContributionOverview({
           : "p-3 bg-base-100 rounded-lg border border-base-300"
       }
     >
-      <div className="text-xs text-base-content/50 mb-2">
-        {t("portrait.panel.tier1.repoContribution.title")}
-      </div>
       <div className="space-y-1">
         {topRepositories.map((repo: { repository: string; commits: number }, index: number) => (
           <div key={repo.repository || index}>
-            <div className="text-xs text-base-content/50">
-              {index === 0
-                ? t("portrait.panel.tier1.repoContribution.topRepo") + ":"
-                : `${index + 1}.`}
-            </div>
+            {index === 0 && (
+              <div className="text-xs text-base-content/50 mb-1">
+                {t("portrait.panel.tier1.repoContribution.topRepo")}:
+              </div>
+            )}
             <ValueTooltip
               rawValue={topRepositoriesItem.value}
               fieldName={formatFieldName("top_repositories")}
@@ -590,9 +564,6 @@ function OpenSourceContribution({
             : "p-3 bg-base-100 rounded-lg border border-base-300"
         }
       >
-        <div className="text-xs text-base-content/50 mb-1">
-          {t("portrait.panel.tier2.openSource.title")}
-        </div>
         <div className="text-sm text-base-content/50">
           {t("portrait.panel.insufficientData")}
         </div>
@@ -608,9 +579,6 @@ function OpenSourceContribution({
           : "p-3 bg-base-100 rounded-lg border border-base-300"
       }
     >
-      <div className="text-xs text-base-content/50 mb-2">
-        {t("portrait.panel.tier2.openSource.title")}
-      </div>
       <div className="space-y-1">
         {contributionDisplay && (
           <div>
