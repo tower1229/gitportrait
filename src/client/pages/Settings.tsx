@@ -666,10 +666,10 @@ export function Settings() {
                       ? Check
                       : RefreshCw;
                   const buttonText = isFetchingTimeStats
-                    ? "Fetching..."
+                    ? t("settings.data.timeStats.fetchingButton")
                     : isTimeStatsValid
-                      ? "Refresh"
-                      : "Fetch";
+                      ? t("settings.data.timeStats.refetchButton")
+                      : t("settings.data.timeStats.fetchButton");
 
                   return (
                     <>

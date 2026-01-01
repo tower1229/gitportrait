@@ -154,6 +154,7 @@ export namespace APIContracts {
           coreDataValid?: boolean; // 核心数据是否有效
           timeStatsValid?: boolean; // 时间统计数据是否有效
           timeStatsExists?: boolean; // 时间统计数据是否存在
+          errorMessage?: string; // 错误信息（如果更新失败）
         };
         isComplete: boolean;
         requiresRetry: boolean;
