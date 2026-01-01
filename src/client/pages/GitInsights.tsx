@@ -14,6 +14,7 @@ import { AnalysisSection } from "../components/ai-analysis";
 import { PortraitSection } from "../components/ai-portrait";
 import Loading from "../components/loading";
 import type { CompleteUserResponse } from "@/types";
+
 export default function GitInsightsPage() {
   const { t } = useTranslation();
   const { isAuthenticated, isLoading: authLoading } = useAuth();

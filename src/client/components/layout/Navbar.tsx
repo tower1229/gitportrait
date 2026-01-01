@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Logo } from "@/components/logo";
 import { GithubButton } from "@/components/auth/github-button";
 import { LanguageSwitch } from "@/components/language-switch";
-import { Menu, X, Languages, Check } from "lucide-react";
+import { Menu, X, Languages, Check, Sparkles } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -131,17 +131,23 @@ export function Navbar() {
         <div className="hidden md:flex items-center gap-6 flex-1 justify-center">
           {PUBLIC_NAV_LINKS.map((link) => {
             const isActive = pathname === link.href;
+            const isInsights = link.href === "/git-insights";
 
             return (
               <Link
                 key={link.href}
                 to={link.href}
                 className={cn(
-                  "px-4 hover:text-primary",
+                  "px-4 hover:text-primary flex items-center gap-1.5",
                   isActive && "text-primary"
                 )}
               >
                 {t(link.labelKey, link.fallback)}
+                {isInsights && (
+                  <span className="sparkle-sweep">
+                    <Sparkles className="h-4 w-4 text-primary" />
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -195,6 +201,7 @@ export function Navbar() {
               <nav className="space-y-2">
                 {PUBLIC_NAV_LINKS.map((link) => {
                   const isActive = pathname === link.href;
+                  const isInsights = link.href === "/git-insights";
 
                   return (
                     <Link
@@ -207,10 +214,15 @@ export function Navbar() {
                         "text-primary bg-orange-500/10 border-l-primary"
                       )}
                     >
-                      <div className="flex-1 min-w-0">
+                      <div className="flex-1 min-w-0 flex items-center gap-1.5">
                         <span className="font-medium">
                           {t(link.labelKey, link.fallback)}
                         </span>
+                        {isInsights && (
+                          <span className="sparkle-sweep flex-shrink-0">
+                            <Sparkles className="h-4 w-4 text-primary" />
+                          </span>
+                        )}
                       </div>
                     </Link>
                   );
