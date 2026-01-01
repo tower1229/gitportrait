@@ -392,6 +392,7 @@
   },
   "portrait": {
     "title": "AI 画像",
+    "pageTitle": "{{name}} 的 AI 画像",
     "data": {
       "commits": "提交数",
       "pullRequests": "合并请求",

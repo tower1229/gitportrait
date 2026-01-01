@@ -394,6 +394,7 @@
   },
   "portrait": {
     "title": "AI Portrait",
+    "pageTitle": "{{name}}'s AI Portrait",
     "data": {
       "commits": "Commits",
       "pullRequests": "Pull Requests",

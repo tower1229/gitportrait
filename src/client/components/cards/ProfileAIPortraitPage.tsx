@@ -425,7 +425,7 @@ export function ProfileAIPortraitPage({
                 <div className="px-4 mb-8 ">
                     {/* 标题 */}
                     <h1 className="text-xl sm:text-2xl font-bold text-center my-4">
-                        AI Portrait for {displayName}
+                        {t("portrait.pageTitle", { name: displayName })}
                     </h1>
 
                     {/* Slogan */}
