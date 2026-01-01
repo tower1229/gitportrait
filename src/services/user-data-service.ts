@@ -25,7 +25,8 @@ import {
 import { KV_CACHE_CONFIG } from "@shared/constants/github-extended-cache";
 import { AnalysisService } from "./ai-analysis/analysis-service";
 import type { AIBindings } from "./llm-clients/clients/types";
-import type { SharedCardResponse } from "../../shared/types/core/user";
+import type { SharedCardResponse } from "../shared/types/core/user";
+import { formatPortraitImageUrl } from "../shared/utils/image-url";
 
 // ==================== Cache Configuration ====================
 
@@ -214,9 +215,7 @@ export class UserDataService {
       }
 
       // 判断数据是否有效
-      const valid =
-        record.updateStatus === "completed" &&
-        issues.length === 0;
+      const valid = record.updateStatus === "completed" && issues.length === 0;
 
       return {
         exists: true,
@@ -279,7 +278,9 @@ export class UserDataService {
         lastUpdated: Date.now(),
       })
       .where(eq(contributeDatas.userId, userId));
-    console.log(`❌ [UserDataService] Marked as failed for ${userId}: ${error}`);
+    console.log(
+      `❌ [UserDataService] Marked as failed for ${userId}: ${error}`
+    );
   }
 
   /**
@@ -290,7 +291,9 @@ export class UserDataService {
     maxWaitMs = MAX_WAIT_FOR_UPDATE
   ): Promise<DataStatusInfo | null> {
     const startTime = Date.now();
-    console.log(`⏳ [UserDataService] Waiting for update completion for ${userId}`);
+    console.log(
+      `⏳ [UserDataService] Waiting for update completion for ${userId}`
+    );
 
     while (Date.now() - startTime < maxWaitMs) {
       const status = await this.checkDataStatus(userId);
@@ -375,7 +378,9 @@ export class UserDataService {
 
       // Step 2: If data is currently being updated, wait for completion (request deduplication)
       if (status.updateStatus === "updating" && !options.forceRefresh) {
-        console.log(`⏳ [UserDataService] Data is updating, waiting for completion...`);
+        console.log(
+          `⏳ [UserDataService] Data is updating, waiting for completion...`
+        );
         const completedStatus = await this.waitForUpdateCompletion(userId);
 
         if (completedStatus) {
@@ -383,13 +388,18 @@ export class UserDataService {
           return this.getCompleteDataFromCache(userId, cacheKey);
         } else {
           // Timeout or failed, try to fetch anyway
-          console.warn(`⚠️ [UserDataService] Wait timeout, proceeding with fetch`);
+          console.warn(
+            `⚠️ [UserDataService] Wait timeout, proceeding with fetch`
+          );
         }
       }
 
       // Step 3: Try to get from cache if not forcing refresh
       if (!options.forceRefresh && status.exists && !status.needsUpdate) {
-        const cacheResult = await this.getCompleteDataFromCache(userId, cacheKey);
+        const cacheResult = await this.getCompleteDataFromCache(
+          userId,
+          cacheKey
+        );
         if (cacheResult.success && cacheResult.data) {
           return cacheResult;
         }
@@ -465,9 +475,15 @@ export class UserDataService {
   private async getCompleteDataFromCache(
     userId: string,
     cacheKey: string
-  ): Promise<{ success: boolean; data?: CompleteUserResponse; error?: string }> {
+  ): Promise<{
+    success: boolean;
+    data?: CompleteUserResponse;
+    error?: string;
+  }> {
     try {
-      const cached = await this.cacheManager.get<CompleteUserResponse>(cacheKey);
+      const cached = await this.cacheManager.get<CompleteUserResponse>(
+        cacheKey
+      );
       if (cached) {
         console.log(`🚀 Cache HIT: Complete data for ${userId}`);
         return {
@@ -492,7 +508,11 @@ export class UserDataService {
   private async rebuildCompleteDataFromDB(
     userId: string,
     cacheKey: string
-  ): Promise<{ success: boolean; data?: CompleteUserResponse; error?: string }> {
+  ): Promise<{
+    success: boolean;
+    data?: CompleteUserResponse;
+    error?: string;
+  }> {
     const githubData = await this.db
       .select()
       .from(contributeDatas)
@@ -722,12 +742,14 @@ export class UserDataService {
 
             if (portrait.length > 0) {
               const p = portrait[0];
+              // Format imageUrl using the same utility as other API endpoints
+              // This converts R2 key to proxy endpoint URL: /api/ai/portrait/view/{portraitId}
               shareData.portraitResult = {
                 id: p.id,
                 tagline: p.tagline,
                 movieWork: p.movieWork || undefined,
                 movieRole: p.movieRole || undefined,
-                imageUrl: p.imageUrl || undefined,
+                imageUrl: formatPortraitImageUrl(p.imageUrl, p.id),
                 status: p.status,
                 locale: p.locale,
               };
@@ -848,38 +870,41 @@ export class UserDataService {
           reason: !githubData
             ? "missing"
             : options.forceRefresh
-              ? "force_refresh"
-              : "auto_refresh_10d",
+            ? "force_refresh"
+            : "auto_refresh_10d",
         }
       );
 
       // Mark as updating BEFORE GitHub API call (acquire lock)
       // For new users, we insert a pending record first
       if (!githubData) {
-        await this.db.insert(contributeDatas).values({
-          userId: userId,
-          login: username,
-          name: user.displayName || username,
-          avatarUrl: user.avatarUrl,
-          bio: "",
-          blog: "",
-          location: "",
-          twitterUsername: "",
-          publicRepos: 0,
-          followers: 0,
-          following: 0,
-          userCreatedAt: Date.now(),
-          totalStars: 0,
-          contributionScore: 0,
-          commits: 0,
-          pullRequests: 0,
-          issues: 0,
-          reviews: 0,
-          totalForks: 0,
-          contributedRepos: 0,
-          updateStatus: "updating",
-          lastUpdated: Date.now(),
-        }).onConflictDoNothing();
+        await this.db
+          .insert(contributeDatas)
+          .values({
+            userId: userId,
+            login: username,
+            name: user.displayName || username,
+            avatarUrl: user.avatarUrl,
+            bio: "",
+            blog: "",
+            location: "",
+            twitterUsername: "",
+            publicRepos: 0,
+            followers: 0,
+            following: 0,
+            userCreatedAt: Date.now(),
+            totalStars: 0,
+            contributionScore: 0,
+            commits: 0,
+            pullRequests: 0,
+            issues: 0,
+            reviews: 0,
+            totalForks: 0,
+            contributedRepos: 0,
+            updateStatus: "updating",
+            lastUpdated: Date.now(),
+          })
+          .onConflictDoNothing();
       }
 
       await this.markAsUpdating(userId);
@@ -1008,21 +1033,30 @@ export class UserDataService {
 
       // Skip if data exists and is not expired
       if (status.exists && !status.needsUpdate) {
-        console.log(`✅ [UserDataService] Data already exists for ${userId}, skipping`);
+        console.log(
+          `✅ [UserDataService] Data already exists for ${userId}, skipping`
+        );
         return;
       }
 
       // Skip if already updating
       if (status.updateStatus === "updating") {
-        console.log(`⏳ [UserDataService] Already updating for ${userId}, skipping`);
+        console.log(
+          `⏳ [UserDataService] Already updating for ${userId}, skipping`
+        );
         return;
       }
 
       // Fetch and save data
       await this.getUserCompleteData(userId, { forceRefresh: false });
-      console.log(`✅ [UserDataService] Silent initialization completed for ${userId}`);
+      console.log(
+        `✅ [UserDataService] Silent initialization completed for ${userId}`
+      );
     } catch (error) {
-      console.error(`❌ [UserDataService] Silent initialization failed for ${userId}:`, error);
+      console.error(
+        `❌ [UserDataService] Silent initialization failed for ${userId}:`,
+        error
+      );
       // Don't throw - this is a background task
     }
   }
