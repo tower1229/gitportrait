@@ -61,10 +61,17 @@ export class AIGatewayClient implements ILLMClient {
    * Execute chat completion
    */
   async chat(options: ChatOptions): Promise<ChatResponse> {
-    const controller = new AbortController();
+    // 优先使用外部 signal，如果没有则创建内部 signal
+    const hasExternalSignal = !!options.signal;
+    const internalController = hasExternalSignal ? null : new AbortController();
+    const signal = options.signal || internalController!.signal;
+
     const timeout =
       options.timeout || this.config.timeout || DEFAULT_CONFIG.TIMEOUT;
-    const timeoutId = setTimeout(() => controller.abort(), timeout);
+    // 只在没有外部 signal 时设置内部超时
+    const timeoutId = internalController
+      ? setTimeout(() => internalController.abort(), timeout)
+      : undefined;
 
     try {
       const request = this.buildRequest(options);
@@ -73,10 +80,10 @@ export class AIGatewayClient implements ILLMClient {
         method: "POST",
         headers: this.buildHeaders(),
         body: JSON.stringify(request),
-        signal: controller.signal,
+        signal: signal,
       });
 
-      clearTimeout(timeoutId);
+      if (timeoutId) clearTimeout(timeoutId);
 
       if (!response.ok) {
         const errorText = await response.text();
@@ -92,7 +99,7 @@ export class AIGatewayClient implements ILLMClient {
       const result = (await response.json()) as RawAPIResponse;
       return this.transformResponse(result);
     } catch (error) {
-      clearTimeout(timeoutId);
+      if (timeoutId) clearTimeout(timeoutId);
 
       if ((error as Error).name === "AbortError") {
         throw new LLMClientError(

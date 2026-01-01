@@ -28,7 +28,7 @@ export class PortraitWriterModule extends PortraitBaseModule<
     super("Portrait Writer", "writer", client);
   }
 
-  protected async process(input: WriterInput): Promise<PortraitWriterOutput> {
+  protected async process(input: WriterInput, signal?: AbortSignal): Promise<PortraitWriterOutput> {
     const startTime = Date.now();
     const { deepAnalysisOutput } = input;
 
@@ -56,6 +56,7 @@ export class PortraitWriterModule extends PortraitBaseModule<
         ],
         temperature: 0.5,
         max_tokens: 1024,
+        signal: signal,
       },
       "anthropic/claude-3.5-sonnet"
     );

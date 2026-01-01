@@ -80,10 +80,17 @@ export class OpenRouterClient implements ILLMClient {
    * Execute chat completion
    */
   async chat(options: ChatOptions): Promise<ChatResponse> {
-    const controller = new AbortController();
+    // 优先使用外部 signal，如果没有则创建内部 signal
+    const hasExternalSignal = !!options.signal;
+    const internalController = hasExternalSignal ? null : new AbortController();
+    const signal = options.signal || internalController!.signal;
+
     const timeout =
       options.timeout || this.config.timeout || DEFAULT_CONFIG.TIMEOUT;
-    const timeoutId = setTimeout(() => controller.abort(), timeout);
+    // 只在没有外部 signal 时设置内部超时
+    const timeoutId = internalController
+      ? setTimeout(() => internalController.abort(), timeout)
+      : undefined;
 
     console.log(
       `[OpenRouter] Starting chat request to model: ${
@@ -91,7 +98,7 @@ export class OpenRouterClient implements ILLMClient {
       }`
     );
     console.log(
-      `[OpenRouter] Timeout: ${timeout}ms, Max tokens: ${options.max_tokens}`
+      `[OpenRouter] Timeout: ${timeout}ms, Max tokens: ${options.max_tokens}, External signal: ${hasExternalSignal}`
     );
 
     try {
@@ -104,10 +111,10 @@ export class OpenRouterClient implements ILLMClient {
         method: "POST",
         headers: this.buildHeaders(),
         body: JSON.stringify(request),
-        signal: controller.signal,
+        signal: signal,
       });
 
-      clearTimeout(timeoutId);
+      if (timeoutId) clearTimeout(timeoutId);
       console.log(`[OpenRouter] Response status: ${response.status}`);
 
       if (!response.ok) {
@@ -128,7 +135,7 @@ export class OpenRouterClient implements ILLMClient {
       console.log(`[OpenRouter] Request successful, model: ${result.model}`);
       return this.transformResponse(result);
     } catch (error) {
-      clearTimeout(timeoutId);
+      if (timeoutId) clearTimeout(timeoutId);
 
       if ((error as Error).name === "AbortError") {
         throw new LLMClientError(

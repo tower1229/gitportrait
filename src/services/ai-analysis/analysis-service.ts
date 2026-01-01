@@ -50,11 +50,6 @@ export type AnalysisStatusValue =
   | "done"
   | "failed";
 
-/**
- * Pipeline 执行超时时间（5分钟）
- */
-const GENERATING_TIMEOUT_MS = 5 * 60 * 1000;
-
 const IN_PROGRESS_STATUSES = new Set<AnalysisStatusValue>([
   "generating",
   "analyzer",
@@ -62,6 +57,17 @@ const IN_PROGRESS_STATUSES = new Set<AnalysisStatusValue>([
   "gaze",
   "writer",
 ]);
+
+/**
+ * ResumeFrom 类型定义
+ * 用于断点续传，标识从哪个阶段继续执行
+ */
+interface ResumeFrom {
+  stage: "analyzer" | "insight" | "gaze";
+  analyzerResult?: PortraitAnalyzerOutput;
+  insightText?: string;
+  portraitText?: string;
+}
 
 /**
  * Analysis Service
@@ -100,6 +106,7 @@ export class AnalysisService {
 
   /**
    * 触发分析生成
+   * 自动检测是否有失败的分析任务，如果有有效部分结果则自动从断点继续
    */
   async trigger(
     userId: string,
@@ -107,15 +114,119 @@ export class AnalysisService {
     reason: "data_refresh" | "manual" = "data_refresh",
     syncMode: boolean = false,
     waitUntil?: (promise: Promise<void>) => void
-  ): Promise<{ status: AnalysisStatus; analysisId: string }> {
+  ): Promise<{ status: AnalysisStatus; analysisId: string; resumed?: boolean }> {
     console.log(`[AnalysisService] trigger called for user: ${userId}`);
 
+    // 步骤 1: 检查是否有正在进行的分析
+    const inProgressAnalyses = await this.db
+      .select({ id: aiAnalyses.id })
+      .from(aiAnalyses)
+      .where(
+        and(
+          eq(aiAnalyses.userId, userId),
+          sql`${aiAnalyses.status} IN ('generating', 'analyzer', 'insight', 'gaze', 'writer')`
+        )
+      )
+      .limit(1);
+
+    if (inProgressAnalyses.length > 0) {
+      throw new Error("Analysis already running");
+    }
+
+    // 步骤 2: 检查是否有失败的分析任务
+    const failedAnalyses = await this.db
+      .select()
+      .from(aiAnalyses)
+      .where(
+        and(eq(aiAnalyses.userId, userId), eq(aiAnalyses.status, "failed"))
+      )
+      .orderBy(desc(aiAnalyses.updatedAt))
+      .limit(1);
+
+    let analysisId: string;
+    let shouldResume = false;
+
+    if (failedAnalyses.length > 0) {
+      const failedAnalysis = failedAnalyses[0];
+
+      // 步骤 3: 尝试加载部分结果
+      const resumeFrom = await this.loadPartialResult(failedAnalysis.id, userId);
+
+      if (resumeFrom) {
+        // 可以续传，复用现有 analysisId
+        analysisId = failedAnalysis.id;
+        shouldResume = true;
+
+        console.log(
+          `[AnalysisService] Auto-resuming analysis ${analysisId} from ${resumeFrom.stage}`
+        );
+
+        // 更新状态为 generating
+        await this.updateAnalysisStatus(
+          analysisId,
+          "generating",
+          resumeFrom.stage,
+          null
+        );
+
+        // 转换输入格式
+        const portraitInput: PortraitPipelineInput = {
+          userId,
+          userData: input.userData,
+          extendedData: input.extendedData,
+          locale: input.locale,
+          config: input.config
+            ? {
+                analyzer: input.config.analyzer,
+                llmOverrides: input.config.llmOverrides,
+                timeout: input.config.timeout,
+                verbose: input.config.verbose,
+              }
+            : undefined,
+        };
+
+        // 使用 resumeFrom 参数调用 runPipeline（异步执行）
+        const runPipeline = async () => {
+          await this.runPipeline(analysisId, userId, portraitInput, resumeFrom);
+        };
+
+        if (syncMode) {
+          await runPipeline();
+        } else {
+          if (waitUntil) {
+            waitUntil(runPipeline());
+          } else {
+            runPipeline().catch((error) => {
+              console.error(
+                `[AnalysisService] Pipeline execution error for analysisId: ${analysisId}`,
+                error
+              );
+            });
+          }
+        }
+
+        return {
+          status: "generating",
+          analysisId,
+          resumed: true,
+        };
+      } else {
+        // 不能续传，删除失败记录，继续创建新分析
+        console.log(
+          `[AnalysisService] Cannot resume analysis ${failedAnalysis.id}, will create new one`
+        );
+        await this.db
+          .delete(aiAnalyses)
+          .where(eq(aiAnalyses.id, failedAnalysis.id));
+      }
+    }
+
+    // 步骤 4: 创建新分析（如果没有可续传的任务）
     // 获取数据版本标签
     const dataVersionLabel =
       await this.dataVersionService.getCurrentVersionLabel(userId);
 
-    // 创建分析记录
-    const analysisId = crypto.randomUUID();
+    analysisId = crypto.randomUUID();
     const now = Date.now();
 
     await this.db.insert(aiAnalyses).values({
@@ -148,7 +259,7 @@ export class AnalysisService {
         : undefined,
     };
 
-    // 运行 Pipeline（异步）
+    // 运行 Pipeline（异步，从头开始）
     const runPipeline = async () => {
       await this.runPipeline(analysisId, userId, portraitInput);
     };
@@ -259,36 +370,6 @@ export class AnalysisService {
       return {
         status: "idle",
         canRegenerate: true,
-        currentDataVersion: currentDataVersion || null,
-      };
-    }
-
-    // 检查卡住的 generating 状态
-    const now = Date.now();
-    const age = now - analysis.createdAt;
-
-    if (
-      IN_PROGRESS_STATUSES.has(analysis.status as AnalysisStatusValue) &&
-      age > GENERATING_TIMEOUT_MS
-    ) {
-      console.log(
-        `[AnalysisService] Detected stuck "generating" status (age=${age}ms), auto-marking as failed`
-      );
-      await this.db
-        .update(aiAnalyses)
-        .set({
-          status: "failed",
-          errorMessage: "Generation timed out (auto-detected)",
-          updatedAt: now,
-        })
-        .where(eq(aiAnalyses.id, analysis.id));
-
-      return {
-        status: "failed",
-        analysisId: analysis.id,
-        error: "Generation timed out (auto-detected)",
-        canRegenerate,
-        analysisDataVersion: analysis.analysisDataVersion || null,
         currentDataVersion: currentDataVersion || null,
       };
     }
@@ -560,11 +641,16 @@ export class AnalysisService {
 
   /**
    * 运行 Pipeline
+   * @param analysisId 分析记录 ID
+   * @param userId 用户 ID
+   * @param input Pipeline 输入
+   * @param resumeFrom 可选的断点续传参数
    */
   private async runPipeline(
     analysisId: string,
     userId: string,
-    input: PortraitPipelineInput
+    input: PortraitPipelineInput,
+    resumeFrom?: ResumeFrom
   ): Promise<void> {
     console.log(
       `[AnalysisService] Starting pipeline for analysisId: ${analysisId}`
@@ -624,7 +710,18 @@ export class AnalysisService {
             }
           }
         });
-        const result = await orchestrator.execute(input);
+
+        // 注册阶段完成回调，用于分阶段持久化
+        orchestrator.setStageCompleteCallback((stage, partialResult) => {
+          // Fire-and-forget: 异步保存，不阻塞流水线
+          this.saveStageResult(analysisId, stage, partialResult).catch((error) => {
+            console.warn(
+              `[AnalysisService] Failed to save stage result for ${stage}:`,
+              error
+            );
+          });
+        });
+        const result = await orchestrator.execute(input, resumeFrom);
         console.log(
           `[AnalysisService] Pipeline completed with status: ${result.status}`
         );
@@ -636,11 +733,33 @@ export class AnalysisService {
           // 更新记录
           await this.updateAnalysisWithResult(analysisId, result);
         } else {
+          // 失败时保存部分结果（如果存在）
+          // 注意：阶段完成回调已经保存了各阶段的独立结果
+          // 这里主要是确保错误状态正确更新
+          const errorMessage = result.error || "Pipeline execution failed with unknown error";
+          const isTimeoutError = errorMessage.toLowerCase().includes("timeout");
+
+          // 尝试保存部分结果（fire-and-forget）
+          if (result.analyzer || result.deepAnalysis || result.writer) {
+            // 如果已经有部分结果，它们应该已经在阶段完成回调中保存了
+            // 这里只是一个兜底机制，确保所有部分结果都被保存
+            this.saveStageResult(analysisId, result.failedStage || "analyzer", {
+              analyzer: result.analyzer,
+              deepAnalysis: result.deepAnalysis,
+              writer: result.writer,
+            }).catch((error) => {
+              console.warn(
+                `[AnalysisService] Failed to save partial result in error handler:`,
+                error
+              );
+            });
+          }
+
           await this.updateAnalysisStatus(
             analysisId,
             "failed",
             null,
-            result.error || "Pipeline execution failed with unknown error"
+            errorMessage
           );
         }
       } catch (pipelineError) {
@@ -648,15 +767,28 @@ export class AnalysisService {
           `[AnalysisService] Pipeline execution failed for analysisId: ${analysisId}`,
           pipelineError
         );
+
+        // 检测是否为超时错误
+        const isTimeoutError =
+          pipelineError instanceof Error &&
+          pipelineError.message.toLowerCase().includes("timeout");
+
+        // 尝试保存部分结果（如果 orchestrator.execute 返回了部分结果）
+        // 注意：由于异常发生在 orchestrator.execute 内部，我们需要在异常处理中检查
+        // 如果 orchestrator.execute 返回失败但包含部分结果，我们已经在阶段完成回调中保存了部分结果
+        // 这里主要是处理未捕获的异常场景
+
+        const errorMessage = `Pipeline execution error: ${
+          pipelineError instanceof Error
+            ? pipelineError.message
+            : "Unknown error"
+        }`;
+
         await this.updateAnalysisStatus(
           analysisId,
           "failed",
           null,
-          `Pipeline execution error: ${
-            pipelineError instanceof Error
-              ? pipelineError.message
-              : "Unknown error"
-          }`
+          errorMessage
         );
       }
     } catch (error) {
@@ -708,6 +840,187 @@ export class AnalysisService {
       .update(aiAnalyses)
       .set(updateData)
       .where(eq(aiAnalyses.id, analysisId));
+  }
+
+  /**
+   * 保存阶段结果（分阶段持久化）
+   * 每个阶段完成后立即保存该阶段的结果到数据库
+   */
+  private async saveStageResult(
+    analysisId: string,
+    stage: "analyzer" | "insight" | "gaze" | "writer",
+    result: Partial<PortraitPipelineOutput>
+  ): Promise<void> {
+    const updateData: any = {
+      updatedAt: Date.now(),
+    };
+
+    try {
+      switch (stage) {
+        case "analyzer":
+          if (result.analyzer?.content) {
+            updateData.analyzerOutput = JSON.stringify(result.analyzer.content);
+            console.log(
+              `[AnalysisService] Saving analyzer stage result for analysisId: ${analysisId}`
+            );
+          }
+          break;
+
+        case "insight":
+          if (result.deepAnalysis?.content?.insight) {
+            updateData.insightText = result.deepAnalysis.content.insight;
+            console.log(
+              `[AnalysisService] Saving insight stage result for analysisId: ${analysisId}`
+            );
+          }
+          break;
+
+        case "gaze":
+          if (result.deepAnalysis?.content?.portrait) {
+            updateData.portraitText = result.deepAnalysis.content.portrait;
+            console.log(
+              `[AnalysisService] Saving gaze stage result for analysisId: ${analysisId}`
+            );
+          }
+          break;
+
+        case "writer":
+          if (result.writer?.content?.generatedText) {
+            updateData.writerText = result.writer.content.generatedText;
+            updateData.finalText = result.writer.content.generatedText;
+            console.log(
+              `[AnalysisService] Saving writer stage result for analysisId: ${analysisId}`
+            );
+          }
+          break;
+      }
+
+      if (Object.keys(updateData).length > 1) {
+        // More than just updatedAt
+        await this.db
+          .update(aiAnalyses)
+          .set(updateData)
+          .where(eq(aiAnalyses.id, analysisId));
+        console.log(
+          `[AnalysisService] Successfully saved ${stage} stage result for analysisId: ${analysisId}`
+        );
+      }
+    } catch (error) {
+      // Fire-and-forget: log warning but don't throw
+      console.warn(
+        `[AnalysisService] Failed to save stage result for ${stage}:`,
+        error
+      );
+    }
+  }
+
+  /**
+   * 加载部分结果（用于断点续传）
+   */
+  private async loadPartialResult(
+    analysisId: string,
+    userId: string
+  ): Promise<ResumeFrom | null> {
+    try {
+      // 查询分析记录
+      const results = await this.db
+        .select()
+        .from(aiAnalyses)
+        .where(
+          and(eq(aiAnalyses.id, analysisId), eq(aiAnalyses.userId, userId))
+        )
+        .limit(1);
+
+      const analysis = results[0];
+      if (!analysis) {
+        console.log(
+          `[AnalysisService] Analysis ${analysisId} not found for user ${userId}`
+        );
+        return null;
+      }
+
+      // 检查状态是否为 failed
+      if (analysis.status !== "failed") {
+        console.log(
+          `[AnalysisService] Analysis ${analysisId} is not in failed status, cannot resume`
+        );
+        return null;
+      }
+
+      // 数据版本检查
+      const currentDataVersion =
+        await this.dataVersionService.getCurrentVersionLabel(userId);
+      if (
+        !analysis.analysisDataVersion ||
+        analysis.analysisDataVersion !== currentDataVersion
+      ) {
+        console.log(
+          `[AnalysisService] Data version mismatch for analysis ${analysisId}. ` +
+            `Analysis version: ${analysis.analysisDataVersion}, Current version: ${currentDataVersion}`
+        );
+        return null; // 数据版本不一致，强制重新开始
+      }
+
+      // 数据校验并构建 ResumeFrom
+      const resumeFrom: ResumeFrom = { stage: "analyzer" };
+
+      // 校验 analyzerOutput
+      if (analysis.analyzerOutput) {
+        try {
+          const parsed = JSON.parse(analysis.analyzerOutput);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            resumeFrom.analyzerResult = {
+              status: "success",
+              content: parsed,
+              metadata: {} as any, // 元数据在续传时不需要
+            };
+            resumeFrom.stage = "insight"; // 至少完成了 Analyzer
+          }
+        } catch (e) {
+          console.warn(
+            `[AnalysisService] Failed to parse analyzerOutput for analysis ${analysisId}:`,
+            e
+          );
+        }
+      }
+
+      // 校验 insightText
+      if (analysis.insightText && analysis.insightText.length > 10) {
+        resumeFrom.insightText = analysis.insightText;
+        if (resumeFrom.stage === "insight") {
+          resumeFrom.stage = "gaze"; // 至少完成了 Insight
+        }
+      }
+
+      // 校验 portraitText
+      if (analysis.portraitText && analysis.portraitText.length > 10) {
+        resumeFrom.portraitText = analysis.portraitText;
+        if (resumeFrom.stage === "gaze") {
+          // 如果 portraitText 也存在，说明已经完成了 Gaze，应该从 Writer 开始
+          // 但 ResumeFrom.stage 类型只支持到 "gaze"，所以保持在 "gaze"
+          // 实际续传时，如果 portraitText 存在，会从 Writer 开始
+        }
+      }
+
+      // 检查是否有有效的部分结果
+      if (!resumeFrom.analyzerResult && !resumeFrom.insightText && !resumeFrom.portraitText) {
+        console.log(
+          `[AnalysisService] No valid partial results found for analysis ${analysisId}`
+        );
+        return null;
+      }
+
+      console.log(
+        `[AnalysisService] Loaded partial result for analysis ${analysisId}, resume from stage: ${resumeFrom.stage}`
+      );
+      return resumeFrom;
+    } catch (error) {
+      console.error(
+        `[AnalysisService] Failed to load partial result for analysis ${analysisId}:`,
+        error
+      );
+      return null;
+    }
   }
 
   /**

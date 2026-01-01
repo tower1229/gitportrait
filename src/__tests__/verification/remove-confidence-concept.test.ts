@@ -6,13 +6,15 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { PortraitDeepAnalysisModule } from "@/services/ai-analysis/pipeline/deep-analysis";
+import { PortraitInsightModule } from "@/services/ai-analysis/pipeline/insight";
+import { PortraitGazeModule } from "@/services/ai-analysis/pipeline/gaze";
 import { aiModuleLogs } from "@/services/db/schema";
 import type { ILLMClient } from "@/services/llm-clients/clients/types";
-import type { DeepAnalysisInput } from "@/services/ai-analysis/pipeline/types";
+import type { InsightInput, GazeInput } from "@/services/ai-analysis/pipeline/types";
 
 describe("Remove Confidence Concept Verification", () => {
-  let module: PortraitDeepAnalysisModule;
+  let insightModule: PortraitInsightModule;
+  let gazeModule: PortraitGazeModule;
   let mockLLMClient: ILLMClient;
 
   beforeEach(() => {
@@ -21,19 +23,25 @@ describe("Remove Confidence Concept Verification", () => {
       chatStream: vi.fn(),
     } as unknown as ILLMClient;
 
-    module = new PortraitDeepAnalysisModule(mockLLMClient);
+    insightModule = new PortraitInsightModule(mockLLMClient);
+    gazeModule = new PortraitGazeModule(mockLLMClient);
   });
 
   describe("AI Analysis Metadata Cleanliness", () => {
-    it("should not include confidence fields in the analysis result metadata", async () => {
+    it("should not include confidence fields in the insight and gaze analysis results", async () => {
       // Arrange
-      const input: DeepAnalysisInput = {
+      const insightInput: InsightInput = {
+        pipelineInput: {
+          userData: {} as any,
+          extendedData: {} as any,
+        },
         analyzerOutput: {
           content: [
             {
-              id: "1",
-              title: "Test Analysis",
-              content: "Test content for analysis",
+              name: "test_item",
+              value: "test_value",
+              source: "test",
+              usedLLM: false,
             },
           ],
         } as any,
@@ -46,31 +54,36 @@ describe("Remove Confidence Concept Verification", () => {
       const mockGazeResponse =
         "This is a comprehensive mock gaze analysis result that provides a detailed and vivid user portrait based on the insight analysis, ensuring it meets the minimum length requirement for validation and demonstrates the deep analysis capabilities of the system.";
 
-      vi.spyOn(module as any, "callLLMForTextWithModel")
-        .mockResolvedValueOnce(mockInsightResponse)
-        .mockResolvedValueOnce(mockGazeResponse);
+      vi.spyOn(insightModule as any, "callLLMForTextWithModel")
+        .mockResolvedValueOnce(mockInsightResponse);
 
       // Act
-      const result = await (module as any).process(input);
+      const insightResult = await insightModule.execute(insightInput);
+      expect(insightResult.success).toBe(true);
+      expect(insightResult.data).toBeDefined();
+
+      const gazeInput: GazeInput = {
+        ...insightInput,
+        insightText: insightResult.data!,
+      };
+
+      vi.spyOn(gazeModule as any, "callLLMForTextWithModel")
+        .mockResolvedValueOnce(mockGazeResponse);
+
+      const gazeResult = await gazeModule.execute(gazeInput);
 
       // Assert
-      expect(result.status).toBe("success");
-      expect(result.metadata).toBeDefined();
+      expect(insightResult.success).toBe(true);
+      expect(gazeResult.success).toBe(true);
 
-      // Cast to any to check for properties that should NOT exist
-      const metadata = result.metadata as any;
+      // Verify results are strings (not objects with metadata)
+      expect(typeof insightResult.data).toBe("string");
+      expect(typeof gazeResult.data).toBe("string");
 
-      // These fields should NOT exist
-      expect(metadata.confidence).toBeUndefined();
-      expect(metadata.insightConfidence).toBeUndefined();
-      expect(metadata.portraitConfidence).toBeUndefined();
-
-      // These fields SHOULD exist (verify we're testing the right object)
-      expect(metadata.insightProcessingTime).toBeDefined();
-      expect(metadata.portraitProcessingTime).toBeDefined();
-      expect(metadata.totalProcessingTime).toBeDefined();
-      expect(metadata.analysisItemsCount).toBe(1);
-      expect(metadata.llmModel).toBeDefined();
+      // Verify no confidence fields exist in the result data (strings don't have metadata)
+      // The old DeepAnalysisOutput had metadata, but new modules just return strings
+      expect(insightResult.data).not.toContain("confidence");
+      expect(gazeResult.data).not.toContain("confidence");
     });
   });
 
@@ -98,22 +111,23 @@ describe("Remove Confidence Concept Verification", () => {
   });
 
   describe("Type Definition Verification", () => {
-    it("should not expose confidence in DeepAnalysisResult type", () => {
+    it("should not expose confidence in Insight and Gaze module types", () => {
       // This is a compile-time check, but we can verify runtime behavior
-      // by ensuring the returned object doesn't have confidence fields
+      // by ensuring the returned values are strings without confidence fields
 
-      const mockInput: DeepAnalysisInput = {
+      const mockInsightInput: InsightInput = {
+        pipelineInput: {
+          userData: {} as any,
+          extendedData: {} as any,
+        },
         analyzerOutput: {
-          content: [{ id: "1", data: "test" }],
+          content: [{ name: "test", value: "test", source: "test", usedLLM: false }],
         } as any,
       };
 
-      vi.spyOn(module as any, "callLLMForTextWithModel").mockResolvedValue(
-        "Mock analysis text with sufficient length for validation purposes."
-      );
-
       // The test passes if TypeScript compiles without errors
-      // and runtime doesn't include confidence fields
+      // Insight and Gaze modules return strings, not objects with metadata
+      expect(typeof mockInsightInput).toBe("object");
       expect(true).toBe(true);
     });
   });

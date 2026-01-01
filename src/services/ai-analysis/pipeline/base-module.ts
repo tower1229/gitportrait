@@ -55,7 +55,7 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
   /**
    * Execute the module
    */
-  async execute(input: TInput): Promise<ModuleResult<TOutput>> {
+  async execute(input: TInput, signal?: AbortSignal): Promise<ModuleResult<TOutput>> {
     const startTime = Date.now();
 
     try {
@@ -63,7 +63,7 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
       this.reportProgress(0, `Starting ${this.name}...`);
 
       // Execute implementation
-      const result = await this.process(input);
+      const result = await this.process(input, signal);
 
       // Report completion
       this.reportProgress(100, `${this.name} completed`);
@@ -88,8 +88,10 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
 
   /**
    * Abstract method to be implemented by subclasses
+   * @param input Module input
+   * @param signal Optional AbortSignal for cancelling the operation
    */
-  protected abstract process(input: TInput): Promise<TOutput>;
+  protected abstract process(input: TInput, signal?: AbortSignal): Promise<TOutput>;
 
   /**
    * Call LLM with options (with retry for network errors)

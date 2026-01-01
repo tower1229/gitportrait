@@ -12,7 +12,8 @@ export { PortraitBaseModule } from "./base-module";
 
 // Pipeline Modules
 export { PortraitAnalyzerModule } from "./analyzer";
-export { PortraitDeepAnalysisModule } from "./deep-analysis";
+export { PortraitInsightModule } from "./insight";
+export { PortraitGazeModule } from "./gaze";
 export { PortraitWriterModule } from "./writer";
 
 // Orchestrator

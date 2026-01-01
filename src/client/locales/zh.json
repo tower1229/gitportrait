@@ -388,6 +388,11 @@
       "missingBoth": "请先生成 AI 分析和 AI 画像",
       "missingAnalysis": "请先生成 AI 分析",
       "missingPortrait": "请先生成 AI 画像"
+    },
+    "stages": {
+      "prompt": "构思",
+      "image": "铺陈",
+      "upload": "完成"
     }
   },
   "portrait": {

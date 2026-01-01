@@ -99,10 +99,42 @@ export type LLMAnalyzer = (
 
 /**
  * DeepAnalysis module input
+ * @deprecated This type is kept for backward compatibility. Use InsightInput and GazeInput instead.
  */
 export interface DeepAnalysisInput {
   pipelineInput: PortraitPipelineInput;
   analyzerOutput: PortraitAnalyzerOutput;
+}
+
+/**
+ * Insight module input
+ */
+export interface InsightInput {
+  pipelineInput: PortraitPipelineInput;
+  analyzerOutput: PortraitAnalyzerOutput;
+}
+
+/**
+ * Gaze module input
+ */
+export interface GazeInput {
+  pipelineInput: PortraitPipelineInput;
+  analyzerOutput: PortraitAnalyzerOutput;
+  insightText: string;
+}
+
+// =================================================================
+// ResumeFrom Types
+// =================================================================
+
+/**
+ * ResumeFrom type for resuming pipeline execution from a specific stage
+ */
+export interface ResumeFrom {
+  stage: "analyzer" | "insight" | "gaze";
+  analyzerResult?: PortraitAnalyzerOutput;
+  insightText?: string;
+  portraitText?: string;
 }
 
 // =================================================================

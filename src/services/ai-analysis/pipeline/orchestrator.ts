@@ -16,12 +16,22 @@ import type {
   PortraitAnalyzerOutput,
   PortraitDeepAnalysisOutput,
   PortraitWriterOutput,
+  ResumeFrom,
 } from "./types";
 import type { PortraitPipelineStage } from "@/shared/types/ai/portrait";
 import { PortraitAnalyzerModule } from "./analyzer";
-import { PortraitDeepAnalysisModule } from "./deep-analysis";
+import { PortraitInsightModule } from "./insight";
+import { PortraitGazeModule } from "./gaze";
 import { PortraitWriterModule } from "./writer";
 import type { AnalysisComputationService } from "../../github/architecture/analysis-computation-service";
+
+/**
+ * Stage completion callback type
+ */
+export type StageCompleteCallback = (
+  stage: "analyzer" | "insight" | "gaze" | "writer",
+  partialResult: Partial<PortraitPipelineOutput>
+) => void;
 
 /**
  * Analysis Pipeline Orchestrator
@@ -33,6 +43,7 @@ export class AnalysisOrchestrator {
   private readonly client: ILLMClient;
   private readonly computationService?: AnalysisComputationService;
   private onProgress?: PortraitProgressCallback;
+  private onStageComplete?: StageCompleteCallback;
 
   constructor(client: ILLMClient, computationService?: AnalysisComputationService) {
     this.client = client;
@@ -47,45 +58,135 @@ export class AnalysisOrchestrator {
   }
 
   /**
-   * 执行完整 Pipeline
+   * 设置阶段完成回调
+   * 每个阶段完成后会调用此回调，用于保存部分结果
    */
-  async execute(input: PortraitPipelineInput): Promise<PortraitPipelineOutput> {
+  setStageCompleteCallback(callback: StageCompleteCallback): void {
+    this.onStageComplete = callback;
+  }
+
+  /**
+   * 执行完整 Pipeline
+   * @param input Pipeline 输入
+   * @param resumeFrom 可选的断点续传参数，如果提供则从指定阶段继续执行
+   */
+  async execute(
+    input: PortraitPipelineInput,
+    resumeFrom?: ResumeFrom
+  ): Promise<PortraitPipelineOutput> {
     const startTime = Date.now();
-    console.log(`[AnalysisOrchestrator] Starting pipeline execution...`);
+    const isResuming = !!resumeFrom;
+    console.log(
+      `[AnalysisOrchestrator] Starting pipeline execution${isResuming ? ` (resuming from ${resumeFrom.stage})` : ""}...`
+    );
 
     try {
       // Stage 1: Analyzer (0-25%)
-      console.log(`[AnalysisOrchestrator] Stage 1: Starting Analyzer...`);
-      this.reportProgress("analyzer", 0, "Starting analysis...");
-      const analyzerResult = await this.runAnalyzer(input);
-      console.log(
-        `[AnalysisOrchestrator] Stage 1: Analyzer completed`,
-        analyzerResult ? "success" : "failed"
-      );
+      let analyzerResult: PortraitAnalyzerOutput | null = null;
 
-      if (!analyzerResult) {
-        return this.createFailedOutput("Analyzer stage failed", startTime, "analyzer");
+      if (!resumeFrom || resumeFrom.stage === "analyzer") {
+        // 从头开始或从 Analyzer 阶段开始
+        console.log(`[AnalysisOrchestrator] Stage 1: Starting Analyzer...`);
+        this.reportProgress("analyzer", 0, "Starting analysis...");
+        analyzerResult = await this.runAnalyzer(input);
+        console.log(
+          `[AnalysisOrchestrator] Stage 1: Analyzer completed`,
+          analyzerResult ? "success" : "failed"
+        );
+
+        if (!analyzerResult) {
+          return this.createFailedOutput("Analyzer stage failed", startTime, "analyzer");
+        }
+      } else {
+        // 跳过 Analyzer 阶段，使用已有的结果
+        if (!resumeFrom.analyzerResult) {
+          throw new Error("Cannot resume: analyzerResult is required but missing");
+        }
+        analyzerResult = resumeFrom.analyzerResult;
+        console.log(
+          `[AnalysisOrchestrator] Stage 1: Skipping Analyzer (using existing result)`
+        );
+        this.reportProgress("analyzer", 25, "Using existing analyzer result");
       }
 
-      // Stage 2 & 3: Insight and Gaze (25-75%)
-      // DeepAnalysis 模块内部会分别报告 insight 和 gaze 阶段
-      console.log(`[AnalysisOrchestrator] Stage 2-3: Starting Insight and Gaze analysis...`);
-      const deepAnalysisResult = await this.runDeepAnalysis(input, analyzerResult);
-      console.log(
-        `[AnalysisOrchestrator] Stage 2-3: Insight and Gaze completed`,
-        deepAnalysisResult ? "success" : "failed"
-      );
+      // Stage 2: Insight (25-50%)
+      let insightText: string | null = null;
 
-      if (!deepAnalysisResult) {
-        return this.createFailedOutput("DeepAnalysis stage failed", startTime, "gaze", {
-          analyzer: analyzerResult,
-        });
+      if (!resumeFrom || resumeFrom.stage === "analyzer" || resumeFrom.stage === "insight") {
+        // 需要执行 Insight 阶段
+        console.log(`[AnalysisOrchestrator] Stage 2: Starting Insight analysis...`);
+        insightText = await this.runInsight(input, analyzerResult);
+        console.log(
+          `[AnalysisOrchestrator] Stage 2: Insight completed`,
+          insightText ? "success" : "failed"
+        );
+
+        if (!insightText) {
+          return this.createFailedOutput("Insight stage failed", startTime, "insight", {
+            analyzer: analyzerResult,
+          });
+        }
+      } else {
+        // 跳过 Insight 阶段，使用已有的结果
+        if (!resumeFrom.insightText) {
+          throw new Error("Cannot resume: insightText is required but missing");
+        }
+        insightText = resumeFrom.insightText;
+        console.log(
+          `[AnalysisOrchestrator] Stage 2: Skipping Insight (using existing result)`
+        );
+        this.reportProgress("insight", 50, "Using existing insight result");
       }
+
+      // Stage 3: Gaze (50-75%)
+      let portraitText: string | null = null;
+
+      if (!resumeFrom || resumeFrom.stage === "analyzer" || resumeFrom.stage === "insight" || resumeFrom.stage === "gaze") {
+        // 需要执行 Gaze 阶段
+        console.log(`[AnalysisOrchestrator] Stage 3: Starting Gaze analysis...`);
+        portraitText = await this.runGaze(input, analyzerResult, insightText);
+        console.log(
+          `[AnalysisOrchestrator] Stage 3: Gaze completed`,
+          portraitText ? "success" : "failed"
+        );
+
+        if (!portraitText) {
+          return this.createFailedOutput("Gaze stage failed", startTime, "gaze", {
+            analyzer: analyzerResult,
+          });
+        }
+      } else {
+        // 跳过 Gaze 阶段，使用已有的结果
+        if (!resumeFrom.portraitText) {
+          throw new Error("Cannot resume: portraitText is required but missing");
+        }
+        portraitText = resumeFrom.portraitText;
+        console.log(
+          `[AnalysisOrchestrator] Stage 3: Skipping Gaze (using existing result)`
+        );
+        this.reportProgress("gaze", 75, "Using existing gaze result");
+      }
+
+      // Create a compatible deepAnalysisOutput for Writer module
+      const deepAnalysisResult: PortraitDeepAnalysisOutput = {
+        status: "success",
+        content: {
+          insight: insightText,
+          portrait: portraitText,
+        },
+        metadata: {
+          insightProcessingTime: 0,
+          portraitProcessingTime: 0,
+          totalProcessingTime: 0,
+          analysisItemsCount: analyzerResult.content?.length || 0,
+          llmModel: "openai/gpt-4o",
+        },
+      };
 
       // Stage 4: Writer (75-100%)
       console.log(`[AnalysisOrchestrator] Stage 4: Starting Writer...`);
       this.reportProgress("writer", 75, "Starting creative writing...");
-      const writerResult = await this.runWriter(input, deepAnalysisResult);
+      const writerResult = await this.runWriter(input, deepAnalysisResult, analyzerResult);
       console.log(
         `[AnalysisOrchestrator] Stage 4: Writer completed`,
         writerResult ? "success" : "failed"
@@ -118,6 +219,35 @@ export class AnalysisOrchestrator {
   }
 
   /**
+   * 超时控制工具函数
+   * 为阶段执行添加超时包装，并传递 AbortSignal 给执行函数
+   */
+  private async withTimeout<T>(
+    executeFn: (signal: AbortSignal) => Promise<T>,
+    timeoutMs: number,
+    stageName: string
+  ): Promise<T> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const result = await executeFn(controller.signal);
+      clearTimeout(timeoutId);
+      return result;
+    } catch (error) {
+      clearTimeout(timeoutId);
+
+      // AbortError 识别
+      if ((error as Error).name === "AbortError") {
+        throw new Error(`${stageName} stage timeout after ${timeoutMs}ms`);
+      }
+
+      // 包装其他错误
+      throw error;
+    }
+  }
+
+  /**
    * 运行 Analyzer 阶段 (0-25%)
    */
   private async runAnalyzer(
@@ -136,7 +266,13 @@ export class AnalysisOrchestrator {
       });
     }
 
-    const result = await analyzer.execute(input);
+    const result = await this.withTimeout(
+      async (signal) => {
+        return await analyzer.execute(input, signal);
+      },
+      20000, // 20 秒超时
+      "Analyzer"
+    );
 
     if (!result.success || !result.data) {
       console.error("[AnalysisOrchestrator] Analyzer failed:", result.error);
@@ -144,65 +280,157 @@ export class AnalysisOrchestrator {
     }
 
     this.reportProgress("analyzer", 25, "Analysis complete");
+
+    // 触发阶段完成回调
+    if (this.onStageComplete) {
+      this.onStageComplete("analyzer", {
+        analyzer: result.data,
+      });
+    }
+
     return result.data;
   }
 
   /**
-   * 运行 DeepAnalysis 阶段 (包含 Insight 和 Gaze，25-75%)
-   * DeepAnalysis 模块内部会分别报告 insight 和 gaze 阶段
+   * 运行 Insight 阶段 (25-50%)
    */
-  private async runDeepAnalysis(
+  private async runInsight(
     input: PortraitPipelineInput,
     analyzerOutput: PortraitAnalyzerOutput
-  ): Promise<PortraitDeepAnalysisOutput | null> {
-    const deepAnalysis = new PortraitDeepAnalysisModule(this.client);
+  ): Promise<string | null> {
+    const insight = new PortraitInsightModule(this.client);
 
     if (this.onProgress) {
-      deepAnalysis.setProgressCallback((progress) => {
-        // DeepAnalysis 模块会分别报告 insight 和 gaze 阶段
-        // 需要将进度映射到 25-75% 范围
-        let mappedProgress: number;
-        let mappedStage: PortraitPipelineStage;
-
-        if (progress.stage === "insight") {
-          // Insight 阶段：25-50%
-          mappedProgress = 25 + Math.round(progress.progress * 0.25);
-          mappedStage = "insight";
-        } else if (progress.stage === "gaze") {
-          // Gaze 阶段：50-75%
-          mappedProgress = 50 + Math.round(progress.progress * 0.25);
-          mappedStage = "gaze";
-        } else {
-          // 兜底：使用原始进度和阶段
-          mappedProgress = 25 + Math.round(progress.progress * 0.5);
-          mappedStage = progress.stage;
-        }
-
-        this.reportProgress(mappedStage, mappedProgress, progress.message);
+      insight.setProgressCallback((progress) => {
+        // Scale progress to 25-50 range
+        this.reportProgress(
+          "insight",
+          25 + Math.round(progress.progress * 0.25),
+          progress.message
+        );
       });
     }
 
-    const result = await deepAnalysis.execute({
-      pipelineInput: input,
-      analyzerOutput,
-    });
+    const result = await this.withTimeout(
+      async (signal) => {
+        return await insight.execute(
+          {
+            pipelineInput: input,
+            analyzerOutput,
+          },
+          signal
+        );
+      },
+      20000, // 20 秒超时
+      "Insight"
+    );
 
     if (!result.success || !result.data) {
-      console.error("[AnalysisOrchestrator] DeepAnalysis failed:", result.error);
+      console.error("[AnalysisOrchestrator] Insight failed:", result.error);
       return null;
     }
 
-    // Gaze 阶段完成时，进度应该是 75%
-    this.reportProgress("gaze", 75, "Deep analysis complete");
+    this.reportProgress("insight", 50, "Insight analysis complete");
+
+    // 触发阶段完成回调
+    if (this.onStageComplete) {
+      this.onStageComplete("insight", {
+        analyzer: analyzerOutput,
+        deepAnalysis: {
+          status: "success",
+          content: {
+            insight: result.data,
+            portrait: "",
+          },
+          metadata: {
+            insightProcessingTime: 0,
+            portraitProcessingTime: 0,
+            totalProcessingTime: 0,
+            analysisItemsCount: analyzerOutput.content?.length || 0,
+            llmModel: "openai/gpt-4o",
+          },
+        },
+      });
+    }
+
+    return result.data;
+  }
+
+  /**
+   * 运行 Gaze 阶段 (50-75%)
+   */
+  private async runGaze(
+    input: PortraitPipelineInput,
+    analyzerOutput: PortraitAnalyzerOutput,
+    insightText: string
+  ): Promise<string | null> {
+    const gaze = new PortraitGazeModule(this.client);
+
+    if (this.onProgress) {
+      gaze.setProgressCallback((progress) => {
+        // Scale progress to 50-75 range
+        this.reportProgress(
+          "gaze",
+          50 + Math.round(progress.progress * 0.25),
+          progress.message
+        );
+      });
+    }
+
+    const result = await this.withTimeout(
+      async (signal) => {
+        return await gaze.execute(
+          {
+            pipelineInput: input,
+            analyzerOutput,
+            insightText,
+          },
+          signal
+        );
+      },
+      20000, // 20 秒超时
+      "Gaze"
+    );
+
+    if (!result.success || !result.data) {
+      console.error("[AnalysisOrchestrator] Gaze failed:", result.error);
+      return null;
+    }
+
+    this.reportProgress("gaze", 75, "Gaze analysis complete");
+
+    // 触发阶段完成回调
+    if (this.onStageComplete) {
+      this.onStageComplete("gaze", {
+        analyzer: analyzerOutput,
+        deepAnalysis: {
+          status: "success",
+          content: {
+            insight: insightText,
+            portrait: result.data,
+          },
+          metadata: {
+            insightProcessingTime: 0,
+            portraitProcessingTime: 0,
+            totalProcessingTime: 0,
+            analysisItemsCount: analyzerOutput.content?.length || 0,
+            llmModel: "openai/gpt-4o",
+          },
+        },
+      });
+    }
+
     return result.data;
   }
 
   /**
    * 运行 Writer 阶段 (75-100%)
+   * 注意：需要 analyzerResult 和 deepAnalysisResult 用于阶段完成回调
    */
   private async runWriter(
     input: PortraitPipelineInput,
-    deepAnalysisOutput: PortraitDeepAnalysisOutput
+    deepAnalysisOutput: PortraitDeepAnalysisOutput,
+    analyzerResult?: PortraitAnalyzerOutput
   ): Promise<PortraitWriterOutput | null> {
     const writer = new PortraitWriterModule(this.client);
 
@@ -217,10 +445,19 @@ export class AnalysisOrchestrator {
       });
     }
 
-    const result = await writer.execute({
-      pipelineInput: input,
-      deepAnalysisOutput,
-    });
+    const result = await this.withTimeout(
+      async (signal) => {
+        return await writer.execute(
+          {
+            pipelineInput: input,
+            deepAnalysisOutput,
+          },
+          signal
+        );
+      },
+      20000, // 20 秒超时
+      "Writer"
+    );
 
     if (!result.success || !result.data) {
       console.error("[AnalysisOrchestrator] Writer failed:", result.error);
@@ -228,6 +465,16 @@ export class AnalysisOrchestrator {
     }
 
     this.reportProgress("writer", 100, "Writing complete");
+
+    // 触发阶段完成回调
+    if (this.onStageComplete && analyzerResult) {
+      this.onStageComplete("writer", {
+        analyzer: analyzerResult,
+        deepAnalysis: deepAnalysisOutput,
+        writer: result.data,
+      });
+    }
+
     return result.data;
   }
 

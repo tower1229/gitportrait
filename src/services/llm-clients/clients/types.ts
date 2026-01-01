@@ -41,6 +41,8 @@ export interface ChatOptions {
   timeout?: number;
   stream?: boolean;
   response_format?: ResponseFormat;
+  /** AbortSignal for cancelling the request (optional, for timeout control) */
+  signal?: AbortSignal;
 }
 
 /**

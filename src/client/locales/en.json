@@ -390,6 +390,11 @@
       "missingBoth": "Please generate AI Analysis and AI Portrait first",
       "missingAnalysis": "Please generate AI Analysis first",
       "missingPortrait": "Please generate AI Portrait first"
+    },
+    "stages": {
+      "prompt": "Concept",
+      "image": "Rendering",
+      "upload": "Complete"
     }
   },
   "portrait": {

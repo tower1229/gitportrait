@@ -58,7 +58,8 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
   }
 
   protected async process(
-    input: PortraitPipelineInput
+    input: PortraitPipelineInput,
+    signal?: AbortSignal
   ): Promise<PortraitAnalyzerOutput> {
     const startTime = Date.now();
     const { userData, extendedData, config } = input;
