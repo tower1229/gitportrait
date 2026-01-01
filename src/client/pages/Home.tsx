@@ -1,7 +1,7 @@
 import { TemplateShowcase } from "../components/template-showcase";
 import { Hero } from "../components/hero";
 import { HowItWorks } from "../components/how-it-works";
-import { WhyChoose } from "../components/why-choose";
+
 import { FAQ } from "../components/faq";
 import { LeaderboardPreview } from "../components/leaderboard/LeaderboardPreview";
 import { useTranslation } from "react-i18next";
@@ -43,8 +43,7 @@ export default function HomePage() {
         {/* How it works section */}
         <HowItWorks />
 
-        {/* Why choose section */}
-        <WhyChoose />
+
 
         {/* FAQ section */}
         <FAQ />
