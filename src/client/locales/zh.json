@@ -58,7 +58,9 @@
     "serverError": "服务器错误，请稍后重试",
     "networkError": "网络错误，请检查您的连接",
     "noPortraitImage": "AI 画像图片不可用，请先生成 AI 画像。",
-    "imageLoadFailed": "AI 画像图片加载失败，请稍后重试。"
+    "imageLoadFailed": "AI 画像图片加载失败，请稍后重试。",
+    "dataLoadFailed": "数据加载失败",
+    "dataLoadFailedDesc": "无法获取用户数据，可能是网络连接问题或服务暂时不可用"
   },
   "share": {
     "title": "分享选项",
@@ -240,70 +242,6 @@
         "社交分享",
         "数据看板",
         "效果追踪"
-      ]
-    }
-  },
-  "whyChoose": {
-    "title": "为什么选择 GitPortrait",
-    "subtitle": "展示您开发者身份所需的一切",
-    "security": {
-      "title": "安全与隐私",
-      "description": "您的数据受到企业级安全保护。我们仅在您授权的情况下访问公开的 GitHub 数据。",
-      "features": [
-        "OAuth 认证",
-        "只读权限",
-        "数据加密",
-        "GDPR 合规"
-      ]
-    },
-    "aiPowered": {
-      "title": "AI 驱动洞察",
-      "description": "先进的 AI 分析您的编码模式、协作风格和项目影响力，提供有意义的洞察。",
-      "features": [
-        "智能分析",
-        "模式识别",
-        "个性化指标",
-        "趋势检测"
-      ]
-    },
-    "design": {
-      "title": "精美设计",
-      "description": "由专家设计的专业模板。自定义颜色、字体和布局以匹配您的品牌。",
-      "features": [
-        "多种主题",
-        "自定义品牌",
-        "高质量导出",
-        "响应式设计"
-      ]
-    },
-    "analytics": {
-      "title": "数据看板",
-      "description": "通过详细的分析追踪您的卡片表现、互动指标和受众洞察。",
-      "features": [
-        "效果追踪",
-        "互动指标",
-        "受众洞察",
-        "实时更新"
-      ]
-    },
-    "global": {
-      "title": "全球社区",
-      "description": "加入全球数千名展示技能、寻找机会的开发者行列。",
-      "features": [
-        "全球覆盖",
-        "开发者网络",
-        "职业机会",
-        "社区支持"
-      ]
-    },
-    "openSource": {
-      "title": "开源友好",
-      "description": "由开发者为开发者打造。我们相信透明和社区驱动的开发。",
-      "features": [
-        "开源",
-        "社区驱动",
-        "持续更新",
-        "开发者优先"
       ]
     }
   },
@@ -749,10 +687,61 @@
     "data": {
       "metric": "指标",
       "value": "数值"
+    },
+    "sankey": {
+      "tooltip": {
+        "calculationDetails": "计算详情：",
+        "primary": "主要",
+        "shared": "共享",
+        "sharedWith": "共享于：",
+        "points": "分",
+        "totalContribution": "总贡献：",
+        "dimensionTotal": "维度总分：",
+        "contributionPercentage": "贡献占比：",
+        "alreadyCounted": "分数已在主要连接中计入"
+      },
+      "calculations": {
+        "calculateCodeOutputScore": "代码产出质量评分",
+        "calculateEfficiencyScore": "效率与质量平衡评分",
+        "calculateAccountMaturityBonus": "账号成熟度加成",
+        "calculateContributionConsistencyScore": "贡献一致性评分",
+        "calculateTechnicalImpactScore": "技术影响力评分",
+        "calculateActiveCollaborationScore": "主动协作能力评分",
+        "calculateCollaborationEfficiencyScore": "协作效率与质量评分",
+        "calculateReviewProfessionalismScore": "代码审查专业度评分",
+        "calculateCommunityEngagementScore": "社区参与广度评分",
+        "calculateSocialNetworkScore": "社交网络活跃度评分",
+        "calculateTechnicalWorkImpactScore": "技术作品影响力评分",
+        "calculateInfluenceGrowthScore": "影响力增长潜力评分",
+        "calculateInfluenceQualityScore": "影响力质量与深度评分",
+        "calculateCommunityLeadershipScore": "社区领导力评分",
+        "calculateInfluenceSustainabilityScore": "影响力持续性评分",
+        "calculateTechnicalDiversityScore": "技术多样性评分",
+        "calculateGrowthPotentialScore": "成长潜力评分",
+        "calculateCareerDepthScore": "开发生涯深度评分",
+        "calculateLearningActivityScore": "学习活跃度评分",
+        "calculateLearningNetworkScore": "学习网络活跃度评分"
+      },
+      "dataSources": {
+        "Commits": "提交",
+        "Contributed Repos": "贡献仓库",
+        "Account Age": "账号年龄",
+        "Pull Requests": "拉取请求",
+        "Reviews": "代码审查",
+        "Issues": "问题",
+        "Following": "关注中",
+        "Followers": "关注者",
+        "Total Stars": "总星标",
+        "Total Forks": "总分支",
+        "Language Diversity": "语言多样性",
+        "Public Repos": "公开仓库"
+      },
+      "dimensions": {
+        "Code Architect": "代码架构师",
+        "Community Builder": "社区建设者",
+        "Open Source Pioneer": "开源先锋",
+        "Innovation Explorer": "创新探索者"
+      }
     }
-  },
-  "errors": {
-    "dataLoadFailed": "数据加载失败",
-    "dataLoadFailedDesc": "无法获取用户数据，可能是网络连接问题或服务暂时不可用"
   }
 }

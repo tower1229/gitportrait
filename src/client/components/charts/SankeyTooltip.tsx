@@ -1,5 +1,6 @@
 
 import React, { useRef, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { EnhancedTooltipData } from "@/lib/utils/sankey-calculation-mapping";
 
 export interface SankeyTooltipProps {
@@ -15,6 +16,7 @@ export function SankeyTooltip({
   visible,
   className = "",
 }: SankeyTooltipProps) {
+  const { t } = useTranslation();
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [tooltipStyle, setTooltipStyle] = useState<{
     left: number;
@@ -141,6 +143,19 @@ export function SankeyTooltip({
     return null;
   }
 
+  // 翻译数据源和维度名称
+  const translatedSource = t(`insights.sankey.dataSources.${data.source}`, data.source);
+  const translatedTarget = t(`insights.sankey.dimensions.${data.target}`, data.target);
+
+  // 翻译连接名称的辅助函数
+  const translateConnection = (connection: string): string => {
+    const [source, target] = connection.split(" → ");
+    if (!source || !target) return connection;
+    const translatedSourceName = t(`insights.sankey.dataSources.${source}`, source);
+    const translatedTargetName = t(`insights.sankey.dimensions.${target}`, target);
+    return `${translatedSourceName} → ${translatedTargetName}`;
+  };
+
   return (
     <div
       ref={tooltipRef}
@@ -157,7 +172,7 @@ export function SankeyTooltip({
           <div className="flex items-center space-x-2">
             <div className="w-3 h-3 rounded-full bg-primary"></div>
             <span className="font-semibold text-sm text-base-content">
-              {data.source} → {data.target}
+              {translatedSource} → {translatedTarget}
             </span>
           </div>
         </div>
@@ -165,7 +180,7 @@ export function SankeyTooltip({
         {/* 计算详情 */}
         <div className="mb-3">
           <div className="text-xs text-base-content/70 mb-2">
-            Calculation Details:
+            {t("insights.sankey.tooltip.calculationDetails")}
           </div>
           <div className="space-y-2">
             {data.calculationDetails
@@ -174,19 +189,19 @@ export function SankeyTooltip({
                 <div key={index} className="bg-base-200 rounded px-3 py-2">
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs font-medium text-base-content">
-                      {detail.description}
+                      {t(detail.description, detail.description)}
                     </span>
                     <div className="flex items-center space-x-1">
                       {detail.isPrimary && (
                         <span className="text-xs bg-primary/20 text-primary px-2 py-0.5 rounded">
-                          Primary
+                          {t("insights.sankey.tooltip.primary")}
                         </span>
                       )}
                       {detail.sharedWith &&
                         detail.sharedWith.length > 0 &&
                         detail.isPrimaryContributor && (
                           <span className="text-xs bg-info/20 text-info px-2 py-0.5 rounded">
-                            Shared
+                            {t("insights.sankey.tooltip.shared")}
                           </span>
                         )}
                     </div>
@@ -197,14 +212,18 @@ export function SankeyTooltip({
                       {detail.formula}
                     </span>
                     <span className="font-mono text-sm text-success">
-                      = {detail.contribution.toFixed(1)} points
+                      = {detail.contribution.toFixed(1)} {t("insights.sankey.tooltip.points")}
                     </span>
                   </div>
                   {detail.sharedWith &&
                     detail.sharedWith.length > 0 &&
                     detail.isPrimaryContributor && (
                       <div className="text-xs text-warning mt-1">
-                        Shared with: {detail.sharedWith.slice(1).join(", ")}
+                        {t("insights.sankey.tooltip.sharedWith")}{" "}
+                        {detail.sharedWith
+                          .slice(1)
+                          .map(translateConnection)
+                          .join(", ")}
                       </div>
                     )}
                 </div>
@@ -225,17 +244,20 @@ export function SankeyTooltip({
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs font-medium text-base-content/70">
-                      {detail.description}
+                      {t(detail.description, detail.description)}
                     </span>
                     <span className="text-xs bg-warning/20 text-warning px-2 py-0.5 rounded">
-                      Shared
+                      {t("insights.sankey.tooltip.shared")}
                     </span>
                   </div>
                   <div className="text-xs text-warning">
-                    Shared with: {detail.sharedWith?.join(", ") || ""}
+                    {t("insights.sankey.tooltip.sharedWith")}{" "}
+                    {detail.sharedWith
+                      ?.map(translateConnection)
+                      .join(", ") || ""}
                   </div>
                   <div className="text-xs text-base-content/50 mt-1">
-                    Score already counted in primary connection
+                    {t("insights.sankey.tooltip.alreadyCounted")}
                   </div>
                 </div>
               ))}
@@ -247,23 +269,23 @@ export function SankeyTooltip({
           <div className="space-y-1">
             <div className="flex justify-between items-center">
               <span className="text-xs text-base-content/70">
-                Total Contribution:
+                {t("insights.sankey.tooltip.totalContribution")}
               </span>
               <span className="font-semibold text-sm text-accent">
-                {data.totalContribution.toFixed(1)} points
+                {data.totalContribution.toFixed(1)} {t("insights.sankey.tooltip.points")}
               </span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-xs text-base-content/70">
-                Dimension Total:
+                {t("insights.sankey.tooltip.dimensionTotal")}
               </span>
               <span className="font-semibold text-sm text-primary">
-                {data.dimensionTotal.toFixed(1)} points
+                {data.dimensionTotal.toFixed(1)} {t("insights.sankey.tooltip.points")}
               </span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-xs text-base-content/70">
-                Contribution %:
+                {t("insights.sankey.tooltip.contributionPercentage")}
               </span>
               <span className="font-semibold text-sm text-info">
                 {data.contributionPercentage.toFixed(1)}%
