@@ -176,9 +176,15 @@ export function ProfileAIPortraitPage({
         // 分享卡片场景：优先使用 portraitResult.imageUrl，如果不存在则使用 view 接口
         if (isSharedCard) {
             const portraitResult = (sharedData as SharedCardResponse)?.portraitResult;
-            // 如果有 imageUrl，直接使用
+            // 如果有 imageUrl，检查格式
             if (portraitResult?.imageUrl) {
-                return portraitResult.imageUrl;
+                const imageUrl = portraitResult.imageUrl;
+                // 兼容旧数据：如果 imageUrl 是 R2 key 格式（不以 /api/ 或 http(s):// 开头），转换为 view 接口
+                if (!imageUrl.startsWith("/api/") && !imageUrl.startsWith("http://") && !imageUrl.startsWith("https://") && portraitId) {
+                    console.warn("[ProfileAIPortraitPage] Legacy imageUrl format detected, converting to view endpoint:", imageUrl);
+                    return `/api/ai/portrait/view/${portraitId}`;
+                }
+                return imageUrl;
             }
             // 如果没有 imageUrl 但有 portraitId，使用 view 接口
             if (portraitId) {

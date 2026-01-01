@@ -656,6 +656,20 @@ export class UserDataService {
             );
             // Skip cache and continue to fetch fresh data
           } else {
+            // Fix legacy cached data: format imageUrl if it's in R2 key format
+            if (
+              cached.portraitResult?.imageUrl &&
+              cached.portraitResult.id &&
+              !cached.portraitResult.imageUrl.startsWith("/api/")
+            ) {
+              console.log(
+                `🔧 [UserDataService] Fixing legacy cached imageUrl format for token ${token}`
+              );
+              cached.portraitResult.imageUrl = formatPortraitImageUrl(
+                cached.portraitResult.imageUrl,
+                cached.portraitResult.id
+              );
+            }
             console.log(
               `🚀 Cache HIT: Share data for token ${token}, hasPortraitResult: ${!!cached.portraitResult}`
             );
