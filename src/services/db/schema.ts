@@ -804,6 +804,11 @@ export const aiPortraits = sqliteTable("ai_portraits", {
   errorMessage: text("error_message"),
   // Image generation start time (for timeout detection and state recovery)
   imageGenerationStartedAt: integer("image_generation_started_at"),
+  // Three-stage independent timeout fields (PRD: 三阶段独立超时)
+  promptGenerationStartedAt: integer("prompt_generation_started_at"),
+  uploadStartedAt: integer("upload_started_at"),
+  // Failed stage identifier (for resume logic)
+  failedStage: text("failed_stage").$type<"prompt" | "image" | "upload" | null>(),
   // Timestamps
   createdAt: integer("created_at")
     .notNull()

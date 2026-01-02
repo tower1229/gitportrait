@@ -57,10 +57,184 @@ async function checkProStatus(
 }
 
 /**
- * Check timeout for generating_image and uploading status and add timeout detection fields to response
- * @param portrait - Portrait record with imageGenerationStartedAt field
+ * Check timeout for all stages and add timeout detection fields to response
+ * @param portrait - Portrait record with all stage start time fields
  * @param db - Database instance
- * @returns Timeout detection fields and updated portrait if timeout occurred
+ * @returns Structured timeout information for all stages
+ */
+async function checkAllStageTimeouts(
+  portrait: {
+    id: string;
+    status: string;
+    promptGenerationStartedAt: number | null;
+    imageGenerationStartedAt: number | null;
+    uploadStartedAt: number | null;
+  },
+  db: ReturnType<typeof drizzle>
+): Promise<{
+  promptTimeout?: {
+    startedAt: number;
+    elapsed: number;
+    timeoutThreshold: number;
+    isTimeout: boolean;
+  };
+  imageTimeout?: {
+    startedAt: number;
+    elapsed: number;
+    timeoutThreshold: number;
+    isTimeout: boolean;
+  };
+  uploadTimeout?: {
+    startedAt: number;
+    elapsed: number;
+    timeoutThreshold: number;
+    isTimeout: boolean;
+  };
+  portrait?: { status: string; errorMessage?: string | null; failedStage?: string | null };
+}> {
+  const WAITUNTIL_TIMEOUT_MS = 30 * 1000; // 30 seconds
+  const result: {
+    promptTimeout?: {
+      startedAt: number;
+      elapsed: number;
+      timeoutThreshold: number;
+      isTimeout: boolean;
+    };
+    imageTimeout?: {
+      startedAt: number;
+      elapsed: number;
+      timeoutThreshold: number;
+      isTimeout: boolean;
+    };
+    uploadTimeout?: {
+      startedAt: number;
+      elapsed: number;
+      timeoutThreshold: number;
+      isTimeout: boolean;
+    };
+    portrait?: { status: string; errorMessage?: string | null; failedStage?: string | null };
+  } = {};
+
+  // Check prompt generation timeout
+  if (portrait.status === "generating_prompt" && portrait.promptGenerationStartedAt) {
+    const startedAt = portrait.promptGenerationStartedAt;
+    const elapsed = Date.now() - startedAt;
+    const isTimeout = elapsed > WAITUNTIL_TIMEOUT_MS;
+
+    result.promptTimeout = {
+      startedAt,
+      elapsed,
+      timeoutThreshold: WAITUNTIL_TIMEOUT_MS,
+      isTimeout,
+    };
+
+    if (isTimeout) {
+      const errorMessage = `Prompt generation timeout (exceeded ${WAITUNTIL_TIMEOUT_MS}ms)`;
+      console.log(
+        `[Portrait API] Detected prompt generation timeout for portrait ${portrait.id}, ` +
+          `elapsed: ${elapsed}ms, marking as failed`
+      );
+
+      await db
+        .update(aiPortraits)
+        .set({
+          status: "failed",
+          errorMessage,
+          failedStage: "prompt",
+          updatedAt: Date.now(),
+        })
+        .where(eq(aiPortraits.id, portrait.id));
+
+      result.portrait = {
+        status: "failed",
+        errorMessage,
+        failedStage: "prompt",
+      };
+    }
+  }
+
+  // Check image generation timeout
+  if (portrait.status === "generating_image" && portrait.imageGenerationStartedAt) {
+    const startedAt = portrait.imageGenerationStartedAt;
+    const elapsed = Date.now() - startedAt;
+    const isTimeout = elapsed > WAITUNTIL_TIMEOUT_MS;
+
+    result.imageTimeout = {
+      startedAt,
+      elapsed,
+      timeoutThreshold: WAITUNTIL_TIMEOUT_MS,
+      isTimeout,
+    };
+
+    if (isTimeout) {
+      const errorMessage = `Image generation timeout (exceeded ${WAITUNTIL_TIMEOUT_MS}ms)`;
+      console.log(
+        `[Portrait API] Detected image generation timeout for portrait ${portrait.id}, ` +
+          `elapsed: ${elapsed}ms, marking as failed`
+      );
+
+      await db
+        .update(aiPortraits)
+        .set({
+          status: "failed",
+          errorMessage,
+          failedStage: "image",
+          updatedAt: Date.now(),
+        })
+        .where(eq(aiPortraits.id, portrait.id));
+
+      result.portrait = {
+        status: "failed",
+        errorMessage,
+        failedStage: "image",
+      };
+    }
+  }
+
+  // Check upload timeout
+  if (portrait.status === "uploading" && portrait.uploadStartedAt) {
+    const startedAt = portrait.uploadStartedAt;
+    const elapsed = Date.now() - startedAt;
+    const isTimeout = elapsed > WAITUNTIL_TIMEOUT_MS;
+
+    result.uploadTimeout = {
+      startedAt,
+      elapsed,
+      timeoutThreshold: WAITUNTIL_TIMEOUT_MS,
+      isTimeout,
+    };
+
+    if (isTimeout) {
+      const errorMessage = `Upload timeout (exceeded ${WAITUNTIL_TIMEOUT_MS}ms)`;
+      console.log(
+        `[Portrait API] Detected upload timeout for portrait ${portrait.id}, ` +
+          `elapsed: ${elapsed}ms, marking as failed`
+      );
+
+      await db
+        .update(aiPortraits)
+        .set({
+          status: "failed",
+          errorMessage,
+          failedStage: "upload",
+          updatedAt: Date.now(),
+        })
+        .where(eq(aiPortraits.id, portrait.id));
+
+      result.portrait = {
+        status: "failed",
+        errorMessage,
+        failedStage: "upload",
+      };
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Check timeout for generating_image and uploading status (backward compatibility)
+ * @deprecated Use checkAllStageTimeouts instead
  */
 async function checkImageGenerationTimeout(
   portrait: {
@@ -76,7 +250,7 @@ async function checkImageGenerationTimeout(
   isTimeout: boolean;
   portrait?: { status: string; errorMessage?: string | null };
 }> {
-  const WAITUNTIL_TIMEOUT_MS = 30 * 1000; // 30 seconds - waitUntil maximum delay time
+  const WAITUNTIL_TIMEOUT_MS = 30 * 1000; // 30 seconds
 
   // Check timeout for generating_image and uploading status
   if (
@@ -303,6 +477,7 @@ portrait.get("/status", authMiddleware, async (c) => {
       "generating_prompt",
       "ready_prompt",
       "generating_image",
+      "ready_image",
       "uploading",
     ];
     const inProgressPortraits = await db
@@ -313,7 +488,10 @@ portrait.get("/status", authMiddleware, async (c) => {
         tagline: aiPortraits.tagline,
         errorMessage: aiPortraits.errorMessage,
         createdAt: aiPortraits.createdAt,
+        promptGenerationStartedAt: aiPortraits.promptGenerationStartedAt,
         imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
+        uploadStartedAt: aiPortraits.uploadStartedAt,
+        failedStage: aiPortraits.failedStage,
       })
       .from(aiPortraits)
       .where(
@@ -327,18 +505,36 @@ portrait.get("/status", authMiddleware, async (c) => {
 
     let portrait = inProgressPortraits[0];
 
-    // Check image generation timeout for generating_image and uploading status
+    // Check all stage timeouts
     let timeoutInfo:
       | {
-          startedAt?: number;
-          elapsed?: number;
-          timeoutThreshold: number;
-          isTimeout: boolean;
-          portrait?: { status: string; errorMessage?: string | null };
+          promptTimeout?: {
+            startedAt: number;
+            elapsed: number;
+            timeoutThreshold: number;
+            isTimeout: boolean;
+          };
+          imageTimeout?: {
+            startedAt: number;
+            elapsed: number;
+            timeoutThreshold: number;
+            isTimeout: boolean;
+          };
+          uploadTimeout?: {
+            startedAt: number;
+            elapsed: number;
+            timeoutThreshold: number;
+            isTimeout: boolean;
+          };
+          portrait?: {
+            status: string;
+            errorMessage?: string | null;
+            failedStage?: string | null;
+          };
         }
       | undefined;
     if (portrait) {
-      timeoutInfo = await checkImageGenerationTimeout(portrait, db);
+      timeoutInfo = await checkAllStageTimeouts(portrait, db);
       // If timeout occurred, update local portrait object
       if (timeoutInfo.portrait) {
         portrait.status = timeoutInfo.portrait.status as PortraitStatus;
@@ -346,34 +542,8 @@ portrait.get("/status", authMiddleware, async (c) => {
       }
     }
 
-    // Check for timeout: if generating_prompt status persists for more than 5 minutes, mark as failed
-    if (
-      portrait &&
-      portrait.status === "generating_prompt" &&
-      portrait.createdAt
-    ) {
-      const GENERATING_PROMPT_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
-      const age = Date.now() - portrait.createdAt;
-      if (age > GENERATING_PROMPT_TIMEOUT_MS) {
-        console.log(
-          `[Portrait API] Detected timeout for portrait ${portrait.id}, ` +
-            `age: ${age}ms, marking as failed`
-        );
-        // Update status to failed directly in database
-        await db
-          .update(aiPortraits)
-          .set({
-            status: "failed",
-            errorMessage: "Prompt generation timeout (exceeded 5 minutes)",
-            updatedAt: Date.now(),
-          })
-          .where(eq(aiPortraits.id, portrait.id));
-        // Update local portrait object
-        portrait.status = "failed";
-        portrait.errorMessage =
-          "Prompt generation timeout (exceeded 5 minutes)";
-      }
-    }
+    // Note: Timeout detection is now handled by checkAllStageTimeouts above
+    // This legacy check is removed as it's redundant
 
     // If no in-progress portrait, get the latest portrait (by createdAt)
     if (!portrait) {
@@ -385,7 +555,10 @@ portrait.get("/status", authMiddleware, async (c) => {
           tagline: aiPortraits.tagline,
           errorMessage: aiPortraits.errorMessage,
           createdAt: aiPortraits.createdAt,
+          promptGenerationStartedAt: aiPortraits.promptGenerationStartedAt,
           imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
+          uploadStartedAt: aiPortraits.uploadStartedAt,
+          failedStage: aiPortraits.failedStage,
         })
         .from(aiPortraits)
         .where(eq(aiPortraits.userId, user.id))
@@ -405,9 +578,9 @@ portrait.get("/status", authMiddleware, async (c) => {
 
       portrait = latestPortraits[0];
       // Check timeout for the latest portrait as well
-      timeoutInfo = await checkImageGenerationTimeout(portrait, db);
+      timeoutInfo = await checkAllStageTimeouts(portrait, db);
       if (timeoutInfo.portrait) {
-        portrait.status = timeoutInfo.portrait.status as typeof portrait.status; // type-safe cast
+        portrait.status = timeoutInfo.portrait.status as typeof portrait.status;
         portrait.errorMessage = timeoutInfo.portrait.errorMessage ?? null;
       }
     }
@@ -419,11 +592,26 @@ portrait.get("/status", authMiddleware, async (c) => {
       tagline: portrait.tagline ?? undefined,
       error: portrait.errorMessage ?? undefined,
       remainingQuota: remainingQuota,
+      // Add stage start times
+      promptGenerationStartedAt: portrait.promptGenerationStartedAt ?? undefined,
+      imageGenerationStartedAt: portrait.imageGenerationStartedAt ?? undefined,
+      uploadStartedAt: portrait.uploadStartedAt ?? undefined,
+      // Add failedStage if status is failed
+      ...(portrait.status === "failed" && {
+        failedStage: portrait.failedStage as "prompt" | "image" | "upload" | undefined,
+      }),
+      // Add structured timeout information
       ...(timeoutInfo && {
-        startedAt: timeoutInfo.startedAt,
-        elapsed: timeoutInfo.elapsed,
-        timeoutThreshold: timeoutInfo.timeoutThreshold,
-        isTimeout: timeoutInfo.isTimeout,
+        promptTimeout: timeoutInfo.promptTimeout,
+        imageTimeout: timeoutInfo.imageTimeout,
+        uploadTimeout: timeoutInfo.uploadTimeout,
+        // Backward compatibility fields
+        ...(timeoutInfo.imageTimeout && {
+          startedAt: timeoutInfo.imageTimeout.startedAt,
+          elapsed: timeoutInfo.imageTimeout.elapsed,
+          timeoutThreshold: timeoutInfo.imageTimeout.timeoutThreshold,
+          isTimeout: timeoutInfo.imageTimeout.isTimeout,
+        }),
       }),
     };
 
@@ -458,7 +646,10 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
         imageUrl: aiPortraits.imageUrl,
         tagline: aiPortraits.tagline,
         errorMessage: aiPortraits.errorMessage,
+        promptGenerationStartedAt: aiPortraits.promptGenerationStartedAt,
         imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
+        uploadStartedAt: aiPortraits.uploadStartedAt,
+        failedStage: aiPortraits.failedStage,
       })
       .from(aiPortraits)
       .where(eq(aiPortraits.id, portraitId))
@@ -470,8 +661,8 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
 
     const portrait = result[0];
 
-    // Check image generation timeout for generating_image and uploading status
-    const timeoutInfo = await checkImageGenerationTimeout(portrait, db);
+    // Check all stage timeouts
+    const timeoutInfo = await checkAllStageTimeouts(portrait, db);
     if (timeoutInfo.portrait) {
       // Cast to PortraitStatus to match type requirements
       portrait.status = timeoutInfo.portrait.status as typeof portrait.status;
@@ -490,11 +681,26 @@ portrait.get("/status/:id", authMiddleware, async (c) => {
       tagline: portrait.tagline ?? undefined,
       error: portrait.errorMessage ?? undefined,
       remainingQuota: remainingQuota,
+      // Add stage start times
+      promptGenerationStartedAt: portrait.promptGenerationStartedAt ?? undefined,
+      imageGenerationStartedAt: portrait.imageGenerationStartedAt ?? undefined,
+      uploadStartedAt: portrait.uploadStartedAt ?? undefined,
+      // Add failedStage if status is failed
+      ...(portrait.status === "failed" && {
+        failedStage: portrait.failedStage as "prompt" | "image" | "upload" | undefined,
+      }),
+      // Add structured timeout information
       ...(timeoutInfo && {
-        startedAt: timeoutInfo.startedAt,
-        elapsed: timeoutInfo.elapsed,
-        timeoutThreshold: timeoutInfo.timeoutThreshold,
-        isTimeout: timeoutInfo.isTimeout,
+        promptTimeout: timeoutInfo.promptTimeout,
+        imageTimeout: timeoutInfo.imageTimeout,
+        uploadTimeout: timeoutInfo.uploadTimeout,
+        // Backward compatibility fields
+        ...(timeoutInfo.imageTimeout && {
+          startedAt: timeoutInfo.imageTimeout.startedAt,
+          elapsed: timeoutInfo.imageTimeout.elapsed,
+          timeoutThreshold: timeoutInfo.imageTimeout.timeoutThreshold,
+          isTimeout: timeoutInfo.imageTimeout.isTimeout,
+        }),
       }),
     };
 

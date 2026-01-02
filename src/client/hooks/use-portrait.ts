@@ -23,9 +23,11 @@ import { usePortraitManagerStore } from "../stores/portrait-manager-store";
  * Portrait status (raw from DB)
  */
 export type PortraitStatus =
-  | "ready_prompt" // Legacy: kept for backward compatibility
-  | "generating_prompt" // New: LLM generating image prompt
+  | "not_generated"
+  | "ready_prompt" // Prompt 生成完成，等待触发图片生成
+  | "generating_prompt" // LLM generating image prompt
   | "generating_image"
+  | "ready_image" // 图片生成完成，等待触发上传
   | "uploading"
   | "done"
   | "failed"
@@ -108,6 +110,12 @@ export interface GenerationResult {
   status: PortraitStatus;
   imageUrl?: string;
   remainingQuota: number;
+  /** 执行的操作类型 */
+  actionTaken: "new" | "resumed" | "already_done" | "in_progress";
+  /** 续传从哪个阶段继续 */
+  resumedFrom?: "prompt" | "image" | "upload";
+  /** 是否消耗了配额 */
+  quotaConsumed: boolean;
 }
 
 /**
@@ -116,6 +124,20 @@ export interface GenerationResult {
 interface HistoryData {
   items: PortraitHistoryItem[];
   nextCursor?: string;
+}
+
+/**
+ * 阶段超时信息
+ */
+export interface StageTimeoutInfo {
+  /** 阶段开始时间戳（毫秒） */
+  startedAt: number;
+  /** 已耗时（毫秒） */
+  elapsed: number;
+  /** 超时阈值（毫秒，默认 30000） */
+  timeoutThreshold: number;
+  /** 是否已超时 */
+  isTimeout: boolean;
 }
 
 /**
@@ -128,14 +150,24 @@ interface PortraitStatusData {
   tagline?: string;
   error?: string;
   remainingQuota?: number;
-  /** 任务开始时间（毫秒时间戳，用于超时检测） */
+  /** 任务开始时间（毫秒时间戳，用于超时检测）- 向后兼容 */
   startedAt?: number;
-  /** 已耗时（毫秒，用于超时检测） */
+  /** 已耗时（毫秒，用于超时检测）- 向后兼容 */
   elapsed?: number;
-  /** 超时阈值（毫秒，30秒） */
+  /** 超时阈值（毫秒，30秒）- 向后兼容 */
   timeoutThreshold?: number;
-  /** 是否已超时（后端检测） */
+  /** 是否已超时（后端检测）- 向后兼容 */
   isTimeout?: boolean;
+  /** 各阶段开始时间 */
+  promptGenerationStartedAt?: number;
+  imageGenerationStartedAt?: number;
+  uploadStartedAt?: number;
+  /** 失败阶段标识（仅 failed 状态时返回） */
+  failedStage?: "prompt" | "image" | "upload";
+  /** 结构化超时信息 */
+  promptTimeout?: StageTimeoutInfo;
+  imageTimeout?: StageTimeoutInfo;
+  uploadTimeout?: StageTimeoutInfo;
 }
 
 // =================================================================
@@ -200,8 +232,14 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   const [generationError, setGenerationError] = useState<string | null>(null);
   // Track if we've already triggered stage 2 (image generation) for ready_prompt status
   const [hasTriggeredStage2, setHasTriggeredStage2] = useState(false);
+  // Track if we've already triggered stage 3 (upload) for ready_image status
+  const [hasTriggeredStage3, setHasTriggeredStage3] = useState(false);
   // Track when ready_prompt status was first detected (for timeout detection)
   const [readyPromptDetectedAt, setReadyPromptDetectedAt] = useState<
+    number | null
+  >(null);
+  // Track when ready_image status was first detected (for timeout detection)
+  const [readyImageDetectedAt, setReadyImageDetectedAt] = useState<
     number | null
   >(null);
   // Ref to store generateImage function to avoid circular dependency in useEffect
@@ -370,9 +408,11 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   }, [fetchQuota]);
 
   // Poll for status while generating
-  // Use refs to track hasTriggeredStage2 and readyPromptDetectedAt to avoid triggering useEffect
+  // Use refs to track hasTriggeredStage2, hasTriggeredStage3, readyPromptDetectedAt, and readyImageDetectedAt to avoid triggering useEffect
   const hasTriggeredStage2Ref = useRef(false);
+  const hasTriggeredStage3Ref = useRef(false);
   const readyPromptDetectedAtRef = useRef<number | null>(null);
+  const readyImageDetectedAtRef = useRef<number | null>(null);
   // Track if polling has been started for the current portraitId to avoid duplicate starts
   const pollingStartedRef = useRef<string | null>(null);
   // Use ref to store currentPortraitId to avoid closure issues in polling function
@@ -384,8 +424,16 @@ export function usePortrait(options: UsePortraitOptions = {}) {
   }, [hasTriggeredStage2]);
 
   useEffect(() => {
+    hasTriggeredStage3Ref.current = hasTriggeredStage3;
+  }, [hasTriggeredStage3]);
+
+  useEffect(() => {
     readyPromptDetectedAtRef.current = readyPromptDetectedAt;
   }, [readyPromptDetectedAt]);
+
+  useEffect(() => {
+    readyImageDetectedAtRef.current = readyImageDetectedAt;
+  }, [readyImageDetectedAt]);
 
   // Sync currentPortraitId to ref
   useEffect(() => {
@@ -451,6 +499,10 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           status,
           imageUrl,
           error,
+          promptTimeout,
+          imageTimeout,
+          uploadTimeout,
+          // Backward compatibility fields
           isTimeout,
           startedAt,
           elapsed,
@@ -458,33 +510,43 @@ export function usePortrait(options: UsePortraitOptions = {}) {
         } = statusData;
         setCurrentStatus(status);
 
-        // Check timeout for generating_image status
-        if (status === "generating_image") {
-          // Priority 1: Use backend isTimeout field if available
-          if (isTimeout === true) {
-            console.error(
-              `[usePortrait] Backend timeout detected: ${elapsed}ms (threshold: ${timeoutThreshold}ms)`
-            );
-            setGenerationError("生图超时，请重试");
-            setIsGenerating(false);
-            return;
-          }
+        // Check timeout for all stages using structured timeout information
+        // Priority: Use structured timeout info if available, fallback to backward compatibility fields
+        if (status === "generating_prompt" && promptTimeout?.isTimeout) {
+          console.error(
+            `[usePortrait] Prompt generation timeout detected: ${promptTimeout.elapsed}ms (threshold: ${promptTimeout.timeoutThreshold}ms)`
+          );
+          setGenerationError("Prompt 生成超时，请重试");
+          setIsGenerating(false);
+          return;
+        }
 
-          // Fallback: If backend didn't return isTimeout (backward compatibility)
-          if (
-            startedAt !== undefined &&
-            timeoutThreshold !== undefined &&
-            elapsed !== undefined
-          ) {
-            if (elapsed > timeoutThreshold) {
-              console.error(
-                `[usePortrait] Frontend timeout detected: ${elapsed}ms (threshold: ${timeoutThreshold}ms)`
-              );
-              setGenerationError("生图超时，请重试");
-              setIsGenerating(false);
-              return;
-            }
-          }
+        if (status === "generating_image" && imageTimeout?.isTimeout) {
+          console.error(
+            `[usePortrait] Image generation timeout detected: ${imageTimeout.elapsed}ms (threshold: ${imageTimeout.timeoutThreshold}ms)`
+          );
+          setGenerationError("生图超时，请重试");
+          setIsGenerating(false);
+          return;
+        }
+
+        if (status === "uploading" && uploadTimeout?.isTimeout) {
+          console.error(
+            `[usePortrait] Upload timeout detected: ${uploadTimeout.elapsed}ms (threshold: ${uploadTimeout.timeoutThreshold}ms)`
+          );
+          setGenerationError("上传超时，请重试");
+          setIsGenerating(false);
+          return;
+        }
+
+        // Fallback: Backward compatibility for old API response format
+        if (status === "generating_image" && isTimeout === true) {
+          console.error(
+            `[usePortrait] Backend timeout detected (legacy): ${elapsed}ms (threshold: ${timeoutThreshold}ms)`
+          );
+          setGenerationError("生图超时，请重试");
+          setIsGenerating(false);
+          return;
         }
 
         // Check if status indicates generation is in progress
@@ -492,7 +554,8 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           status === "generating_prompt" ||
           status === "generating_image" ||
           status === "uploading" ||
-          status === "ready_prompt"; // Stage 1 complete, waiting for stage 2
+          status === "ready_prompt" || // Stage 1 complete, waiting for stage 2
+          status === "ready_image"; // Stage 2 complete, waiting for stage 3
 
         // Handle ready_prompt status: automatically trigger stage 2 (image generation)
         if (status === "ready_prompt") {
@@ -612,8 +675,12 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           setGenerationError(null);
           setHasTriggeredStage2(false); // Reset for next generation
           hasTriggeredStage2Ref.current = false;
+          setHasTriggeredStage3(false); // Reset for next generation
+          hasTriggeredStage3Ref.current = false;
           setReadyPromptDetectedAt(null); // Reset timeout tracking
           readyPromptDetectedAtRef.current = null;
+          setReadyImageDetectedAt(null); // Reset timeout tracking
+          readyImageDetectedAtRef.current = null;
           // Refresh quota and history
           mutateQuota();
           mutateHistory();
@@ -623,8 +690,12 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           setIsGenerating(false);
           setHasTriggeredStage2(false); // Reset for retry
           hasTriggeredStage2Ref.current = false;
+          setHasTriggeredStage3(false); // Reset for retry
+          hasTriggeredStage3Ref.current = false;
           setReadyPromptDetectedAt(null); // Reset timeout tracking
           readyPromptDetectedAtRef.current = null;
+          setReadyImageDetectedAt(null); // Reset timeout tracking
+          readyImageDetectedAtRef.current = null;
         } else {
           // Other status (e.g., "not_generated")
           setCurrentImageUrl(null);
@@ -632,8 +703,12 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           setGenerationError(null);
           setHasTriggeredStage2(false); // Reset
           hasTriggeredStage2Ref.current = false;
+          setHasTriggeredStage3(false); // Reset
+          hasTriggeredStage3Ref.current = false;
           setReadyPromptDetectedAt(null); // Reset timeout tracking
           readyPromptDetectedAtRef.current = null;
+          setReadyImageDetectedAt(null); // Reset timeout tracking
+          readyImageDetectedAtRef.current = null;
         }
       } catch (err) {
         console.error("[usePortrait] Polling error:", err);
@@ -680,12 +755,16 @@ export function usePortrait(options: UsePortraitOptions = {}) {
       setIsGenerating(true);
       setGenerationError(null);
       setCurrentImageUrl(null);
-      // Reset stage 2 trigger flag and timeout tracking when starting new generation
+      // Reset all stage trigger flags and timeout tracking when starting new generation
       if (request.source === "brief") {
         setHasTriggeredStage2(false);
         hasTriggeredStage2Ref.current = false;
+        setHasTriggeredStage3(false);
+        hasTriggeredStage3Ref.current = false;
         setReadyPromptDetectedAt(null);
         readyPromptDetectedAtRef.current = null;
+        setReadyImageDetectedAt(null);
+        readyImageDetectedAtRef.current = null;
       }
 
       try {
@@ -710,6 +789,7 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           result.status === "generating_prompt" ||
           result.status === "ready_prompt" ||
           result.status === "generating_image" ||
+          result.status === "ready_image" ||
           result.status === "uploading";
         if (isGeneratingStatus) {
           setIsGenerating(true);
@@ -721,19 +801,27 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           setIsGenerating(false);
           setHasTriggeredStage2(false);
           hasTriggeredStage2Ref.current = false;
+          setHasTriggeredStage3(false);
+          hasTriggeredStage3Ref.current = false;
           setReadyPromptDetectedAt(null);
           readyPromptDetectedAtRef.current = null;
+          setReadyImageDetectedAt(null);
+          readyImageDetectedAtRef.current = null;
           mutateQuota();
           mutateHistory();
         } else if (result.status === "failed") {
           setIsGenerating(false);
           setHasTriggeredStage2(false);
           hasTriggeredStage2Ref.current = false;
+          setHasTriggeredStage3(false);
+          hasTriggeredStage3Ref.current = false;
           setReadyPromptDetectedAt(null);
           readyPromptDetectedAtRef.current = null;
+          setReadyImageDetectedAt(null);
+          readyImageDetectedAtRef.current = null;
           setGenerationError("Generation failed");
         }
-        // If status is generating_prompt, ready_prompt, generating_image, or uploading,
+        // If status is generating_prompt, ready_prompt, generating_image, ready_image, or uploading,
         // isGenerating is already true (set at the start), and polling useEffect will handle updates
 
         return result;
@@ -746,8 +834,12 @@ export function usePortrait(options: UsePortraitOptions = {}) {
         setIsGenerating(false);
         setHasTriggeredStage2(false);
         hasTriggeredStage2Ref.current = false;
+        setHasTriggeredStage3(false);
+        hasTriggeredStage3Ref.current = false;
         setReadyPromptDetectedAt(null);
         readyPromptDetectedAtRef.current = null;
+        setReadyImageDetectedAt(null);
+        readyImageDetectedAtRef.current = null;
         return null;
       }
     },
@@ -783,7 +875,13 @@ export function usePortrait(options: UsePortraitOptions = {}) {
     setCurrentImageUrl(null);
     setGenerationError(null);
     setHasTriggeredStage2(false);
+    hasTriggeredStage2Ref.current = false;
+    setHasTriggeredStage3(false);
+    hasTriggeredStage3Ref.current = false;
     setReadyPromptDetectedAt(null);
+    readyPromptDetectedAtRef.current = null;
+    setReadyImageDetectedAt(null);
+    readyImageDetectedAtRef.current = null;
   }, []);
 
   /**

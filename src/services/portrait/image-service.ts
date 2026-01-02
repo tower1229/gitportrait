@@ -54,16 +54,16 @@ import {
 /**
  * Portrait status types
  *
- * 状态流转：
- * - done (AI分析完成) → generating_prompt → generating_image → uploading → done (含图片)
+ * 状态流转（三阶段独立超时）：
+ * - not_generated → generating_prompt → ready_prompt → generating_image → ready_image → uploading → done
  * - 任何阶段失败 → failed
- *
- * 注意：ready_prompt 为遗留状态，保留以保持向后兼容
  */
 export type PortraitStatus =
-  | "ready_prompt" // Legacy: kept for backward compatibility
-  | "generating_prompt" // New: LLM generating image prompt
+  | "not_generated"
+  | "ready_prompt" // Prompt 生成完成，等待触发图片生成
+  | "generating_prompt" // LLM generating image prompt
   | "generating_image"
+  | "ready_image" // 图片生成完成，等待触发上传
   | "uploading"
   | "done"
   | "failed";
@@ -86,9 +86,15 @@ export interface GenerateImageResult {
   status: PortraitStatus;
   imageUrl?: string;
   remainingQuota: number;
-  /** 是否可以从中断位置继续（用于状态恢复） */
+  /** 执行的操作类型 */
+  actionTaken: "new" | "resumed" | "already_done" | "in_progress";
+  /** 续传从哪个阶段继续 */
+  resumedFrom?: "prompt" | "image" | "upload";
+  /** 是否消耗了配额 */
+  quotaConsumed: boolean;
+  /** 是否可以从中断位置继续（用于状态恢复）- 向后兼容，建议使用 actionTaken */
   canResume?: boolean;
-  /** 从哪个步骤继续（用于状态恢复） */
+  /** 从哪个步骤继续（用于状态恢复）- 向后兼容，建议使用 resumedFrom */
   resumeFrom?: "prompt" | "image";
 }
 
@@ -301,83 +307,174 @@ export class PortraitImageService {
     waitUntil?: (promise: Promise<void>) => void
   ): Promise<GenerateImageResult> {
     console.log(
-      `[PortraitImageService] Starting image generation for user: ${userId}`
+      `[PortraitImageService] Starting image generation for user: ${userId}, ` +
+        `source: ${request.source}, portraitId: ${request.portraitId || "none"}`
     );
 
-    // Step 1: Check quota
-    const quotaCheck = await this.quotaService.checkQuota(userId, isPro);
-    if (!quotaCheck.canGenerate) {
-      throw new PortraitServiceError(
-        quotaCheck.error || "Quota exceeded",
-        "quota_exceeded",
-        429
-      );
-    }
+    // Step 1: Find latest portrait (for unified entry point)
+    let latestPortrait: {
+      id: string;
+      status: string;
+      movieWork: string | null;
+      movieRole: string | null;
+      promptGenerationStartedAt: number | null;
+      imageGenerationStartedAt: number | null;
+      uploadStartedAt: number | null;
+      failedStage: string | null;
+    } | null = null;
 
-    // Step 2: State recovery logic (when source is "portraitId")
-    // Check current state BEFORE acquiring lock to avoid unnecessary lock operations
-    let currentStatus: PortraitStatus | null = null;
     if (request.source === "portraitId" && request.portraitId) {
-      const currentPortrait = await this.db
+      // Get specific portrait
+      const result = await this.db
         .select({
+          id: aiPortraits.id,
           status: aiPortraits.status,
+          movieWork: aiPortraits.movieWork,
+          movieRole: aiPortraits.movieRole,
+          promptGenerationStartedAt: aiPortraits.promptGenerationStartedAt,
           imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
+          uploadStartedAt: aiPortraits.uploadStartedAt,
+          failedStage: aiPortraits.failedStage,
         })
         .from(aiPortraits)
-        .where(eq(aiPortraits.id, request.portraitId))
+        .where(
+          and(
+            eq(aiPortraits.id, request.portraitId),
+            eq(aiPortraits.userId, userId)
+          )
+        )
         .limit(1);
 
-      if (currentPortrait.length === 0) {
+      if (result.length === 0) {
         throw new PortraitServiceError("Portrait not found", "not_found", 404);
       }
 
-      currentStatus = currentPortrait[0].status as PortraitStatus;
+      latestPortrait = result[0];
+    } else {
+      // Get latest portrait for user
+      const result = await this.db
+        .select({
+          id: aiPortraits.id,
+          status: aiPortraits.status,
+          movieWork: aiPortraits.movieWork,
+          movieRole: aiPortraits.movieRole,
+          promptGenerationStartedAt: aiPortraits.promptGenerationStartedAt,
+          imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
+          uploadStartedAt: aiPortraits.uploadStartedAt,
+          failedStage: aiPortraits.failedStage,
+        })
+        .from(aiPortraits)
+        .where(eq(aiPortraits.userId, userId))
+        .orderBy(desc(aiPortraits.createdAt))
+        .limit(1);
 
-      // If status is done, return immediately without acquiring lock
-      // Note: failed status should allow retry, so we don't return early for failed status
-      if (currentStatus === "done") {
+      if (result.length > 0) {
+        latestPortrait = result[0];
+      }
+    }
+
+    let currentStatus = latestPortrait
+      ? (latestPortrait.status as PortraitStatus)
+      : null;
+
+    // Step 2: Auto-judge execution path based on current status
+    // Handle done status early (no lock needed)
+    if (currentStatus === "done") {
+      const remainingQuota = await this.quotaService.getRemainingQuota(
+        userId,
+        isPro
+      );
+      return {
+        portraitId: latestPortrait!.id,
+        status: currentStatus,
+        remainingQuota,
+        actionTaken: "already_done",
+        quotaConsumed: false,
+      };
+    }
+
+    // Handle in-progress status (check timeout)
+    if (
+      currentStatus === "generating_prompt" ||
+      currentStatus === "generating_image" ||
+      currentStatus === "uploading"
+    ) {
+      const isTimedOut = this.checkStageTimeout(currentStatus, latestPortrait!);
+      if (isTimedOut) {
+        // Mark as failed and resume from failed stage
+        const failedStage: "prompt" | "image" | "upload" =
+          currentStatus === "generating_prompt"
+            ? "prompt"
+            : currentStatus === "generating_image"
+            ? "image"
+            : "upload";
+        await this.updatePortraitStatus(
+          latestPortrait!.id,
+          "failed",
+          `${failedStage} generation timeout (exceeded 30s)`,
+          failedStage
+        );
+
+        // Update local state to reflect the change so subsequent logic handles it as "failed"
+        currentStatus = "failed";
+        if (latestPortrait) {
+          latestPortrait.status = "failed";
+          latestPortrait.failedStage = failedStage;
+        }
+        // Continue to resume logic below
+      } else {
+        // Still in progress, return without acquiring lock
         const remainingQuota = await this.quotaService.getRemainingQuota(
           userId,
           isPro
         );
         return {
-          portraitId: request.portraitId,
+          portraitId: latestPortrait!.id,
           status: currentStatus,
           remainingQuota,
+          actionTaken: "in_progress",
+          quotaConsumed: false,
         };
       }
     }
 
-    // Step 3: Acquire lock (unified logic for all paths)
-    // Handle state recovery logic: release stale lock if task is interrupted
-    if (
-      request.source === "portraitId" &&
-      request.portraitId &&
-      currentStatus
-    ) {
-      const TASK_INTERRUPTED_THRESHOLD = 30 * 1000; // 30 seconds
-      if (currentStatus === "generating_image") {
-        const currentPortrait = await this.db
-          .select({
-            imageGenerationStartedAt: aiPortraits.imageGenerationStartedAt,
-          })
-          .from(aiPortraits)
-          .where(eq(aiPortraits.id, request.portraitId))
-          .limit(1);
+    // Step 3: Check quota (only for new tasks or prompt stage failures)
+    const shouldConsumeQuota =
+      !latestPortrait ||
+      currentStatus === "not_generated" ||
+      (currentStatus === "failed" &&
+        latestPortrait.failedStage === "prompt" &&
+        !latestPortrait.movieWork);
 
-        const startedAt = currentPortrait[0]?.imageGenerationStartedAt;
-        if (startedAt) {
-          const elapsed = Date.now() - startedAt;
-          if (elapsed > TASK_INTERRUPTED_THRESHOLD) {
-            // Task is interrupted (exceeded threshold), allow retry
-            console.log(
-              `[PortraitImageService] Task interrupted for portrait ${request.portraitId}, ` +
-                `elapsed: ${elapsed}ms, allowing retry`
-            );
-            // Release stale lock if exists
-            await this.releaseLock(userId);
-          }
-        }
+    if (shouldConsumeQuota) {
+      const quotaCheck = await this.quotaService.checkQuota(userId, isPro);
+      if (!quotaCheck.canGenerate) {
+        throw new PortraitServiceError(
+          quotaCheck.error || "Quota exceeded",
+          "quota_exceeded",
+          429
+        );
+      }
+    }
+
+    // Step 4: Acquire lock (unified logic for all paths)
+    // Handle stale lock: release if task is interrupted
+    if (latestPortrait) {
+      const STALE_THRESHOLD = 30 * 1000; // 30 seconds
+      const staleStatuses: PortraitStatus[] = [
+        "generating_prompt",
+        "generating_image",
+        "uploading",
+      ];
+      if (
+        staleStatuses.includes(currentStatus!) &&
+        this.checkStageTimeout(currentStatus!, latestPortrait)
+      ) {
+        console.log(
+          `[PortraitImageService] Releasing stale lock for portrait ${latestPortrait.id}, ` +
+            `status: ${currentStatus}`
+        );
+        await this.releaseLock(userId);
       }
     }
 
@@ -396,69 +493,51 @@ export class PortraitImageService {
         );
       }
 
-      // Step 4: Get portrait with AI analysis data
-      const portrait = await this.getPortraitDataForGeneration(userId, request);
-      if (!portrait) {
-        throw new PortraitServiceError(
-          "No ready portrait found for image generation",
-          "no_ready_portrait",
-          400
-        );
-      }
-
-      // Step 5: Check if prompt already exists, update status accordingly
-      // When source is "brief", always regenerate prompt for randomness
-      // When source is "portraitId", reuse existing prompt if movieWork/movieRole exist
-      // Note: After PRD optimization, we store movieWork/movieRole instead of full prompt.
-      // For retry scenarios (e.g., image generation timeout), if movieWork/movieRole already exist,
-      // we should reuse them regardless of status (done status is already handled by early return above).
-      const hasPromptData =
-        request.source === "portraitId" &&
-        portrait.movieWork &&
-        portrait.movieRole;
-
-      const shouldRegeneratePrompt =
-        request.source === "brief" || !hasPromptData;
-
-      // Log retry from failed status
-      if (currentStatus === "failed") {
-        console.log(
-          `[PortraitImageService] Retrying from failed status for portrait: ${portrait.id}, ` +
-            `hasMovieWork: ${!!portrait.movieWork}, ` +
-            `hasMovieRole: ${!!portrait.movieRole}, ` +
-            `will regenerate prompt: ${shouldRegeneratePrompt}`
-        );
-      }
-
-      // Get remaining quota for response
+      // Step 5: Determine execution path based on current status
       const remainingQuota = await this.quotaService.getRemainingQuota(
         userId,
         isPro
       );
 
-      if (shouldRegeneratePrompt) {
-        // Stage 1: Prompt doesn't exist, generate prompt only
-        // This is the first stage of two-stage async splitting to avoid timeout
-        const initialStatus = "generating_prompt";
-        await this.updatePortraitStatus(portrait.id, initialStatus);
+      // Case 1: No portrait or not_generated -> Create new task (consume quota)
+      if (!latestPortrait || currentStatus === "not_generated") {
+        const portrait = await this.getPortraitDataForGeneration(userId, {
+          source: "brief",
+        });
+        if (!portrait) {
+          throw new PortraitServiceError(
+            "No ready portrait found for image generation",
+            "no_ready_portrait",
+            400
+          );
+        }
 
-        // Run prompt generation asynchronously in a separate waitUntil
+        // Consume quota for new task
+        await this.quotaService.consumeQuota(userId, isPro);
+
+        // Start prompt generation
+        const promptStartTime = Date.now();
+        await this.db
+          .update(aiPortraits)
+          .set({
+            status: "generating_prompt",
+            promptGenerationStartedAt: promptStartTime,
+            updatedAt: Date.now(),
+          })
+          .where(eq(aiPortraits.id, portrait.id));
+
         const runPromptGen = async () => {
           await this.runPromptGeneration(userId, portrait.id, portrait);
         };
 
         if (syncMode) {
-          // Sync mode: wait for completion (for testing)
-          // Lock will be released by runPromptGeneration's finally block
           asyncTaskStarted = true;
           await runPromptGen();
         } else {
-          // Async mode: use waitUntil to attach to request lifecycle
           asyncTaskStarted = true;
           if (waitUntil) {
             waitUntil(runPromptGen());
           } else {
-            // If no waitUntil, run in background (not recommended, but keep compatibility)
             runPromptGen().catch((error) => {
               console.error(
                 `[PortraitImageService] Prompt generation error for portraitId: ${portrait.id}`,
@@ -468,71 +547,178 @@ export class PortraitImageService {
           }
         }
 
-        // Return immediately - lock will be released by async task's finally block
         return {
           portraitId: portrait.id,
-          status: initialStatus, // Will change to "ready_prompt" when prompt generation completes
-          remainingQuota,
+          status: "generating_prompt",
+          remainingQuota: remainingQuota - 1,
+          actionTaken: "new",
+          quotaConsumed: true,
         };
-      } else {
-        // Stage 2: Prompt exists, proceed with image generation directly
-        const initialStatus = "generating_image";
-        await this.updatePortraitStatus(portrait.id, initialStatus);
+      }
 
-        // Run image generation asynchronously in a separate waitUntil
-        const runImageGen = async () => {
-          await this.runImageGeneration(userId, isPro, portrait.id, portrait);
+      // Case 2: ready_prompt -> Resume from image generation (no quota)
+      if (currentStatus === "ready_prompt") {
+        return this.resumeFromImage(
+          userId,
+          isPro,
+          latestPortrait.id,
+          syncMode,
+          waitUntil,
+          remainingQuota
+        );
+      }
+
+      // Case 3: ready_image -> Resume from upload (no quota)
+      if (currentStatus === "ready_image") {
+        return this.resumeFromUpload(
+          userId,
+          isPro,
+          latestPortrait.id,
+          syncMode,
+          waitUntil,
+          remainingQuota
+        );
+      }
+
+      // Case 4: failed -> Resume based on failedStage
+      if (currentStatus === "failed") {
+        const portrait = await this.getPortraitDataForGeneration(userId, {
+          source: "portraitId",
+          portraitId: latestPortrait.id,
+        });
+        if (!portrait) {
+          throw new PortraitServiceError(
+            "Portrait not found",
+            "not_found",
+            404
+          );
+        }
+
+        const failedStage = latestPortrait.failedStage as
+          | "prompt"
+          | "image"
+          | "upload"
+          | null;
+
+        // If prompt stage failed and no prompt data, need to regenerate (consume quota)
+        if (failedStage === "prompt" && !portrait.movieWork) {
+          // Consume quota for regeneration
+          await this.quotaService.consumeQuota(userId, isPro);
+
+          const promptStartTime = Date.now();
+          await this.db
+            .update(aiPortraits)
+            .set({
+              status: "generating_prompt",
+              promptGenerationStartedAt: promptStartTime,
+              updatedAt: Date.now(),
+            })
+            .where(eq(aiPortraits.id, latestPortrait.id));
+
+          const runPromptGen = async () => {
+            await this.runPromptGeneration(userId, latestPortrait.id, portrait);
+          };
+
+          if (syncMode) {
+            asyncTaskStarted = true;
+            await runPromptGen();
+          } else {
+            asyncTaskStarted = true;
+            if (waitUntil) {
+              waitUntil(runPromptGen());
+            } else {
+              runPromptGen().catch((error) => {
+                console.error(
+                  `[PortraitImageService] Prompt generation error for portraitId: ${latestPortrait.id}`,
+                  error
+                );
+              });
+            }
+          }
+
+          return {
+            portraitId: latestPortrait.id,
+            status: "generating_prompt",
+            remainingQuota: remainingQuota - 1,
+            actionTaken: "new",
+            resumedFrom: "prompt",
+            quotaConsumed: true,
+          };
+        }
+
+        // If image/upload stage failed, resume from image (no quota)
+        if (failedStage === "image" || failedStage === "upload") {
+          return this.resumeFromImage(
+            userId,
+            isPro,
+            latestPortrait.id,
+            syncMode,
+            waitUntil,
+            remainingQuota
+          );
+        }
+
+        // If failedStage is null or unknown, try to resume from image if prompt exists
+        if (portrait.movieWork && portrait.movieRole) {
+          return this.resumeFromImage(
+            userId,
+            isPro,
+            latestPortrait.id,
+            syncMode,
+            waitUntil,
+            remainingQuota
+          );
+        }
+
+        // Otherwise, need to regenerate (consume quota)
+        await this.quotaService.consumeQuota(userId, isPro);
+
+        const promptStartTime = Date.now();
+        await this.db
+          .update(aiPortraits)
+          .set({
+            status: "generating_prompt",
+            promptGenerationStartedAt: promptStartTime,
+            updatedAt: Date.now(),
+          })
+          .where(eq(aiPortraits.id, latestPortrait.id));
+
+        const runPromptGen = async () => {
+          await this.runPromptGeneration(userId, latestPortrait.id, portrait);
         };
 
         if (syncMode) {
-          // Sync mode: wait for completion (for testing)
-          // Lock will be released by runImageGeneration's finally block
           asyncTaskStarted = true;
-          await runImageGen();
+          await runPromptGen();
         } else {
-          // Async mode: use waitUntil to attach to request lifecycle
           asyncTaskStarted = true;
           if (waitUntil) {
-            waitUntil(runImageGen());
+            waitUntil(runPromptGen());
           } else {
-            // If no waitUntil, run in background (not recommended, but keep compatibility)
-            runImageGen().catch((error) => {
+            runPromptGen().catch((error) => {
               console.error(
-                `[PortraitImageService] Image generation error for portraitId: ${portrait.id}`,
+                `[PortraitImageService] Prompt generation error for portraitId: ${latestPortrait.id}`,
                 error
               );
             });
           }
         }
 
-        // Determine if this is a resume operation
-        // Support resuming from: generating_image, ready_prompt, or failed (if prompt exists)
-        const isResume =
-          request.source === "portraitId" &&
-          currentStatus !== null &&
-          (currentStatus === "generating_image" ||
-            currentStatus === "ready_prompt" ||
-            currentStatus === "failed");
-        const resumeFrom: "prompt" | "image" | undefined =
-          currentStatus === "ready_prompt"
-            ? "image"
-            : currentStatus === "generating_image"
-            ? "image"
-            : currentStatus === "failed"
-            ? "image" // Failed status with valid prompt can resume from image generation
-            : undefined;
-
-        // Return immediately - lock will be released by async task's finally block
         return {
-          portraitId: portrait.id,
-          status: initialStatus,
-          remainingQuota,
-          ...(isResume && {
-            canResume: true,
-            resumeFrom,
-          }),
+          portraitId: latestPortrait.id,
+          status: "generating_prompt",
+          remainingQuota: remainingQuota - 1,
+          actionTaken: "new",
+          quotaConsumed: true,
         };
       }
+
+      // Should not reach here
+      throw new PortraitServiceError(
+        `Unexpected status: ${currentStatus}`,
+        "unexpected_status",
+        500
+      );
     } catch (error) {
       // Synchronous error occurred - release lock if acquired and async task hasn't started
       if (lockAcquired && !asyncTaskStarted) {
@@ -541,7 +727,145 @@ export class PortraitImageService {
       throw error;
     }
     // Note: If asyncTaskStarted is true, lock will be released by the async task's finally block
-    // (runPromptGeneration or runImageGeneration)
+    // (runPromptGeneration, runImageGeneration, or runUpload)
+  }
+
+  /**
+   * Check if a stage has timed out
+   */
+  private checkStageTimeout(
+    status: PortraitStatus,
+    portrait: {
+      promptGenerationStartedAt: number | null;
+      imageGenerationStartedAt: number | null;
+      uploadStartedAt: number | null;
+    }
+  ): boolean {
+    const TIMEOUT_MS = 30 * 1000; // 30 seconds
+
+    if (status === "generating_prompt" && portrait.promptGenerationStartedAt) {
+      return Date.now() - portrait.promptGenerationStartedAt > TIMEOUT_MS;
+    }
+
+    if (status === "generating_image" && portrait.imageGenerationStartedAt) {
+      return Date.now() - portrait.imageGenerationStartedAt > TIMEOUT_MS;
+    }
+
+    if (status === "uploading" && portrait.uploadStartedAt) {
+      return Date.now() - portrait.uploadStartedAt > TIMEOUT_MS;
+    }
+
+    return false;
+  }
+
+  /**
+   * Resume from image generation stage
+   */
+  private async resumeFromImage(
+    userId: string,
+    isPro: boolean,
+    portraitId: string,
+    syncMode: boolean,
+    waitUntil: ((promise: Promise<void>) => void) | undefined,
+    remainingQuota: number
+  ): Promise<GenerateImageResult> {
+    const portrait = await this.getPortraitDataForGeneration(userId, {
+      source: "portraitId",
+      portraitId,
+    });
+    if (!portrait) {
+      throw new PortraitServiceError("Portrait not found", "not_found", 404);
+    }
+
+    // Update status to generating_image and record start time
+    const imageStartTime = Date.now();
+    await this.db
+      .update(aiPortraits)
+      .set({
+        status: "generating_image",
+        imageGenerationStartedAt: imageStartTime,
+        updatedAt: Date.now(),
+      })
+      .where(eq(aiPortraits.id, portraitId));
+
+    const runImageGen = async () => {
+      await this.runImageGeneration(userId, isPro, portraitId, portrait);
+    };
+
+    if (syncMode) {
+      await runImageGen();
+    } else {
+      if (waitUntil) {
+        waitUntil(runImageGen());
+      } else {
+        runImageGen().catch((error) => {
+          console.error(
+            `[PortraitImageService] Image generation error for portraitId: ${portraitId}`,
+            error
+          );
+        });
+      }
+    }
+
+    return {
+      portraitId,
+      status: "generating_image",
+      remainingQuota,
+      actionTaken: "resumed",
+      resumedFrom: "image",
+      quotaConsumed: false,
+    };
+  }
+
+  /**
+   * Resume from upload stage
+   */
+  private async resumeFromUpload(
+    userId: string,
+    isPro: boolean,
+    portraitId: string,
+    syncMode: boolean,
+    waitUntil: ((promise: Promise<void>) => void) | undefined,
+    remainingQuota: number
+  ): Promise<GenerateImageResult> {
+    // Update status to uploading and record start time
+    const uploadStartTime = Date.now();
+    await this.db
+      .update(aiPortraits)
+      .set({
+        status: "uploading",
+        uploadStartedAt: uploadStartTime,
+        updatedAt: Date.now(),
+      })
+      .where(eq(aiPortraits.id, portraitId));
+
+    const runUploadTask = async () => {
+      await this.runUpload(userId, isPro, portraitId);
+    };
+
+    if (syncMode) {
+      await runUploadTask();
+    } else {
+      if (waitUntil) {
+        waitUntil(runUploadTask());
+      } else {
+        runUploadTask().catch((error) => {
+          console.error(
+            `[PortraitImageService] Upload error for portraitId: ${portraitId}`,
+            error
+          );
+        });
+      }
+    }
+
+    return {
+      portraitId,
+      status: "uploading",
+      remainingQuota,
+      actionTaken: "resumed",
+      resumedFrom: "upload",
+      quotaConsumed: false,
+    };
   }
 
   /**
@@ -634,9 +958,14 @@ export class PortraitImageService {
 
       // Update status to failed with detailed error message
       try {
-        await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
+        await this.updatePortraitStatus(
+          portrait.id,
+          "failed",
+          errorMessage,
+          "prompt"
+        );
         console.log(
-          `[PortraitImageService] Status updated to failed for portrait: ${portrait.id}`
+          `[PortraitImageService] Status updated to failed for portrait: ${portrait.id}, failedStage: prompt`
         );
       } catch (statusUpdateError) {
         console.error(
@@ -771,81 +1100,64 @@ export class PortraitImageService {
         );
 
         // Mark as failed and rethrow
-        await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
+        await this.updatePortraitStatus(
+          portrait.id,
+          "failed",
+          errorMessage,
+          "image"
+        );
         throw new PortraitServiceError(errorMessage, "upstream_error", 502);
       }
 
-      // Step 7: Update status to uploading
+      // Step 7: Update status to ready_image (wait for frontend to trigger upload)
+      // Store image result temporarily - we'll need it in the upload stage
+      // For now, we'll store it in memory or pass it through the status
+      // Actually, we need to store the base64 data somewhere accessible
+      // Since we can't store it in DB, we'll need to pass it through a different mechanism
+      // For now, let's update status to ready_image and the frontend will trigger upload
+      // The upload stage will need to regenerate or fetch the image
+      // Actually, looking at the flow, we should store the image result temporarily
+      // But since we're splitting stages, we need a way to pass the image data
+      // For simplicity, we'll update status to ready_image and the upload stage will
+      // need to fetch the image again or we'll need to store it in R2 with a temp key
+      // For now, let's just update to ready_image and handle upload in a separate method
+      await this.db
+        .update(aiPortraits)
+        .set({
+          status: "ready_image",
+          updatedAt: Date.now(),
+        })
+        .where(eq(aiPortraits.id, portrait.id));
+
       console.log(
-        `[PortraitImageService] Updating status to uploading for portrait: ${portrait.id}`
+        `[PortraitImageService] Status updated to ready_image for portrait: ${portrait.id}, ` +
+          `image result available (base64 length: ${imageResult.base64.length})`
       );
-      await this.updatePortraitStatus(portrait.id, "uploading");
 
-      // Step 8: Upload to R2
-      let imageUrl;
-      const uploadStartTime = Date.now();
-      try {
-        console.log(
-          `[PortraitImageService] Starting R2 upload for portrait: ${portrait.id}, ` +
-            `base64 length: ${imageResult.base64.length}, ` +
-            `mimeType: ${imageResult.mimeType}`
-        );
-
-        imageUrl = await this.uploadToR2(
+      // Store image result temporarily in R2 for upload stage to access
+      // Upload stage will move it from temp location to final location
+      const tempR2Key = `ai-portraits-temp/${portrait.id}/image.${
+        imageResult.mimeType.split("/")[1] || "png"
+      }`;
+      const binary = atob(imageResult.base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      await this.r2.put(tempR2Key, bytes.buffer, {
+        httpMetadata: {
+          contentType: imageResult.mimeType,
+        },
+        customMetadata: {
+          portraitId: portrait.id,
           userId,
-          portrait.id,
-          imageResult.base64,
-          imageResult.mimeType
-        );
-
-        const uploadElapsed = Date.now() - uploadStartTime;
-        console.log(
-          `[PortraitImageService] R2 upload completed for portrait: ${portrait.id}, ` +
-            `elapsed: ${uploadElapsed}ms, ` +
-            `imageUrl: ${imageUrl}`
-        );
-      } catch (error) {
-        const uploadElapsed = Date.now() - uploadStartTime;
-        const errorMessage =
-          error instanceof Error ? error.message : "R2 upload failed";
-
-        console.error(
-          `[PortraitImageService] R2 upload failed for portrait: ${portrait.id}, ` +
-            `elapsed: ${uploadElapsed}ms, ` +
-            `error: ${errorMessage}, ` +
-            `stack: ${error instanceof Error ? error.stack : "N/A"}`
-        );
-
-        await this.updatePortraitStatus(portrait.id, "failed", errorMessage);
-        throw new PortraitServiceError(errorMessage, "r2_upload_error", 500);
-      }
-
-      // Step 9: Consume quota
-      await this.quotaService.consumeQuota(userId, isPro);
-
-      // Step 10: Update status to done with imageUrl
-      try {
-        await this.db
-          .update(aiPortraits)
-          .set({
-            status: "done",
-            imageUrl,
-            errorMessage: null,
-            updatedAt: Date.now(),
-          })
-          .where(eq(aiPortraits.id, portrait.id));
-
-        console.log(
-          `[PortraitImageService] Image generation completed for portrait: ${portraitId}, imageUrl: ${imageUrl}`
-        );
-      } catch (updateError) {
-        console.error(
-          `[PortraitImageService] Failed to update status to done for portrait: ${portraitId}`,
-          updateError
-        );
-        // Even if status update fails, image is already uploaded, so we can continue
-        // The frontend will detect imageUrl and stop polling
-      }
+          uploadedAt: new Date().toISOString(),
+          temp: "true",
+        },
+      });
+      console.log(
+        `[PortraitImageService] Stored image temporarily in R2: ${tempR2Key}`
+      );
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : "Image generation failed";
@@ -877,9 +1189,24 @@ export class PortraitImageService {
           currentPortrait.length > 0 &&
           currentPortrait[0].status !== "failed"
         ) {
-          await this.updatePortraitStatus(portraitId, "failed", errorMessage);
+          // Determine failedStage based on current status
+          const currentStatus = currentPortrait[0].status as PortraitStatus;
+          const failedStage: "prompt" | "image" | "upload" =
+            currentStatus === "generating_prompt"
+              ? "prompt"
+              : currentStatus === "generating_image"
+              ? "image"
+              : currentStatus === "uploading"
+              ? "upload"
+              : "image"; // Default to image if unknown
+          await this.updatePortraitStatus(
+            portraitId,
+            "failed",
+            errorMessage,
+            failedStage
+          );
           console.log(
-            `[PortraitImageService] Status updated to failed for portrait: ${portraitId}`
+            `[PortraitImageService] Status updated to failed for portrait: ${portraitId}, failedStage: ${failedStage}`
           );
         } else {
           console.log(
@@ -893,6 +1220,203 @@ export class PortraitImageService {
               updateError instanceof Error ? updateError.message : "Unknown"
             }, ` +
             `stack: ${updateError instanceof Error ? updateError.stack : "N/A"}`
+        );
+      }
+    } finally {
+      // Always release lock
+      await this.releaseLock(userId);
+    }
+  }
+
+  /**
+   * Run upload stage (internal method, for three-stage async splitting)
+   * Note: Assumes image already generated and stored in temp R2 location
+   */
+  private async runUpload(
+    userId: string,
+    isPro: boolean,
+    portraitId: string
+  ): Promise<void> {
+    try {
+      // Update status to uploading and record start time
+      const uploadStartTime = Date.now();
+      await this.db
+        .update(aiPortraits)
+        .set({
+          status: "uploading",
+          uploadStartedAt: uploadStartTime,
+          updatedAt: Date.now(),
+        })
+        .where(eq(aiPortraits.id, portraitId));
+
+      console.log(
+        `[PortraitImageService] Starting upload stage for portrait: ${portraitId}, ` +
+          `startedAt: ${uploadStartTime}`
+      );
+
+      // Get portrait to find temp R2 key
+      const portrait = await this.db
+        .select({
+          id: aiPortraits.id,
+          userId: aiPortraits.userId,
+        })
+        .from(aiPortraits)
+        .where(eq(aiPortraits.id, portraitId))
+        .limit(1);
+
+      if (portrait.length === 0) {
+        throw new PortraitServiceError("Portrait not found", "not_found", 404);
+      }
+
+      // Find temp R2 object (pattern: ai-portraits-temp/{portraitId}/image.*)
+      // Note: R2BucketLike doesn't have get method in our type definition
+      // We need to cast to R2Bucket to access get method
+      const tempPrefix = `ai-portraits-temp/${portraitId}/`;
+      // Try common image extensions
+      const extensions = ["png", "jpg", "jpeg", "webp"];
+      let tempKey: string | null = null;
+      let mimeType = "image/png";
+
+      // Cast to R2Bucket to access get method (runtime type is R2Bucket)
+      // R2BucketLike doesn't have get method in type definition, but runtime has it
+      const r2Bucket = this.r2 as unknown as {
+        get(key: string): Promise<{
+          body: ReadableStream;
+          httpMetadata?: { contentType?: string };
+          arrayBuffer(): Promise<ArrayBuffer>;
+        } | null>;
+      };
+      for (const ext of extensions) {
+        const key = `${tempPrefix}image.${ext}`;
+        try {
+          const obj = await r2Bucket.get(key);
+          if (obj) {
+            tempKey = key;
+            mimeType = obj.httpMetadata?.contentType || `image/${ext}`;
+            // Read temp image data directly from the object
+            const tempImageData = await obj.arrayBuffer();
+
+            // Generate final R2 key: ai-portraits/{userId}/{yyyy}/{mm}/{portraitId}.{ext}
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, "0");
+            const extension = mimeType.split("/")[1] || "png";
+            const finalR2Key = `ai-portraits/${userId}/${year}/${month}/${portraitId}.${extension}`;
+
+            // Upload to final R2 location
+            await this.r2.put(finalR2Key, tempImageData, {
+              httpMetadata: {
+                contentType: mimeType,
+                cacheControl: "public, max-age=31536000, immutable",
+              },
+              customMetadata: {
+                userId,
+                portraitId,
+                uploadedAt: now.toISOString(),
+              },
+            });
+
+            console.log(
+              `[PortraitImageService] Uploaded image to final R2 location: ${finalR2Key}`
+            );
+
+            // Delete temp file
+            try {
+              await this.r2.delete(tempKey);
+              console.log(
+                `[PortraitImageService] Deleted temp R2 file: ${tempKey}`
+              );
+            } catch (deleteError) {
+              // Best-effort cleanup, log but don't fail
+              console.warn(
+                `[PortraitImageService] Failed to delete temp file ${tempKey}:`,
+                deleteError
+              );
+            }
+
+            // Consume quota (only once, when upload completes successfully)
+            await this.quotaService.consumeQuota(userId, isPro);
+
+            // Update status to done with imageUrl
+            const imageUrl = finalR2Key; // Store R2 key, not full URL
+            await this.db
+              .update(aiPortraits)
+              .set({
+                status: "done",
+                imageUrl,
+                errorMessage: null,
+                updatedAt: Date.now(),
+              })
+              .where(eq(aiPortraits.id, portraitId));
+
+            console.log(
+              `[PortraitImageService] Upload completed for portrait: ${portraitId}, imageUrl: ${imageUrl}`
+            );
+            return; // Success, exit early
+          }
+        } catch (error) {
+          // Continue to next extension
+          continue;
+        }
+      }
+
+      // If we reach here, no temp file was found
+      const errorMessage =
+        "Temporary image file not found. Please regenerate the image.";
+      console.error(
+        `[PortraitImageService] Temp image not found for portrait: ${portraitId}`
+      );
+      await this.updatePortraitStatus(
+        portraitId,
+        "failed",
+        errorMessage,
+        "upload"
+      );
+      throw new PortraitServiceError(errorMessage, "temp_image_not_found", 500);
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Upload failed";
+
+      console.error(
+        `[PortraitImageService] Upload failed for portrait: ${portraitId}, ` +
+          `userId: ${userId}, ` +
+          `error: ${errorMessage}, ` +
+          `errorType: ${
+            error instanceof PortraitServiceError
+              ? "PortraitServiceError"
+              : error instanceof Error
+              ? "Error"
+              : "Unknown"
+          }, ` +
+          `stack: ${error instanceof Error ? error.stack : "N/A"}`
+      );
+
+      // Mark as failed if not already marked
+      try {
+        const currentPortrait = await this.db
+          .select({ status: aiPortraits.status })
+          .from(aiPortraits)
+          .where(eq(aiPortraits.id, portraitId))
+          .limit(1);
+
+        if (
+          currentPortrait.length > 0 &&
+          currentPortrait[0].status !== "failed"
+        ) {
+          await this.updatePortraitStatus(
+            portraitId,
+            "failed",
+            errorMessage,
+            "upload"
+          );
+          console.log(
+            `[PortraitImageService] Status updated to failed for portrait: ${portraitId}, failedStage: upload`
+          );
+        }
+      } catch (updateError) {
+        console.error(
+          `[PortraitImageService] Failed to update status to failed for portrait: ${portraitId}`,
+          updateError
         );
       }
     } finally {
@@ -1495,13 +2019,19 @@ export class PortraitImageService {
   private async updatePortraitStatus(
     portraitId: string,
     status: PortraitStatus,
-    errorMessage?: string
+    errorMessage?: string,
+    failedStage?: "prompt" | "image" | "upload"
   ): Promise<void> {
     const updateData: any = {
       status,
       errorMessage: errorMessage || null,
       updatedAt: Date.now(),
     };
+
+    // Set failedStage when status is failed
+    if (status === "failed" && failedStage) {
+      updateData.failedStage = failedStage;
+    }
 
     await this.db
       .update(aiPortraits)
