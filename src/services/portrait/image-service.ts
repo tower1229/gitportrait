@@ -379,7 +379,9 @@ export class PortraitImageService {
 
     // Step 2: Auto-judge execution path based on current status
     // Handle done status early (no lock needed)
-    if (currentStatus === "done") {
+    // BUT: If source is "brief", allow creating a new portrait even if current is "done"
+    // This allows users to regenerate/redraw by clicking the regenerate button
+    if (currentStatus === "done" && request.source !== "brief") {
       const remainingQuota = await this.quotaService.getRemainingQuota(
         userId,
         isPro
@@ -391,6 +393,13 @@ export class PortraitImageService {
         actionTaken: "already_done",
         quotaConsumed: false,
       };
+    }
+
+    // If source is "brief" and status is "done", treat it as no existing portrait
+    // This will trigger creation of a new portrait record
+    if (request.source === "brief" && currentStatus === "done") {
+      latestPortrait = null;
+      currentStatus = null;
     }
 
     // Handle in-progress status (check timeout)
@@ -1109,32 +1118,8 @@ export class PortraitImageService {
         throw new PortraitServiceError(errorMessage, "upstream_error", 502);
       }
 
-      // Step 7: Update status to ready_image (wait for frontend to trigger upload)
-      // Store image result temporarily - we'll need it in the upload stage
-      // For now, we'll store it in memory or pass it through the status
-      // Actually, we need to store the base64 data somewhere accessible
-      // Since we can't store it in DB, we'll need to pass it through a different mechanism
-      // For now, let's update status to ready_image and the frontend will trigger upload
-      // The upload stage will need to regenerate or fetch the image
-      // Actually, looking at the flow, we should store the image result temporarily
-      // But since we're splitting stages, we need a way to pass the image data
-      // For simplicity, we'll update status to ready_image and the upload stage will
-      // need to fetch the image again or we'll need to store it in R2 with a temp key
-      // For now, let's just update to ready_image and handle upload in a separate method
-      await this.db
-        .update(aiPortraits)
-        .set({
-          status: "ready_image",
-          updatedAt: Date.now(),
-        })
-        .where(eq(aiPortraits.id, portrait.id));
-
-      console.log(
-        `[PortraitImageService] Status updated to ready_image for portrait: ${portrait.id}, ` +
-          `image result available (base64 length: ${imageResult.base64.length})`
-      );
-
-      // Store image result temporarily in R2 for upload stage to access
+      // Step 7: Store image result temporarily in R2 FIRST, then update status
+      // This ensures that if R2 save fails, status won't be incorrectly set to ready_image
       // Upload stage will move it from temp location to final location
       const tempR2Key = `ai-portraits-temp/${portrait.id}/image.${
         imageResult.mimeType.split("/")[1] || "png"
@@ -1144,6 +1129,8 @@ export class PortraitImageService {
       for (let i = 0; i < binary.length; i++) {
         bytes[i] = binary.charCodeAt(i);
       }
+
+      // Save to R2 BEFORE updating status to ensure temp file exists
       await this.r2.put(tempR2Key, bytes.buffer, {
         httpMetadata: {
           contentType: imageResult.mimeType,
@@ -1157,6 +1144,22 @@ export class PortraitImageService {
       });
       console.log(
         `[PortraitImageService] Stored image temporarily in R2: ${tempR2Key}`
+      );
+
+      // Step 8: Update status to ready_image ONLY after temp file is saved successfully
+      // This ensures upload stage can always find the temp file
+      await this.db
+        .update(aiPortraits)
+        .set({
+          status: "ready_image",
+          updatedAt: Date.now(),
+        })
+        .where(eq(aiPortraits.id, portrait.id));
+
+      console.log(
+        `[PortraitImageService] Status updated to ready_image for portrait: ${portrait.id}, ` +
+          `image result available (base64 length: ${imageResult.base64.length}), ` +
+          `temp file saved: ${tempR2Key}`
       );
     } catch (error) {
       const errorMessage =
@@ -1276,6 +1279,7 @@ export class PortraitImageService {
       const extensions = ["png", "jpg", "jpeg", "webp"];
       let tempKey: string | null = null;
       let mimeType = "image/png";
+      let fileFound = false; // Track if we found and processed the file
 
       // Cast to R2Bucket to access get method (runtime type is R2Bucket)
       // R2BucketLike doesn't have get method in type definition, but runtime has it
@@ -1286,13 +1290,23 @@ export class PortraitImageService {
           arrayBuffer(): Promise<ArrayBuffer>;
         } | null>;
       };
+
+      console.log(
+        `[PortraitImageService] Searching for temp file with prefix: ${tempPrefix}, ` +
+          `trying extensions: ${extensions.join(", ")}`
+      );
+
       for (const ext of extensions) {
         const key = `${tempPrefix}image.${ext}`;
         try {
           const obj = await r2Bucket.get(key);
           if (obj) {
+            console.log(
+              `[PortraitImageService] Found temp file: ${key}, processing...`
+            );
             tempKey = key;
             mimeType = obj.httpMetadata?.contentType || `image/${ext}`;
+            fileFound = true; // Mark that we found the file
             // Read temp image data directly from the object
             const tempImageData = await obj.arrayBuffer();
 
@@ -1334,43 +1348,129 @@ export class PortraitImageService {
               );
             }
 
-            // Consume quota (only once, when upload completes successfully)
-            await this.quotaService.consumeQuota(userId, isPro);
+            // Note: Quota should be consumed when the task is created (new task or prompt stage failure),
+            // NOT when upload completes. This ensures:
+            // 1. Quota is checked before starting expensive operations (prompt/image generation)
+            // 2. Resume operations don't consume additional quota
+            // 3. Users can't bypass quota by having upload fail after generation completes
+            // Quota consumption happens in:
+            // - Case 1: New task creation (line ~525)
+            // - Case 2: Prompt stage failure retry (line ~615, ~683)
+            // We don't consume quota here in upload stage.
 
             // Update status to done with imageUrl
             const imageUrl = finalR2Key; // Store R2 key, not full URL
-            await this.db
-              .update(aiPortraits)
-              .set({
-                status: "done",
-                imageUrl,
-                errorMessage: null,
-                updatedAt: Date.now(),
-              })
-              .where(eq(aiPortraits.id, portraitId));
+            try {
+              await this.db
+                .update(aiPortraits)
+                .set({
+                  status: "done",
+                  imageUrl,
+                  errorMessage: null,
+                  updatedAt: Date.now(),
+                })
+                .where(eq(aiPortraits.id, portraitId));
+            } catch (dbError) {
+              // Log DB error but don't fail the upload (file is already uploaded)
+              console.error(
+                `[PortraitImageService] Failed to update status for portrait: ${portraitId}, ` +
+                  `but upload was successful. Error:`,
+                dbError
+              );
+            }
 
             console.log(
               `[PortraitImageService] Upload completed for portrait: ${portraitId}, imageUrl: ${imageUrl}`
             );
-            return; // Success, exit early
+            // Success - exit early (file is uploaded, even if quota/DB update failed)
+            return;
+          } else {
+            // File doesn't exist for this extension, try next
+            console.log(
+              `[PortraitImageService] Temp file not found for extension: ${ext}, trying next...`
+            );
           }
         } catch (error) {
-          // Continue to next extension
+          // Error getting file for this extension, try next
+          console.log(
+            `[PortraitImageService] Error checking temp file for extension ${ext}:`,
+            error instanceof Error ? error.message : String(error)
+          );
           continue;
         }
       }
 
-      // If we reach here, no temp file was found
+      // If we reach here, no temp file was found after trying all extensions
+      if (fileFound) {
+        // This should never happen - if fileFound is true, we should have returned
+        console.error(
+          `[PortraitImageService] CRITICAL: fileFound is true but we reached error handling! ` +
+            `This indicates a logic error. portraitId: ${portraitId}`
+        );
+        // Check if file was already uploaded (maybe by another concurrent request)
+        const currentPortrait = await this.db
+          .select({
+            status: aiPortraits.status,
+            imageUrl: aiPortraits.imageUrl,
+          })
+          .from(aiPortraits)
+          .where(eq(aiPortraits.id, portraitId))
+          .limit(1);
+
+        if (
+          currentPortrait.length > 0 &&
+          currentPortrait[0].status === "done" &&
+          currentPortrait[0].imageUrl
+        ) {
+          // File was already uploaded by another request, just return
+          console.log(
+            `[PortraitImageService] Portrait ${portraitId} already completed by another request, ` +
+              `imageUrl: ${currentPortrait[0].imageUrl}`
+          );
+          return;
+        }
+      }
+
+      // Check if portrait is already done (maybe by another concurrent request)
+      const currentPortrait = await this.db
+        .select({
+          status: aiPortraits.status,
+          imageUrl: aiPortraits.imageUrl,
+        })
+        .from(aiPortraits)
+        .where(eq(aiPortraits.id, portraitId))
+        .limit(1);
+
+      if (
+        currentPortrait.length > 0 &&
+        currentPortrait[0].status === "done" &&
+        currentPortrait[0].imageUrl
+      ) {
+        // File was already uploaded by another request, just return
+        console.log(
+          `[PortraitImageService] Portrait ${portraitId} already completed, ` +
+            `imageUrl: ${currentPortrait[0].imageUrl}, skipping error handling`
+        );
+        return;
+      }
+
+      // This could happen if:
+      // 1. Image generation stage failed to save temp file (shouldn't happen after our fix)
+      // 2. Temp file was deleted or expired
+      // 3. R2 storage issue
+      // In this case, we should mark failedStage as "image" so retry will regenerate the image
       const errorMessage =
         "Temporary image file not found. Please regenerate the image.";
       console.error(
-        `[PortraitImageService] Temp image not found for portrait: ${portraitId}`
+        `[PortraitImageService] Temp image not found for portrait: ${portraitId}, ` +
+          `this indicates the image generation stage may have failed to save the temp file. ` +
+          `Marking failedStage as "image" to trigger image regeneration on retry.`
       );
       await this.updatePortraitStatus(
         portraitId,
         "failed",
         errorMessage,
-        "upload"
+        "image" // Mark as image stage failure so retry will regenerate
       );
       throw new PortraitServiceError(errorMessage, "temp_image_not_found", 500);
     } catch (error) {

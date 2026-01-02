@@ -653,6 +653,102 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           }
         }
 
+        // Handle ready_image status: automatically trigger stage 3 (upload)
+        if (status === "ready_image") {
+          // Track when we first detected ready_image status (use ref to avoid triggering useEffect)
+          if (readyImageDetectedAtRef.current === null) {
+            const now = Date.now();
+            setReadyImageDetectedAt(now);
+            readyImageDetectedAtRef.current = now;
+          }
+
+          // Check for timeout (30 seconds) - if ready_image persists too long, something went wrong
+          const readyImageTimeout = 30000; // 30 seconds
+          if (
+            readyImageDetectedAtRef.current !== null &&
+            Date.now() - readyImageDetectedAtRef.current > readyImageTimeout
+          ) {
+            console.error(
+              `[usePortrait] ready_image status persisted for more than ${readyImageTimeout}ms, resetting state`
+            );
+            setGenerationError(
+              "Image upload failed to start. Please try again."
+            );
+            setIsGenerating(false);
+            setHasTriggeredStage3(false);
+            setReadyImageDetectedAt(null);
+            readyImageDetectedAtRef.current = null;
+            return;
+          }
+
+          // Trigger stage 3 if not already triggered (use ref to avoid triggering useEffect)
+          if (!hasTriggeredStage3Ref.current && generateImageRef.current) {
+            // Stage 2 (image generation) complete, automatically trigger stage 3 (upload)
+            console.log(
+              `[usePortrait] Image ready, automatically triggering upload for portrait: ${portraitIdToPoll}`
+            );
+            setHasTriggeredStage3(true);
+            hasTriggeredStage3Ref.current = true;
+            // Trigger stage 3: upload image to final R2 location
+            try {
+              await generateImageRef.current({
+                source: "portraitId",
+                portraitId: portraitIdToPoll,
+              });
+            } catch (err) {
+              console.error(
+                "[usePortrait] Failed to trigger stage 3 (upload):",
+                err
+              );
+              // Check if it's a 429 error (concurrent generation) - reset to allow retry
+              const errorMessage =
+                err instanceof Error
+                  ? err.message
+                  : "Failed to start upload";
+              if (
+                errorMessage.includes("concurrent") ||
+                errorMessage.includes("429")
+              ) {
+                // Lock conflict - reset hasTriggeredStage3 to allow retry after a delay
+                console.log(
+                  "[usePortrait] Lock conflict detected, will retry on next poll"
+                );
+                setHasTriggeredStage3(false);
+                hasTriggeredStage3Ref.current = false;
+                setReadyImageDetectedAt(null);
+                readyImageDetectedAtRef.current = null; // Reset timeout timer
+              } else {
+                // Other error - stop generation
+                setGenerationError(errorMessage);
+                setIsGenerating(false);
+                setHasTriggeredStage3(false);
+                hasTriggeredStage3Ref.current = false;
+                setReadyImageDetectedAt(null);
+                readyImageDetectedAtRef.current = null;
+              }
+            }
+            // Continue polling - status will change to uploading
+            // Schedule next poll after interval (wait after request completes)
+            if (!isCancelled && isGeneratingStatus) {
+              timeoutId = setTimeout(pollStatus, pollingInterval);
+            }
+            return;
+          }
+          // If already triggered but still in ready_image, continue polling
+          // (might be waiting for lock to be released or status to update)
+          // Schedule next poll after interval (wait after request completes)
+          if (!isCancelled && isGeneratingStatus) {
+            timeoutId = setTimeout(pollStatus, pollingInterval);
+          }
+          return;
+        } else {
+          // Status changed from ready_image, reset tracking
+          if (readyImageDetectedAtRef.current !== null) {
+            setReadyImageDetectedAt(null);
+            readyImageDetectedAtRef.current = null;
+          }
+        }
+
         if (isGeneratingStatus) {
           // Still generating, continue polling
           // Clear imageUrl during generation (even if old imageUrl exists in response)
@@ -796,8 +892,10 @@ export function usePortrait(options: UsePortraitOptions = {}) {
         }
 
         // Check if generation is complete
-        if (result.status === "done" && result.imageUrl) {
-          setCurrentImageUrl(result.imageUrl);
+        if (result.status === "done") {
+          if (result.imageUrl) {
+            setCurrentImageUrl(result.imageUrl);
+          }
           setIsGenerating(false);
           setHasTriggeredStage2(false);
           hasTriggeredStage2Ref.current = false;
@@ -809,6 +907,10 @@ export function usePortrait(options: UsePortraitOptions = {}) {
           readyImageDetectedAtRef.current = null;
           mutateQuota();
           mutateHistory();
+
+          // If actionTaken is "already_done", the portrait was already completed
+          // This can happen when user tries to resume a completed portrait
+          // In this case, we should not show an error, just use the existing result
         } else if (result.status === "failed") {
           setIsGenerating(false);
           setHasTriggeredStage2(false);
