@@ -2,11 +2,22 @@
 
 | 字段    | 值             |
 | ------- | -------------- |
-| Version | 3.4            |
-| Date    | 2025-01-27     |
+| Version | 3.5            |
+| Date    | 2026-01-02     |
 | Status  | 拆分后独立模块 |
 
-> **相关文档：** [Backend Architecture](../architecture/backend.md) | [Database Schema](../architecture/database-schema.md) | [API Reference](../api/api-reference.md#ai-portrait-prd-06)
+> **相关文档：** [Backend Architecture](../architecture/backend.md) | [Database Schema](../architecture/database-schema.md) | [API Reference](../api/api-reference.md#ai-portrait-prd-06) | [三阶段独立超时 PRD](../prd/2026-01-02-portrait-three-stage-independent-timeout-prd.md)
+
+**v3.5 更新（2026-01-02）**：
+
+- **三阶段独立超时与断点续传**：实现三阶段完全独立的超时窗口和断点续传功能
+  - **三阶段独立超时**：prompt 生成、图片生成、上传三个阶段各自拥有独立的 30 秒超时窗口
+  - **断点续传**：支持从 `ready_prompt`、`ready_image`、`failed` 状态继续执行
+  - **统一入口自动判断**：前端只需调用一个 API，后端自动判断执行路径（新生成/续传/已完成）
+  - **配额规则优化**：配额在任务创建时消耗，续传操作不消耗配额，上传阶段不再消耗配额
+  - **页面刷新恢复**：前端刷新页面后自动检测状态并触发下一阶段
+  - **新增数据库字段**：`promptGenerationStartedAt`、`uploadStartedAt`、`failedStage`
+  - **增强 API 响应**：`actionTaken`、`resumedFrom`、`quotaConsumed`、各阶段超时信息
 
 **v3.4 更新（2025-01-27）**：
 
@@ -175,14 +186,17 @@ error?: string;
 | image_prompt  | TEXT    | 图片生成提示词                          |
 | image_url     | TEXT    | 图片URL（R2）                           |
 | prompt_version | TEXT  | 提示词版本（movie_poster_v1）            |
-| status       | TEXT    | 图片生成状态：not_generated\|generating_prompt\|generating_image\|uploading\|done\|failed |
+| status       | TEXT    | 图片生成状态：not_generated\|generating_prompt\|ready_prompt\|generating_image\|ready_image\|uploading\|done\|failed |
 | imageStatus  | TEXT    | 图片状态（与 status 一致）               |
 | locale       | TEXT    | 用户语言偏好                            |
 | pinned       | INTEGER | 是否置顶（boolean）                      |
 | error_message | TEXT  | 错误信息                                |
 | created_at                     | INTEGER | 创建时间戳                              |
 | updated_at                     | INTEGER | 更新时间戳                              |
+| prompt_generation_started_at   | INTEGER | Prompt 生成开始时间（v3.5新增，用于超时检测） |
 | image_generation_started_at    | INTEGER | 图片生成开始时间（v3.4新增，用于超时检测和状态恢复） |
+| upload_started_at              | INTEGER | 上传开始时间（v3.5新增，用于超时检测） |
+| failed_stage                   | TEXT    | 失败阶段（v3.5新增）："prompt"\|"image"\|"upload"\|null |
 
 **已移除字段**（移至 `ai_analyses` 表）：
 - `analyzerOutput`, `insightText`, `portraitText`, `writerText`, `finalText`
@@ -238,38 +252,37 @@ src/services/portrait/ # 画像生成服务（已存在）
 
 ### 4.3 状态流转（拆分后）
 
-**图片生成状态流转**（v3.2 两阶段异步拆分，v3.4 超时检测优化）：
+**图片生成状态流转**（v3.5 三阶段独立超时）：
 
 ```
-[not_generated] → [触发生成] → [generating_prompt] → [ready_prompt] → [generating_image] → [uploading] → [done]
-↓                                    ↓                                                      ↓
-[failed]                        [failed]                                              [超时检测]
-                                                                                          ↓
-                                                                                    [failed (超时)]
+[not_generated] → [触发生成] → [generating_prompt] → [ready_prompt] → [generating_image] → [ready_image] → [uploading] → [done]
+↓                                    ↓                      ↓                    ↓                    ↓
+[failed]                        [failed]            [failed]            [failed]            [超时检测]
+                                                                                              ↓
+                                                                                        [failed (超时)]
 ```
-
-**注意**：`ready_prompt` 为遗留状态，保留以保持向后兼容。新实现中，prompt 生成完成后直接进入 `generating_image` 状态。
 
 **状态说明**：
 
-| 状态              | 说明                                    | 前端表现                     |
-| ----------------- | --------------------------------------- | ---------------------------- |
-| not_generated     | 未生成                                  | 显示生成按钮和说明           |
-| generating_prompt | 正在生成 Prompt（阶段1，独立 waitUntil） | 步骤指示器高亮 Prompt 步骤   |
-| ready_prompt      | Prompt 生成完成，等待图片生成（中间状态，遗留状态） | 前端自动触发阶段2            |
-| generating_image  | 正在生成图片（阶段2，独立 waitUntil）    | 步骤指示器高亮 Image 步骤    |
-| uploading         | 正在上传到 R2                           | 步骤指示器显示上传进度       |
-| done              | 已完成                                  | 显示生成的图片和相关操作按钮 |
-| failed            | 失败                                    | 显示错误信息和重试按钮       |
+| 状态              | 说明                                    | 前端表现                     | 超时检测                     |
+| ----------------- | --------------------------------------- | ---------------------------- | ---------------------------- |
+| not_generated     | 未生成                                  | 显示生成按钮和说明           | -                            |
+| generating_prompt | 正在生成 Prompt（阶段1，独立 HTTP 请求） | 步骤指示器高亮 Prompt 步骤   | 30秒独立超时窗口             |
+| ready_prompt      | Prompt 生成完成，等待图片生成            | 前端自动触发阶段2            | -                            |
+| generating_image  | 正在生成图片（阶段2，独立 HTTP 请求）    | 步骤指示器高亮 Image 步骤    | 30秒独立超时窗口             |
+| ready_image       | 图片生成完成，等待上传（v3.5新增）       | 前端自动触发阶段3            | -                            |
+| uploading         | 正在上传到 R2（阶段3，独立 HTTP 请求）   | 步骤指示器显示上传进度       | 30秒独立超时窗口             |
+| done              | 已完成                                  | 显示生成的图片和相关操作按钮 | -                            |
+| failed            | 失败                                    | 显示错误信息和重试按钮       | -                            |
 
-**注意**：`ready_prompt` 为遗留状态，保留以保持向后兼容。新实现中，prompt 生成完成后直接进入 `generating_image` 状态。
+**重要设计（v3.5）**：
 
-**重要设计（v3.2）**：
-
-- **两阶段异步拆分**：prompt 生成（~5.7秒）和图片生成（~5-15秒）分别在独立的 `waitUntil` 任务中执行，避免单个任务超过 IoContext 超时限制（30秒）
-- **自动状态转换**：前端轮询检测到 `ready_prompt` 状态时，自动调用 `generateImage({ source: "portraitId" })` 触发第二阶段
-- **锁管理**：第一阶段（prompt 生成）完成后立即释放锁，允许第二阶段获取锁
-- **超时保护**：前端检测 `ready_prompt` 状态持续超过 30 秒时，自动重置状态并显示错误
+- **三阶段独立超时**：prompt 生成、图片生成、上传三个阶段各自拥有独立的 30 秒超时窗口，互不挤占
+- **HTTP 请求触发**：每个阶段通过独立的 HTTP 请求触发，前端轮询检测状态变化并自动触发下一阶段
+- **断点续传**：支持从 `ready_prompt`、`ready_image`、`failed` 状态继续执行，续传操作不消耗配额
+- **统一入口自动判断**：前端只需调用 `generateImage` API，后端自动判断执行路径（新生成/续传/已完成）
+- **页面刷新恢复**：前端刷新页面后自动检测状态并触发下一阶段
+- **独立超时检测**：每个阶段独立记录开始时间（`promptGenerationStartedAt`、`imageGenerationStartedAt`、`uploadStartedAt`），独立检测超时
 
 **注意**：拆分后，`ai_portraits.status` 仅用于图片生成状态，不再包含分析状态。
 
@@ -339,21 +352,26 @@ src/services/portrait/ # 画像生成服务（已存在）
     portraitId: string;
     status: PortraitStatus;
     imageUrl?: string | null;
-    remainingQuota: number; // v3.4 更新：改为 remainingQuota 字段
-    // v3.4 新增：状态恢复字段
-    canResume?: boolean; // 是否可以从中断位置继续
-    resumeFrom?: "prompt" | "image"; // 从哪个步骤继续
+    remainingQuota: number;
+    // v3.5 新增：执行操作类型和续传信息
+    actionTaken: "new" | "resumed" | "already_done" | "in_progress"; // 执行的操作类型
+    resumedFrom?: "prompt" | "image" | "upload"; // 续传从哪个阶段继续
+    quotaConsumed: boolean; // 是否消耗了配额
+    // v3.4 向后兼容字段（已废弃，建议使用 actionTaken 和 resumedFrom）
+    canResume?: boolean;
+    resumeFrom?: "prompt" | "image";
   };
   error?: string;
 }
 ```
 
-**状态恢复**（v3.4 新增）：
-- 当 `source === "portraitId"` 时，支持状态恢复
-- 如果状态是 `done` 或 `failed`，直接返回当前状态，不获取锁
-- 如果状态是 `generating_image` 且任务已中断（`imageGenerationStartedAt` 超过 30 秒未更新），允许重试
-- 如果状态是 `ready_prompt`，自动触发第二阶段（图片生成）
-- 返回 `canResume` 和 `resumeFrom` 字段，前端可用于显示状态恢复信息
+**统一入口自动判断**（v3.5 新增）：
+- 前端只需调用 `generateImage` API，后端自动判断执行路径
+- **新任务**：无记录或 `not_generated` → 创建新任务，消耗配额，`actionTaken: "new"`
+- **续传**：`ready_prompt`、`ready_image`、`failed`（有 prompt 数据）→ 从中断位置继续，不消耗配额，`actionTaken: "resumed"`
+- **已完成**：`done` → 直接返回结果，不消耗配额，`actionTaken: "already_done"`
+- **进行中**：`generating_prompt`、`generating_image`、`uploading`（未超时）→ 返回当前状态，`actionTaken: "in_progress"`
+- **超时恢复**：`generating_prompt`、`generating_image`、`uploading`（已超时）→ 标记失败，从中断位置继续，不消耗配额，`actionTaken: "resumed"`
 ````
 
 **GET /api/ai/portrait/status**
@@ -379,10 +397,15 @@ src/services/portrait/ # 画像生成服务（已存在）
 
 **说明**：用于前端轮询更新步骤指示器。当检测到正在生成时（`portraitId !== null`），自动轮询状态更新直到完成或失败。
 
-**超时检测**（v3.4 新增）：
-- 当状态为 `generating_image` 且 `imageGenerationStartedAt` 存在时，后端自动检测超时
-- 如果 `elapsed > timeoutThreshold`（30秒），自动标记为失败并返回 `isTimeout: true`
-- 前端优先使用 `isTimeout` 字段检测超时，无需前端计算
+**超时检测**（v3.5 更新）：
+- 后端自动检测所有阶段的超时：`generating_prompt`、`generating_image`、`uploading`
+- 每个阶段独立检测超时，使用对应的开始时间字段：
+  - `generating_prompt` → `promptGenerationStartedAt`
+  - `generating_image` → `imageGenerationStartedAt`
+  - `uploading` → `uploadStartedAt`
+- 如果 `elapsed > timeoutThreshold`（30秒），自动标记为失败并设置 `failedStage`
+- 返回各阶段的超时信息：`promptTimeout`、`imageTimeout`、`uploadTimeout`
+- 每个超时信息包含：`startedAt`、`elapsed`、`timeoutThreshold`、`isTimeout`
 
 **GET /api/ai/portrait/status/:id**
 
@@ -406,9 +429,11 @@ src/services/portrait/ # 画像生成服务（已存在）
 }
 ```
 
-**超时检测**（v3.4 新增）：
+**超时检测**（v3.5 更新）：
 - 与 `GET /api/ai/portrait/status` 相同的超时检测逻辑
-- 返回相同的超时检测字段
+- 返回各阶段的超时信息：`promptTimeout`、`imageTimeout`、`uploadTimeout`
+- 返回各阶段的开始时间：`promptGenerationStartedAt`、`imageGenerationStartedAt`、`uploadStartedAt`
+- 返回失败阶段：`failedStage`（"prompt" | "image" | "upload" | null）
 
 **GET /api/ai/portrait/detail/:id**
 
@@ -566,23 +591,27 @@ function usePortrait(options?: {
 - **配额检查**：检查画像配额（终生配额 + 月度配额）
 - **并发限制**：同一用户同时只能有 1 个生成任务进行中
 
-### 9.2 超时处理（v3.2 更新）
+### 9.2 超时处理（v3.5 更新）
 
 **问题背景**：
 
 - Cloudflare Workers 的 IoContext 有 30 秒超时限制
-- 原本 prompt 生成（~5.7 秒）+ 图片生成（~5-15 秒）在同一个 `waitUntil` 中执行，总时间可能超过 30 秒导致超时
+- 原本 prompt 生成（~1-3 秒）+ 图片生成（~5-25 秒）+ 上传（~1-2 秒）在同一个 `waitUntil` 中执行，总时间可能超过 30 秒导致超时
+- 如果图片生成用了 25 秒，上传阶段只有 5 秒时间，容易超时
 
-**解决方案（v3.2）**：
+**解决方案（v3.5）**：
 
-- **两阶段异步拆分**：将 prompt 生成和图片生成拆分成两个独立的 `waitUntil` 任务
-  - 阶段 1：prompt 生成（~5.7 秒），完成后释放锁，状态设为 `ready_prompt`
-  - 阶段 2：图片生成（~5-15 秒），前端检测到 `ready_prompt` 后自动触发
-- **超时保护**：
-  - 前端检测 `ready_prompt` 状态持续超过 30 秒时，自动重置状态并显示错误
-  - 后端每个 `waitUntil` 任务独立执行，各自在安全时间范围内
-- **锁管理**：第一阶段完成后立即释放锁，确保第二阶段可以获取锁，避免死锁
+- **三阶段独立超时**：将 prompt 生成、图片生成、上传拆分成三个独立的 HTTP 请求，每个阶段拥有独立的 30 秒超时窗口
+  - 阶段 1：prompt 生成（~1-3 秒），完成后释放锁，状态设为 `ready_prompt`
+  - 阶段 2：图片生成（~5-25 秒），前端检测到 `ready_prompt` 后自动触发，完成后释放锁，状态设为 `ready_image`
+  - 阶段 3：上传（~1-2 秒），前端检测到 `ready_image` 后自动触发
+- **独立超时检测**：
+  - 每个阶段独立记录开始时间：`promptGenerationStartedAt`、`imageGenerationStartedAt`、`uploadStartedAt`
+  - 后端自动检测各阶段超时，超时后自动标记失败并设置 `failedStage`
+  - 前端使用后端返回的 `promptTimeout`、`imageTimeout`、`uploadTimeout` 检测超时
+- **锁管理**：每个阶段完成后立即释放锁，确保下一阶段可以获取锁，避免死锁
 - **错误处理**：429 错误（锁冲突）时前端会重置状态并重试，防止无限轮询
+- **断点续传**：支持从 `ready_prompt`、`ready_image`、`failed` 状态继续执行，续传操作不消耗配额
 
 ### 9.3 与 AI 分析的关系
 
@@ -610,12 +639,17 @@ function usePortrait(options?: {
 
 - `analyzer_failed`, `insight_failed`, `gaze_failed`, `writer_failed` → AI 分析模块
 
-### 10.2 容错策略
+### 10.2 容错策略（v3.5 更新）
 
-- **Prompt 生成失败**：允许重试，不消耗配额
-- **图片生成失败**：允许重试，消耗配额
-- **R2 上传失败**：允许重试，不消耗配额（图片已生成）
-- **超时恢复**：自动检测卡住状态，允许重新触发
+- **Prompt 生成失败**：允许重试，消耗配额（新任务或 prompt 阶段失败后重新开始）
+- **图片生成失败**：允许重试，不消耗配额（续传操作）
+- **上传失败**：允许重试，不消耗配额（续传操作，图片已生成）
+- **超时恢复**：自动检测各阶段超时，标记 `failedStage`，允许从中断位置继续，不消耗配额
+- **配额规则**：
+  - 新任务创建时消耗配额
+  - Prompt 阶段失败后重新开始时消耗配额
+  - 续传操作（从 `ready_prompt`、`ready_image`、`failed` 继续）不消耗配额
+  - 上传阶段不再消耗配额（v3.5 修复）
 - **配额用尽**：明确提示，引导升级
 
 ---
@@ -734,62 +768,74 @@ flowchart TB
 
 ### 13.2 生图流程（拆分后）
 
-**状态流转**（仅图片生成状态，v3.2 两阶段异步拆分）：
+**状态流转**（v3.5 三阶段独立超时）：
 
 ```
-[not_generated] → [触发生成] → [generating_prompt] → [ready_prompt] → [generating_image] → [uploading] → [done]
-                                          ↓
-                                     [failed]
+[not_generated] → [触发生成] → [generating_prompt] → [ready_prompt] → [generating_image] → [ready_image] → [uploading] → [done]
+                                          ↓                      ↓                    ↓                    ↓
+                                     [failed]            [failed]            [failed]            [failed]
 ```
 
-**关键设计（v3.2）**：
+**关键设计（v3.5）**：
 
-- **两阶段异步拆分**：prompt 生成和图片生成分别在独立的 `waitUntil` 任务中执行
-- **`ready_prompt` 中间状态**：Prompt 生成完成后设置此状态，前端自动触发第二阶段
-- **锁的正确释放**：第一阶段完成后立即释放锁，确保第二阶段可以获取锁
+- **三阶段独立超时**：prompt 生成、图片生成、上传三个阶段各自拥有独立的 30 秒超时窗口
+- **HTTP 请求触发**：每个阶段通过独立的 HTTP 请求触发，前端轮询检测状态变化并自动触发下一阶段
+- **断点续传**：支持从 `ready_prompt`、`ready_image`、`failed` 状态继续执行
+- **统一入口自动判断**：前端只需调用 `generateImage` API，后端自动判断执行路径
 
-**处理步骤**（v3.2 两阶段异步拆分）：
+**处理步骤**（v3.5 三阶段独立超时）：
 
-**阶段 1：Prompt 生成（独立 waitUntil 任务）**
+**阶段 1：Prompt 生成（独立 HTTP 请求，30 秒超时窗口）**
 
-1. 检查配额 + 获取分布式锁
-2. 获取分析数据（可选）
-   - `source: "brief"`：总是创建新的 portrait 记录（v3.2 更新，确保 Regenerate 时的随机性）
+1. 前端调用 `generateImage({ source: "brief" })` 或检测到需要续传
+2. 后端统一入口自动判断：
+   - 新任务：检查配额 + 获取分布式锁
+   - 续传：直接获取分布式锁（不消耗配额）
+3. 获取分析数据（可选）
+   - `source: "brief"`：总是创建新的 portrait 记录（确保 Regenerate 时的随机性）
    - `source: "portraitId"`：查询指定 `portraitId` 的记录，获取关联的 `analysis_id`（如果存在）
-3. 检查是否需要生成 Prompt
-   - `source: "brief"`：强制重新生成 prompt（v3.2 更新，确保随机性）
-   - `source: "portraitId"`：如果 `imagePrompt` 有效，则复用；否则重新生成
-4. 如果需要生成 Prompt：
-   - 更新 `status` 为 `generating_prompt`
-   - 在独立的 `waitUntil` 任务中执行 `runPromptGeneration`
-     - 调用 Prompt Generator 生成生图 Prompt
-       - **优化后的流程**：LLM 仅返回 JSON（电影和角色），代码填充模板
-       - **输入数据**：仅需 `finalText` 和 `insightText`，不再需要 `portraitText` 和 `analyzerOutput`
-       - **语言配置**：从用户设置中获取 `locale`（"en" | "zh"），动态调整 prompt 模板中的语言指令
-     - 将生成的 Prompt 保存到数据库
-     - 更新 `status` 为 `ready_prompt`
-   - **立即释放锁**（v3.2 关键更新，允许阶段 2 获取锁）
-   - 立即返回，不等待 prompt 生成完成
+4. 更新 `status` 为 `generating_prompt`，记录 `promptGenerationStartedAt`
+5. 在独立的 `waitUntil` 任务中执行 `runPromptGeneration`
+   - 调用 Prompt Generator 生成生图 Prompt
+   - 将生成的 Prompt 保存到数据库（`movieWork`、`movieRole`）
+   - 更新 `status` 为 `ready_prompt`
+6. **立即释放锁**，立即返回，不等待 prompt 生成完成
 
-**阶段 2：图片生成（独立 waitUntil 任务）**
+**阶段 2：图片生成（独立 HTTP 请求，30 秒超时窗口）**
 
-5. 前端轮询检测到 `ready_prompt` 状态，自动调用 `generateImage({ source: "portraitId", portraitId })`
-6. 后端检测到 prompt 已存在，直接进入图片生成：
+7. 前端轮询检测到 `ready_prompt` 状态，自动调用 `generateImage({ source: "portraitId", portraitId })`
+8. 后端统一入口自动判断：检测到 `ready_prompt` 状态，进入图片生成
    - 重新获取分布式锁
-   - 更新 `status` 为 `generating_image`
-   - 在独立的 `waitUntil` 任务中执行 `runImageGeneration`
-     - 调用 Gemini 生图 API（通过 OpenRouter/AI Gateway，支持 fallback）
-     - 更新 `status` 为 `uploading`
-     - 上传图片到 R2 存储
-     - 消耗配额，更新 `status` 为 `done`，保存 `imageUrl`
-   - 释放分布式锁
+   - 更新 `status` 为 `generating_image`，记录 `imageGenerationStartedAt`
+9. 在独立的 `waitUntil` 任务中执行 `runImageGeneration`
+   - 从 `movieWork` 和 `movieRole` 构建完整 prompt（运行时生成）
+   - 调用 Gemini 生图 API（通过 OpenRouter/AI Gateway，支持 fallback）
+   - 将生成的图片保存到临时 R2 位置：`ai-portraits-temp/{portraitId}/image.{ext}`
+   - 更新 `status` 为 `ready_image`
+10. **立即释放锁**，立即返回，不等待图片生成完成
 
-**关键设计（v3.2）**：
+**阶段 3：上传（独立 HTTP 请求，30 秒超时窗口）**
 
-- **两个独立的 waitUntil**：每个阶段在独立的 `waitUntil` 中执行，避免单个任务超过 30 秒超时限制
-- **锁的正确释放**：第一阶段完成后立即释放锁，确保第二阶段可以获取锁
-- **前端自动触发**：前端检测到 `ready_prompt` 状态时自动触发第二阶段，用户无感知
-- **错误处理**：429 错误（锁冲突）时前端会重置状态并重试，添加超时检测防止无限轮询
+11. 前端轮询检测到 `ready_image` 状态，自动调用 `generateImage({ source: "portraitId", portraitId })`
+12. 后端统一入口自动判断：检测到 `ready_image` 状态，进入上传
+    - 重新获取分布式锁
+    - 更新 `status` 为 `uploading`，记录 `uploadStartedAt`
+13. 在独立的 `waitUntil` 任务中执行 `runUpload`
+    - 从临时 R2 位置读取图片：`ai-portraits-temp/{portraitId}/image.{ext}`
+    - 上传到最终 R2 位置：`ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}`
+    - 删除临时文件
+    - **不消耗配额**（配额已在任务创建时消耗）
+    - 更新 `status` 为 `done`，保存 `imageUrl`
+14. **释放分布式锁**
+
+**关键设计（v3.5）**：
+
+- **三个独立的 HTTP 请求**：每个阶段在独立的 HTTP 请求中执行，各自拥有 30 秒超时窗口
+- **锁的正确释放**：每个阶段完成后立即释放锁，确保下一阶段可以获取锁
+- **前端自动触发**：前端检测到 `ready_prompt` 或 `ready_image` 状态时自动触发下一阶段，用户无感知
+- **断点续传**：支持从 `ready_prompt`、`ready_image`、`failed` 状态继续执行，续传操作不消耗配额
+- **超时检测**：每个阶段独立检测超时，超时后自动标记失败并设置 `failedStage`
+- **配额规则**：配额在任务创建时消耗，续传操作不消耗配额，上传阶段不再消耗配额
 
 ### 12.4 LLM 配置
 
@@ -808,24 +854,32 @@ flowchart TB
 - **性能提升**：响应时间从 1-3 秒优化到 0.5-2 秒，减少了 token 消耗和 API 调用成本
 - **可控性增强**：模板填充改为代码实现，避免了 LLM 生成的不确定性
 
-### 12.6 前端轮询机制（v3.2 更新）
+### 12.6 前端轮询机制（v3.5 更新）
 
-**AI 画像状态轮询**（`usePortrait`，v3.2 更新）：
+**AI 画像状态轮询**（`usePortrait`，v3.5 更新）：
 
 - **轮询端点**：`GET /api/ai/portrait/status/:id`
 - **轮询条件**：`isGenerating === true`
 - **轮询间隔**：默认 5 秒（可通过 `pollingInterval` 配置）
-- **状态处理**（v3.2 更新）：
-  - `generating_prompt`、`generating_image`、`uploading`、`ready_prompt`：继续轮询
+- **状态处理**（v3.5 更新）：
+  - `generating_prompt`、`generating_image`、`uploading`、`ready_prompt`、`ready_image`：继续轮询
   - `ready_prompt`：**自动触发第二阶段** `generateImage({ source: "portraitId", portraitId })`
+  - `ready_image`：**自动触发第三阶段** `generateImage({ source: "portraitId", portraitId })`
   - `done`：停止轮询，显示图片
   - `failed`：停止轮询，显示错误
-- **超时保护**（v3.2 新增）：
-  - 检测 `ready_prompt` 状态持续超过 30 秒时，自动重置状态并显示错误
-  - 429 错误（锁冲突）时重置 `hasTriggeredStage2` 以便重试
-- **防死循环机制**（v3.2 新增）：
+- **超时检测**（v3.5 更新）：
+  - 使用后端返回的 `promptTimeout`、`imageTimeout`、`uploadTimeout` 检测各阶段超时
+  - 每个超时信息包含：`startedAt`、`elapsed`、`timeoutThreshold`、`isTimeout`
+  - 检测 `ready_prompt` 或 `ready_image` 状态持续超过 30 秒时，自动重置状态并显示错误
+- **防死循环机制**（v3.5 更新）：
   - 使用 `hasTriggeredStage2` 标记防止重复触发第二阶段
-  - 使用 `readyPromptDetectedAt` 跟踪状态持续时间
+  - 使用 `hasTriggeredStage3` 标记防止重复触发第三阶段
+  - 使用 `readyPromptDetectedAt` 和 `readyImageDetectedAt` 跟踪状态持续时间
+- **页面刷新恢复**（v3.5 新增）：
+  - 页面刷新后自动检测当前状态
+  - 如果状态是 `ready_prompt`，自动触发第二阶段
+  - 如果状态是 `ready_image`，自动触发第三阶段
+  - 如果状态是 `failed`，显示错误信息和重试按钮
 
 **AI 分析状态轮询**（`useAIPortrait`）：
 
@@ -918,6 +972,7 @@ flowchart TB
 | portrait_v3.1 | 2025-01-20 | 优化 Prompt Generator：两阶段流程（角色匹配 + 代码填充），响应速度提升 50%                                                                                                                               |
 | portrait_v3.2 | 2025-12-22 | **两阶段异步拆分**：prompt 生成和图片生成拆分成独立 waitUntil 任务，解决超时问题<br/>**Regenerate 随机性**：强制重新生成 prompt，确保每次生成不同的图片<br/>**死循环修复**：优化锁释放机制和前端错误处理 |
 | portrait_v3.3 | 2025-01-XX | **输入数据优化**：移除 `portraitText` 字段，仅使用 `finalText` 和 `insightText`<br/>**语言配置支持**：根据用户语言偏好（`locale`）动态调整 prompt 模板中的语言指令，支持中英文切换                       |
+| portrait_v3.5 | 2026-01-02 | **三阶段独立超时**：prompt 生成、图片生成、上传三个阶段各自拥有独立的 30 秒超时窗口<br/>**断点续传**：支持从 `ready_prompt`、`ready_image`、`failed` 状态继续执行<br/>**统一入口自动判断**：前端只需调用一个 API，后端自动判断执行路径<br/>**配额规则优化**：配额在任务创建时消耗，续传操作不消耗配额，上传阶段不再消耗配额<br/>**页面刷新恢复**：前端刷新页面后自动检测状态并触发下一阶段 |
 
 ---
 
