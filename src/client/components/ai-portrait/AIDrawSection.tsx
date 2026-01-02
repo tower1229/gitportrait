@@ -68,11 +68,13 @@ export function AIDrawSection({
   // 判断是否正在生成中
   // 如果 isGenerating 为 true 或状态是生成中，说明正在生成（包括重新生成）
   // ready_prompt 表示 prompt 已生成，等待触发图片生成（stage 2）
+  // ready_image 表示图片已生成，等待触发上传（stage 3）
   const isInProgress =
     isGenerating ||
     currentStatus === "generating_prompt" ||
     currentStatus === "ready_prompt" ||
     currentStatus === "generating_image" ||
+    currentStatus === "ready_image" ||
     currentStatus === "uploading";
 
   // 只有在没有正在生成且已有图片时，才显示图片
@@ -213,6 +215,10 @@ function GeneratingState({
     // Map it to stage 1 (Image) since prompt stage is complete
     if (currentStatus === "ready_prompt") {
       currentStageIndex = 1; // Image generation stage
+    } else if (currentStatus === "ready_image") {
+      // ready_image means image is ready, waiting for upload (stage 3)
+      // Map it to stage 2 (Upload) since image generation stage is complete
+      currentStageIndex = 2; // Upload stage
     } else {
       currentStageIndex = PORTRAIT_STAGES.findIndex((s) => s.id === currentStatus);
     }
