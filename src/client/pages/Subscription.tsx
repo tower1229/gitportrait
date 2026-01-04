@@ -14,10 +14,11 @@ import { normalizePlanId } from "@/constants/subscription";
 
 export function Subscription() {
   const { t } = useTranslation();
-  const { isAuthenticated, signIn } = useAuth();
+  const { isAuthenticated, signIn, user } = useAuth();
   const { isPro, isPremium } = useSubscription();
   const { plans } = useSubscriptionPlans();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [billingInterval, setBillingInterval] = useState<"month" | "year">(
     "month"
   );
@@ -60,17 +61,22 @@ export function Subscription() {
       return;
     }
 
+    // Show payment not ready modal instead of redirecting to Stripe
+    setShowPaymentModal(true);
+  };
+
+  const handleCopyEmailTemplate = async () => {
+    const userId = user?.id || "";
+    const template = t("subscription.paymentNotReady.emailTemplate").replace(
+      "{{userId}}",
+      userId
+    );
+
     try {
-      setIsSubmitting(true);
-      await redirectToSubscriptionCheckout({
-        planId: "pro",
-        isYearly: billingInterval === "year",
-      });
-    } catch (e) {
-      const message = e instanceof Error ? e.message : t("errors.serverError");
-      toast.error(message);
-    } finally {
-      setIsSubmitting(false);
+      await navigator.clipboard.writeText(template);
+      toast.success(t("subscription.paymentNotReady.templateCopied"));
+    } catch (err) {
+      toast.error(t("errors.serverError"));
     }
   };
 
@@ -366,6 +372,56 @@ export function Subscription() {
           </div>
         </div>
       </div>
+
+      {/* Payment Not Ready Modal */}
+      <dialog
+        className={`modal ${showPaymentModal ? "modal-open" : ""}`}
+        onClick={() => setShowPaymentModal(false)}
+      >
+        <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+          <h3 className="font-bold text-lg mb-4">
+            {t("subscription.paymentNotReady.title")}
+          </h3>
+          <div className="space-y-4">
+            <p className="text-base-content/80">
+              {t("subscription.paymentNotReady.apology")}
+            </p>
+            <p className="text-base-content/80">
+              {t("subscription.paymentNotReady.message")}
+            </p>
+            <div className="bg-base-200 p-4 rounded-lg">
+              <p className="text-sm font-semibold mb-2">
+                {t("subscription.paymentNotReady.email")}
+              </p>
+              <div className="bg-base-100 p-3 rounded border border-base-300">
+                <pre className="text-xs whitespace-pre-wrap font-mono">
+                  {t("subscription.paymentNotReady.emailTemplate").replace(
+                    "{{userId}}",
+                    user?.id || "[Your User ID]"
+                  )}
+                </pre>
+              </div>
+              <button
+                className="btn btn-primary btn-sm mt-3 w-full"
+                onClick={handleCopyEmailTemplate}
+              >
+                {t("subscription.paymentNotReady.copyTemplate")}
+              </button>
+            </div>
+          </div>
+          <div className="modal-action">
+            <button
+              className="btn"
+              onClick={() => setShowPaymentModal(false)}
+            >
+              {t("subscription.paymentNotReady.close")}
+            </button>
+          </div>
+        </div>
+        <form method="dialog" className="modal-backdrop">
+          <button onClick={() => setShowPaymentModal(false)}>close</button>
+        </form>
+      </dialog>
     </div>
   );
 }

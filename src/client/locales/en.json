@@ -95,6 +95,16 @@
         "question": "Can I accumulate unused monthly credits?",
         "answer": "No, monthly credits reset at the start of each billing cycle. Unused credits do not accumulate to the next month."
       }
+    },
+    "paymentNotReady": {
+      "title": "Payment Feature Not Available",
+      "apology": "We apologize for the inconvenience. The payment feature is currently under development and not yet available.",
+      "message": "If you need Pro features, please send an email to request Pro access.",
+      "email": "tower1229@gmail.com",
+      "emailTemplate": "Subject: Pro Account Request\n\nHi,\n\nI would like to request Pro account access.\n\nUser ID: {{userId}}\n\nThank you!",
+      "copyTemplate": "Copy Email Template",
+      "templateCopied": "Email template copied to clipboard!",
+      "close": "Close"
     }
   },
   "auth": {

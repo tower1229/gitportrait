@@ -95,6 +95,16 @@
         "question": "我可以累积未使用的月度配额吗？",
         "answer": "不可以，月度配额在每个计费周期开始时重置。未使用的配额不会累积到下一个月。"
       }
+    },
+    "paymentNotReady": {
+      "title": "支付功能暂未开放",
+      "apology": "非常抱歉，支付功能目前正在开发中，暂未开放使用。",
+      "message": "如果您需要高级功能，请发送邮件申请开通 Pro 账户。",
+      "email": "tower1229@gmail.com",
+      "emailTemplate": "主题：Pro 账户申请\n\n您好，\n\n我想申请开通 Pro 账户。\n\n用户 ID：{{userId}}\n\n谢谢！",
+      "copyTemplate": "复制邮件模板",
+      "templateCopied": "邮件模板已复制到剪贴板！",
+      "close": "关闭"
     }
   },
   "auth": {
