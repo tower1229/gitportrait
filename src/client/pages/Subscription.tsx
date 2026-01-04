@@ -95,9 +95,9 @@ export function Subscription() {
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="text-center mb-12">
-        <h1 className="text-4xl font-bold mb-4">Choose Your Plan</h1>
+        <h1 className="text-4xl font-bold mb-4">{t("subscription.pageTitle")}</h1>
         <p className="text-base-content/70 max-w-2xl mx-auto">
-          Unlock premium features to create more stunning GitHub profile cards.
+          {t("subscription.pageDescription")}
         </p>
       </div>
 
@@ -105,37 +105,73 @@ export function Subscription() {
         {/* Free Plan */}
         <div className="card bg-base-200 border border-base-300">
           <div className="card-body">
-            <h2 className="card-title text-2xl">Free</h2>
-            <p className="text-4xl font-bold mt-4">$0<span className="text-base font-normal text-base-content/70">/month</span></p>
+            <h2 className="card-title text-2xl">{t("subscription.freePlan")}</h2>
+            <p className="text-4xl font-bold mt-4">$0<span className="text-base font-normal text-base-content/70">{t("subscription.perMonth")}</span></p>
 
             <ul className="mt-6 space-y-3">
-              <li className="flex items-center gap-2">
-                <span className="text-success">✓</span>
-                <span>All Card Templates</span>
+              {/* Core Features */}
+              <li className="list-none">
+                <h3 className="text-sm font-semibold mt-4 mb-2 text-base-content/80">{t("subscription.groups.coreFeatures")}</h3>
+                <ul className="space-y-2">
+                  <li className="flex items-center gap-2">
+                    <span className="text-success">✓</span>
+                    <span>{t("subscription.features.allCardTemplates")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="text-success">✓</span>
+                    <span>{t("subscription.features.highQualityPngExport")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="text-success">✓</span>
+                    <span>{t("subscription.features.multiDimensionScoring")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="text-success">✓</span>
+                    <span>{t("subscription.features.leaderboardRanking")}</span>
+                  </li>
+                </ul>
               </li>
-              <li className="flex items-center gap-2">
-                <span className="text-success">✓</span>
-                <span>Basic GitHub Stats</span>
+
+              {/* AI Features */}
+              <li className="list-none">
+                <h3 className="text-sm font-semibold mt-4 mb-2 text-base-content/80">{t("subscription.groups.aiFeatures")}</h3>
+                <ul className="space-y-2">
+                  <li className="flex items-center gap-2">
+                    <span className="text-success">✓</span>
+                    <span>{t("subscription.features.aiAnalysisFree")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="text-success">✓</span>
+                    <span>{t("subscription.features.aiPortraitFree")}</span>
+                  </li>
+                </ul>
               </li>
-              <li className="flex items-center gap-2">
-                <span className="text-success">✓</span>
-                <span>High-Quality PNG Export</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="text-success">✓</span>
-                <span>AI Analysis (3 lifetime)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="text-success">✓</span>
-                <span>AI Portrait (3 lifetime)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="text-base-content/40">×</span>
-                <span className="text-base-content/40">Manual Data Refresh</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="text-base-content/40">×</span>
-                <span className="text-base-content/40">Priority Support</span>
+
+              {/* Share & Management */}
+              <li className="list-none">
+                <h3 className="text-sm font-semibold mt-4 mb-2 text-base-content/80">{t("subscription.groups.shareManagement")}</h3>
+                <ul className="space-y-2">
+                  <li className="flex items-center gap-2">
+                    <span className="text-success">✓</span>
+                    <span>{t("subscription.features.shareLinkGeneration")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="text-success">✓</span>
+                    <span>{t("subscription.features.autoDataRefresh")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="text-success">✓</span>
+                    <span>{t("subscription.features.mySpace")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="text-base-content/40">×</span>
+                    <span className="text-base-content/40">{t("subscription.features.manualDataRefresh")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="text-base-content/40">×</span>
+                    <span className="text-base-content/40">{t("subscription.features.shareLinkAutoRenewal")}</span>
+                  </li>
+                </ul>
               </li>
             </ul>
 
@@ -151,13 +187,13 @@ export function Subscription() {
         <div className="card bg-primary text-primary-content border-2 border-primary">
           <div className="card-body">
             <div className="flex justify-between items-center">
-              <h2 className="card-title text-2xl">Pro</h2>
-              <span className="badge badge-secondary">Popular</span>
+              <h2 className="card-title text-2xl">{t("subscription.proPlan")}</h2>
+              <span className="badge badge-secondary">{t("subscription.popular")}</span>
             </div>
             <p className="text-4xl font-bold mt-4">
               ${formattedProPrice}
               <span className="text-base font-normal opacity-70">
-                /{billingInterval}
+                /{billingInterval === "month" ? t("subscription.monthly").toLowerCase() : t("subscription.yearly").toLowerCase()}
               </span>
             </p>
 
@@ -168,42 +204,82 @@ export function Subscription() {
                   onClick={() => setBillingInterval("month")}
                   disabled={isSubmitting}
                 >
-                  Monthly
+                  {t("subscription.monthly")}
                 </button>
                 <button
                   className={`btn btn-sm join-item ${billingInterval === "year" ? "btn-secondary" : "btn-ghost"}`}
                   onClick={() => setBillingInterval("year")}
                   disabled={isSubmitting}
                 >
-                  Yearly
+                  {t("subscription.yearly")}
                 </button>
               </div>
             </div>
 
             <ul className="mt-6 space-y-3">
-              <li className="flex items-center gap-2">
-                <span>✓</span>
-                <span>All Card Templates</span>
+              {/* Core Features */}
+              <li className="list-none">
+                <h3 className="text-sm font-semibold mt-4 mb-2 opacity-80">{t("subscription.groups.coreFeatures")}</h3>
+                <ul className="space-y-2">
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.allCardTemplates")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.highQualityPngExport")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.multiDimensionScoring")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.leaderboardRanking")}</span>
+                  </li>
+                </ul>
               </li>
-              <li className="flex items-center gap-2">
-                <span>✓</span>
-                <span>High-Quality PNG Export</span>
+
+              {/* AI Features */}
+              <li className="list-none">
+                <h3 className="text-sm font-semibold mt-4 mb-2 opacity-80">{t("subscription.groups.aiFeatures")}</h3>
+                <ul className="space-y-2">
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.aiAnalysisPro")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.aiPortraitPro")}</span>
+                  </li>
+                </ul>
               </li>
-              <li className="flex items-center gap-2">
-                <span>✓</span>
-                <span>AI Analysis (3 + 30/month)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span>✓</span>
-                <span>AI Portrait (3 + 30/month)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span>✓</span>
-                <span>Manual Data Refresh (1/day)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span>✓</span>
-                <span>Share Link Auto-Renewal</span>
+
+              {/* Share & Management */}
+              <li className="list-none">
+                <h3 className="text-sm font-semibold mt-4 mb-2 opacity-80">{t("subscription.groups.shareManagement")}</h3>
+                <ul className="space-y-2">
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.shareLinkGeneration")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.autoDataRefresh")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.mySpace")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.manualDataRefreshPro")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.shareLinkAutoRenewalPro")}</span>
+                  </li>
+                </ul>
               </li>
             </ul>
 
@@ -236,56 +312,56 @@ export function Subscription() {
 
       {/* FAQ Section */}
       <div className="mt-16 max-w-2xl mx-auto">
-        <h2 className="text-2xl font-bold text-center mb-8">Frequently Asked Questions</h2>
+        <h2 className="text-2xl font-bold text-center mb-8">{t("subscription.faq.title")}</h2>
 
         <div className="space-y-4">
           <div className="collapse collapse-arrow bg-base-200">
             <input type="radio" name="faq" defaultChecked />
             <div className="collapse-title font-medium">
-              Can I cancel anytime?
+              {t("subscription.faq.cancelAnytime.question")}
             </div>
             <div className="collapse-content">
-              <p>Yes, you can cancel your subscription at any time. Your Pro features will remain active until the end of your billing period.</p>
+              <p>{t("subscription.faq.cancelAnytime.answer")}</p>
             </div>
           </div>
 
           <div className="collapse collapse-arrow bg-base-200">
             <input type="radio" name="faq" />
             <div className="collapse-title font-medium">
-              What payment methods do you accept?
+              {t("subscription.faq.paymentMethods.question")}
             </div>
             <div className="collapse-content">
-              <p>We accept all major credit cards through Stripe, including Visa, Mastercard, and American Express.</p>
+              <p>{t("subscription.faq.paymentMethods.answer")}</p>
             </div>
           </div>
 
           <div className="collapse collapse-arrow bg-base-200">
             <input type="radio" name="faq" />
             <div className="collapse-title font-medium">
-              Is there a refund policy?
+              {t("subscription.faq.refundPolicy.question")}
             </div>
             <div className="collapse-content">
-              <p>Yes, we offer a 7-day money-back guarantee. If you're not satisfied, contact us for a full refund.</p>
+              <p>{t("subscription.faq.refundPolicy.answer")}</p>
             </div>
           </div>
 
           <div className="collapse collapse-arrow bg-base-200">
             <input type="radio" name="faq" />
             <div className="collapse-title font-medium">
-              What happens to my credits when my Pro subscription ends?
+              {t("subscription.faq.creditsAfterSubscription.question")}
             </div>
             <div className="collapse-content">
-              <p>Your lifetime credits remain forever. Monthly credits expire at the end of each billing period and do not carry over.</p>
+              <p>{t("subscription.faq.creditsAfterSubscription.answer")}</p>
             </div>
           </div>
 
           <div className="collapse collapse-arrow bg-base-200">
             <input type="radio" name="faq" />
             <div className="collapse-title font-medium">
-              Can I accumulate unused monthly credits?
+              {t("subscription.faq.accumulateCredits.question")}
             </div>
             <div className="collapse-content">
-              <p>No, monthly credits reset at the start of each billing cycle. Unused credits do not accumulate to the next month.</p>
+              <p>{t("subscription.faq.accumulateCredits.answer")}</p>
             </div>
           </div>
         </div>

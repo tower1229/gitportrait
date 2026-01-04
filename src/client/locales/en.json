@@ -42,7 +42,60 @@
     "upgradeNow": "Upgrade Now",
     "redirecting": "Redirecting...",
     "alreadySubscribed": "You already have an active subscription",
-    "stripeNotConfigured": "Stripe price is not configured"
+    "stripeNotConfigured": "Stripe price is not configured",
+    "pageTitle": "Choose Your Plan",
+    "pageDescription": "Unlock premium features to create more stunning GitHub profile cards.",
+    "freePlan": "Free",
+    "proPlan": "Pro",
+    "popular": "Popular",
+    "monthly": "Monthly",
+    "yearly": "Yearly",
+    "perMonth": "/month",
+    "groups": {
+      "coreFeatures": "Core Features",
+      "aiFeatures": "AI Features",
+      "shareManagement": "Share & Management"
+    },
+    "features": {
+      "allCardTemplates": "All Card Templates (7+ Professional Templates)",
+      "highQualityPngExport": "High-Quality PNG Export",
+      "multiDimensionScoring": "Multi-Dimension Scoring System (4 Dimensions + Overall Grade)",
+      "leaderboardRanking": "Contribution Leaderboard & Personal Ranking",
+      "aiAnalysisFree": "AI Analysis Brief (3 Lifetime Credits)",
+      "aiPortraitFree": "AI Portrait Generation (3 Lifetime Credits)",
+      "aiAnalysisPro": "AI Analysis Brief (3 Lifetime + 30 Monthly Credits)",
+      "aiPortraitPro": "AI Portrait Generation (3 Lifetime + 30 Monthly Credits)",
+      "shareLinkGeneration": "Share Link Generation (30-Day Validity)",
+      "autoDataRefresh": "Auto Data Refresh (Every 10 Days)",
+      "mySpace": "My Space (PV Statistics, Link Management, AI Content Management)",
+      "manualDataRefresh": "Manual Data Refresh",
+      "shareLinkAutoRenewal": "Share Link Auto-Renewal",
+      "manualDataRefreshPro": "Manual Data Refresh (1/Day)",
+      "shareLinkAutoRenewalPro": "Share Link Auto-Renewal (Auto-renew 30 days within 7 days before expiration)"
+    },
+    "faq": {
+      "title": "Frequently Asked Questions",
+      "cancelAnytime": {
+        "question": "Can I cancel anytime?",
+        "answer": "Yes, you can cancel your subscription at any time. Your Pro features will remain active until the end of your billing period."
+      },
+      "paymentMethods": {
+        "question": "What payment methods do you accept?",
+        "answer": "We accept all major credit cards through Stripe, including Visa, Mastercard, and American Express."
+      },
+      "refundPolicy": {
+        "question": "Is there a refund policy?",
+        "answer": "Yes, we offer a 7-day money-back guarantee. If you're not satisfied, contact us for a full refund."
+      },
+      "creditsAfterSubscription": {
+        "question": "What happens to my credits when my Pro subscription ends?",
+        "answer": "Your lifetime credits remain forever. Monthly credits expire at the end of each billing period and do not carry over."
+      },
+      "accumulateCredits": {
+        "question": "Can I accumulate unused monthly credits?",
+        "answer": "No, monthly credits reset at the start of each billing cycle. Unused credits do not accumulate to the next month."
+      }
+    }
   },
   "auth": {
     "signInWithGitHub": "Sign in with GitHub",

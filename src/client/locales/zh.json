@@ -42,7 +42,60 @@
     "upgradeNow": "立即升级",
     "redirecting": "正在跳转…",
     "alreadySubscribed": "您已拥有有效订阅",
-    "stripeNotConfigured": "未配置 Stripe 价格（Price ID）"
+    "stripeNotConfigured": "未配置 Stripe 价格（Price ID）",
+    "pageTitle": "选择您的方案",
+    "pageDescription": "解锁高级功能，创建更精美的 GitHub 个人资料卡片。",
+    "freePlan": "免费",
+    "proPlan": "专业版",
+    "popular": "热门",
+    "monthly": "月度",
+    "yearly": "年度",
+    "perMonth": "/月",
+    "groups": {
+      "coreFeatures": "核心功能",
+      "aiFeatures": "AI 功能",
+      "shareManagement": "分享与管理"
+    },
+    "features": {
+      "allCardTemplates": "所有卡片模板（7+专业模板）",
+      "highQualityPngExport": "高质量 PNG 导出",
+      "multiDimensionScoring": "多维评分系统（四维度评分 + 综合等级）",
+      "leaderboardRanking": "贡献排行榜和个人排名",
+      "aiAnalysisFree": "AI 分析简报（3 次终生配额）",
+      "aiPortraitFree": "AI 画像生成（3 次终生配额）",
+      "aiAnalysisPro": "AI 分析简报（3 次终生 + 30 次/月）",
+      "aiPortraitPro": "AI 画像生成（3 次终生 + 30 次/月）",
+      "shareLinkGeneration": "分享链接生成（30 天有效期）",
+      "autoDataRefresh": "自动数据刷新（每 10 天）",
+      "mySpace": "我的空间（PV 统计、链接管理、AI 内容管理）",
+      "manualDataRefresh": "手动数据刷新",
+      "shareLinkAutoRenewal": "分享链接自动续期",
+      "manualDataRefreshPro": "手动数据刷新（每天 1 次）",
+      "shareLinkAutoRenewalPro": "分享链接自动续期（过期前 7 天内自动续期 30 天）"
+    },
+    "faq": {
+      "title": "常见问题",
+      "cancelAnytime": {
+        "question": "我可以随时取消订阅吗？",
+        "answer": "可以，您可以随时取消订阅。您的专业版功能将在当前计费周期结束前保持有效。"
+      },
+      "paymentMethods": {
+        "question": "您接受哪些支付方式？",
+        "answer": "我们通过 Stripe 接受所有主要信用卡，包括 Visa、Mastercard 和 American Express。"
+      },
+      "refundPolicy": {
+        "question": "有退款政策吗？",
+        "answer": "是的，我们提供 7 天退款保证。如果您不满意，请联系我们全额退款。"
+      },
+      "creditsAfterSubscription": {
+        "question": "我的专业版订阅结束后，我的配额会怎样？",
+        "answer": "您的终生配额将永久保留。月度配额在每个计费周期结束时过期，不会累积到下一个月。"
+      },
+      "accumulateCredits": {
+        "question": "我可以累积未使用的月度配额吗？",
+        "answer": "不可以，月度配额在每个计费周期开始时重置。未使用的配额不会累积到下一个月。"
+      }
+    }
   },
   "auth": {
     "signInWithGitHub": "使用 GitHub 登录",
