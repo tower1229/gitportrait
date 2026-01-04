@@ -179,8 +179,8 @@ function EmptyState({
   const { t } = useTranslation();
 
   return (
-    <div className="card-body">
-      <div className="bg-base-200 rounded-lg p-6 text-center">
+    <div className="card-body min-h-[400px] flex items-center justify-center">
+      <div className="bg-base-200 rounded-lg p-6 text-center w-full max-w-md">
         <p className="text-sm text-base-content/50 mb-4">
           {t("analysis.empty", "No analysis available. Start your first analysis!")}
         </p>

@@ -223,23 +223,25 @@ export default function GitInsightsPage() {
             />
           </div>
 
-          {/* AI Portrait Draw Section (Image Generation) */}
-          <div className="w-full max-w-4xl mt-8">
-            <PortraitSection
-              isBriefReady={isAnalysisReady}
-              portraitQuota={portrait.quota}
-              isPortraitGenerating={portrait.isGenerating}
-              portraitStatus={portrait.currentStatus}
-              portraitImageUrl={portrait.currentImageUrl}
-              portraitError={portrait.generationError}
-              onGenerateImage={handleGenerateImage}
-              onRegenerateImage={handleRegenerateImage}
-              onRetryImage={handleRetryImage}
-              currentPortraitId={portrait.currentPortraitId}
-              isPro={isPro}
-              hasAnalysisResult={hasAnalysisResult}
-            />
-          </div>
+          {/* AI Portrait Draw Section (Image Generation) - Only show when analysis result is available */}
+          {hasAnalysisResult && (
+            <div className="w-full max-w-4xl mt-8">
+              <PortraitSection
+                isBriefReady={isAnalysisReady}
+                portraitQuota={portrait.quota}
+                isPortraitGenerating={portrait.isGenerating}
+                portraitStatus={portrait.currentStatus}
+                portraitImageUrl={portrait.currentImageUrl}
+                portraitError={portrait.generationError}
+                onGenerateImage={handleGenerateImage}
+                onRegenerateImage={handleRegenerateImage}
+                onRetryImage={handleRetryImage}
+                currentPortraitId={portrait.currentPortraitId}
+                isPro={isPro}
+                hasAnalysisResult={hasAnalysisResult}
+              />
+            </div>
+          )}
 
         </div>
       </div>

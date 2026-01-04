@@ -356,7 +356,7 @@
   },
   "aidraw": {
     "title": "AI Portrait",
-    "generateImage": "Generate Image",
+    "generateImage": "Start Generation",
     "generating": "Generating...",
     "regenerate": "Repaint",
     "regenerating": "Regenerating...",

@@ -356,7 +356,7 @@
   },
   "aidraw": {
     "title": "AI 画像",
-    "generateImage": "生成图片",
+    "generateImage": "开始生成",
     "generating": "生成中...",
     "regenerate": "重新绘制",
     "regenerating": "正在重新生成...",

@@ -523,7 +523,7 @@ function ReadyState({
         ) : canGenerate ? (
           <>
             <ImageIcon />
-            {t("aidraw.generateImage", "Generate Image")}
+            {t("aidraw.generateImage")}
           </>
         ) : (
           <>
