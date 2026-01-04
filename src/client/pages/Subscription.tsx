@@ -111,7 +111,7 @@ export function Subscription() {
             <ul className="mt-6 space-y-3">
               <li className="flex items-center gap-2">
                 <span className="text-success">✓</span>
-                <span>3 Card Templates</span>
+                <span>All Card Templates</span>
               </li>
               <li className="flex items-center gap-2">
                 <span className="text-success">✓</span>
@@ -119,7 +119,7 @@ export function Subscription() {
               </li>
               <li className="flex items-center gap-2">
                 <span className="text-success">✓</span>
-                <span>PNG Export</span>
+                <span>High-Quality PNG Export</span>
               </li>
               <li className="flex items-center gap-2">
                 <span className="text-success">✓</span>
@@ -187,11 +187,7 @@ export function Subscription() {
               </li>
               <li className="flex items-center gap-2">
                 <span>✓</span>
-                <span>Advanced GitHub Analytics</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span>✓</span>
-                <span>PNG & SVG Export</span>
+                <span>High-Quality PNG Export</span>
               </li>
               <li className="flex items-center gap-2">
                 <span>✓</span>
@@ -207,7 +203,7 @@ export function Subscription() {
               </li>
               <li className="flex items-center gap-2">
                 <span>✓</span>
-                <span>Priority Support</span>
+                <span>Share Link Auto-Renewal</span>
               </li>
             </ul>
 

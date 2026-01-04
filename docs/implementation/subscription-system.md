@@ -8,15 +8,15 @@
 
 ### 组件概览
 
-| 组件 | 文件路径 | 职责 |
-|------|----------|------|
-| **数据库 Schema** | `src/services/db/schema.ts` | 定义 `subscription_plans` 和 `user_subscriptions` 表 |
-| **API 路由** | `src/api/routes/subscription.ts` | 提供订阅相关 REST API |
-| **服务层** | `src/services/stripe/subscription.ts` | Stripe 集成和业务逻辑 |
-| **前端 Hook** | `src/client/hooks/use-subscription-plans.ts` | SWR 缓存获取计划数据 |
-| **前端页面** | `src/client/pages/Subscription.tsx` | 订阅页面 UI |
-| **同步脚本** | `scripts/sync-stripe-plans.ts` | 从 Stripe 同步价格到 D1 |
-| **常量定义** | `src/shared/constants/subscription.ts` | 计划 ID 规范化工具 |
+| 组件              | 文件路径                                     | 职责                                                 |
+| ----------------- | -------------------------------------------- | ---------------------------------------------------- |
+| **数据库 Schema** | `src/services/db/schema.ts`                  | 定义 `subscription_plans` 和 `user_subscriptions` 表 |
+| **API 路由**      | `src/api/routes/subscription.ts`             | 提供订阅相关 REST API                                |
+| **服务层**        | `src/services/stripe/subscription.ts`        | Stripe 集成和业务逻辑                                |
+| **前端 Hook**     | `src/client/hooks/use-subscription-plans.ts` | SWR 缓存获取计划数据                                 |
+| **前端页面**      | `src/client/pages/Subscription.tsx`          | 订阅页面 UI                                          |
+| **同步脚本**      | `scripts/sync-stripe-plans.ts`               | 从 Stripe 同步价格到 D1                              |
+| **常量定义**      | `src/shared/constants/subscription.ts`       | 计划 ID 规范化工具                                   |
 
 ### 数据流
 
@@ -108,12 +108,12 @@ CREATE TABLE user_subscriptions (
 {base_plan}_{interval}
 ```
 
-| 计划 | 周期 | ID |
-|------|------|-----|
-| Pro | 月度 | `pro_month` |
-| Pro | 年度 | `pro_year` |
+| 计划    | 周期 | ID              |
+| ------- | ---- | --------------- |
+| Pro     | 月度 | `pro_month`     |
+| Pro     | 年度 | `pro_year`      |
 | Premium | 月度 | `premium_month` |
-| Premium | 年度 | `premium_year` |
+| Premium | 年度 | `premium_year`  |
 
 ### ID 规范化函数
 
@@ -126,7 +126,10 @@ export function normalizePlanId(planId: string): BasePlanId {
   return "free";
 }
 
-export function toPlanKey(basePlanId: BasePlanId, interval: PlanInterval): string {
+export function toPlanKey(
+  basePlanId: BasePlanId,
+  interval: PlanInterval
+): string {
   if (basePlanId === "free") return "free";
   return `${basePlanId}_${interval}`;
 }
@@ -136,12 +139,12 @@ export function toPlanKey(basePlanId: BasePlanId, interval: PlanInterval): strin
 
 **所有价格统一使用「分」(cents) 作为单位**，与 Stripe API 保持一致。
 
-| 显示价格 | 存储值 | 说明 |
-|----------|--------|------|
-| $9.00 | 900 | 月度 Pro |
-| $36.00 | 3600 | 年度 Pro |
-| $19.00 | 1900 | 月度 Premium |
-| $76.00 | 7600 | 年度 Premium |
+| 显示价格 | 存储值 | 说明         |
+| -------- | ------ | ------------ |
+| $9.00    | 900    | 月度 Pro     |
+| $36.00   | 3600   | 年度 Pro     |
+| $19.00   | 1900   | 月度 Premium |
+| $76.00   | 7600   | 年度 Premium |
 
 前端显示转换：
 
@@ -168,7 +171,7 @@ const displayPrice = (priceInCents / 100).toFixed(0); // "9"
       "price": 900,
       "currency": "USD",
       "interval": "month",
-      "features": ["AI descriptions", "Custom backgrounds", ...],
+      "features": ["Manual data refresh (1/day)", "Share link auto-renewal", ...],
       "isActive": true,
       "stripePriceId": "price_1RLyWi...",
       "stripeProductId": "prod_SGVX..."
@@ -262,11 +265,11 @@ STRIPE_WEBHOOK_SECRET=whsec_xxx        # Webhook 签名密钥
 
 Stripe Webhook 事件在 `src/api/routes/stripe.ts` 中处理：
 
-| 事件 | 处理逻辑 |
-|------|----------|
-| `checkout.session.completed` | 创建/更新用户订阅记录 |
-| `customer.subscription.updated` | 更新订阅状态和周期 |
-| `customer.subscription.deleted` | 标记订阅为已取消 |
+| 事件                            | 处理逻辑              |
+| ------------------------------- | --------------------- |
+| `checkout.session.completed`    | 创建/更新用户订阅记录 |
+| `customer.subscription.updated` | 更新订阅状态和周期    |
+| `customer.subscription.deleted` | 标记订阅为已取消      |
 
 ## 常见问题
 
@@ -301,6 +304,7 @@ npx wrangler d1 execute github-card-db --local \
 ### Q: Webhook 没有更新订阅状态
 
 **检查清单**：
+
 1. `STRIPE_WEBHOOK_SECRET` 配置是否正确
 2. Webhook endpoint 是否已在 Stripe Dashboard 配置
 3. 查看 Wrangler 日志确认 webhook 请求是否到达
@@ -311,4 +315,3 @@ npx wrangler d1 execute github-card-db --local \
 - [ ] 添加新计划时，更新 `normalizePlanId` 函数
 - [ ] 新环境部署后，执行数据库迁移和计划同步
 - [ ] 定期检查 Stripe Webhook 日志确保事件正常处理
-

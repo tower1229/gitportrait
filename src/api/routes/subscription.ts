@@ -35,7 +35,6 @@ subscription.get("/plans", async (c) => {
             features: [
               "Basic GitHub card",
               "Public profile sharing",
-              "Standard templates",
             ],
             isActive: true,
           },
@@ -48,10 +47,8 @@ subscription.get("/plans", async (c) => {
             interval: "month",
             features: [
               "All Free features",
-              "AI-powered descriptions",
-              "Custom backgrounds",
-              "Advanced templates",
-              "Priority support",
+              "Manual data refresh (1/day)",
+              "Share link auto-renewal",
             ],
             isActive: true,
           },
@@ -64,10 +61,8 @@ subscription.get("/plans", async (c) => {
             interval: "year",
             features: [
               "All Free features",
-              "AI-powered descriptions",
-              "Custom backgrounds",
-              "Advanced templates",
-              "Priority support",
+              "Manual data refresh (1/day)",
+              "Share link auto-renewal",
             ],
             isActive: true,
           },

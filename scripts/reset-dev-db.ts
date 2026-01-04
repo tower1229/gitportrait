@@ -2,11 +2,12 @@
 /**
  * Reset Development Database Script
  *
- * Clears all data from the local D1 database and KV cache.
+ * Clears all data from the local D1 database and KV cache,
+ * except subscription_plans table (to preserve pricing data).
  * Use this to test fresh user registration and first-time data fetching.
  *
  * Usage:
- *   yarn db:reset-data          # Clear all data
+ *   yarn db:reset-data          # Clear all data (except subscription_plans)
  *   yarn db:reset-data --user   # Clear only current user data (interactive)
  */
 
@@ -18,12 +19,40 @@ import { createInterface } from "readline";
 const DB_NAME = "gitportrait-dev";
 
 // Tables to clear (in order to respect foreign key constraints)
+// Note: subscription_plans is NOT included - it will be preserved
 const TABLES_TO_CLEAR = [
+  // AI generation related (child tables first)
+  "ai_module_logs",
+  "ai_generation_requests",
+  // AI analysis and portraits
+  "ai_portraits",
+  "ai_analyses",
+  // AI descriptions
+  "description_history",
+  "ai_descriptions",
+  // Subscription and payment (user-related, but not subscription_plans)
+  "subscription_logs",
+  "payments",
+  "user_subscriptions",
+  // User quotas and settings
+  "user_quotas",
+  "user_settings",
+  // Share link PV tracking
+  "share_link_pv_daily",
+  "share_link_pv_total",
+  // Share links
+  "share_links",
+  // GitHub data
+  "github_data_update_logs",
   "github_extended_datas",
   "contribute_datas",
-  "share_links",
-  "sessions",
-  "accounts",
+  // User behaviors
+  "user_behaviors",
+  // Better Auth tables
+  "session", // Note: singular, not "sessions"
+  "account", // Note: singular, not "accounts"
+  "verification",
+  // Users (must be last due to foreign key constraints)
   "users",
 ];
 
@@ -87,10 +116,28 @@ function getUsers(): { id: string; name: string; email: string }[] {
 function clearUserData(userId: string): void {
   log(`Clearing data for user: ${userId}`);
 
+  // Clear all user-related tables (in dependency order)
   const userTables = [
+    "ai_module_logs",
+    "ai_generation_requests",
+    "ai_portraits",
+    "ai_analyses",
+    "description_history",
+    "ai_descriptions",
+    "subscription_logs",
+    "payments",
+    "user_subscriptions",
+    "user_quotas",
+    "user_settings",
+    "share_link_pv_daily",
+    "share_link_pv_total",
+    "share_links",
+    "github_data_update_logs",
     "github_extended_datas",
     "contribute_datas",
-    "share_links",
+    "user_behaviors",
+    "session",
+    "account",
   ];
 
   for (const table of userTables) {
@@ -101,11 +148,6 @@ function clearUserData(userId: string): void {
       // Table might not have user_id column or other issue
     }
   }
-
-  // Clear sessions and accounts
-  execD1(`DELETE FROM sessions WHERE user_id = '${userId}';`);
-  execD1(`DELETE FROM accounts WHERE user_id = '${userId}';`);
-  log("Cleared sessions and accounts", "success");
 
   // Finally delete user
   execD1(`DELETE FROM users WHERE id = '${userId}';`);
@@ -167,7 +209,7 @@ async function main(): Promise<void> {
   if (isUserMode) {
     await interactiveUserClear();
   } else {
-    log("Clearing all tables...");
+    log("Clearing all tables (preserving subscription_plans)...");
     console.log("");
 
     for (const table of TABLES_TO_CLEAR) {
@@ -175,11 +217,13 @@ async function main(): Promise<void> {
     }
 
     console.log("");
+    log("Preserved subscription_plans table (pricing data)", "info");
     clearKVCache();
   }
 
   console.log("\n🎉 Database reset complete!\n");
-  console.log("Next steps:");
+  console.log("Note: subscription_plans table was preserved to keep pricing data.");
+  console.log("\nNext steps:");
   console.log("  1. Run `yarn dev` to start the development server");
   console.log("  2. Visit http://localhost:3000 and login with GitHub");
   console.log("  3. The system will fetch fresh data from GitHub API\n");
