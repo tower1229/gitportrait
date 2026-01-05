@@ -40,8 +40,6 @@ const TABLES_TO_CLEAR = [
   "github_data_update_logs",
   "github_extended_datas",
   "contribute_datas",
-  // User behaviors
-  "user_behaviors",
   // Better Auth tables
   "session", // Note: singular, not "sessions"
   "account", // Note: singular, not "accounts"
@@ -125,7 +123,6 @@ function clearUserData(userId: string): void {
     "github_data_update_logs",
     "github_extended_datas",
     "contribute_datas",
-    "user_behaviors",
     "session",
     "account",
   ];

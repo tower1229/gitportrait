@@ -21,7 +21,6 @@ GitPortrait v2 使用 Cloudflare D1 (SQLite) 作为数据库，通过 Drizzle OR
 
 ```mermaid
 erDiagram
-    users ||--o{ userBehaviors : has
     users ||--o| contributeDatas : has
     users ||--o| userSettings : has
     users ||--o| userSubscriptions : has
@@ -140,7 +139,7 @@ erDiagram
 - `github_id` (UNIQUE) - 用于 GitHub OAuth 登录查询
 
 **关系：**
-- 一对多：`userBehaviors`, `shareLinks`, `contributeDatas`, `payments`, `aiAnalyses`, `aiPortraits`, `githubDataUpdateLogs`, `session`, `account`
+- 一对多：`shareLinks`, `contributeDatas`, `payments`, `aiAnalyses`, `aiPortraits`, `githubDataUpdateLogs`, `session`, `account`
 - 一对一：`userSubscriptions`, `userSettings`, `userQuotas`
 
 #### userSettings
@@ -556,23 +555,6 @@ AI 肖像表，存储图片生成相关数据。
 | expiresAt | integer | NOT NULL | 过期时间（timestamp） |
 | createdAt | integer | | 创建时间（timestamp） |
 | updatedAt | integer | | 更新时间（timestamp） |
-
-### 其他表
-
-#### userBehaviors
-
-用户行为表，记录用户操作行为（用于分析）。
-
-| 字段名 | 类型 | 约束 | 说明 |
-| ------ | ---- | ---- | ---- |
-| id | text | PK, NOT NULL | 行为 ID（UUID） |
-| userId | text | NOT NULL, FK → users.id | 用户 ID |
-| actionType | text | NOT NULL | 操作类型 |
-| actionData | blob | | 操作数据（JSON） |
-| performedAt | integer | NOT NULL | 执行时间 |
-
-**关系：**
-- 多对一：`users`
 
 ## 索引说明
 

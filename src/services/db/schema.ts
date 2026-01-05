@@ -34,7 +34,6 @@ export const users = sqliteTable("users", {
 });
 
 export const usersRelations = relations(users, ({ one, many }) => ({
-  userBehaviors: many(userBehaviors),
   shareLinks: many(shareLinks),
   contributeDatas: many(contributeDatas),
   subscriptions: one(userSubscriptions, {
@@ -103,28 +102,6 @@ export const contributeDatas = sqliteTable("contribute_datas", {
     .default(sql`(unixepoch('now', 'subsec') * 1000)`),
 });
 
-export const userBehaviors = sqliteTable("user_behaviors", {
-  id: text("id")
-    .primaryKey()
-    .notNull()
-    .$defaultFn(() => crypto.randomUUID()),
-  userId: text("userId")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  actionType: text("action_type").notNull(),
-  actionData: blob("action_data", { mode: "json" }),
-  performedAt: integer("performed_at")
-    .notNull()
-    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
-});
-
-export const userBehaviorsRelations = relations(userBehaviors, ({ one }) => ({
-  users: one(users, {
-    fields: [userBehaviors.userId],
-    references: [users.id],
-  }),
-}));
-
 export const shareLinks = sqliteTable("share_links", {
   id: text("id")
     .primaryKey()
@@ -167,9 +144,6 @@ export const shareLinksRelations = relations(shareLinks, ({ one, many }) => ({
 // Types for TypeScript
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
-
-export type UserBehavior = typeof userBehaviors.$inferSelect;
-export type NewUserBehavior = typeof userBehaviors.$inferInsert;
 
 export type ShareLink = typeof shareLinks.$inferSelect;
 export type NewShareLink = typeof shareLinks.$inferInsert;
