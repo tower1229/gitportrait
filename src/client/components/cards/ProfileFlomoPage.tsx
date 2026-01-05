@@ -103,8 +103,8 @@ export function ProfileFlomoPage({
 
         <div
           className="border-t border-b border-t-gray-300/30 border-b-gray-800/60 my-10 grid py-4 gap-4 grid-cols-2 relative
-        ''] before:absolute before:top-0 before:left-0 before:right-0 before:h-[1px] before:bg-gray-800/60
-        after:content-[''] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-gray-300/30"
+        ''] before:absolute before:top-0 before:left-0 before:right-0 before:h-px before:bg-gray-800/60
+        after:content-[''] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-px after:bg-gray-300/30"
         >
           {[
             {
@@ -138,7 +138,7 @@ export function ProfileFlomoPage({
                 <div className="float-left group relative mx-auto flex items-center justify-center rounded-2xl bg-base-100 h-10 mb-2 w-10 shadow-[inset_0_-8px_10px_#8fdfff1f] transition-shadow duration-500 ease-out hover:shadow-[inset_0_-5px_10px_#8fdfff3f] ">
                   <span
                     className={cn(
-                      "absolute inset-0 block h-full w-full animate-gradient rounded-2xl bg-linear-to-r from-[#ffaa40]/50 via-[#9c40ff]/50 to-[#ffaa40]/50 bg-[length:300%_100%] p-[1px]"
+                      "absolute inset-0 block h-full w-full animate-gradient rounded-2xl bg-linear-to-r from-[#ffaa40]/50 via-[#9c40ff]/50 to-[#ffaa40]/50 bg-size-[300%_100%] p-px"
                     )}
                     style={{
                       WebkitMask:

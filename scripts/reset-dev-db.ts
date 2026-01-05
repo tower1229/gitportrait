@@ -21,15 +21,9 @@ const DB_NAME = "github-card-db";
 // Tables to clear (in order to respect foreign key constraints)
 // Note: subscription_plans is NOT included - it will be preserved
 const TABLES_TO_CLEAR = [
-  // AI generation related (child tables first)
-  "ai_module_logs",
-  "ai_generation_requests",
   // AI analysis and portraits
   "ai_portraits",
   "ai_analyses",
-  // AI descriptions
-  "description_history",
-  "ai_descriptions",
   // Subscription and payment (user-related, but not subscription_plans)
   "subscription_logs",
   "payments",
@@ -118,12 +112,8 @@ function clearUserData(userId: string): void {
 
   // Clear all user-related tables (in dependency order)
   const userTables = [
-    "ai_module_logs",
-    "ai_generation_requests",
     "ai_portraits",
     "ai_analyses",
-    "description_history",
-    "ai_descriptions",
     "subscription_logs",
     "payments",
     "user_subscriptions",

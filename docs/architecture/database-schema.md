@@ -12,7 +12,7 @@ GitPortrait v2 使用 Cloudflare D1 (SQLite) 作为数据库，通过 Drizzle OR
 
 - **用户认证**：用户表、会话表、账户表（Better Auth）
 - **GitHub 数据**：贡献数据、扩展数据、更新日志
-- **AI 功能**：AI 分析、AI 肖像、AI 描述
+- **AI 功能**：AI 分析、AI 肖像
 - **订阅系统**：订阅计划、用户订阅、支付记录
 - **分享功能**：分享链接、PV 统计
 - **用户设置**：用户偏好设置
@@ -29,8 +29,6 @@ erDiagram
     users ||--o{ shareLinks : creates
     users ||--o{ aiAnalyses : generates
     users ||--o{ aiPortraits : generates
-    users ||--o| aiDescriptions : has
-    users ||--o{ descriptionHistory : has
     users ||--o{ payments : makes
     users ||--o{ githubDataUpdateLogs : tracks
     users ||--o{ session : has
@@ -142,8 +140,8 @@ erDiagram
 - `github_id` (UNIQUE) - 用于 GitHub OAuth 登录查询
 
 **关系：**
-- 一对多：`userBehaviors`, `shareLinks`, `contributeDatas`, `payments`, `descriptionHistory`, `aiAnalyses`, `aiPortraits`, `githubDataUpdateLogs`, `session`, `account`
-- 一对一：`userSubscriptions`, `aiDescriptions`, `userSettings`, `userQuotas`
+- 一对多：`userBehaviors`, `shareLinks`, `contributeDatas`, `payments`, `aiAnalyses`, `aiPortraits`, `githubDataUpdateLogs`, `session`, `account`
+- 一对一：`userSubscriptions`, `userSettings`, `userQuotas`
 
 #### userSettings
 
@@ -345,108 +343,6 @@ AI 肖像表，存储图片生成相关数据。
 **关系：**
 - 多对一：`users`, `aiAnalyses`
 - 一对多：`shareLinks`
-
-#### aiDescriptions
-
-AI 描述表，存储 AI 生成的用户描述。
-
-| 字段名 | 类型 | 约束 | 说明 |
-| ------ | ---- | ---- | ---- |
-| id | text | PK, NOT NULL | 描述 ID（UUID） |
-| userId | text | NOT NULL, UNIQUE, FK → users.id | 用户 ID |
-| generatedDescription | text | NOT NULL | AI 生成的描述内容 |
-| descriptionStyle | text | NOT NULL | 描述风格 |
-| dataSnapshot | text | NOT NULL | 生成时的数据快照（JSON 格式的 GitHub 数据） |
-| promptUsed | text | NOT NULL | 使用的提示词 |
-| aiModelVersion | text | NOT NULL, DEFAULT 'doubao-pro-128k' | AI 模型版本 |
-| customDescription | text | | 用户自定义内容 |
-| isCustomApplied | integer | NOT NULL, DEFAULT false | 是否应用了自定义内容 |
-| generatedAt | integer | NOT NULL | 生成时间 |
-| updatedAt | integer | NOT NULL | 更新时间 |
-| expiresAt | integer | NOT NULL | 描述过期时间 |
-
-**枚举值说明：**
-- `descriptionStyle`: `technical-expert` - 技术专家, `community-builder` - 社区建设者, `innovation-pioneer` - 创新先锋, `learning-enthusiast` - 学习爱好者
-
-**关系：**
-- 多对一：`users`
-
-#### descriptionHistory
-
-描述生成历史表，记录所有描述版本的历史。
-
-| 字段名 | 类型 | 约束 | 说明 |
-| ------ | ---- | ---- | ---- |
-| id | text | PK, NOT NULL | 历史记录 ID（UUID） |
-| userId | text | NOT NULL, FK → users.id | 用户 ID |
-| descriptionContent | text | NOT NULL | 描述内容 |
-| generationType | text | NOT NULL | 生成类型 |
-| style | text | | 风格 |
-| createdAt | integer | NOT NULL | 创建时间 |
-
-**枚举值说明：**
-- `generationType`: `ai-generated` - AI 生成, `user-customized` - 用户自定义, `fallback` - 回退
-
-**关系：**
-- 多对一：`users`
-
-#### aiGenerationRequests
-
-AI 生成请求表，跟踪 AI 描述生成请求的状态。
-
-| 字段名 | 类型 | 约束 | 说明 |
-| ------ | ---- | ---- | ---- |
-| id | text | PK, NOT NULL | 请求 ID（UUID） |
-| userId | text | NOT NULL, FK → users.id | 用户 ID |
-| preferredStyle | text | | 偏好风格 |
-| contextType | text | | 上下文类型 |
-| streamResponse | integer | DEFAULT false | 是否流式响应 |
-| forceRegenerate | integer | DEFAULT false | 是否强制重新生成 |
-| status | text | NOT NULL, DEFAULT 'pending' | 状态 |
-| currentStep | text | | 当前步骤 |
-| progressPercentage | integer | DEFAULT 0 | 进度百分比 |
-| stepTimings | text | | 步骤耗时（JSON） |
-| startedAt | integer | NOT NULL | 开始时间 |
-| completedAt | integer | | 完成时间 |
-| errorMessage | text | | 错误信息 |
-| retryCount | integer | DEFAULT 0 | 重试次数 |
-| createdAt | integer | NOT NULL | 创建时间 |
-
-**枚举值说明：**
-- `status`: `pending` - 等待中, `processing` - 处理中, `completed` - 已完成, `failed` - 失败
-- `currentStep`: `analyzer`, `strategist`, `writer`, `critic`
-
-**关系：**
-- 多对一：`users`
-- 一对多：`aiModuleLogs`
-
-#### aiModuleLogs
-
-AI 模块处理日志表，记录每个模块的处理详情。
-
-| 字段名 | 类型 | 约束 | 说明 |
-| ------ | ---- | ---- | ---- |
-| id | text | PK, NOT NULL | 日志 ID（UUID） |
-| requestId | text | NOT NULL, FK → aiGenerationRequests.id | 请求 ID |
-| moduleName | text | NOT NULL | 模块名称 |
-| inputData | text | NOT NULL | 输入数据（JSON） |
-| outputData | text | | 输出数据（JSON） |
-| promptUsed | text | | 使用的提示词 |
-| status | text | NOT NULL | 状态 |
-| processingTime | integer | | 处理时间（毫秒） |
-| tokenUsage | text | | Token 使用量（JSON） |
-| modelVersion | text | | 模型版本 |
-| errorCode | text | | 错误码 |
-| errorMessage | text | | 错误信息 |
-| qualityScore | real | | 质量分数（0-1） |
-| createdAt | integer | NOT NULL | 创建时间 |
-
-**枚举值说明：**
-- `moduleName`: `analyzer`, `strategist`, `writer`, `critic`
-- `status`: `success` - 成功, `failed` - 失败, `retrying` - 重试中
-
-**关系：**
-- 多对一：`aiGenerationRequests`
 
 ### 订阅系统表
 
@@ -689,7 +585,6 @@ AI 模块处理日志表，记录每个模块的处理详情。
 | contribute_datas_user_id_unique | contribute_datas | user_id | 确保每个用户只有一条贡献数据 |
 | share_links_link_token_unique | share_links | link_token | 分享链接快速查找 |
 | session_token_unique | session | token | 会话验证 |
-| ai_descriptions_user_id_unique | ai_descriptions | user_id | 确保每个用户只有一条描述 |
 
 ### 外键索引
 

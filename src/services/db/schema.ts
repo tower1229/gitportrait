@@ -42,11 +42,6 @@ export const usersRelations = relations(users, ({ one, many }) => ({
     references: [userSubscriptions.userId],
   }),
   payments: many(payments),
-  aiDescriptions: one(aiDescriptions, {
-    fields: [users.id],
-    references: [aiDescriptions.userId],
-  }),
-  descriptionHistory: many(descriptionHistory),
   // V2 Growth relations
   settings: one(userSettings, {
     fields: [users.id],
@@ -369,150 +364,6 @@ export const githubDataUpdateLogsRelations = relations(
 export type GithubDataUpdateLog = typeof githubDataUpdateLogs.$inferSelect;
 export type NewGithubDataUpdateLog = typeof githubDataUpdateLogs.$inferInsert;
 
-// AI描述表 - V5新增
-export const aiDescriptions = sqliteTable("ai_descriptions", {
-  id: text("id")
-    .primaryKey()
-    .notNull()
-    .$defaultFn(() => crypto.randomUUID()),
-  userId: text("user_id")
-    .notNull()
-    .unique()
-    .references(() => users.id, { onDelete: "cascade" }),
-
-  // AI生成的描述内容
-  generatedDescription: text("generated_description").notNull(),
-  descriptionStyle: text("description_style").notNull(), // technical-expert, community-builder, innovation-pioneer, learning-enthusiast
-
-  // 生成时的数据快照
-  dataSnapshot: text("data_snapshot").notNull(), // JSON格式的GitHub数据
-  promptUsed: text("prompt_used").notNull(),
-  aiModelVersion: text("ai_model_version").notNull().default("doubao-pro-128k"),
-
-  // 用户自定义内容
-  customDescription: text("custom_description"), // 用户编辑后的版本
-  isCustomApplied: integer("is_custom_applied", { mode: "boolean" })
-    .notNull()
-    .default(false),
-
-  // 元数据
-  generatedAt: integer("generated_at")
-    .notNull()
-    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
-  updatedAt: integer("updated_at")
-    .notNull()
-    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
-  expiresAt: integer("expires_at").notNull(), // 描述过期时间，需要重新生成
-});
-
-// 描述生成历史表 - V5新增
-export const descriptionHistory = sqliteTable("description_history", {
-  id: text("id")
-    .primaryKey()
-    .notNull()
-    .$defaultFn(() => crypto.randomUUID()),
-  userId: text("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  descriptionContent: text("description_content").notNull(),
-  generationType: text("generation_type").notNull(), // 'ai-generated', 'user-customized', 'fallback'
-  style: text("style"),
-  createdAt: integer("created_at")
-    .notNull()
-    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
-});
-
-export const aiDescriptionsRelations = relations(aiDescriptions, ({ one }) => ({
-  user: one(users, {
-    fields: [aiDescriptions.userId],
-    references: [users.id],
-  }),
-}));
-
-export const descriptionHistoryRelations = relations(
-  descriptionHistory,
-  ({ one }) => ({
-    user: one(users, {
-      fields: [descriptionHistory.userId],
-      references: [users.id],
-    }),
-  })
-);
-
-// V5 AI描述相关类型定义
-export type AIDescription = typeof aiDescriptions.$inferSelect;
-export type NewAIDescription = typeof aiDescriptions.$inferInsert;
-
-export type DescriptionHistory = typeof descriptionHistory.$inferSelect;
-export type NewDescriptionHistory = typeof descriptionHistory.$inferInsert;
-
-// =================================================================
-// V5 AI 描述生成系统 - 新增表
-// =================================================================
-
-// 1. AI描述生成请求表
-export const aiGenerationRequests = sqliteTable("ai_generation_requests", {
-  id: text("id")
-    .primaryKey()
-    .notNull()
-    .$defaultFn(() => crypto.randomUUID()),
-  userId: text("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  preferredStyle: text("preferred_style"),
-  contextType: text("context_type"),
-  streamResponse: integer("stream_response", { mode: "boolean" }).default(
-    false
-  ),
-  forceRegenerate: integer("force_regenerate", { mode: "boolean" }).default(
-    false
-  ),
-  status: text("status").notNull().default("pending"), // pending, processing, completed, failed
-  currentStep: text("current_step"), // analyzer, strategist, writer, critic
-  progressPercentage: integer("progress_percentage").default(0),
-  stepTimings: text("step_timings", { mode: "json" }), // JSON: {analyzer: 1200, ...}
-  startedAt: integer("started_at").notNull(),
-  completedAt: integer("completed_at"),
-  errorMessage: text("error_message"),
-  retryCount: integer("retry_count").default(0),
-  createdAt: integer("created_at")
-    .notNull()
-    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
-});
-
-// 2. 模块处理日志表
-export const aiModuleLogs = sqliteTable("ai_module_logs", {
-  id: text("id")
-    .primaryKey()
-    .notNull()
-    .$defaultFn(() => crypto.randomUUID()),
-  requestId: text("request_id")
-    .notNull()
-    .references(() => aiGenerationRequests.id, { onDelete: "cascade" }),
-  moduleName: text("module_name").notNull(), // analyzer, strategist, writer, critic
-  inputData: text("input_data", { mode: "json" }).notNull(),
-  outputData: text("output_data", { mode: "json" }),
-  promptUsed: text("prompt_used"),
-  status: text("status").notNull(), // success, failed, retrying
-  processingTime: integer("processing_time"),
-  tokenUsage: text("token_usage", { mode: "json" }),
-  modelVersion: text("model_version"),
-  errorCode: text("error_code"),
-  errorMessage: text("error_message"),
-  qualityScore: real("quality_score"), // 0-1分数
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-});
-
-// Relational schema for ai_module_logs
-export const aiModuleLogsRelations = relations(aiModuleLogs, ({ one }) => ({
-  request: one(aiGenerationRequests, {
-    fields: [aiModuleLogs.requestId],
-    references: [aiGenerationRequests.id],
-  }),
-}));
-
 // ==================== V5 扩展数据表 ====================
 
 /**
@@ -540,7 +391,6 @@ export const githubExtendedDatas = sqliteTable("github_extended_datas", {
   timeStatsData: text("time_stats_data"), // 时间分布统计
 
   // 数据元信息
-  dataVersion: text("data_version").notNull().default("1.0.0"),
   fetchedAt: integer("fetched_at").notNull(), // 数据获取时间戳
   expiresAt: integer("expires_at").notNull(), // 数据过期时间戳
 

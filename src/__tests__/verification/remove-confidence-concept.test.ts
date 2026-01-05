@@ -8,7 +8,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { PortraitInsightModule } from "@/services/ai-analysis/pipeline/insight";
 import { PortraitGazeModule } from "@/services/ai-analysis/pipeline/gaze";
-import { aiModuleLogs } from "@/services/db/schema";
 import type { ILLMClient } from "@/services/llm-clients/clients/types";
 import type { InsightInput, GazeInput } from "@/services/ai-analysis/pipeline/types";
 
@@ -87,28 +86,8 @@ describe("Remove Confidence Concept Verification", () => {
     });
   });
 
-  describe("Database Schema Cleanliness", () => {
-    it("should not have confidenceScore column in aiModuleLogs table", () => {
-      // Arrange & Act
-      // Drizzle table objects expose their columns as properties
-      const tableSchema = aiModuleLogs as any;
-
-      // Get all column names from the table definition
-      // Drizzle ORM stores columns in various ways, we check the object keys
-      const columnNames = Object.keys(tableSchema);
-
-      // Assert
-      // Should NOT have confidence-related columns
-      expect(columnNames).not.toContain("confidenceScore");
-      expect(columnNames).not.toContain("confidence_score");
-      expect(columnNames).not.toContain("confidence");
-
-      // SHOULD have other expected columns (sanity check)
-      expect(tableSchema.qualityScore).toBeDefined(); // This should exist
-      expect(tableSchema.status).toBeDefined();
-      expect(tableSchema.moduleName).toBeDefined();
-    });
-  });
+  // Note: Database schema cleanliness test removed
+  // The aiModuleLogs table has been removed as it was part of an unimplemented feature
 
   describe("Type Definition Verification", () => {
     it("should not expose confidence in Insight and Gaze module types", () => {

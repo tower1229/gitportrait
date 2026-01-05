@@ -750,8 +750,6 @@ export interface AnalysisMetadata {
 // ==================== 扩展数据存储结构 ====================
 
 export interface GitHubExtendedData {
-  /** 数据版本 */
-  version: string;
   /** 获取时间戳 */
   fetchedAt: number;
   /** 用户名 */
@@ -843,8 +841,6 @@ export interface GitHubExtendedDataRecord {
   timeStatsData: string | null;
 
   // 元数据
-  /** 数据版本 */
-  dataVersion: string;
   /** 数据获取时间戳 */
   fetchedAt: number;
   /** 数据过期时间戳 */
@@ -963,7 +959,6 @@ export function parseExtendedDataRecord(
       : [];
 
     return {
-      version: record.dataVersion,
       fetchedAt: record.fetchedAt,
       username: "", // 需要从用户表获取
       recentRepositories,
@@ -995,7 +990,6 @@ export function serializeExtendedData(
     readmeData: JSON.stringify(data.readmes),
     techStackFilesData: JSON.stringify(data.techStackFiles),
     timeStatsData: JSON.stringify(data.timeStats),
-    dataVersion: data.version,
     fetchedAt: data.fetchedAt,
     expiresAt,
     updateStatus: "completed",

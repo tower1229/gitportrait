@@ -184,7 +184,6 @@ export class ExtendedFetchService {
     this.repositoryTracker.reset();
 
     const extendedData: GitHubExtendedData = {
-      version: "1.1.0",
       fetchedAt: Date.now(),
       username,
       recentRepositories: [],

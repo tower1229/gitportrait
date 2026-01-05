@@ -90,7 +90,6 @@ function deserializeExtendedData(record: any): GitHubExtendedData | null {
     }
 
     return {
-      version: record.dataVersion,
       fetchedAt: record.fetchedAt,
       username: "",
       recentRepositories: JSON.parse(record.recentRepositoriesData || "[]"),
@@ -308,7 +307,6 @@ export class GitHubExtendedService {
         updateStatus: "updating",
         fetchedAt: 0,
         expiresAt: 0,
-        dataVersion: "1.0.0",
       });
     }
   }
@@ -334,7 +332,6 @@ export class GitHubExtendedService {
           errorMessage,
           fetchedAt: 0,
           expiresAt: 0,
-          dataVersion: "1.0.0",
           createdAt: now,
           updatedAt: now,
         })
@@ -392,7 +389,6 @@ export class GitHubExtendedService {
       // Preserve existing timeStatsData and timeStatsCount, use new value (empty array) if not exists
       timeStatsData: existing?.timeStatsData ?? serializedData.timeStats,
       timeStatsCount: existing?.timeStatsCount ?? extendedData.timeStats.length,
-      dataVersion: extendedData.version,
       fetchedAt: now,
       expiresAt,
       updateStatus: "completed" as const,

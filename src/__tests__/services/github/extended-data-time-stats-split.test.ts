@@ -410,7 +410,6 @@ describe("GitHubExtendedService.saveExtendedData (via updateExtendedDataInBackgr
       };
 
       const newExtendedData: GitHubExtendedData = {
-        version: "1.1.0",
         fetchedAt: Date.now(),
         username: "testuser",
         recentRepositories: [],
@@ -449,7 +448,6 @@ describe("GitHubExtendedService.saveExtendedData (via updateExtendedDataInBackgr
       const mockUser = { id: userId, username: "testuser" };
 
       const newExtendedData: GitHubExtendedData = {
-        version: "1.1.0",
         fetchedAt: Date.now(),
         username: "testuser",
         recentRepositories: [],
