@@ -68,7 +68,6 @@ STRIPE_SECRET_KEY=<stripe-secret-key>
 STRIPE_WEBHOOK_SECRET=<stripe-webhook-secret>
 
 # AI Services
-DOUBAO_API_KEY=<doubao-api-key>
 OPENROUTER_API_KEY=<openrouter-api-key>
 AI_GATEWAY_API_KEY=<cloudflare-ai-gateway-key>
 

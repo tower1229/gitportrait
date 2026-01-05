@@ -97,7 +97,6 @@ wrangler secret put UNSPLASH_ACCESS_KEY
 
 # AI Services
 wrangler secret put AI_GATEWAY_API_KEY
-wrangler secret put DOUBAO_API_KEY
 wrangler secret put OPENROUTER_API_KEY
 ```
 
