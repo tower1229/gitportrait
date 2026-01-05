@@ -101,62 +101,141 @@ export class OpenRouterClient implements ILLMClient {
       `[OpenRouter] Timeout: ${timeout}ms, Max tokens: ${options.max_tokens}, External signal: ${hasExternalSignal}`
     );
 
-    try {
-      const request = this.buildRequest(options);
+    const maxRetries = 3;
+    let lastError: Error | null = null;
 
-      console.log(
-        `[OpenRouter] Sending request to ${this.baseURL}/chat/completions`
-      );
-      const response = await fetch(`${this.baseURL}/chat/completions`, {
-        method: "POST",
-        headers: this.buildHeaders(),
-        body: JSON.stringify(request),
-        signal: signal,
-      });
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const request = this.buildRequest(options);
 
-      if (timeoutId) clearTimeout(timeoutId);
-      console.log(`[OpenRouter] Response status: ${response.status}`);
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error(
-          `[OpenRouter] API error: ${response.status} - ${errorText}`
+        console.log(
+          `[OpenRouter] Sending request to ${this.baseURL}/chat/completions (attempt ${attempt + 1}/${maxRetries + 1})`
         );
-        throw new LLMClientError(
-          `OpenRouter API error: ${response.status} - ${errorText}`,
-          "openrouter",
-          "api_error",
-          this.isRetryableStatus(response.status),
-          response.status
-        );
-      }
+        const response = await fetch(`${this.baseURL}/chat/completions`, {
+          method: "POST",
+          headers: this.buildHeaders(),
+          body: JSON.stringify(request),
+          signal: signal,
+        });
 
-      const result = (await response.json()) as RawAPIResponse;
-      console.log(`[OpenRouter] Request successful, model: ${result.model}`);
-      return this.transformResponse(result);
-    } catch (error) {
-      if (timeoutId) clearTimeout(timeoutId);
+        if (timeoutId) clearTimeout(timeoutId);
+        console.log(`[OpenRouter] Response status: ${response.status}`);
 
-      if ((error as Error).name === "AbortError") {
+        // Handle 429 rate limit errors with retry
+        if (response.status === 429) {
+          const retryAfter = response.headers.get("Retry-After");
+          const timestamp = new Date().toISOString();
+          let delayMs: number;
+          let delaySource: string;
+
+          if (retryAfter) {
+            // Parse Retry-After header (seconds)
+            const retryAfterSeconds = parseInt(retryAfter, 10);
+            if (!isNaN(retryAfterSeconds) && retryAfterSeconds > 0) {
+              delayMs = Math.min(retryAfterSeconds * 1000, 60000); // Max 60 seconds
+              delaySource = `Retry-After header (${retryAfterSeconds}s)`;
+            } else {
+              // Invalid Retry-After, use exponential backoff
+              delayMs = Math.min(1000 * Math.pow(2, attempt), 60000);
+              delaySource = `exponential backoff (invalid Retry-After: ${retryAfter})`;
+            }
+          } else {
+            // No Retry-After header, use exponential backoff (1s, 2s, 4s)
+            delayMs = Math.min(1000 * Math.pow(2, attempt), 60000);
+            delaySource = "exponential backoff (no Retry-After header)";
+          }
+
+          if (attempt < maxRetries) {
+            console.log(
+              `[OpenRouter] Rate limited (429) at ${timestamp}, ` +
+                `retrying after ${delayMs}ms (${delaySource}), ` +
+                `attempt ${attempt + 1}/${maxRetries + 1}`
+            );
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            continue; // Retry
+          } else {
+            // Max retries reached
+            const errorText = await response.text();
+            const finalTimestamp = new Date().toISOString();
+            console.error(
+              `[OpenRouter] Rate limited (429) after ${maxRetries + 1} attempts, ` +
+                `final attempt at ${finalTimestamp}, ` +
+                `delay used: ${delayMs}ms (${delaySource})`
+            );
+            throw new LLMClientError(
+              `OpenRouter API rate limited: ${response.status} - ${errorText}`,
+              "openrouter",
+              "rate_limited",
+              true,
+              response.status
+            );
+          }
+        }
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error(
+            `[OpenRouter] API error: ${response.status} - ${errorText}`
+          );
+          throw new LLMClientError(
+            `OpenRouter API error: ${response.status} - ${errorText}`,
+            "openrouter",
+            "api_error",
+            this.isRetryableStatus(response.status),
+            response.status
+          );
+        }
+
+        const result = (await response.json()) as RawAPIResponse;
+        console.log(`[OpenRouter] Request successful, model: ${result.model}`);
+        return this.transformResponse(result);
+      } catch (error) {
+        if (timeoutId) clearTimeout(timeoutId);
+
+        if ((error as Error).name === "AbortError") {
+          throw new LLMClientError(
+            `OpenRouter API timeout after ${timeout}ms`,
+            "openrouter",
+            "timeout",
+            true
+          );
+        }
+
+        if (error instanceof LLMClientError) {
+          // If it's a 429 error and we haven't exhausted retries, continue retrying
+          if (error.statusCode === 429 && attempt < maxRetries) {
+            lastError = error;
+            // Calculate delay for retry
+            const delayMs = Math.min(1000 * Math.pow(2, attempt), 60000);
+            console.log(
+              `[OpenRouter] Retrying after ${delayMs}ms (attempt ${attempt + 1}/${maxRetries + 1})`
+            );
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            continue;
+          }
+          throw error;
+        }
+
+        // For other errors, throw immediately
         throw new LLMClientError(
-          `OpenRouter API timeout after ${timeout}ms`,
+          `OpenRouter request failed: ${(error as Error).message}`,
           "openrouter",
-          "timeout",
+          "network_error",
           true
         );
       }
-
-      if (error instanceof LLMClientError) {
-        throw error;
-      }
-
-      throw new LLMClientError(
-        `OpenRouter request failed: ${(error as Error).message}`,
-        "openrouter",
-        "network_error",
-        true
-      );
     }
+
+    // This should never be reached, but TypeScript needs it
+    if (lastError) {
+      throw lastError;
+    }
+    throw new LLMClientError(
+      "OpenRouter request failed: Max retries exceeded",
+      "openrouter",
+      "max_retries_exceeded",
+      true
+    );
   }
 
   /**

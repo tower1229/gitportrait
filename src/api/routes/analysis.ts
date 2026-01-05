@@ -192,6 +192,17 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     });
   } catch (error) {
     console.error("[Analysis Route] Analysis trigger failed:", error);
+
+    // 处理并发冲突错误
+    if (error instanceof Error && error.message === "Analysis already running") {
+      return errorResponse(
+        c,
+        HttpStatus.CONFLICT, // 409
+        error.message
+      );
+    }
+
+    // 其他错误返回 500
     return errorResponse(
       c,
       HttpStatus.INTERNAL_SERVER_ERROR,

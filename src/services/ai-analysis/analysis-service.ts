@@ -58,6 +58,12 @@ const IN_PROGRESS_STATUSES = new Set<AnalysisStatusValue>([
   "writer",
 ]);
 
+/** Lock TTL in seconds */
+const LOCK_TTL_SECONDS = 300; // 5 minutes, covers the longest analysis task execution time
+
+/** Lock key prefix */
+const LOCK_KEY_PREFIX = "analysis:generating:";
+
 /**
  * ResumeFrom 类型定义
  * 用于断点续传，标识从哪个阶段继续执行
@@ -85,6 +91,8 @@ export class AnalysisService {
   private readonly repositoryService: RepositoryArchitectureService;
   private readonly cacheService: AnalysisCacheService;
   private readonly computationService: AnalysisComputationService;
+  /** @runtime KVNamespace from @cloudflare/workers-types */
+  private readonly kv: AnyKVNamespace | undefined;
 
   constructor(d1: D1Database, bindings: AIBindings) {
     this.db = drizzle(d1);
@@ -94,7 +102,9 @@ export class AnalysisService {
 
     // 初始化架构分析服务
     this.repositoryService = new RepositoryArchitectureService();
-    this.cacheService = new AnalysisCacheService(bindings.KV as AnyKVNamespace | undefined);
+    // Access KV from bindings (runtime type is full Bindings, not just AIBindings)
+    this.kv = (bindings as any).KV as AnyKVNamespace | undefined;
+    this.cacheService = new AnalysisCacheService(this.kv);
 
     // 初始化分析计算服务
     this.computationService = new AnalysisComputationService(
@@ -117,21 +127,32 @@ export class AnalysisService {
   ): Promise<{ status: AnalysisStatus; analysisId: string; resumed?: boolean }> {
     console.log(`[AnalysisService] trigger called for user: ${userId}`);
 
-    // 步骤 1: 检查是否有正在进行的分析
-    const inProgressAnalyses = await this.db
-      .select({ id: aiAnalyses.id })
-      .from(aiAnalyses)
-      .where(
-        and(
-          eq(aiAnalyses.userId, userId),
-          sql`${aiAnalyses.status} IN ('generating', 'analyzer', 'insight', 'gaze', 'writer')`
-        )
-      )
-      .limit(1);
-
-    if (inProgressAnalyses.length > 0) {
+    // 步骤 0: 获取分布式锁（在检查数据库状态之前）
+    const lockAcquired = await this.acquireLock(userId);
+    if (!lockAcquired) {
       throw new Error("Analysis already running");
     }
+
+    let lockReleased = false;
+    try {
+      // 步骤 1: 检查是否有正在进行的分析
+      const inProgressAnalyses = await this.db
+        .select({ id: aiAnalyses.id })
+        .from(aiAnalyses)
+        .where(
+          and(
+            eq(aiAnalyses.userId, userId),
+            sql`${aiAnalyses.status} IN ('generating', 'analyzer', 'insight', 'gaze', 'writer')`
+          )
+        )
+        .limit(1);
+
+      if (inProgressAnalyses.length > 0) {
+        // 释放锁并抛出错误
+        await this.releaseLock(userId);
+        lockReleased = true;
+        throw new Error("Analysis already running");
+      }
 
     // 步骤 2: 检查是否有失败的分析任务
     const failedAnalyses = await this.db
@@ -205,6 +226,7 @@ export class AnalysisService {
           }
         }
 
+        // 注意：锁将在 runPipeline() 的 finally 块中释放
         return {
           status: "generating",
           analysisId,
@@ -286,6 +308,18 @@ export class AnalysisService {
       status: "generating",
       analysisId,
     };
+    } catch (error) {
+      // 如果获取锁后、启动异步任务前发生同步错误，释放锁
+      if (!lockReleased) {
+        await this.releaseLock(userId).catch((releaseError) => {
+          console.error(
+            `[AnalysisService] Failed to release lock after error for user: ${userId}`,
+            releaseError
+          );
+        });
+      }
+      throw error;
+    }
   }
 
   /**
@@ -811,6 +845,9 @@ export class AnalysisService {
           updateError
         );
       }
+    } finally {
+      // 确保锁被释放
+      await this.releaseLock(userId);
     }
   }
 
@@ -1100,5 +1137,70 @@ export class AnalysisService {
       default:
         return 0;
     }
+  }
+
+  /**
+   * Acquire distributed lock
+   */
+  private async acquireLock(userId: string): Promise<boolean> {
+    if (!this.kv) {
+      console.warn(
+        `[AnalysisService] KV not available, cannot acquire lock for user: ${userId}`
+      );
+      // If KV is not available, we should fail rather than proceed without lock
+      throw new Error("KV storage not available for distributed lock");
+    }
+
+    const lockKey = `${LOCK_KEY_PREFIX}${userId}`;
+
+    // Try to get existing lock
+    const existing = await this.kv.get(lockKey);
+    if (existing) {
+      // Check if lock is stale (older than TTL)
+      const lockTimestamp = parseInt(existing, 10);
+      const lockAge = Date.now() - lockTimestamp;
+      const lockAgeSeconds = lockAge / 1000;
+
+      if (lockAgeSeconds > LOCK_TTL_SECONDS) {
+        // Lock is stale, force release it
+        console.log(
+          `[AnalysisService] Stale lock detected for user: ${userId}, ` +
+            `age: ${lockAgeSeconds.toFixed(1)}s (TTL: ${LOCK_TTL_SECONDS}s), ` +
+            `force releasing...`
+        );
+        await this.kv.delete(lockKey);
+      } else {
+        // Lock is still valid
+        console.log(
+          `[AnalysisService] Lock already held for user: ${userId}, ` +
+            `age: ${lockAgeSeconds.toFixed(1)}s`
+        );
+        return false;
+      }
+    }
+
+    // Set lock with TTL
+    await this.kv.put(lockKey, Date.now().toString(), {
+      expirationTtl: LOCK_TTL_SECONDS,
+    });
+
+    console.log(`[AnalysisService] Lock acquired for user: ${userId}`);
+    return true;
+  }
+
+  /**
+   * Release distributed lock
+   */
+  private async releaseLock(userId: string): Promise<void> {
+    if (!this.kv) {
+      console.warn(
+        `[AnalysisService] KV not available, cannot release lock for user: ${userId}`
+      );
+      return;
+    }
+
+    const lockKey = `${LOCK_KEY_PREFIX}${userId}`;
+    await this.kv.delete(lockKey);
+    console.log(`[AnalysisService] Lock released for user: ${userId}`);
   }
 }
