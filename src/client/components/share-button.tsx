@@ -103,7 +103,16 @@ export function ShareButton({
     setTimeout(() => {
       const node = document.body;
       if (node) {
-        const pixelRatio = Math.min(window.devicePixelRatio, 2);
+        // 检测是否为移动设备（宽度 < 768px）
+        const isMobile = window.innerWidth < 768;
+
+        // 根据设备类型设置像素密度
+        // 移动端：保持高质量（pixelRatio = 1.5-2）
+        // PC 端：降低像素密度以减少文件体积（pixelRatio = 1）
+        const pixelRatio = isMobile
+          ? Math.min(window.devicePixelRatio, 2)
+          : 1;
+
         toCanvas(node, {
           canvasHeight: node.clientHeight * pixelRatio,
           canvasWidth: node.clientWidth * pixelRatio,
