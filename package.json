@@ -9,6 +9,8 @@
     "scripts": {
         "dev": "concurrently -k -n \"API,CLIENT\" -c \"cyan,green\" \"yarn dev:api\" \"yarn dev:client\"",
         "dev:api": "concurrently -k -n \"BUILD,SERVE\" -c \"yellow,cyan\" \"yarn dev:api:watch\" \"yarn dev:api:serve\"",
+        "dev:api:remote": "concurrently -k -n \"BUILD,SERVE\" -c \"yellow,cyan\" \"yarn dev:api:watch\" \"wrangler dev --port 8787 --remote\"",
+        "dev:remote": "concurrently -k -n \"API,CLIENT\" -c \"cyan,green\" \"yarn dev:api:remote\" \"yarn dev:client\"",
         "dev:init": "yarn build && yarn dev",
         "dev:api:watch": "vite build --mode worker --watch",
         "dev:api:serve": "wrangler dev --port 8787",
