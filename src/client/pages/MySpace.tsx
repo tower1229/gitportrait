@@ -20,6 +20,7 @@ import {
   AnalysisManager,
   PortraitManager,
   AnalysisDetailDrawer,
+  DynamicCoverManager,
 } from "../components/my-space";
 import { Link } from "react-router-dom";
 import { LogIn } from "lucide-react";
@@ -293,6 +294,11 @@ export function MySpace() {
               canGenerate={canGenerate}
               isGenerating={isGenerating}
             />
+          </div>
+
+          {/* Dynamic Cover Manager */}
+          <div id="dynamic-cover">
+            <DynamicCoverManager />
           </div>
         </div>
 

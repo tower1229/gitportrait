@@ -806,5 +806,38 @@
         "Innovation Explorer": "创新探索者"
       }
     }
+  },
+  "dynamicCover": {
+    "setButton": "设为动态封面",
+    "setButton.noShareLink": "请先创建分享链接",
+    "setButton.loading": "设置中...",
+    "setButton.rendering": "渲染中...",
+    "success": "动态封面正在渲染中...",
+    "error": {
+      "shareLinkNotFound": "分享链接不存在，请创建新的分享链接",
+      "renderingInProgress": "渲染进行中，请稍候"
+    },
+    "manage": {
+      "title": "动态封面",
+      "status": {
+        "active": "已设置",
+        "notSet": "未设置"
+      },
+      "copyUrl": "复制 URL",
+      "preview": "预览",
+      "revoke": "撤销",
+      "rerender": "重新渲染",
+      "urlCopied": "URL 已复制到剪贴板",
+      "revoked": "动态封面已撤销",
+      "revokeFailed": "撤销动态封面失败",
+      "rerenderStarted": "重新渲染已开始",
+      "rerenderFailed": "启动重新渲染失败"
+    },
+    "task": {
+      "pending": "等待中",
+      "rendering": "渲染中",
+      "done": "已完成",
+      "failed": "失败"
+    }
   }
 }

@@ -23,3 +23,4 @@ export { PortraitManager } from "./PortraitManager";
 export { AnalysisSummaryRow } from "./AnalysisSummaryRow";
 export { AnalysisFilters } from "./AnalysisFilters";
 export { AnalysisDetailDrawer } from "./AnalysisDetailDrawer";
+export { DynamicCoverManager } from "./DynamicCoverManager";

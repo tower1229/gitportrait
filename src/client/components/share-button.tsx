@@ -7,6 +7,7 @@ import {
   ExternalLink,
   ArrowLeft,
   Check,
+  Image as ImageCoverIcon,
 } from "lucide-react";
 
 import {
@@ -26,6 +27,7 @@ import { useBackgroundStore, useShareLinksStore, generateShareLink } from "@/sto
 import { useState, useEffect } from "react";
 import { TEMPLATES } from "@/constants/templates";
 import { useTranslation } from "react-i18next";
+import { apiPost } from "@/lib/api-client";
 
 // Helper function to download image
 function downloadImage(canvas: HTMLCanvasElement) {
@@ -71,6 +73,7 @@ export function ShareButton({
   const [isMainDrawerOpen, setIsMainDrawerOpen] = useState(false);
   const [isThemePanelOpen, setIsThemePanelOpen] = useState(false);
   const [isChangingBackground, setIsChangingBackground] = useState(false);
+  const [isSettingDynamicCover, setIsSettingDynamicCover] = useState(false);
 
   // Handle change background with loading feedback
   // Loading state is cleared when backgroundId changes from refresh-xxx to real ID
@@ -195,6 +198,40 @@ export function ShareButton({
     }
   };
 
+  // Check if share link is available and not expired
+  const hasAvailableShareLink =
+    shareLink && shareLink.expiresAt > Date.now();
+
+  // Handle set as dynamic cover
+  const handleSetAsDynamicCover = async () => {
+    if (!isAuthenticated) {
+      toast.error(t("auth.signInRequired", "Please sign in to continue"));
+      return;
+    }
+
+    if (!hasAvailableShareLink || !shareLink) {
+      toast.error(t("dynamicCover.setButton.noShareLink", "Please create share link first"));
+      return;
+    }
+
+    try {
+      setIsSettingDynamicCover(true);
+      await apiPost("/api/dynamic-cover/set", {
+        linkToken: shareLink.linkToken,
+      });
+      toast.success(t("dynamicCover.success", "Dynamic cover is being rendered..."));
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Failed to set dynamic cover";
+      toast.error(
+        t("dynamicCover.error.shareLinkNotFound", errorMessage) ||
+          errorMessage
+      );
+    } finally {
+      setIsSettingDynamicCover(false);
+    }
+  };
+
   return (
     <>
       {/* 主功能面板 */}
@@ -273,6 +310,51 @@ export function ShareButton({
                           <ExternalLink size={16} />
                         </div>
                         <div className="w-36 text-left">{t("share.openShareLink", "Open Share Link")}</div>
+                      </button>
+                    </DrawerClose>
+
+                    {/* Set as Dynamic Cover button */}
+                    <DrawerClose asChild>
+                      <button
+                        onClick={handleSetAsDynamicCover}
+                        disabled={
+                          !isAuthenticated ||
+                          !hasAvailableShareLink ||
+                          isSettingDynamicCover ||
+                          (templateType === "ai-portrait" && !hasAnalysisResult)
+                        }
+                        className={`btn btn-block ${
+                          hasAvailableShareLink && !isSettingDynamicCover
+                            ? "btn-primary text-base-content/80"
+                            : "btn-neutral btn-disabled text-base-content/40"
+                        }`}
+                        title={
+                          !hasAvailableShareLink
+                            ? t("dynamicCover.setButton.noShareLink", "Please create share link first")
+                            : templateType === "ai-portrait" && !hasAnalysisResult
+                            ? t("gitCard.error.missingAnalysis")
+                            : undefined
+                        }
+                      >
+                        <div
+                          className={`p-1 rounded-md ${
+                            hasAvailableShareLink && !isSettingDynamicCover
+                              ? "bg-gray-700/30 text-primary/80"
+                              : "bg-gray-700/20 text-primary/40"
+                          }`}
+                        >
+                          <ImageCoverIcon
+                            size={16}
+                            className={isSettingDynamicCover ? "animate-spin" : ""}
+                          />
+                        </div>
+                        <div className="w-36 text-left">
+                          {isSettingDynamicCover
+                            ? t("dynamicCover.setButton.loading", "Setting...")
+                            : !hasAvailableShareLink
+                            ? t("dynamicCover.setButton.noShareLink", "Please create share link first")
+                            : t("dynamicCover.setButton", "Set as Dynamic Cover")}
+                        </div>
                       </button>
                     </DrawerClose>
                   </div>

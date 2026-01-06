@@ -810,5 +810,38 @@
   "errors": {
     "dataLoadFailed": "Data load failed",
     "dataLoadFailedDesc": "Unable to fetch user data. This may be a network connection issue or the service is temporarily unavailable"
+  },
+  "dynamicCover": {
+    "setButton": "Set as Dynamic Cover",
+    "setButton.noShareLink": "Please create share link first",
+    "setButton.loading": "Setting...",
+    "setButton.rendering": "Rendering...",
+    "success": "Dynamic cover is being rendered...",
+    "error": {
+      "shareLinkNotFound": "Share link not found, please create a new one",
+      "renderingInProgress": "Rendering in progress, please wait"
+    },
+    "manage": {
+      "title": "Dynamic Cover",
+      "status": {
+        "active": "Active",
+        "notSet": "Not Set"
+      },
+      "copyUrl": "Copy URL",
+      "preview": "Preview",
+      "revoke": "Revoke",
+      "rerender": "Re-render",
+      "urlCopied": "URL copied to clipboard",
+      "revoked": "Dynamic cover revoked",
+      "revokeFailed": "Failed to revoke dynamic cover",
+      "rerenderStarted": "Re-rendering started",
+      "rerenderFailed": "Failed to start re-render"
+    },
+    "task": {
+      "pending": "Pending",
+      "rendering": "Rendering",
+      "done": "Completed",
+      "failed": "Failed"
+    }
   }
 }

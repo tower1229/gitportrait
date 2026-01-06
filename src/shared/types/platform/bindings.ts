@@ -79,7 +79,13 @@ export interface Page {
    * @param url 目标 URL
    * @param options 选项
    */
-  goto(url: string, options?: { waitUntil?: 'networkidle0' | 'load' | 'domcontentloaded' }): Promise<void>;
+  goto(
+    url: string,
+    options?: {
+      waitUntil?: 'networkidle0' | 'load' | 'domcontentloaded';
+      timeout?: number; // 毫秒，默认 30000
+    }
+  ): Promise<void>;
 
   /**
    * 设置视口大小
@@ -93,6 +99,12 @@ export interface Page {
    * @returns Promise<ArrayBuffer> 图片数据
    */
   screenshot(options?: { type?: 'png' | 'jpeg'; fullPage?: boolean }): Promise<ArrayBuffer>;
+
+  /**
+   * 等待指定时间
+   * @param ms 毫秒数
+   */
+  waitForTimeout(ms: number): Promise<void>;
 
   /**
    * 关闭页面

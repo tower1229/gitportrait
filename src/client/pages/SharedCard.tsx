@@ -1,4 +1,4 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import { apiGet } from "@/lib/api-client";
 import Loading from "../components/loading";
@@ -98,6 +98,8 @@ const templates: Record<
 
 export function SharedCard() {
   const { token } = useParams<{ token: string }>();
+  const [searchParams] = useSearchParams();
+  const hideBanner = searchParams.get("hideBanner") === "true";
   const [data, setData] = useState<SharedCardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -250,13 +252,16 @@ export function SharedCard() {
       </Suspense>
 
       {/* PRD-04: Floating CTA bar for visitor conversion */}
-      <div className="fixed bottom-0 left-0 right-0 bg-base-100/90 backdrop-blur-sm border-t border-base-200 p-3 z-50">
-        <Link to="/" className="flex items-center justify-center gap-3 max-w-lg mx-auto">
-          <span className="text-sm text-base-content/70 sm:inline">
-            Create your own GitPortrait card
-          </span>
-        </Link>
-      </div>
+      {/* Hide banner when hideBanner=true (used for Browser Rendering) */}
+      {!hideBanner && (
+        <div className="fixed bottom-0 left-0 right-0 bg-base-100/90 backdrop-blur-sm border-t border-base-200 p-3 z-50">
+          <Link to="/" className="flex items-center justify-center gap-3 max-w-lg mx-auto">
+            <span className="text-sm text-base-content/70 sm:inline">
+              Create your own GitPortrait card
+            </span>
+          </Link>
+        </div>
+      )}
     </>
   );
 }

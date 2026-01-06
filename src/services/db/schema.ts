@@ -52,6 +52,11 @@ export const usersRelations = relations(users, ({ one, many }) => ({
     fields: [users.id],
     references: [userQuotas.userId],
   }),
+  dynamicCover: one(dynamicCovers, {
+    fields: [users.id],
+    references: [dynamicCovers.userId],
+  }),
+  coverRenderingTasks: many(coverRenderingTasks),
 }));
 
 // 添加GitHub贡献数据表
@@ -139,6 +144,12 @@ export const shareLinksRelations = relations(shareLinks, ({ one, many }) => ({
     fields: [shareLinks.id],
     references: [shareLinkPvTotal.linkId],
   }),
+  // Dynamic Cover relations
+  dynamicCover: one(dynamicCovers, {
+    fields: [shareLinks.id],
+    references: [dynamicCovers.shareLinkId],
+  }),
+  coverRenderingTasks: many(coverRenderingTasks),
 }));
 
 // Types for TypeScript
@@ -686,6 +697,87 @@ export const userQuotasRelations = relations(userQuotas, ({ one }) => ({
   }),
 }));
 
+// =================================================================
+// Dynamic Cover - PRD: 动态封面功能
+// =================================================================
+
+/**
+ * 动态封面配置表
+ * 存储用户的动态封面配置，每个用户只能有一个活跃的动态封面
+ */
+export const dynamicCovers = sqliteTable("dynamic_covers", {
+  userId: text("user_id")
+    .primaryKey()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  githubUsername: text("github_username").notNull(),
+  shareLinkId: text("share_link_id")
+    .notNull()
+    .references(() => shareLinks.id, { onDelete: "cascade" }),
+  coverImageUrl: text("cover_image_url").notNull(), // R2 中的图片 URL
+  isActive: integer("is_active", { mode: "boolean" })
+    .notNull()
+    .default(true), // 是否激活（撤销后设为 0）
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+});
+
+export const dynamicCoversRelations = relations(dynamicCovers, ({ one }) => ({
+  user: one(users, {
+    fields: [dynamicCovers.userId],
+    references: [users.id],
+  }),
+  shareLink: one(shareLinks, {
+    fields: [dynamicCovers.shareLinkId],
+    references: [shareLinks.id],
+  }),
+}));
+
+/**
+ * 封面渲染任务表
+ * 记录每次渲染任务的状态和历史
+ */
+export const coverRenderingTasks = sqliteTable("cover_rendering_tasks", {
+  id: text("id")
+    .primaryKey()
+    .notNull()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  shareLinkId: text("share_link_id")
+    .notNull()
+    .references(() => shareLinks.id, { onDelete: "cascade" }),
+  status: text("status")
+    .notNull()
+    .default("pending"), // pending/rendering/done/failed
+  coverImageUrl: text("cover_image_url"), // 渲染成功后的图片 URL
+  errorMessage: text("error_message"), // 错误信息
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch('now', 'subsec') * 1000)`),
+  startedAt: integer("started_at"), // 任务开始时间
+  completedAt: integer("completed_at"), // 任务完成时间
+});
+
+export const coverRenderingTasksRelations = relations(
+  coverRenderingTasks,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [coverRenderingTasks.userId],
+      references: [users.id],
+    }),
+    shareLink: one(shareLinks, {
+      fields: [coverRenderingTasks.shareLinkId],
+      references: [shareLinks.id],
+    }),
+  })
+);
+
 // V2 Growth 类型定义
 export type UserSettings = typeof userSettings.$inferSelect;
 export type NewUserSettings = typeof userSettings.$inferInsert;
@@ -704,3 +796,9 @@ export type NewAIPortrait = typeof aiPortraits.$inferInsert;
 
 export type UserQuota = typeof userQuotas.$inferSelect;
 export type NewUserQuota = typeof userQuotas.$inferInsert;
+
+export type DynamicCover = typeof dynamicCovers.$inferSelect;
+export type NewDynamicCover = typeof dynamicCovers.$inferInsert;
+
+export type CoverRenderingTask = typeof coverRenderingTasks.$inferSelect;
+export type NewCoverRenderingTask = typeof coverRenderingTasks.$inferInsert;
