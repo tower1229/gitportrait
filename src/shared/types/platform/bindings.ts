@@ -29,6 +29,79 @@
 // 由 @cloudflare/workers-types 提供，无需显式导入
 
 // =================================================================
+// Browser Rendering 类型定义
+// =================================================================
+
+/**
+ * Browser Rendering 服务接口
+ *
+ * 用于在 Cloudflare Workers 中使用 Browser Rendering 功能。
+ * 参考：https://developers.cloudflare.com/browser-rendering/workers-bindings/
+ */
+export interface Browser {
+  /**
+   * 启动一个新的浏览器实例
+   * @returns Promise<BrowserInstance> 浏览器实例
+   */
+  launch(): Promise<BrowserInstance>;
+}
+
+/**
+ * 浏览器实例接口
+ */
+export interface BrowserInstance {
+  /**
+   * 创建新页面
+   * @returns Promise<Page> 页面实例
+   */
+  newPage(): Promise<Page>;
+
+  /**
+   * 关闭浏览器
+   * @returns Promise<void>
+   */
+  close(): Promise<void>;
+}
+
+/**
+ * 页面实例接口
+ */
+export interface Page {
+  /**
+   * 设置页面内容
+   * @param html HTML 内容
+   * @param options 选项
+   */
+  setContent(html: string, options?: { waitUntil?: 'networkidle0' | 'load' | 'domcontentloaded' }): Promise<void>;
+
+  /**
+   * 导航到 URL
+   * @param url 目标 URL
+   * @param options 选项
+   */
+  goto(url: string, options?: { waitUntil?: 'networkidle0' | 'load' | 'domcontentloaded' }): Promise<void>;
+
+  /**
+   * 设置视口大小
+   * @param viewport 视口配置
+   */
+  setViewport(viewport: { width: number; height: number; deviceScaleFactor?: number }): Promise<void>;
+
+  /**
+   * 截图
+   * @param options 截图选项
+   * @returns Promise<ArrayBuffer> 图片数据
+   */
+  screenshot(options?: { type?: 'png' | 'jpeg'; fullPage?: boolean }): Promise<ArrayBuffer>;
+
+  /**
+   * 关闭页面
+   * @returns Promise<void>
+   */
+  close(): Promise<void>;
+}
+
+// =================================================================
 // Bindings 接口
 // =================================================================
 
@@ -48,6 +121,8 @@ export interface Bindings {
   R2: R2Bucket;
   /** 静态资源服务 */
   ASSETS: Fetcher;
+  /** Browser Rendering 服务 */
+  BROWSER: Browser;
 
   // -------------------- Core Environment Variables --------------------
   /** 应用 URL */
