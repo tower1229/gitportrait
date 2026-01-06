@@ -14,13 +14,13 @@ API 立即返回（不阻塞）
 waitUntil 异步任务启动
     ↓
 [异步流程]
-    ├─ 1. 获取/创建分享链接
+    ├─ 1. 通过 linkToken 获取分享链接
     ├─ 2. 调用 Browser Rendering
     │   ├─ browser.launch()
-    │   ├─ page.goto(shareUrl)
-    │   ├─ waitForSelector()
-    │   └─ page.screenshot()
-    ├─ 3. 上传到 R2
+    │   ├─ page.goto(shareUrl, { waitUntil: "networkidle0" })
+    │   ├─ waitForTimeout(500)  // 额外等待 React 渲染
+    │   └─ page.screenshot({ fullPage: true })
+    ├─ 3. 上传到 R2（覆盖旧图片）
     ├─ 4. 更新动态封面配置
     └─ 5. 更新任务状态（done）
     ↓
@@ -42,10 +42,7 @@ waitUntil 异步任务启动
 3. 请求体包含：
    ```typescript
    {
-     templateType: string;      // 当前模板类型
-     backgroundId?: string;      // 背景 ID（可选）
-     aiAnalysisId?: string;      // AI 分析 ID（ai-portrait 模板）
-     aiPortraitId?: string;      // AI 肖像 ID（ai-portrait 模板）
+     linkToken: string; // 分享链接 token（前端直接从 shareLink.linkToken 获取）
    }
    ```
 
@@ -55,37 +52,17 @@ waitUntil 异步任务启动
 
 **位置**：`src/api/routes/dynamic-cover.ts`
 
-#### 2.1 参数验证
+#### 2.1 验证分享链接存在
 
 ```typescript
-// 验证模板类型
-if (!isValidTemplateType(body.templateType)) {
-  return errorResponse(c, 400, "Invalid template type");
-}
-
-// ai-portrait 模板需要 aiAnalysisId 和 aiPortraitId
-if (body.templateType === "ai-portrait") {
-  if (!body.aiAnalysisId || !body.aiPortraitId) {
-    return errorResponse(
-      c,
-      400,
-      "AI Portrait template requires both aiAnalysisId and aiPortraitId"
-    );
-  }
-}
-```
-
-#### 2.2 验证分享链接存在
-
-```typescript
-// 验证分享链接是否存在（前端应该已经创建）
+// 通过 linkToken 验证分享链接是否存在且属于当前用户
 const shareLink = await db
   .select()
   .from(shareLinks)
   .where(
     and(
-      eq(shareLinks.userId, user.id),
-      eq(shareLinks.templateType, body.templateType),
+      eq(shareLinks.linkToken, body.linkToken), // 使用 linkToken 查询
+      eq(shareLinks.userId, user.id), // 确保属于当前用户
       eq(shareLinks.isActive, true),
       sql`${shareLinks.expiresAt} > ${Date.now()}` // 未过期
     )
@@ -96,7 +73,7 @@ if (!shareLink.length) {
   return errorResponse(
     c,
     400,
-    "Share link not found. Please create a share link first."
+    "Share link not found or invalid. Please create a share link first."
   );
 }
 ```
@@ -121,25 +98,22 @@ if (activeTask.length > 0) {
 }
 ```
 
-#### 2.4 创建渲染任务
+#### 2.2 创建渲染任务
 
 ```typescript
 const taskId = crypto.randomUUID();
 
-// 插入任务记录（状态：pending）
+// 插入任务记录（状态：pending），只存储 share_link_id
 await db.insert(coverRenderingTasks).values({
   id: taskId,
   userId: user.id,
-  templateType: body.templateType,
-  backgroundId: body.backgroundId,
-  aiAnalysisId: body.aiAnalysisId,
-  aiPortraitId: body.aiPortraitId,
+  shareLinkId: shareLink[0].id, // 只存储 share_link_id
   status: "pending",
   createdAt: Date.now(),
 });
 ```
 
-#### 2.4 启动异步渲染任务
+#### 2.3 启动异步渲染任务
 
 ```typescript
 // 创建异步任务函数
@@ -147,11 +121,7 @@ const runRendering = async () => {
   await renderingService.renderCover(
     taskId,
     user.id,
-    {
-      templateType: body.templateType,
-      // 注意：不再传递 backgroundId/aiAnalysisId/aiPortraitId
-      // 这些信息已经存储在分享链接中
-    },
+    shareLink[0].id, // 传递 share_link_id
     c.env
   );
 };
@@ -162,8 +132,8 @@ c.executionCtx.waitUntil(runRendering());
 
 **重要说明**：
 
-- **分享链接已存在**：API 路由在创建任务前已验证分享链接存在
-- **不传递配置参数**：渲染服务只需要 `templateType`，分享链接中已包含所有配置信息
+- **分享链接已存在**：API 路由在创建任务前已验证分享链接存在且属于用户
+- **只存储 share_link_id**：所有配置信息（templateType、backgroundId 等）都存储在分享链接中，通过关联查询获取
 - **职责分离**：前端负责创建分享链接，后端只负责渲染
 
 #### 2.6 立即返回响应
@@ -198,7 +168,7 @@ return c.json({
 async renderCover(
   taskId: string,
   userId: string,
-  options: { templateType: string },
+  shareLinkId: string, // 直接传递 share_link_id
   env: Bindings
 ): Promise<void> {
   const startTime = Date.now();
@@ -212,107 +182,29 @@ async renderCover(
     })
     .where(eq(coverRenderingTasks.id, taskId));
 
-  // 获取分享链接（如果不存在会抛出错误）
-  const shareLink = await getShareLink(userId, options.templateType, db);
+  // 通过 share_link_id 获取分享链接信息
+  const shareLink = await db
+    .select()
+    .from(shareLinks)
+    .where(eq(shareLinks.id, shareLinkId))
+    .limit(1);
 
-  // 构建分享链接 URL
-  const shareUrl = `${env.APP_URL}/shared/${shareLink.linkToken}`;
+  if (!shareLink.length) {
+    throw new Error("Share link not found");
+  }
+
+  // 构建分享链接 URL，添加 hideBanner=true 参数以隐藏底部 CTA 横幅
+  const shareUrl = `${env.APP_URL}/shared/${shareLink[0].linkToken}?hideBanner=true`;
 
   // 后续渲染逻辑...
 }
 ```
 
-#### 3.2 获取分享链接
+**重要原则**：
 
-**重要原则**：browser-rendering 服务专注于渲染，不负责创建分享链接。分享链接的创建逻辑应该放在前端，确保在调用渲染服务前分享链接已存在。
-
-```typescript
-/**
- * 获取分享链接
- *
- * 策略：
- * 1. 查询对应模板的活跃分享链接
- * 2. 如果找到，返回分享链接
- * 3. 如果未找到，抛出错误（不创建新链接）
- */
-async function getShareLink(
-  userId: string,
-  templateType: string,
-  db: DrizzleD1Database
-): Promise<ShareLink> {
-  const now = Date.now();
-
-  // 1. 查询现有分享链接
-  const existingLinks = await db
-    .select()
-    .from(shareLinks)
-    .where(
-      and(
-        eq(shareLinks.userId, userId),
-        eq(shareLinks.templateType, templateType),
-        eq(shareLinks.isActive, true)
-      )
-    );
-
-  // 2. 查找未过期的活跃链接
-  const activeLink = existingLinks.find((link) => link.expiresAt > now);
-
-  if (!activeLink) {
-    // 3. 如果没有找到活跃链接，抛出错误
-    throw new Error(
-      `No active share link found for template type: ${templateType}. Please create a share link first.`
-    );
-  }
-
-  // 4. 返回找到的分享链接
-  return activeLink;
-}
-```
-
-**关键点**：
-
-1. **职责分离**：browser-rendering 服务只负责渲染，不创建分享链接
-2. **前端负责**：分享链接的创建和可用性保证由前端处理
-3. **错误处理**：如果没有找到分享链接，直接抛出错误，让调用方处理
-4. **简化逻辑**：移除创建和更新逻辑，专注于查询
-
-#### 3.3 构建分享链接 URL
-
-```typescript
-// 获取分享链接（如果不存在会抛出错误）
-const shareLink = await getShareLink(userId, options.templateType, db);
-
-// 构建分享链接 URL
-const shareUrl = `${env.APP_URL}/shared/${shareLink.linkToken}`;
-```
-
-**前端职责**：
-
-在调用渲染服务前，前端需要确保分享链接已创建：
-
-```typescript
-// 前端代码示例
-async function setAsDynamicCover() {
-  // 1. 先创建或获取分享链接
-  const shareLink = await generateShareLink(
-    templateType,
-    backgroundId,
-    aiAnalysisId,
-    aiPortraitId
-  );
-
-  // 2. 确保分享链接创建成功后再调用渲染服务
-  if (shareLink.linkToken) {
-    // 3. 调用渲染 API
-    await apiPost("/api/dynamic-cover/set", {
-      templateType,
-      backgroundId,
-      aiAnalysisId,
-      aiPortraitId,
-    });
-  }
-}
-```
+- **职责分离**：browser-rendering 服务专注于渲染，不负责创建分享链接
+- **前端负责**：分享链接的创建和可用性保证由前端处理
+- **通过 ID 查询**：直接使用 `share_link_id` 查询分享链接，无需传递模板类型等参数
 
 **为什么使用分享链接 URL？**
 
@@ -321,8 +213,9 @@ async function setAsDynamicCover() {
 - ✅ **数据自动获取**：分享链接会自动从 API 获取数据
 - ✅ **实现简单**：只需调用 `page.goto(url)` 即可
 - ✅ **维护成本低**：复用现有功能，无需维护 HTML 模板
+- ✅ **隐藏横幅**：通过 `?hideBanner=true` 参数隐藏底部 CTA 横幅，确保截图不包含横幅
 
-#### 3.4 调用 Browser Rendering
+#### 3.2 调用 Browser Rendering
 
 ```typescript
 /**
@@ -353,25 +246,19 @@ async function renderShareLinkToImage(
       deviceScaleFactor: 2, // 高分辨率（2160px 实际宽度）
     });
 
-    // 5. 导航到分享链接
+    // 5. 导航到分享链接，networkidle0 确保页面完全加载
     await page.goto(shareUrl, {
-      waitUntil: "networkidle0", // 等待所有网络请求完成
-      timeout: 30000, // 30 秒超时
+      waitUntil: "networkidle0", // 500ms 内无网络请求即认为加载完成
+      timeout: 25000, // 25 秒超时（为 waitUntil 30s 限制留 5s 冗余）
     });
 
-    // 6. 等待 React 组件渲染完成
-    // 使用精确的选择器，避免等待过长时间
-    await page.waitForSelector(".card-container", {
-      timeout: 10000, // 10 秒超时
-    });
-
-    // 7. 额外等待确保动画和过渡效果完成
+    // 6. 额外等待确保 React 组件渲染和动画完成
     await page.waitForTimeout(500); // 0.5 秒
 
-    // 8. 截图
+    // 7. 截图：使用 fullPage 选项自动截取完整页面内容
     const screenshot = await page.screenshot({
       type: "png",
-      fullPage: true, // 截取完整页面
+      fullPage: true, // 自动截取完整页面，包括需要滚动才能看到的内容
     });
 
     return screenshot;
@@ -400,43 +287,52 @@ async function renderShareLinkToImage(
 
 **关键参数说明**：
 
-| 参数                      | 值             | 说明                                      |
-| ------------------------- | -------------- | ----------------------------------------- |
-| `width`                   | 1080           | 目标图片宽度（px）                        |
-| `height`                  | 1600           | 初始视口高度，`fullPage: true` 会自动调整 |
-| `deviceScaleFactor`       | 2              | 像素密度，实际图片宽度为 2160px           |
-| `waitUntil`               | `networkidle0` | 等待所有网络请求完成                      |
-| `timeout`                 | 30000          | 页面加载超时（30 秒）                     |
-| `waitForSelector timeout` | 10000          | 等待元素出现超时（10 秒）                 |
-| `waitForTimeout`          | 500            | 额外等待时间（0.5 秒）                    |
+| 参数                | 值             | 说明                                       |
+| ------------------- | -------------- | ------------------------------------------ |
+| `width`             | 1080           | 目标图片宽度（px）                         |
+| `height`            | 1600           | 初始视口高度，`fullPage: true` 会自动调整  |
+| `deviceScaleFactor` | 2              | 像素密度，实际图片宽度为 2160px            |
+| `waitUntil`         | `networkidle0` | 500ms 内无网络请求即认为加载完成           |
+| `timeout`           | 25000          | 页面加载超时（25 秒，符合 waitUntil 限制） |
+| `waitForTimeout`    | 500            | 额外等待时间（确保 React 渲染完成）        |
+| `fullPage`          | `true`         | 自动截取完整页面内容                       |
 
-**等待策略**：
+**页面加载检测说明**：
 
-1. **`waitForSelector(".card-container")`**（推荐）
+使用 `networkidle0` 作为页面加载完成的判断条件，而非依赖特定 CSS 选择器：
 
-   - 优点：精确等待，不会等待过长时间
-   - 缺点：需要确保选择器在所有模板中都存在
-   - 适用：所有模板类型
+- `networkidle0` 表示在 500ms 内没有任何网络请求，表明页面资源已完全加载
+- 这是更通用的检测方式，不依赖于特定的 DOM 结构
+- 额外的 500ms 等待确保 React 组件渲染完成
 
-2. **`waitForTimeout(2000)`**（备选）
-   - 优点：简单，不依赖选择器
-   - 缺点：可能等待过长时间或不够
-   - 适用：当 `waitForSelector` 不可用时使用
+**截图完整性保证（基于 Cloudflare Browser Rendering 官方功能）**：
+
+根据 [Cloudflare Browser Rendering 官方文档](https://developers.cloudflare.com/browser-rendering/)，`fullPage: true` 选项提供了完整的页面截图功能：
+
+- **内容不足一屏时**：`fullPage: true` 会自动截取页面的实际内容高度，不会包含多余的空白区域。截图高度等于页面内容的实际高度（`document.body.scrollHeight`）。
+- **内容超出一屏时**：`fullPage: true` 会自动滚动页面并捕获所有内容，确保完整截取包括需要滚动才能看到的部分。
+- **自动适配**：无需手动计算高度或指定 DOM 容器，Browser Rendering 会自动处理页面滚动和内容截取。
+
+**工作原理**：
+
+- `fullPage: true` 会先计算页面的完整高度（`document.body.scrollHeight`）
+- 然后自动滚动页面，截取所有可见和不可见的内容
+- 最后将多个截图拼接成一张完整的图片
 
 **Browser Rendering 调用细节**：
 
 - `browser.launch()`：启动浏览器实例（可能有冷启动延迟，约 1-3 秒）
-- `page.goto()`：导航到分享链接（等待资源加载，约 2-5 秒）
-- `waitForSelector()`：等待 React 组件渲染完成（约 1-2 秒）
+- `page.goto()` + `networkidle0`：导航到分享链接并等待资源加载（约 2-5 秒）
+- `waitForTimeout(500)`：额外等待确保 React 渲染完成（0.5 秒）
 - `page.screenshot()`：生成 PNG 截图（< 1 秒）
 - **总耗时**：约 5-10 秒
-- **超时处理**：如果超过 60 秒，标记任务为 failed
+- **超时设置**：页面加载超时 25 秒，总计不超过 30 秒（符合 waitUntil 限制）
 
-#### 3.5 上传图片到 R2
+#### 3.3 上传图片到 R2
 
 ```typescript
-// 生成图片文件名
-const imageId = `dynamic-covers/${userId}/${taskId}.png`;
+// 使用固定路径，自动覆盖旧图片（无需额外清理策略）
+const imageId = `dynamic-covers/${userId}/cover.png`;
 
 // 上传到 R2
 await env.R2.put(imageId, screenshot, {
@@ -446,29 +342,30 @@ await env.R2.put(imageId, screenshot, {
   },
   customMetadata: {
     userId,
-    taskId,
-    templateType: options.templateType,
     createdAt: new Date().toISOString(),
   },
 });
 
-// 生成公共 URL
-const imageUrl = `${env.R2_PUBLIC_URL}/${imageId}`;
+// 使用版本化 URL 解决缓存问题（前端用户无感知）
+const imageUrl = `${env.R2_PUBLIC_URL}/${imageId}?v=${Date.now()}`;
 ```
 
-#### 3.6 更新动态封面配置
+**R2 存储策略说明**：
+
+- 每个用户只有一个封面图片路径：`dynamic-covers/${userId}/cover.png`
+- 重新渲染时自动覆盖旧图片，无需手动清理
+- 使用时间戳参数（`?v=xxx`）确保浏览器获取最新图片，避免缓存问题
+
+#### 3.4 更新动态封面配置
 
 ```typescript
-// 更新或创建动态封面记录
+// 更新或创建动态封面记录（使用 share_link_id）
 await db
   .insert(dynamicCovers)
   .values({
     userId,
     githubUsername: user.username,
-    templateType: options.templateType,
-    backgroundId: options.backgroundId,
-    aiAnalysisId: options.aiAnalysisId,
-    aiPortraitId: options.aiPortraitId,
+    shareLinkId: shareLinkId, // 只存储 share_link_id
     coverImageUrl: imageUrl,
     isActive: true,
     createdAt: Date.now(),
@@ -477,10 +374,7 @@ await db
   .onConflictDoUpdate({
     target: dynamicCovers.userId,
     set: {
-      templateType: options.templateType,
-      backgroundId: options.backgroundId,
-      aiAnalysisId: options.aiAnalysisId,
-      aiPortraitId: options.aiPortraitId,
+      shareLinkId: shareLinkId, // 更新 share_link_id
       coverImageUrl: imageUrl,
       isActive: true,
       updatedAt: Date.now(),
@@ -488,7 +382,7 @@ await db
   });
 ```
 
-#### 3.7 更新任务状态为 done
+#### 3.5 更新任务状态为 done
 
 ```typescript
 const completedAt = Date.now();
@@ -503,7 +397,7 @@ await db
   .where(eq(coverRenderingTasks.id, taskId));
 ```
 
-#### 3.8 错误处理
+#### 3.6 错误处理
 
 ```typescript
 catch (error) {
@@ -534,29 +428,30 @@ catch (error) {
 
 **位置**：`src/client/hooks/use-dynamic-cover.ts`
 
-```typescript
-// 使用 SWR 轮询任务状态
-const { data: taskStatus } = useSWR(
-  taskId ? `/api/dynamic-cover/tasks/${taskId}` : null,
-  fetcher,
-  {
-    refreshInterval: (data) => {
-      // 如果任务已完成或失败，停止轮询
-      if (data?.status === "done" || data?.status === "failed") {
-        return 0;
-      }
-      // 否则每 2 秒轮询一次
-      return 2000;
-    },
-  }
-);
-```
+**实现方式**：参考 `src/client/hooks/use-ai-analysis.ts` 和 `src/client/hooks/use-ai-portrait.ts` 中的轮询实现模式。
 
 **轮询策略**：
 
-- 初始轮询间隔：2 秒
-- 任务完成后：停止轮询
-- 任务失败后：停止轮询，显示错误信息
+- **轮询间隔**：5 秒（前一个请求结束后间隔 5 秒再发起下一个请求）
+- **轮询条件**：仅在任务状态为 `pending` 或 `rendering` 时轮询
+- **任务完成后**：自动停止轮询
+- **任务失败后**：自动停止轮询，显示错误信息
+- **请求进行中**：不会发起新的请求，等待当前请求完成后再等待 5 秒
+
+**实现要点**：
+
+1. 使用 SWR 的 `refetch` 方法触发数据更新
+2. 禁用 SWR 的自动轮询（`refreshInterval: 0`）
+3. 使用 `useEffect` + `setTimeout` 实现递归轮询
+4. 使用 `ref` 保存最新状态，避免闭包问题
+5. 在请求完成后检查最新状态，决定是否继续轮询
+
+**参考实现**：
+
+- `src/client/hooks/use-ai-analysis.ts`（第 113-150 行）
+- `src/client/hooks/use-ai-portrait.ts`（第 115-152 行）
+
+这两个 hook 使用了相同的轮询模式，可以作为实现参考。
 
 ---
 
@@ -574,7 +469,7 @@ const { data: taskStatus } = useSWR(
 
 - 最多延迟 30 秒（免费版）
 - 如果任务超过 30 秒，可能被中断
-- 需要设置合理的超时时间（建议 60 秒内完成）
+- 需要设置合理的超时时间（页面加载 25 秒，总计不超过 30 秒）
 
 ### 2. 任务状态管理
 
@@ -607,7 +502,7 @@ pending → rendering → done
 
 1. **Browser Rendering 调用失败**：捕获异常，更新任务状态为 failed
 2. **R2 上传失败**：捕获异常，更新任务状态为 failed
-3. **超时处理**：如果超过 60 秒，标记为 failed
+3. **超时处理**：如果超过 30 秒，标记为 failed
 4. **数据库更新失败**：记录日志，但不影响任务执行
 
 ### 5. 超时检测
@@ -615,7 +510,7 @@ pending → rendering → done
 **超时检测机制**：
 
 ```typescript
-const RENDERING_TIMEOUT_MS = 60 * 1000; // 60 秒
+const RENDERING_TIMEOUT_MS = 30 * 1000; // 30 秒（与 waitUntil 限制一致）
 
 // 在状态查询接口中检测超时
 if (
@@ -634,6 +529,12 @@ if (
     .where(eq(coverRenderingTasks.id, taskId));
 }
 ```
+
+**超时设置说明**：
+
+- 页面加载超时：25 秒
+- 额外等待时间：500ms
+- 总超时：不超过 30 秒（符合 waitUntil 限制）
 
 ---
 
@@ -666,17 +567,19 @@ export class BrowserSession extends DurableObject {
 
 ### 2. 分享链接复用
 
-**当前实现**：每次渲染都创建新的分享链接（如果不存在）
+**当前实现**：通过 `share_link_id` 直接查询分享链接
 
-**优化方案**：复用现有分享链接，减少数据库操作
-
-**注意**：browser-rendering 服务不负责创建分享链接。如果分享链接不存在，应该抛出错误，由调用方（前端）处理。
+**优化说明**：browser-rendering 服务不负责创建分享链接。如果分享链接不存在，应该抛出错误，由调用方（前端）处理。
 
 ```typescript
 // browser-rendering 服务中的实现
-const shareLink = await getShareLink(userId, templateType, db);
+const shareLink = await db
+  .select()
+  .from(shareLinks)
+  .where(eq(shareLinks.id, shareLinkId))
+  .limit(1);
 
-// 如果分享链接不存在，getShareLink 会抛出错误
+// 如果分享链接不存在，应该抛出错误
 // 错误应该被捕获并更新任务状态为 failed
 ```
 
@@ -722,10 +625,10 @@ console.error(`[RenderingService] Task ${taskId} failed:`, error);
 
 Browser Rendering 生成图片的完整流程：
 
-1. **用户触发** → 前端调用 API
-2. **API 处理** → 创建任务，获取/创建分享链接，启动异步流程
-3. **异步渲染** → 调用 Browser Rendering → `page.goto(shareUrl)` → 等待渲染完成 → 截图
-4. **存储上传** → 上传到 R2 → 更新数据库
+1. **用户触发** → 前端调用 API（传递 `linkToken`）
+2. **API 处理** → 通过 `linkToken` 获取分享链接，创建任务，启动异步流程
+3. **异步渲染** → 调用 Browser Rendering → `page.goto(shareUrl, { waitUntil: "networkidle0" })` → `waitForTimeout(500)` → 截图
+4. **存储上传** → 上传到 R2（覆盖旧图片）→ 更新数据库
 5. **状态更新** → 任务状态更新为 done
 6. **前端轮询** → 实时获取任务状态
 
@@ -736,5 +639,9 @@ Browser Rendering 生成图片的完整流程：
 - ✅ **任务状态实时追踪**
 - ✅ **并发控制**（防止重复渲染）
 - ✅ **完善的错误处理**
-- ✅ **超时检测机制**
-- ✅ **分享链接智能复用**：减少数据库操作
+- ✅ **超时检测机制**（30 秒，符合 waitUntil 限制）
+- ✅ **架构解耦**：只存储 `share_link_id`，通过关联查询获取配置信息
+- ✅ **页面加载检测**：使用 `networkidle0` 代替特定 CSS 选择器
+- ✅ **截图完整性**：使用 `fullPage: true` 自动处理不同内容长度
+- ✅ **隐藏横幅**：通过 `?hideBanner=true` 参数确保截图不包含 CTA 横幅
+- ✅ **R2 覆盖策略**：固定路径 + 版本化 URL，无需清理旧图片
