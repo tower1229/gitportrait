@@ -240,21 +240,19 @@ export function SharedCard() {
     <>
       <Suspense fallback={<Loading />}>
         {/* Add bottom padding to prevent CTA from overlapping content */}
-        <div className="pb-10">
-          <TemplateComponent
-            username={username}
-            sharedData={data}
-            hideMenu={true}
-            backgroundId={data.backgroundId}
-            templateType={templateType}
-          />
-        </div>
+        <TemplateComponent
+          username={username}
+          sharedData={data}
+          hideMenu={true}
+          backgroundId={data.backgroundId}
+          templateType={templateType}
+        />
       </Suspense>
 
       {/* PRD-04: Floating CTA bar for visitor conversion */}
       {/* Hide banner when hideBanner=true (used for Browser Rendering) */}
       {!hideBanner && (
-        <div className="fixed bottom-0 left-0 right-0 bg-base-100/90 backdrop-blur-sm border-t border-base-200 p-3 z-50">
+        <div className="fixed bottom-0 left-0 right-0 bg-base-100/60 backdrop-blur-sm border-t border-base-200 p-3 z-50">
           <Link to="/" className="flex items-center justify-center gap-3 max-w-lg mx-auto">
             <span className="text-sm text-base-content/70 sm:inline">
               Create your own GitPortrait card

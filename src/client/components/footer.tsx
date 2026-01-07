@@ -3,7 +3,7 @@ import { Github } from "lucide-react";
 import Qrcode from "qrcode";
 import { cn } from "@/lib/utils";
 import { AnimatedGradientText } from "@/components/magicui/animated-gradient-text";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { BlurFade } from "./blur-fade";
 import { useShareLinksStore } from "@/stores";
@@ -15,20 +15,20 @@ export interface FooterProps {
 }
 
 export function Footer({ showQrcode = false, showStyle = 1, templateType = "contribute" }: FooterProps) {
-  const [qrCodeGenerated, setQrCodeGenerated] = useState(false);
-  const [footerStaticLink, setFooterStaticLink] = useState("");
+  const qrCodeGeneratedRef = useRef(false);
 
   // Use Zustand store for share link state - per template
   const getShareLink = useShareLinksStore((state) => state.getShareLink);
   const shareLink = getShareLink(templateType);
 
-  useEffect(() => {
-    // This code runs only on the client side
-    setFooterStaticLink(
-      window.location.pathname.indexOf("/shared/") === 0
-        ? window.location.href
-        : ""
-    );
+  // Derive footer static link from current URL (without query params)
+  const footerStaticLink = useMemo(() => {
+    if (typeof window === "undefined") return "";
+    if (window.location.pathname.indexOf("/shared/") === 0) {
+      // Remove query parameters from URL for QR code
+      return `${window.location.origin}${window.location.pathname}`;
+    }
+    return "";
   }, []);
 
   useEffect(() => {
@@ -47,7 +47,7 @@ export function Footer({ showQrcode = false, showStyle = 1, templateType = "cont
 
   useEffect(() => {
     // Only generate when QR code is needed and Canvas element exists
-    if (showQrcode && !qrCodeGenerated) {
+    if (showQrcode && !qrCodeGeneratedRef.current) {
       const canvasElement = document.getElementById("footer-qr-canvas");
       if (!canvasElement) {
         console.error("No canvas element found");
@@ -56,21 +56,27 @@ export function Footer({ showQrcode = false, showStyle = 1, templateType = "cont
 
       if (shareLink?.shareLink || footerStaticLink) {
         try {
+          // Remove query parameters from URL for QR code
+          const urlToEncode = shareLink?.shareLink || footerStaticLink;
+          const urlWithoutParams = urlToEncode.includes("?")
+            ? urlToEncode.split("?")[0]
+            : urlToEncode;
+
           Qrcode.toCanvas(
             canvasElement,
-            shareLink?.shareLink || footerStaticLink,
+            urlWithoutParams,
             {
               margin: 2,
               width: 100,
             }
           );
-          setQrCodeGenerated(true);
+          qrCodeGeneratedRef.current = true;
         } catch (error) {
           console.error("Failed to generate QR code:", error);
         }
       }
     }
-  }, [showQrcode, shareLink, qrCodeGenerated, footerStaticLink]);
+  }, [showQrcode, shareLink, footerStaticLink]);
 
   if (showQrcode) {
     // showStyle
@@ -103,7 +109,7 @@ export function Footer({ showQrcode = false, showStyle = 1, templateType = "cont
             <AnimatedGradientText className="text-sm font-medium">
               <span
                 className={cn(
-                  `inline animate-gradient bg-gradient-to-r from-primary via-primary-focus to-primary bg-[length:var(--bg-size)_100%] bg-clip-text text-transparent`
+                  `inline animate-gradient bg-linear-to-r from-primary via-primary-focus to-primary bg-[length:var(--bg-size)_100%] bg-clip-text text-transparent`
                 )}
               >
                 GitPortrait
