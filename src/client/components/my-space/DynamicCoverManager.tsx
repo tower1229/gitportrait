@@ -16,15 +16,13 @@ import toast from "react-hot-toast";
 import {
   Image as ImageIcon,
   Copy,
-  Eye,
   X,
   RefreshCw,
   Check,
-  AlertTriangle,
   Loader2,
   ExternalLink,
 } from "lucide-react";
-import { ModuleCard, ModuleSkeleton, ModuleError } from "./ModuleCard";
+import { ModuleSkeleton, ModuleError } from "./ModuleCard";
 import { useDynamicCover } from "../../hooks/use-dynamic-cover";
 import { useAuth } from "../../hooks/use-auth";
 
@@ -38,33 +36,28 @@ function getTaskStatusDisplay(
   switch (status) {
     case "pending":
       return {
-        icon: <Loader2 className="w-3 h-3 animate-spin" />,
         text: t("dynamicCover.task.pending"),
-        className: "text-info",
+        statusClass: "status-info",
       };
     case "rendering":
       return {
-        icon: <Loader2 className="w-3 h-3 animate-spin" />,
         text: t("dynamicCover.task.rendering"),
-        className: "text-info",
+        statusClass: "status-info",
       };
     case "done":
       return {
-        icon: <Check className="w-3 h-3" />,
         text: t("dynamicCover.task.done"),
-        className: "text-success",
+        statusClass: "status-success",
       };
     case "failed":
       return {
-        icon: <AlertTriangle className="w-3 h-3" />,
         text: t("dynamicCover.task.failed"),
-        className: "text-error",
+        statusClass: "status-error",
       };
     default:
       return {
-        icon: <Loader2 className="w-3 h-3" />,
         text: status,
-        className: "text-base-content/50",
+        statusClass: "status-neutral",
       };
   }
 }
@@ -87,7 +80,6 @@ export function DynamicCoverManager() {
 
   const [isRevoking, setIsRevoking] = useState(false);
   const [isRerendering, setIsRerendering] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
 
   const icon = <ImageIcon className="w-5 h-5" />;
@@ -124,12 +116,6 @@ export function DynamicCoverManager() {
     } catch {
       toast.error("Failed to copy URL");
     }
-  };
-
-  // Handle preview
-  const handlePreview = () => {
-    if (!coverImageUrl) return;
-    setShowPreview(true);
   };
 
   // Handle revoke
@@ -171,217 +157,178 @@ export function DynamicCoverManager() {
 
   return (
     <>
-      <ModuleCard title={t("dynamicCover.manage.title")} icon={icon}>
-        {/* Cover Preview Section */}
-        <div className="space-y-4">
-          {/* Preview Image */}
-          <div className="relative w-full aspect-video rounded-lg overflow-hidden bg-base-300">
-            {isActive && coverImageUrl ? (
-              <img
-                src={coverImageUrl}
-                alt="Dynamic Cover"
-                className="w-full h-full object-contain"
-                loading="lazy"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-base-content/30">
-                <ImageIcon className="w-12 h-12" />
+      <div className="card bg-base-200 border-dashed-neutral">
+        <div className="card-body">
+          <h2 className="card-title text-lg gap-2">
+            {icon}
+
+            {t("dynamicCover.manage.title")}
+          </h2>
+          {/* Cover Preview Section */}
+          <div className="space-y-4">
+            {/* Preview Image */}
+            <div className="relative w-full aspect-video rounded-lg overflow-hidden bg-base-300">
+              {isActive && coverImageUrl ? (
+                <img
+                  src={coverImageUrl}
+                  alt="Dynamic Cover"
+                  className="w-full h-full object-contain"
+                  loading="lazy"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-base-content/30">
+                  <ImageIcon className="w-12 h-12" />
+                </div>
+              )}
+            </div>
+
+            {/* URL Input with Actions - Centered */}
+            {isActive && coverUrl && (
+              <div className="flex justify-center items-center gap-2">
+                <span
+                  className={`cursor-pointer status ${isActive ? "status-success" : "status-neutral"}`}
+                  title={t("dynamicCover.manage.status.active")}
+                />
+                <div className="join inline-flex">
+
+                  <input
+                    type="text"
+                    readOnly
+                    value={`${window.location.origin}${coverUrl}`}
+                    className="input input-sm join-item bg-base-200 min-w-[300px]"
+                  />
+                  <button
+                    onClick={handleCopyUrl}
+                    className="btn btn-sm btn-accent join-item rounded-none"
+                    title={t("dynamicCover.manage.copyUrl")}
+                  >
+                    <Copy className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={handleRerender}
+                    className="btn btn-sm btn-primary join-item rounded-none"
+                    disabled={hasActiveTask || isRerendering}
+                    title={t("dynamicCover.manage.rerender")}
+                  >
+                    <RefreshCw
+                      className={`w-4 h-4 ${isRerendering ? "animate-spin" : ""}`}
+                    />
+                  </button>
+                  {confirmRevoke ? (
+                    <>
+                      <button
+                        onClick={handleRevoke}
+                        className="btn btn-sm btn-error join-item rounded-none"
+                        disabled={isRevoking}
+                        title={t("common.confirm")}
+                      >
+                        {isRevoking ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Check className="w-4 h-4" />
+                        )}
+                      </button>
+                      <button
+                        onClick={() => setConfirmRevoke(false)}
+                        className="btn btn-sm btn-ghost join-item rounded-r-lg"
+                        title={t("common.cancel")}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      onClick={() => setConfirmRevoke(true)}
+                      className="btn btn-sm btn-error join-item rounded-r-lg"
+                      title={t("dynamicCover.manage.revoke")}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
 
-          {/* Status */}
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">Status:</span>
-            <span
-              className={`badge ${isActive ? "badge-success" : "badge-ghost"
-                }`}
-            >
-              {isActive
-                ? t("dynamicCover.manage.status.active")
-                : t("dynamicCover.manage.status.notSet")}
-            </span>
-          </div>
+          {/* Task History Section */}
+          <div className="divider my-4" />
 
-          {/* Action Buttons */}
-          {isActive && (
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={handleCopyUrl}
-                className="btn btn-sm btn-primary"
-                disabled={!coverUrl}
-              >
-                <Copy className="w-4 h-4" />
-                {t("dynamicCover.manage.copyUrl")}
-              </button>
-
-              <button
-                onClick={handlePreview}
-                className="btn btn-sm btn-primary"
-                disabled={!coverImageUrl}
-              >
-                <Eye className="w-4 h-4" />
-                {t("dynamicCover.manage.preview")}
-              </button>
-
-              <button
-                onClick={handleRerender}
-                className="btn btn-sm btn-accent"
-                disabled={hasActiveTask || isRerendering}
-              >
-                <RefreshCw
-                  className={`w-4 h-4 ${isRerendering ? "animate-spin" : ""}`}
-                />
-                {t("dynamicCover.manage.rerender")}
-              </button>
-
-              {confirmRevoke ? (
-                <div className="flex gap-2">
-                  <button
-                    onClick={handleRevoke}
-                    className="btn btn-sm btn-error"
-                    disabled={isRevoking}
-                  >
-                    {isRevoking ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Check className="w-4 h-4" />
-                    )}
-                    {t("common.confirm")}
-                  </button>
-                  <button
-                    onClick={() => setConfirmRevoke(false)}
-                    className="btn btn-sm btn-ghost"
-                  >
-                    <X className="w-4 h-4" />
-                    {t("common.cancel")}
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => setConfirmRevoke(true)}
-                  className="btn btn-sm btn-error"
-                >
-                  <X className="w-4 h-4" />
-                  {t("dynamicCover.manage.revoke")}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Task History Section */}
-        <div className="divider my-4" />
-
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">
-              {t("dynamicCover.manage.title")} {t("pvAnalysis.trend")}
-            </h3>
-            <button
-              onClick={refetchTasks}
-              disabled={tasksLoading}
-              className="btn btn-ghost btn-xs"
-            >
-              <RefreshCw
-                className={`w-3 h-3 ${tasksLoading ? "animate-spin" : ""}`}
-              />
-            </button>
-          </div>
-
-          {tasksLoading && tasks.length === 0 ? (
-            <div className="text-center py-4 text-base-content/50 text-sm">
-              {t("common.loading")}
-            </div>
-          ) : tasksError ? (
-            <div className="text-center py-4 text-error text-sm">
-              {tasksError}
-            </div>
-          ) : tasks.length === 0 ? (
-            <div className="text-center py-4 text-base-content/50 text-sm">
-              {t("dynamicCover.manage.status.notSet")}
-            </div>
-          ) : (
-            <div className="space-y-2 max-h-64 overflow-y-auto">
-              {tasks.map((task) => {
-                const statusDisplay = getTaskStatusDisplay(task.status, t);
-                return (
-                  <div
-                    key={task.id}
-                    className="flex items-center justify-between p-2 rounded-lg bg-base-300/50"
-                  >
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <span className={statusDisplay.className}>
-                        {statusDisplay.icon}
-                      </span>
-                      <span
-                        className={`text-xs ${statusDisplay.className} shrink-0`}
-                      >
-                        {statusDisplay.text}
-                      </span>
-                      <span className="text-xs text-base-content/50 shrink-0">
-                        {new Date(task.createdAt).toLocaleDateString("en-US", {
-                          month: "2-digit",
-                          day: "2-digit",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
-                      {task.errorMessage && (
-                        <span className="text-xs text-error truncate">
-                          {task.errorMessage}
-                        </span>
-                      )}
-                    </div>
-                    {task.coverImageUrl && (
-                      <a
-                        href={task.coverImageUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-ghost btn-xs"
-                        title="View image"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </ModuleCard>
-
-      {/* Preview Modal */}
-      {showPreview && coverImageUrl && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-          onClick={() => setShowPreview(false)}
-        >
-          <div
-            className="bg-base-100 rounded-lg p-4 max-w-4xl max-h-[90vh] overflow-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">
-                {t("dynamicCover.manage.preview")}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-medium">
+                {t("dynamicCover.manage.title")} {t("pvAnalysis.trend")}
               </h3>
               <button
-                onClick={() => setShowPreview(false)}
-                className="btn btn-ghost btn-sm"
+                onClick={refetchTasks}
+                disabled={tasksLoading}
+                className="btn btn-ghost btn-xs"
               >
-                <X className="w-4 h-4" />
+                <RefreshCw
+                  className={`w-3 h-3 ${tasksLoading ? "animate-spin" : ""}`}
+                />
               </button>
             </div>
-            <img
-              src={coverImageUrl}
-              alt="Dynamic Cover Preview"
-              className="w-full h-auto rounded-lg"
-            />
+
+            {tasksLoading && tasks.length === 0 ? (
+              <div className="text-center py-4 text-base-content/50 text-sm">
+                {t("common.loading")}
+              </div>
+            ) : tasksError ? (
+              <div className="text-center py-4 text-error text-sm">
+                {tasksError}
+              </div>
+            ) : tasks.length === 0 ? (
+              <div className="text-center py-4 text-base-content/50 text-sm">
+                {t("dynamicCover.manage.status.notSet")}
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {tasks.map((task) => {
+                  const statusDisplay = getTaskStatusDisplay(task.status, t);
+                  return (
+                    <div
+                      key={task.id}
+                      className="flex items-center justify-between p-2"
+                    >
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                        <span className={`status ${statusDisplay.statusClass}`} />
+                        <span className="text-xs shrink-0">
+                          {statusDisplay.text}
+                        </span>
+                        <span className="text-xs text-base-content/50 shrink-0">
+                          {new Date(task.createdAt).toLocaleDateString("en-US", {
+                            month: "2-digit",
+                            day: "2-digit",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                        {task.errorMessage && (
+                          <span className="text-xs text-error truncate">
+                            {task.errorMessage}
+                          </span>
+                        )}
+                      </div>
+                      {task.coverImageUrl && (
+                        <a
+                          href={task.coverImageUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-ghost btn-xs"
+                          title="View image"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
-      )}
+      </div>
     </>
   );
 }
