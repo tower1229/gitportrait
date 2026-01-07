@@ -28,6 +28,8 @@ import type {
   RevokeDynamicCoverResponse,
   RenderingTasksResponse,
   RenderingTaskResponse,
+  RenderingTask,
+  RenderingTaskStatus,
 } from "@/shared/types/api/responses";
 
 const dynamicCover = new Hono<{ Bindings: Bindings }>();
@@ -137,8 +139,46 @@ dynamicCover.post("/set", authMiddleware, async (c) => {
 
     const shareLink = shareLinkResult[0];
 
-    // Check for existing pending/rendering tasks
-    const existingTask = await db
+    // Check for existing pending/rendering tasks and detect timeouts
+    const RENDERING_TIMEOUT_MS = 60 * 1000; // 60 seconds timeout
+    const now = Date.now();
+
+    const existingTasks = await db
+      .select()
+      .from(coverRenderingTasks)
+      .where(
+        and(
+          eq(coverRenderingTasks.userId, user.id),
+          sql`${coverRenderingTasks.status} IN ('pending', 'rendering')`
+        )
+      );
+
+    // Check for timeouts and mark as failed
+    for (const task of existingTasks) {
+      const taskAge = now - task.createdAt;
+      const isPendingTimeout =
+        task.status === "pending" && taskAge > RENDERING_TIMEOUT_MS;
+      const isRenderingTimeout =
+        task.status === "rendering" &&
+        task.startedAt &&
+        now - task.startedAt > RENDERING_TIMEOUT_MS;
+
+      if (isPendingTimeout || isRenderingTimeout) {
+        await db
+          .update(coverRenderingTasks)
+          .set({
+            status: "failed",
+            errorMessage: isPendingTimeout
+              ? "Task timeout: never started rendering"
+              : "Rendering timeout: exceeded 60 seconds",
+            completedAt: now,
+          })
+          .where(eq(coverRenderingTasks.id, task.id));
+      }
+    }
+
+    // Re-check for active tasks after timeout cleanup
+    const activeTasks = await db
       .select()
       .from(coverRenderingTasks)
       .where(
@@ -149,7 +189,7 @@ dynamicCover.post("/set", authMiddleware, async (c) => {
       )
       .limit(1);
 
-    if (existingTask.length > 0) {
+    if (activeTasks.length > 0) {
       return errorResponse(
         c,
         HttpStatus.TOO_MANY_REQUESTS,
@@ -159,26 +199,33 @@ dynamicCover.post("/set", authMiddleware, async (c) => {
 
     // Create rendering task
     const taskId = crypto.randomUUID();
-    const now = Date.now();
+    const taskCreatedAt = Date.now();
 
     await db.insert(coverRenderingTasks).values({
       id: taskId,
       userId: user.id,
       shareLinkId: shareLink.id,
       status: "pending",
-      createdAt: now,
+      createdAt: taskCreatedAt,
     });
 
     // Trigger async rendering (fire and forget)
     // The rendering will update the task status
-    renderCoverAsync(
+    const renderingPromise = renderCoverAsync(
       c.env,
       taskId,
       user.id,
       shareLink.linkToken,
       shareLink.id
-    ).catch((error) => {
-      console.error(`[DynamicCover] Async rendering failed for task ${taskId}:`, error);
+    );
+    if (c.executionCtx?.waitUntil) {
+      c.executionCtx.waitUntil(renderingPromise);
+    }
+    renderingPromise.catch((error) => {
+      console.error(
+        `[DynamicCover] Async rendering failed for task ${taskId}:`,
+        error
+      );
     });
 
     const response: SetDynamicCoverResponse = {
@@ -256,7 +303,16 @@ dynamicCover.get("/status", authMiddleware, async (c) => {
         coverUrl,
         coverImageUrl: cover.coverImageUrl,
         shareLinkId: cover.shareLinkId,
-        shareLink: cover.shareLink,
+        shareLink: cover.shareLink
+          ? {
+              id: cover.shareLink.id,
+              templateType: cover.shareLink.templateType,
+              backgroundId: cover.shareLink.backgroundId ?? undefined,
+              aiAnalysisId: cover.shareLink.aiAnalysisId ?? undefined,
+              aiPortraitId: cover.shareLink.aiPortraitId ?? undefined,
+              linkToken: cover.shareLink.linkToken,
+            }
+          : undefined,
         createdAt: cover.createdAt,
         updatedAt: cover.updatedAt,
       },
@@ -310,10 +366,45 @@ dynamicCover.get("/tasks", authMiddleware, async (c) => {
   try {
     const db = drizzle(c.env.DB);
 
-    const limit = Math.min(
-      parseInt(c.req.query("limit") || "20"),
-      100
-    );
+    // Check for timeout tasks and mark as failed before querying
+    const RENDERING_TIMEOUT_MS = 60 * 1000; // 60 seconds timeout
+    const now = Date.now();
+
+    const timeoutTasks = await db
+      .select()
+      .from(coverRenderingTasks)
+      .where(
+        and(
+          eq(coverRenderingTasks.userId, user.id),
+          sql`${coverRenderingTasks.status} IN ('pending', 'rendering')`
+        )
+      );
+
+    // Check for timeouts and mark as failed
+    for (const task of timeoutTasks) {
+      const taskAge = now - task.createdAt;
+      const isPendingTimeout =
+        task.status === "pending" && taskAge > RENDERING_TIMEOUT_MS;
+      const isRenderingTimeout =
+        task.status === "rendering" &&
+        task.startedAt &&
+        now - task.startedAt > RENDERING_TIMEOUT_MS;
+
+      if (isPendingTimeout || isRenderingTimeout) {
+        await db
+          .update(coverRenderingTasks)
+          .set({
+            status: "failed",
+            errorMessage: isPendingTimeout
+              ? "Task timeout: never started rendering"
+              : "Rendering timeout: exceeded 60 seconds",
+            completedAt: now,
+          })
+          .where(eq(coverRenderingTasks.id, task.id));
+      }
+    }
+
+    const limit = Math.min(parseInt(c.req.query("limit") || "20"), 100);
     const cursor = c.req.query("cursor");
 
     // Build where conditions
@@ -343,10 +434,7 @@ dynamicCover.get("/tasks", authMiddleware, async (c) => {
         },
       })
       .from(coverRenderingTasks)
-      .innerJoin(
-        shareLinks,
-        eq(coverRenderingTasks.shareLinkId, shareLinks.id)
-      )
+      .innerJoin(shareLinks, eq(coverRenderingTasks.shareLinkId, shareLinks.id))
       .where(and(...whereConditions))
       .orderBy(desc(coverRenderingTasks.createdAt))
       .limit(limit + 1); // Fetch one extra to check if there's a next page
@@ -358,10 +446,32 @@ dynamicCover.get("/tasks", authMiddleware, async (c) => {
       ? tasksToReturn[tasksToReturn.length - 1].createdAt.toString()
       : undefined;
 
+    // Map tasks to match RenderingTask type
+    const mappedTasks: RenderingTask[] = tasksToReturn.map((task) => ({
+      id: task.id,
+      status: task.status as RenderingTaskStatus,
+      shareLinkId: task.shareLinkId,
+      coverImageUrl: task.coverImageUrl ?? undefined,
+      errorMessage: task.errorMessage ?? undefined,
+      createdAt: task.createdAt,
+      startedAt: task.startedAt ?? undefined,
+      completedAt: task.completedAt ?? undefined,
+      shareLink: task.shareLink
+        ? {
+            id: task.shareLink.id,
+            templateType: task.shareLink.templateType,
+            backgroundId: task.shareLink.backgroundId ?? undefined,
+            aiAnalysisId: task.shareLink.aiAnalysisId ?? undefined,
+            aiPortraitId: task.shareLink.aiPortraitId ?? undefined,
+            linkToken: task.shareLink.linkToken,
+          }
+        : undefined,
+    }));
+
     const response: RenderingTasksResponse = {
       success: true,
       data: {
-        tasks: tasksToReturn,
+        tasks: mappedTasks,
         nextCursor,
       },
     };
@@ -403,10 +513,7 @@ dynamicCover.get("/tasks/:taskId", authMiddleware, async (c) => {
         },
       })
       .from(coverRenderingTasks)
-      .innerJoin(
-        shareLinks,
-        eq(coverRenderingTasks.shareLinkId, shareLinks.id)
-      )
+      .innerJoin(shareLinks, eq(coverRenderingTasks.shareLinkId, shareLinks.id))
       .where(
         and(
           eq(coverRenderingTasks.id, taskId),
@@ -419,9 +526,31 @@ dynamicCover.get("/tasks/:taskId", authMiddleware, async (c) => {
       return errorResponse(c, HttpStatus.NOT_FOUND, "Task not found");
     }
 
+    const task = taskResult[0];
+    const mappedTask: RenderingTask = {
+      id: task.id,
+      status: task.status as RenderingTaskStatus,
+      shareLinkId: task.shareLinkId,
+      coverImageUrl: task.coverImageUrl ?? undefined,
+      errorMessage: task.errorMessage ?? undefined,
+      createdAt: task.createdAt,
+      startedAt: task.startedAt ?? undefined,
+      completedAt: task.completedAt ?? undefined,
+      shareLink: task.shareLink
+        ? {
+            id: task.shareLink.id,
+            templateType: task.shareLink.templateType,
+            backgroundId: task.shareLink.backgroundId ?? undefined,
+            aiAnalysisId: task.shareLink.aiAnalysisId ?? undefined,
+            aiPortraitId: task.shareLink.aiPortraitId ?? undefined,
+            linkToken: task.shareLink.linkToken,
+          }
+        : undefined,
+    };
+
     const response: RenderingTaskResponse = {
       success: true,
-      data: taskResult[0],
+      data: mappedTask,
     };
 
     return c.json(response);
@@ -454,14 +583,10 @@ async function renderCoverAsync(
       .where(eq(coverRenderingTasks.id, taskId));
 
     // Create rendering service
-    const renderingService = createRenderingService(
-      env.BROWSER,
-      env.R2,
-      {
-        appUrl: env.APP_URL,
-        r2PublicUrl: env.R2_PUBLIC_URL,
-      }
-    );
+    const renderingService = createRenderingService(env.BROWSER, env.R2, {
+      appUrl: env.APP_URL,
+      r2PublicUrl: env.R2_PUBLIC_URL,
+    });
 
     // Render the share link
     const result = await renderingService.renderShareLink(linkToken, userId);
@@ -524,9 +649,11 @@ async function renderCoverAsync(
       })
       .where(eq(coverRenderingTasks.id, taskId));
   } catch (error) {
-    const errorMessage =
-      error instanceof Error ? error.message : String(error);
-    console.error(`[DynamicCover] Rendering error for task ${taskId}:`, errorMessage);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error(
+      `[DynamicCover] Rendering error for task ${taskId}:`,
+      errorMessage
+    );
 
     // Update task as failed
     await db
@@ -541,4 +668,3 @@ async function renderCoverAsync(
 }
 
 export { dynamicCover, gitCard };
-

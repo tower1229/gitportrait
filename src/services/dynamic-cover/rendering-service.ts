@@ -5,7 +5,7 @@
  * of git-card templates for dynamic cover images.
  */
 
-import type { Browser, Page } from "@/shared/types/platform/bindings";
+import puppeteer from "@cloudflare/puppeteer";
 import type { R2BucketLike } from "@/shared/types/platform/bindings";
 
 export interface RenderingServiceConfig {
@@ -23,7 +23,7 @@ export interface RenderingResult {
  * Create rendering service
  */
 export function createRenderingService(
-  browser: Browser,
+  browserBinding: unknown, // Browser binding from env.BROWSER
   r2: R2BucketLike,
   config: RenderingServiceConfig
 ) {
@@ -39,13 +39,32 @@ export function createRenderingService(
       linkToken: string,
       userId: string
     ): Promise<RenderingResult> {
-      let browserInstance: Awaited<ReturnType<Browser["launch"]>> | null =
+      let browserInstance: Awaited<ReturnType<typeof puppeteer.launch>> | null =
         null;
-      let page: Page | null = null;
+      let page: Awaited<
+        ReturnType<
+          NonNullable<Awaited<ReturnType<typeof puppeteer.launch>>>["newPage"]
+        >
+      > | null = null;
 
       try {
-        // Launch browser
-        browserInstance = await browser.launch();
+        // Launch browser using @cloudflare/puppeteer
+        // Check if browser binding exists
+        if (!browserBinding) {
+          throw new Error(
+            "Browser Rendering binding is not available. Make sure you're using --remote flag with wrangler dev."
+          );
+        }
+
+        // Use puppeteer.launch with the browser binding
+        // According to Cloudflare docs: puppeteer.launch(env.BROWSER)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        browserInstance = await puppeteer.launch(browserBinding as any);
+
+        if (!browserInstance) {
+          throw new Error("Failed to launch browser instance");
+        }
+
         page = await browserInstance.newPage();
 
         // Set viewport to 1080px width (as per PRD)
@@ -67,7 +86,8 @@ export function createRenderingService(
         });
 
         // Additional wait to ensure React components and animations complete
-        await page.waitForTimeout(500);
+        // Use setTimeout wrapped in Promise instead of waitForTimeout
+        await new Promise((resolve) => setTimeout(resolve, 500));
 
         // Take screenshot with fullPage option
         // fullPage: true automatically captures complete page content
@@ -125,4 +145,3 @@ export function createRenderingService(
     },
   };
 }
-

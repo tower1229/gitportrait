@@ -57,8 +57,8 @@ export function useDynamicCover(
   } = useSWR<DynamicCoverStatusResponse["data"]>(
     enabled ? "/api/dynamic-cover/status" : null,
     async (url: string) => {
-      const response = await apiGet<DynamicCoverStatusResponse>(url);
-      return response.data;
+      // apiGet already extracts the 'data' field from the response
+      return await apiGet<DynamicCoverStatusResponse["data"]>(url);
     },
     {
       // Disable SWR auto polling, use custom recursive polling
@@ -76,8 +76,8 @@ export function useDynamicCover(
   } = useSWR<RenderingTasksResponse["data"]>(
     enabled ? "/api/dynamic-cover/tasks?limit=20" : null,
     async (url: string) => {
-      const response = await apiGet<RenderingTasksResponse>(url);
-      return response.data;
+      // apiGet already extracts the 'data' field from the response
+      return await apiGet<RenderingTasksResponse["data"]>(url);
     },
     {
       refreshInterval: 0,
