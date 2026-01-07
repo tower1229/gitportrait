@@ -10,7 +10,7 @@
  * - View rendering task history
  */
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import {
@@ -18,7 +18,6 @@ import {
   Copy,
   X,
   RefreshCw,
-  Check,
   Loader2,
   ExternalLink,
 } from "lucide-react";
@@ -80,7 +79,27 @@ export function DynamicCoverManager() {
 
   const [isRevoking, setIsRevoking] = useState(false);
   const [isRerendering, setIsRerendering] = useState(false);
-  const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const [showRevokeModal, setShowRevokeModal] = useState(false);
+  const [showRerenderModal, setShowRerenderModal] = useState(false);
+  const rerenderModalRef = useRef<HTMLDialogElement>(null);
+  const revokeModalRef = useRef<HTMLDialogElement>(null);
+
+  // Control modal visibility
+  useEffect(() => {
+    if (showRerenderModal) {
+      rerenderModalRef.current?.showModal();
+    } else {
+      rerenderModalRef.current?.close();
+    }
+  }, [showRerenderModal]);
+
+  useEffect(() => {
+    if (showRevokeModal) {
+      revokeModalRef.current?.showModal();
+    } else {
+      revokeModalRef.current?.close();
+    }
+  }, [showRevokeModal]);
 
   const icon = <ImageIcon className="w-5 h-5" />;
 
@@ -118,27 +137,23 @@ export function DynamicCoverManager() {
     }
   };
 
-  // Handle revoke
-  const handleRevoke = async () => {
-    if (!confirmRevoke) {
-      setConfirmRevoke(true);
-      return;
-    }
-
+  // Handle revoke confirmation
+  const handleConfirmRevoke = async () => {
     setIsRevoking(true);
+    setShowRevokeModal(false);
     const success = await revoke();
     if (success) {
       toast.success(t("dynamicCover.manage.revoked"));
-      setConfirmRevoke(false);
     } else {
       toast.error(t("dynamicCover.manage.revokeFailed"));
     }
     setIsRevoking(false);
   };
 
-  // Handle re-render
-  const handleRerender = async () => {
+  // Handle re-render confirmation
+  const handleConfirmRerender = async () => {
     setIsRerendering(true);
+    setShowRerenderModal(false);
     const result = await rerender();
     if (result.success) {
       toast.success(t("dynamicCover.manage.rerenderStarted"));
@@ -205,7 +220,7 @@ export function DynamicCoverManager() {
                     <Copy className="w-4 h-4" />
                   </button>
                   <button
-                    onClick={handleRerender}
+                    onClick={() => setShowRerenderModal(true)}
                     className="btn btn-sm btn-primary join-item rounded-none"
                     disabled={hasActiveTask || isRerendering}
                     title={t("dynamicCover.manage.rerender")}
@@ -214,37 +229,18 @@ export function DynamicCoverManager() {
                       className={`w-4 h-4 ${isRerendering ? "animate-spin" : ""}`}
                     />
                   </button>
-                  {confirmRevoke ? (
-                    <>
-                      <button
-                        onClick={handleRevoke}
-                        className="btn btn-sm btn-error join-item rounded-none"
-                        disabled={isRevoking}
-                        title={t("common.confirm")}
-                      >
-                        {isRevoking ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Check className="w-4 h-4" />
-                        )}
-                      </button>
-                      <button
-                        onClick={() => setConfirmRevoke(false)}
-                        className="btn btn-sm btn-ghost join-item rounded-r-lg"
-                        title={t("common.cancel")}
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      onClick={() => setConfirmRevoke(true)}
-                      className="btn btn-sm btn-error join-item rounded-r-lg"
-                      title={t("dynamicCover.manage.revoke")}
-                    >
+                  <button
+                    onClick={() => setShowRevokeModal(true)}
+                    className="btn btn-sm btn-error join-item rounded-r-lg"
+                    disabled={isRevoking}
+                    title={t("dynamicCover.manage.revoke")}
+                  >
+                    {isRevoking ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
                       <X className="w-4 h-4" />
-                    </button>
-                  )}
+                    )}
+                  </button>
                 </div>
               </div>
             )}
@@ -329,6 +325,96 @@ export function DynamicCoverManager() {
           </div>
         </div>
       </div>
+
+      {/* Rerender Confirmation Modal */}
+      <dialog ref={rerenderModalRef} className="modal">
+        <div className="modal-box">
+          <h3 className="font-bold text-lg mb-4">
+            {t("dynamicCover.manage.rerender")}
+          </h3>
+          <p className="py-4">
+            {t("dynamicCover.manage.rerenderConfirm", {
+              defaultValue: "Are you sure you want to re-render the dynamic cover? This action will start a new rendering task.",
+            })}
+          </p>
+          <div className="modal-action">
+            <form method="dialog">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setShowRerenderModal(false)}
+                >
+                  {t("common.cancel")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleConfirmRerender}
+                  disabled={isRerendering}
+                >
+                  {isRerendering ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      {t("common.processing")}
+                    </>
+                  ) : (
+                    t("common.confirm")
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <form method="dialog" className="modal-backdrop">
+          <button onClick={() => setShowRerenderModal(false)}>close</button>
+        </form>
+      </dialog>
+
+      {/* Revoke Confirmation Modal */}
+      <dialog ref={revokeModalRef} className="modal">
+        <div className="modal-box">
+          <h3 className="font-bold text-lg mb-4 text-error">
+            {t("dynamicCover.manage.revoke")}
+          </h3>
+          <p className="py-4">
+            {t("dynamicCover.manage.revokeConfirm", {
+              defaultValue: "Are you sure you want to revoke the dynamic cover? This action cannot be undone.",
+            })}
+          </p>
+          <div className="modal-action">
+            <form method="dialog">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setShowRevokeModal(false)}
+                >
+                  {t("common.cancel")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-error"
+                  onClick={handleConfirmRevoke}
+                  disabled={isRevoking}
+                >
+                  {isRevoking ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      {t("common.processing")}
+                    </>
+                  ) : (
+                    t("common.confirm")
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <form method="dialog" className="modal-backdrop">
+          <button onClick={() => setShowRevokeModal(false)}>close</button>
+        </form>
+      </dialog>
     </>
   );
 }
