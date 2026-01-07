@@ -6,7 +6,7 @@
  *
  * Behaviors tested:
  * - BE-21: Render URL includes hideBanner parameter
- * - BE-22: Viewport set to 1080x1600 with deviceScaleFactor 2
+ * - BE-22: Viewport set to 1024x768 with deviceScaleFactor 2
  * - BE-23: Navigation uses networkidle0 with 25s timeout
  * - BE-24: Wait 500ms after navigation
  * - BE-25: Screenshot uses fullPage and png type
@@ -109,7 +109,7 @@ describe("createRenderingService", () => {
     });
   });
 
-  describe("BE-22: Viewport set to 1080x1600 with deviceScaleFactor 2", () => {
+  describe("BE-22: Viewport set to 1024x768 with deviceScaleFactor 2", () => {
     it("should set viewport with correct dimensions", async () => {
       // Arrange
       const service = createRenderingService(
@@ -123,8 +123,8 @@ describe("createRenderingService", () => {
 
       // Assert
       expect(mockPage.setViewport).toHaveBeenCalledWith({
-        width: 1080,
-        height: 1600,
+        width: 1024,
+        height: 768,
         deviceScaleFactor: 2,
       });
     });

@@ -67,10 +67,10 @@ export function createRenderingService(
 
         page = await browserInstance.newPage();
 
-        // Set viewport to 1080px width (as per PRD)
+        // Set viewport to 1024x768 (landscape orientation)
         await page.setViewport({
-          width: 1080,
-          height: 1600, // Initial height, fullPage will capture actual content
+          width: 1024,
+          height: 768, // Landscape orientation
           deviceScaleFactor: 2, // High DPI for better quality
         });
 
