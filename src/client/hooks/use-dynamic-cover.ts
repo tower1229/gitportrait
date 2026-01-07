@@ -7,13 +7,12 @@
  * - Polling for task status updates
  */
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import useSWR from "swr";
 import { apiGet, apiPost, apiDelete } from "../lib/api-client";
 import type {
   DynamicCoverStatusResponse,
   RenderingTasksResponse,
-  RenderingTaskResponse,
   RenderingTask,
 } from "@/shared/types/api/responses";
 
@@ -35,7 +34,7 @@ export interface UseDynamicCoverReturn {
   refetch: () => void;
   refetchTasks: () => void;
   revoke: () => Promise<boolean>;
-  rerender: () => Promise<boolean>;
+  rerender: () => Promise<{ success: boolean; error?: string }>;
 }
 
 /**
@@ -86,9 +85,10 @@ export function useDynamicCover(
   );
 
   // Check if there are pending/rendering tasks
-  const hasActiveTasks = tasksData?.tasks.some(
-    (task) => task.status === "pending" || task.status === "rendering"
-  ) ?? false;
+  const hasActiveTasks =
+    tasksData?.tasks.some(
+      (task) => task.status === "pending" || task.status === "rendering"
+    ) ?? false;
 
   // Use ref to save latest polling state, avoid closure issues
   const hasActiveTasksRef = useRef(false);
@@ -151,28 +151,40 @@ export function useDynamicCover(
   }, [refetchStatus]);
 
   // Re-render dynamic cover (create new task)
-  const rerender = useCallback(async (): Promise<boolean> => {
+  const rerender = useCallback(async (): Promise<{
+    success: boolean;
+    error?: string;
+  }> => {
     try {
       // Get current status to get shareLinkId
-      const statusResponse = await apiGet<DynamicCoverStatusResponse>(
+      // apiGet already extracts the 'data' field from the response
+      const statusData = await apiGet<DynamicCoverStatusResponse["data"]>(
         "/api/dynamic-cover/status"
       );
 
-      if (!statusResponse.data.isActive || !statusResponse.data.shareLink) {
-        throw new Error("No active dynamic cover to re-render");
+      if (!statusData.isActive || !statusData.shareLink) {
+        return {
+          success: false,
+          error: "No active dynamic cover to re-render",
+        };
       }
 
       // Create new rendering task using share link token
       await apiPost("/api/dynamic-cover/set", {
-        linkToken: statusResponse.data.shareLink.linkToken,
+        linkToken: statusData.shareLink.linkToken,
       });
 
       // Refresh tasks to show new task
       await refetchTasks();
-      return true;
+      return { success: true };
     } catch (error) {
       console.error("[useDynamicCover] Re-render failed:", error);
-      return false;
+      const errorMessage =
+        error instanceof Error ? error.message : "Failed to start re-rendering";
+      return {
+        success: false,
+        error: errorMessage,
+      };
     }
   }, [refetchTasks]);
 
@@ -189,4 +201,3 @@ export function useDynamicCover(
     rerender,
   };
 }
-

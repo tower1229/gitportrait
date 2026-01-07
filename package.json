@@ -48,7 +48,9 @@
         "stripe:sync-plans": "npx tsx scripts/sync-stripe-plans.ts",
         "clear-portrait": "npx tsx scripts/clear-portrait.ts",
         "cleanup:portrait-images": "npx tsx scripts/cleanup-portrait-images.ts",
-        "cleanup:portrait-images:prod": "npx tsx scripts/cleanup-portrait-images.ts --remote"
+        "cleanup:portrait-images:prod": "npx tsx scripts/cleanup-portrait-images.ts --remote",
+        "cursor:sync-rules": "npx tsx scripts/sync-cursor-rules.ts",
+        "postinstall": "yarn cursor:sync-rules"
     },
     "dependencies": {
         "@radix-ui/react-dropdown-menu": "^2.1.16",

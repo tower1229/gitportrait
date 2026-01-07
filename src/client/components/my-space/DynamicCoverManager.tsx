@@ -153,11 +153,13 @@ export function DynamicCoverManager() {
   // Handle re-render
   const handleRerender = async () => {
     setIsRerendering(true);
-    const success = await rerender();
-    if (success) {
+    const result = await rerender();
+    if (result.success) {
       toast.success(t("dynamicCover.manage.rerenderStarted"));
     } else {
-      toast.error(t("dynamicCover.manage.rerenderFailed"));
+      // Show specific error message if available
+      const errorMessage = result.error || t("dynamicCover.manage.rerenderFailed");
+      toast.error(errorMessage);
     }
     setIsRerendering(false);
   };
@@ -192,9 +194,8 @@ export function DynamicCoverManager() {
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">Status:</span>
             <span
-              className={`badge ${
-                isActive ? "badge-success" : "badge-ghost"
-              }`}
+              className={`badge ${isActive ? "badge-success" : "badge-ghost"
+                }`}
             >
               {isActive
                 ? t("dynamicCover.manage.status.active")
@@ -314,11 +315,11 @@ export function DynamicCoverManager() {
                         {statusDisplay.icon}
                       </span>
                       <span
-                        className={`text-xs ${statusDisplay.className} flex-shrink-0`}
+                        className={`text-xs ${statusDisplay.className} shrink-0`}
                       >
                         {statusDisplay.text}
                       </span>
-                      <span className="text-xs text-base-content/50 flex-shrink-0">
+                      <span className="text-xs text-base-content/50 shrink-0">
                         {new Date(task.createdAt).toLocaleDateString("en-US", {
                           month: "2-digit",
                           day: "2-digit",
