@@ -24,6 +24,7 @@ const TEMPLATE_TYPES = [
   "dimension",
   "statistics",
   "ai-portrait",
+  "github-profile",
 ] as const;
 
 type TemplateType = (typeof TEMPLATE_TYPES)[number];
@@ -75,6 +76,12 @@ const ProfileAIPortraitPage = lazy(
   }))
 );
 
+const ProfileGitHubPage = lazy(
+  () => import("../components/cards/ProfileGitHubPage").then((mod) => ({
+    default: mod.ProfileGitHubPage,
+  }))
+);
+
 // Template mapping
 const templates: Record<TemplateType, React.LazyExoticComponent<React.ComponentType<any>>> = {
   contribute: ProfileContributePage,
@@ -85,6 +92,7 @@ const templates: Record<TemplateType, React.LazyExoticComponent<React.ComponentT
   dimension: ProfileDimensionPage,
   statistics: lazy(() => Promise.resolve({ default: ProfileStatisticsPage })),
   "ai-portrait": ProfileAIPortraitPage,
+  "github-profile": ProfileGitHubPage,
 };
 
 function GitCardContent() {

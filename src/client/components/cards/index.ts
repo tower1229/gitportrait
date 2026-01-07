@@ -14,3 +14,4 @@ export { ProfileLinktreePage } from "./ProfileLinktreePage";
 export { ProfileMultiDimensionPage } from "./ProfileMultidimensionPage";
 export { ProfileStatisticsPage } from "./ProfileStatisticsPage";
 export { ProfileAIPortraitPage } from "./ProfileAIPortraitPage";
+export { ProfileGitHubPage } from "./ProfileGitHubPage";

@@ -16,7 +16,8 @@ export type TemplateType =
   | "activity"
   | "dimension"
   | "statistics"
-  | "ai-portrait";
+  | "ai-portrait"
+  | "github-profile";
 
 // 模板配置接口
 export interface TemplateConfig {
@@ -97,6 +98,14 @@ export const TEMPLATES: TemplateConfig[] = [
     image: "/preview/statistics.jpg",
     value: "statistics",
     color: "bg-green-100 text-green-800",
+  },
+  {
+    name: "GitHub Profile",
+    description:
+      "A GitHub-style profile card showcasing your contributions, achievements, and repositories",
+    image: "/preview/github-profile.png",
+    value: "github-profile",
+    color: "bg-gray-100 text-gray-800",
   },
 ];
 

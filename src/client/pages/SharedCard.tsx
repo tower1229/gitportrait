@@ -16,6 +16,7 @@ const TEMPLATE_TYPES = [
   "dimension",
   "statistics",
   "ai-portrait",
+  "github-profile",
 ] as const;
 
 type TemplateType = (typeof TEMPLATE_TYPES)[number];
@@ -81,6 +82,13 @@ const ProfileAIPortraitPage = lazy(
     }))
 );
 
+const ProfileGitHubPage = lazy(
+  () =>
+    import("../components/cards/ProfileGitHubPage").then((mod) => ({
+      default: mod.ProfileGitHubPage,
+    }))
+);
+
 // Template mapping
 const templates: Record<
   TemplateType,
@@ -94,6 +102,7 @@ const templates: Record<
   dimension: ProfileDimensionPage,
   statistics: ProfileStatisticsPage,
   "ai-portrait": ProfileAIPortraitPage,
+  "github-profile": ProfileGitHubPage,
 };
 
 export function SharedCard() {
