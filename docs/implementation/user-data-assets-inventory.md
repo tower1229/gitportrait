@@ -451,7 +451,7 @@ interface AnalysisItem {
 
 **数据介绍**: 统计活跃时间分布，展示具体的活跃时间段和总活跃时长。
 
-**数据来源**: `events.timestamp`
+**数据来源**: `events.timestamp`（通过 `extendedData.timeStats` 中的 `punchCard` 数据聚合）
 
 **示例**:
 
@@ -464,7 +464,24 @@ interface AnalysisItem {
 }
 ```
 
-**其他可能值**: `"morning: 09:00-11:00, evening: 20:00-22:00"`, `"night: 22:00-02:00, active: 4hrs"`, `"inactive"`
+**可能值**:
+
+- `"inactive"` - 无活跃数据（`hours.length === 0` 或所有小时计数为 0）
+- `"peak: {hour}:00-{hour+2}:00, active: {activeHours}hrs"` - 工作时间段（peakHour 在 9-17 之间）或其他时段（18-21 或 3-8）
+  - 示例：`"peak: 14:00-16:00, active: 8hrs"`、`"peak: 20:00-22:00, active: 5hrs"`
+- `"night: {hour}:00-{(hour+4)%24}:00, active: {activeHours}hrs"` - 夜间时段（peakHour >= 22 或 <= 2）
+  - 示例：`"night: 22:00-2:00, active: 4hrs"`、`"night: 1:00-5:00, active: 3hrs"`
+- `"analysis_failed"` - 分析失败（当 `analyzeActiveHours` 函数抛出异常时）
+
+**实现逻辑**（参考 `src/services/ai-analysis/analyzers/algorithm-analyzers.ts:211-240`）:
+
+1. 从 `extendedData.timeStats` 聚合所有仓库的 `punchCard` 数据，统计每小时提交数
+2. 按提交数降序排序，取最高的小时作为 `peakHour`
+3. 计算活跃小时数（提交数 > peakHour 提交数的 30% 的小时数）
+4. 根据 `peakHour` 判断时段：
+   - 9-17：工作时间段，返回 `peak:` 格式
+   - 22-2：夜间时段，返回 `night:` 格式（结束时间使用 `(peakHour + 4) % 24` 计算）
+   - 其他（3-8, 18-21）：返回 `peak:` 格式
 
 ##### 5. weekend_dev（周末开发）
 
