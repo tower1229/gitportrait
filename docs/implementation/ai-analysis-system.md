@@ -1,10 +1,10 @@
 # AI 分析系统设计文档
 
-| 字段    | 值                    |
-| ------- | --------------------- |
-| Version | 2.0                   |
-| Date    | 2025-01-15            |
-| Status  | 拆分后独立模块        |
+| 字段    | 值             |
+| ------- | -------------- |
+| Version | 2.0            |
+| Date    | 2025-01-15     |
+| Status  | 拆分后独立模块 |
 
 > **相关文档：** [Backend Architecture](../architecture/backend.md) | [Database Schema](../architecture/database-schema.md) | [API Reference](../api/api-reference.md#ai-analysis)
 
@@ -17,7 +17,7 @@ AI 分析是 GitPortrait v2 的独立功能模块，通过四阶段 AI 流水线
 ### 1.1 核心特性
 
 - **四阶段流水线**：Analyzer → Insight → Gaze → Writer
-- **12 项结构化分析**：10 项算法分析 + 2 项 LLM 分析
+- **19 项结构化分析**：18 项算法分析 + 1 项 LLM 分析
 - **独立存储**：使用 `ai_analyses` 表独立存储分析结果
 - **独立配额**：独立的分析配额体系（Free 3 次终生，Pro 3+30 次/月）
 - **数据版本追踪**：记录分析使用的数据版本，支持版本提示
@@ -90,15 +90,17 @@ AnalysisService
 **核心服务**：
 
 1. **RepositoryArchitectureService** (`repository-analysis-service.ts`)
+
    - 功能：分析单个或多个仓库的架构信号
    - 输入：`Map<repository, TechStackFileData[]>`
    - 输出：`Map<repository, RuleEngineResult>`
    - 实现：集成文件解析器和规则引擎，支持并行批量分析
 
 2. **AnalysisComputationService** (`analysis-computation-service.ts`)
+
    - 功能：基于仓库架构分析结果计算 `project_type` 和 `tech_stack_list`
    - `getProjectType()`: 运行时计算，不缓存（纯算法，成本低）
-   - `getTechStack()`: 运行时计算 + KV 缓存（7天 TTL）
+   - `getTechStack()`: 运行时计算 + KV 缓存（7 天 TTL）
    - 依赖：`AnalysisCacheService`、`RepositoryArchitectureService`、`DataVersionService`
 
 3. **AnalysisCacheService** (`analysis-cache-service.ts`)
@@ -116,11 +118,19 @@ if (this.computationService && extendedData.techStackFiles.length > 0) {
   const repoFilesMap = new Map<string, TechStackFileData[]>();
 
   // 2. 批量分析仓库架构
-  const repositoryResults = await this.repositoryService.analyzeRepositories(repoFilesMap);
+  const repositoryResults = await this.repositoryService.analyzeRepositories(
+    repoFilesMap
+  );
 
   // 3. 计算 project_type 和 tech_stack_list
-  const projectType = await this.computationService.getProjectType(userId, repositoryResults);
-  const techStack = await this.computationService.getTechStack(userId, repositoryResults);
+  const projectType = await this.computationService.getProjectType(
+    userId,
+    repositoryResults
+  );
+  const techStack = await this.computationService.getTechStack(
+    userId,
+    repositoryResults
+  );
 }
 ```
 
@@ -134,24 +144,25 @@ if (this.computationService && extendedData.techStackFiles.length > 0) {
 
 **表名**：`ai_analyses`
 
-| 字段                | 类型    | 说明                                    |
-| ------------------- | ------- | --------------------------------------- |
-| id                  | TEXT    | 主键                                    |
-| user_id             | TEXT    | 用户ID，外键                            |
-| status              | TEXT    | 分析状态：idle\|generating\|analyzer\|insight\|gaze\|writer\|done\|failed |
-| analyzer_output     | TEXT    | 多维分析结果 (JSON)                     |
-| insight_text        | TEXT    | 洞见分析文本                            |
-| portrait_text       | TEXT    | 凝视画像文本                            |
-| writer_text         | TEXT    | Writer 生成文案                         |
-| final_text          | TEXT    | 最终文案（= writerText）                |
-| pipeline_version    | TEXT    | 流水线版本（analysis_v1）                |
-| processing_time     | INTEGER | 总处理时间（毫秒）                      |
-| analysis_data_version | TEXT | 分析使用的数据版本标签                  |
-| error_message       | TEXT    | 错误信息                                |
-| created_at          | INTEGER | 创建时间戳                              |
-| updated_at          | INTEGER | 更新时间戳                              |
+| 字段                  | 类型    | 说明                                                                      |
+| --------------------- | ------- | ------------------------------------------------------------------------- |
+| id                    | TEXT    | 主键                                                                      |
+| user_id               | TEXT    | 用户 ID，外键                                                             |
+| status                | TEXT    | 分析状态：idle\|generating\|analyzer\|insight\|gaze\|writer\|done\|failed |
+| analyzer_output       | TEXT    | 多维分析结果 (JSON)                                                       |
+| insight_text          | TEXT    | 洞见分析文本                                                              |
+| portrait_text         | TEXT    | 凝视画像文本                                                              |
+| writer_text           | TEXT    | Writer 生成文案                                                           |
+| final_text            | TEXT    | 最终文案（= writerText）                                                  |
+| pipeline_version      | TEXT    | 流水线版本（analysis_v1）                                                 |
+| processing_time       | INTEGER | 总处理时间（毫秒）                                                        |
+| analysis_data_version | TEXT    | 分析使用的数据版本标签                                                    |
+| error_message         | TEXT    | 错误信息                                                                  |
+| created_at            | INTEGER | 创建时间戳                                                                |
+| updated_at            | INTEGER | 更新时间戳                                                                |
 
 **索引**：
+
 - `idx_analyses_user` - `user_id`
 - `idx_analyses_user_status` - `(user_id, status)`
 - `idx_analyses_user_created` - `(user_id, created_at DESC)`
@@ -206,19 +217,23 @@ src/services/ai-analysis/
 ### 3.2 四阶段流水线
 
 **阶段 1: Analyzer (0-25%)**
-- 执行 12 项结构化分析
-- 10 项算法分析 + 2 项 LLM 分析
+
+- 执行 19 项结构化分析
+- 18 项算法分析 + 1 项 LLM 分析
 - 输出：`AnalysisItem[]` (JSON)
 
 **阶段 2: Insight (25-50%)**
-- 基于 12 项分析结果识别模式
+
+- 基于 19 项分析结果识别模式
 - 输出：洞见文本（500-2000 字符）
 
 **阶段 3: Gaze (50-75%)**
+
 - 基于洞见生成深度人物画像
 - 输出：凝视画像文本（500-2000 字符）
 
 **阶段 4: Writer (75-100%)**
+
 - 基于凝视画像生成机灵鬼角色文案
 - 输出：最终文案（100-500 字符）
 
@@ -228,13 +243,13 @@ src/services/ai-analysis/
 
 ### 4.1 端点列表
 
-| 端点                          | 方法 | 说明                   |
-| ----------------------------- | ---- | ---------------------- |
-| `/api/ai/analysis/trigger`   | POST | 触发 AI 分析           |
-| `/api/ai/analysis/status`    | GET  | 获取分析状态（支持轮询） |
-| `/api/ai/analysis/detail`    | GET  | 获取分析详情             |
-| `/api/ai/analysis/history`   | GET  | 获取分析历史             |
-| `/api/ai/analysis/reset`     | POST | 重置分析（调试）         |
+| 端点                       | 方法 | 说明                     |
+| -------------------------- | ---- | ------------------------ |
+| `/api/ai/analysis/trigger` | POST | 触发 AI 分析             |
+| `/api/ai/analysis/status`  | GET  | 获取分析状态（支持轮询） |
+| `/api/ai/analysis/detail`  | GET  | 获取分析详情             |
+| `/api/ai/analysis/history` | GET  | 获取分析历史             |
+| `/api/ai/analysis/reset`   | POST | 重置分析（调试）         |
 
 ### 4.2 请求/响应格式
 
@@ -330,15 +345,18 @@ src/client/components/ai-analysis/
 ### 5.2 UI 设计要求
 
 **Tabs 展示样式（保留现有）：**
+
 - Tab 列表：`AI Analysis`（摘要）、`Multi-Item Analysis`（12 项分析）、`Insight Analysis`（洞见）、`Gaze Analysis`（凝视画像）
 - 每个 Tab 展示对应的分析结果组件
 
 **步骤指示器（4 步骤版本）：**
+
 - 步骤列表：`Analyzer` → `Insight` → `Gaze` → `Writer`
 - 当前步骤高亮显示，已完成步骤显示完成状态，未完成步骤显示待处理状态
 - 显示整体进度百分比（0-100%）
 
 **标题区域布局：**
+
 ```
 [AI 分析结果] [GitHub数据版本标签] [重新生成图标按钮（带Tooltip）]
 ```
@@ -401,6 +419,7 @@ export function useTriggerAnalysis() {
 **服务**：`AnalysisQuotaService` (`src/services/portrait/analysis-quota-service.ts`)
 
 **方法**：
+
 - `checkQuota(userId, isPro)` - 检查配额
 - `consumeQuota(userId, isPro)` - 消耗配额
 - `getQuotaDisplay(userId, isPro)` - 获取配额显示信息
@@ -439,16 +458,16 @@ export function useTriggerAnalysis() {
 
 ### 9.2 状态说明
 
-| 状态       | 说明                           | 前端表现                     |
-| ---------- | ------------------------------ | ---------------------------- |
-| idle       | 无分析记录                     | 显示空状态，提供触发按钮     |
-| generating | 分析进行中（通用状态）         | 显示步骤指示器               |
-| analyzer   | Analyzer 阶段进行中            | 步骤指示器高亮 Analyzer      |
-| insight    | Insight 阶段进行中             | 步骤指示器高亮 Insight        |
-| gaze       | Gaze 阶段进行中                | 步骤指示器高亮 Gaze          |
-| writer     | Writer 阶段进行中              | 步骤指示器高亮 Writer        |
-| done       | 分析完成                       | 显示 Tabs 和完整分析结果     |
-| failed     | 分析失败                       | 显示错误信息和重试按钮       |
+| 状态       | 说明                   | 前端表现                 |
+| ---------- | ---------------------- | ------------------------ |
+| idle       | 无分析记录             | 显示空状态，提供触发按钮 |
+| generating | 分析进行中（通用状态） | 显示步骤指示器           |
+| analyzer   | Analyzer 阶段进行中    | 步骤指示器高亮 Analyzer  |
+| insight    | Insight 阶段进行中     | 步骤指示器高亮 Insight   |
+| gaze       | Gaze 阶段进行中        | 步骤指示器高亮 Gaze      |
+| writer     | Writer 阶段进行中      | 步骤指示器高亮 Writer    |
+| done       | 分析完成               | 显示 Tabs 和完整分析结果 |
+| failed     | 分析失败               | 显示错误信息和重试按钮   |
 
 ---
 
@@ -456,16 +475,16 @@ export function useTriggerAnalysis() {
 
 ### 10.1 错误类型
 
-| 类型              | 说明                 |
-| ----------------- | -------------------- |
-| analyzer_failed   | Analyzer 阶段失败    |
-| insight_failed    | Insight 阶段失败     |
-| gaze_failed       | Gaze 阶段失败        |
-| writer_failed     | Writer 阶段失败      |
-| validation_failed | 验证失败             |
-| timeout           | 超时                 |
-| api_error         | API 错误             |
-| data_incomplete   | 数据不完整           |
+| 类型              | 说明              |
+| ----------------- | ----------------- |
+| analyzer_failed   | Analyzer 阶段失败 |
+| insight_failed    | Insight 阶段失败  |
+| gaze_failed       | Gaze 阶段失败     |
+| writer_failed     | Writer 阶段失败   |
+| validation_failed | 验证失败          |
+| timeout           | 超时              |
+| api_error         | API 错误          |
+| data_incomplete   | 数据不完整        |
 
 ### 10.2 容错策略
 
@@ -482,7 +501,7 @@ export function useTriggerAnalysis() {
 | 指标          | 目标值   |
 | ------------- | -------- |
 | 总处理时间    | 20-60 秒 |
-| LLM 调用次数   | 4 次     |
+| LLM 调用次数  | 4 次     |
 | Analyzer 处理 | 1-3 秒   |
 | Insight 处理  | 5-10 秒  |
 | Gaze 处理     | 5-10 秒  |
@@ -514,9 +533,9 @@ export function useTriggerAnalysis() {
 
 ## 14. 版本历史
 
-| 版本          | 日期       | 变更内容                           |
-| ------------- | ---------- | ---------------------------------- |
-| analysis_v1   | 2025-01-15 | 从 AI Portrait 模块拆分，独立模块  |
+| 版本          | 日期       | 变更内容                                                             |
+| ------------- | ---------- | -------------------------------------------------------------------- |
+| analysis_v1   | 2025-01-15 | 从 AI Portrait 模块拆分，独立模块                                    |
 | analysis_v1.1 | 2025-01-XX | 集成仓库架构分析服务，支持运行时计算 project_type 和 tech_stack_list |
 
 ---
@@ -525,10 +544,9 @@ export function useTriggerAnalysis() {
 
 ### A. 分析项配置（analyzer-map.ts）
 
-完整的 12 项分析配置参见源代码：
+完整的 19 项分析配置参见源代码：
 `src/services/ai-analysis/analyzers/analyzer-map.ts`
 
 ### B. 测试用例
 
 本项目测试用例文档以 `docs/test-cases/` 目录为准。
-
