@@ -364,16 +364,6 @@ export function ShareButton({
                 <div className="space-y-4 relative z-10">
                   <div className="divider text-primary font-medium">Theme</div>
 
-                  <button
-                    onClick={() => setIsThemePanelOpen(true)}
-                    className="btn btn-block btn-neutral text-base-content/80"
-                  >
-                    <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
-                      <Palette size={16} />
-                    </div>
-                    <div className="w-36 text-left">{t("share.changeTheme", "Change Theme")}</div>
-                  </button>
-
                   {/* AI Portrait template specific buttons */}
                   {templateType === "ai-portrait" && (
                     <>
@@ -476,6 +466,16 @@ export function ShareButton({
                       )}
                     </>
                   )}
+
+                  <button
+                    onClick={() => setIsThemePanelOpen(true)}
+                    className="btn btn-block btn-neutral text-base-content/80"
+                  >
+                    <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
+                      <Palette size={16} />
+                    </div>
+                    <div className="w-36 text-left">{t("share.changeTheme", "Change Theme")}</div>
+                  </button>
                 </div>
               </div>
             </div>
