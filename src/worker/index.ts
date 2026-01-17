@@ -99,15 +99,20 @@ export default {
     // 可以配置多个 cron 任务，通过 cron 表达式区分
 
     if (cronPattern === "0 0 * * *" || !cronPattern) {
-      // 默认任务：清理过期的 share links
+      // 默认任务：清理过期的 share links（包含动态封面清理）
       console.log("[Cron] Share link cleanup started");
-      const shareLinkResult = await processExpiredShareLinks(env.DB);
+      const shareLinkResult = await processExpiredShareLinks(
+        env.DB,
+        env.R2  // 传入 R2，启用动态封面清理
+      );
       console.log(
-        `[Cron] Share links cleanup: ${shareLinkResult.deleted} expired links deleted`
+        `[Cron] Share links cleanup: ${shareLinkResult.deleted} expired links deleted, ` +
+        `${shareLinkResult.dynamicCoversDeleted || 0} dynamic covers deleted`
       );
 
-      // 同时清理孤立的 AI 肖像图片（如果 R2 可用）
+      // 同时清理孤立的 AI 肖像图片和动态封面（如果 R2 可用）
       if (env.R2) {
+        // AI 肖像图片清理（现有逻辑）
         console.log("[Cron] Portrait image cleanup started");
         try {
           const portraitResult = await cleanupOrphanedPortraitImages(
@@ -130,6 +135,34 @@ export default {
           );
         } catch (error) {
           console.error("[Cron] Portrait image cleanup failed:", error);
+        }
+
+        // 动态封面清理（清理 isActive=false 的记录）
+        console.log("[Cron] Dynamic cover cleanup started");
+        try {
+          const { cleanupOrphanedDynamicCovers } = await import(
+            "../services/dynamic-cover"
+          );
+          const dynamicCoverResult = await cleanupOrphanedDynamicCovers(
+            env.DB,
+            env.R2,
+            {
+              maxProcessPerRun: 500,
+              batchDeleteSize: 100,
+              deleteDbRecords: false,  // 默认不删除数据库记录
+              verbose: true,
+            }
+          );
+          console.log(
+            `[Cron] Dynamic cover cleanup: ` +
+              `scanned=${dynamicCoverResult.scanned}, ` +
+              `orphaned=${dynamicCoverResult.orphaned}, ` +
+              `deleted=${dynamicCoverResult.deleted}, ` +
+              `failed=${dynamicCoverResult.failed}, ` +
+              `duration=${dynamicCoverResult.duration}ms`
+          );
+        } catch (error) {
+          console.error("[Cron] Dynamic cover cleanup failed:", error);
         }
       }
     } else {

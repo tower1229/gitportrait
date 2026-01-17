@@ -79,8 +79,14 @@ export interface BackgroundService {
 
   /**
    * Cleanup expired images
+   *
+   * Queue cleanup: Removes all expired images from queue (logic unchanged)
+   * R2 cleanup: Only deletes expired images that are not used by active share links
+   *
+   * @param protectedImageIds - Optional list of image IDs that should not be deleted from R2
+   *                            (e.g., images used by active share links)
    */
-  cleanup(): Promise<CleanupResult>;
+  cleanup(protectedImageIds?: string[]): Promise<CleanupResult>;
 
   /**
    * Get queue statistics
@@ -425,7 +431,7 @@ class BackgroundServiceImpl implements BackgroundService {
     return queue.images.length >= this.config.maxSize;
   }
 
-  async cleanup(): Promise<CleanupResult> {
+  async cleanup(protectedImageIds?: string[]): Promise<CleanupResult> {
     const result: CleanupResult = {
       removedFromQueue: 0,
       removedFromR2: 0,
@@ -437,27 +443,36 @@ class BackgroundServiceImpl implements BackgroundService {
       const queue = await this.getQueue();
       const now = Date.now();
 
-      // Separate valid and expired images
+      // 1. 队列清理：移除所有过期图片（逻辑不变）
       const validImages = queue.images.filter((img) => img.expiry > now);
       const expiredImages = queue.images.filter((img) => img.expiry <= now);
 
       if (expiredImages.length > 0) {
-        // Update queue
         queue.images = validImages;
         queue.lastUpdated = now;
         await this.saveQueue(queue);
         result.removedFromQueue = expiredImages.length;
 
-        // Delete from R2 in parallel
-        const deletePromises = expiredImages.map((img) =>
-          this.r2.deleteImage(`images/${img.id}`).catch((err) => {
-            result.errors.push(`Failed to delete ${img.id}: ${err}`);
-            return false;
-          })
-        );
+        // 2. R2 清理：只删除未被使用的过期图片
+        let imagesToDeleteFromR2 = expiredImages;
+        if (protectedImageIds && protectedImageIds.length > 0) {
+          const protectedSet = new Set(protectedImageIds);
+          imagesToDeleteFromR2 = expiredImages.filter(
+            (img) => !protectedSet.has(img.id)
+          );
+        }
 
-        const deleteResults = await Promise.all(deletePromises);
-        result.removedFromR2 = deleteResults.filter(Boolean).length;
+        // 3. 从 R2 删除未被使用的过期图片
+        if (imagesToDeleteFromR2.length > 0) {
+          const deletePromises = imagesToDeleteFromR2.map((img) =>
+            this.r2.deleteImage(`images/${img.id}`).catch((err) => {
+              result.errors.push(`Failed to delete ${img.id}: ${err}`);
+              return false;
+            })
+          );
+          const deleteResults = await Promise.all(deletePromises);
+          result.removedFromR2 = deleteResults.filter(Boolean).length;
+        }
       }
 
       console.log(
