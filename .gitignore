@@ -28,3 +28,10 @@ yarn-error.log*
 
 # Test
 coverage/
+
+# LíngXī
+# Local workspace for temp code clones, generated artifacts, etc.
+.workflow/workspace/
+
+# Session-level context (ephemeral, not a knowledge base)
+.workflow/context/session/
