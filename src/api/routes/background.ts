@@ -19,6 +19,7 @@ import { createBackgroundService } from "@/services/background";
 import { drizzle } from "drizzle-orm/d1";
 import { shareLinks } from "../../services/db/schema";
 import type { ImageCacheQueue } from "@/shared/types";
+import { inArray, and, gt, eq, isNotNull, sql } from "drizzle-orm";
 
 const background = new Hono<{ Bindings: Bindings }>();
 
@@ -148,9 +149,11 @@ background.get("/", optionalAuthMiddleware, async (c) => {
       },
     });
 
-    // Get background (queue is now filled synchronously in getBackground() if not full)
-    // This ensures users always get fresh images when queue has capacity
-    const result = await service.getBackground(backgroundId);
+    // Get background with waitUntil for async queue filling
+    const result = await service.getBackground(
+      backgroundId,
+      c.executionCtx?.waitUntil?.bind(c.executionCtx)
+    );
 
     if (!result.success || !result.imageId) {
       console.warn("[Background] Failed to get image:", result.error);
@@ -352,23 +355,24 @@ background.post("/admin", async (c) => {
       let protectedImageIds: string[] = [];
       if (expiredImageIds.length > 0) {
         const db = drizzle(c.env.DB);
-        const placeholders = expiredImageIds.map(() => "?").join(",");
 
         const activeShareLinks = await db
-          .prepare(
-            `SELECT DISTINCT background_image_id
-             FROM share_links
-             WHERE background_image_id IN (${placeholders})
-               AND expires_at > ?
-               AND is_active = 1
-               AND background_image_id IS NOT NULL`
-          )
-          .bind(...expiredImageIds, now)
-          .all<{ background_image_id: string }>();
+          .selectDistinct({
+            backgroundImageId: shareLinks.backgroundId,
+          })
+          .from(shareLinks)
+          .where(
+            and(
+              inArray(shareLinks.backgroundId, expiredImageIds),
+              gt(shareLinks.expiresAt, now),
+              eq(shareLinks.isActive, true),
+              isNotNull(shareLinks.backgroundId)
+            )
+          );
 
-        protectedImageIds = (activeShareLinks.results ?? [])
-          .map((link) => link.background_image_id)
-          .filter((id): id is string => id !== null);
+        protectedImageIds = activeShareLinks
+          .map((link: { backgroundImageId: string | null }) => link.backgroundImageId)
+          .filter((id: string | null): id is string => id !== null);
       }
 
       // 3. 调用 cleanup，传入保护的图片 ID
