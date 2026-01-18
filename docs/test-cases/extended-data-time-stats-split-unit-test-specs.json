@@ -1,0 +1,340 @@
+[
+  {
+    "id": "BE-001",
+    "behavior": "fetchExtendedGitHubData 方法不再获取时间统计数据",
+    "method": "ExtendedFetchService.fetchExtendedGitHubData",
+    "inputs": {
+      "username": "testuser",
+      "repos": [{"full_name": "testuser/repo1", "pushed_at": "2024-01-01T00:00:00Z"}]
+    },
+    "expectedOutputs": {
+      "timeStats": []
+    },
+    "edgeCases": [],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-002",
+    "behavior": "fetchTimeStatsData 方法从核心数据读取仓库列表",
+    "method": "GitHubExtendedService.fetchTimeStatsData",
+    "inputs": {
+      "userId": "user-123"
+    },
+    "expectedOutputs": {
+      "calls": [
+        "db.select().from(users).where(eq(users.id, userId)).get()",
+        "db.select().from(githubExtendedDatas).where(eq(githubExtendedDatas.userId, userId)).get()",
+        "fetchService.fetchTimeStats(username, repos)"
+      ],
+      "reposFormat": [{"full_name": "string", "pushed_at": "string"}]
+    },
+    "edgeCases": [],
+    "errorConditions": [
+      {
+        "condition": "用户不存在",
+        "expectedError": "User not found"
+      },
+      {
+        "condition": "核心数据不存在",
+        "expectedError": "Core extended data not found"
+      }
+    ]
+  },
+  {
+    "id": "BE-003",
+    "behavior": "fetchTimeStatsData 在核心数据不存在时抛出错误",
+    "method": "GitHubExtendedService.fetchTimeStatsData",
+    "inputs": {
+      "userId": "user-123",
+      "mockDbRecord": null
+    },
+    "expectedOutputs": {
+      "throws": true,
+      "errorMessage": "Core extended data not found"
+    },
+    "edgeCases": [
+      {
+        "case": "recentRepositoriesData 为 null",
+        "mockDbRecord": {"recentRepositoriesData": null}
+      }
+    ],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-004",
+    "behavior": "fetchTimeStatsData 在用户不存在时抛出错误",
+    "method": "GitHubExtendedService.fetchTimeStatsData",
+    "inputs": {
+      "userId": "user-123",
+      "mockUser": null
+    },
+    "expectedOutputs": {
+      "throws": true,
+      "errorMessage": "User not found"
+    },
+    "edgeCases": [],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-005",
+    "behavior": "updateTimeStatsData 只更新 timeStatsData 和 timeStatsCount",
+    "method": "GitHubExtendedService.updateTimeStatsData",
+    "inputs": {
+      "userId": "user-123",
+      "existingRecord": {
+        "fetchedAt": 1000,
+        "expiresAt": 2000
+      },
+      "timeStatsData": [{"repository": "test/repo", "punchCard": []}]
+    },
+    "expectedOutputs": {
+      "updatedFields": ["timeStatsData", "timeStatsCount", "updatedAt", "updateStatus", "errorMessage"],
+      "preservedFields": ["fetchedAt", "expiresAt"]
+    },
+    "edgeCases": [],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-006",
+    "behavior": "updateTimeStatsData 超时处理",
+    "method": "GitHubExtendedService.updateTimeStatsData",
+    "inputs": {
+      "userId": "user-123",
+      "timeoutMs": 1000,
+      "mockFetchDelay": 2000
+    },
+    "expectedOutputs": {
+      "throws": true,
+      "errorMessage": "Time stats update timeout",
+      "updateStatus": "failed"
+    },
+    "edgeCases": [],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-007",
+    "behavior": "saveExtendedData 保留现有的 timeStatsData",
+    "method": "GitHubExtendedService.saveExtendedData (private, via updateExtendedDataInBackground)",
+    "inputs": {
+      "userId": "user-123",
+      "existingTimeStatsData": "[{\"repository\": \"test/repo\"}]",
+      "newExtendedData": {
+        "timeStats": []
+      }
+    },
+    "expectedOutputs": {
+      "timeStatsData": "[{\"repository\": \"test/repo\"}]",
+      "timeStatsCount": 1
+    },
+    "edgeCases": [],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-008",
+    "behavior": "saveExtendedData 在新记录时使用空数组",
+    "method": "GitHubExtendedService.saveExtendedData (private, via updateExtendedDataInBackground)",
+    "inputs": {
+      "userId": "user-123",
+      "existingRecord": null,
+      "newExtendedData": {
+        "timeStats": []
+      }
+    },
+    "expectedOutputs": {
+      "timeStatsData": "[]",
+      "timeStatsCount": 0
+    },
+    "edgeCases": [],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-009",
+    "behavior": "checkExtendedDataStatus 返回 coreDataValid",
+    "method": "GitHubExtendedService.checkExtendedDataStatus",
+    "inputs": {
+      "userId": "user-123",
+      "mockRecord": {
+        "updateStatus": "completed",
+        "recentRepositoriesData": "[{}]",
+        "popularRepositoriesData": "[{}]",
+        "commitsData": "[{}]",
+        "readmeData": "[{}]",
+        "techStackFilesData": "[{}]"
+      }
+    },
+    "expectedOutputs": {
+      "coreDataValid": true
+    },
+    "edgeCases": [
+      {
+        "case": "核心字段缺失",
+        "mockRecord": {
+          "updateStatus": "completed",
+          "recentRepositoriesData": null
+        },
+        "expectedOutputs": {
+          "coreDataValid": false
+        }
+      },
+      {
+        "case": "updateStatus 不是 completed",
+        "mockRecord": {
+          "updateStatus": "failed"
+        },
+        "expectedOutputs": {
+          "coreDataValid": false
+        }
+      }
+    ],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-010",
+    "behavior": "checkExtendedDataStatus 返回 timeStatsValid 和 timeStatsExists",
+    "method": "GitHubExtendedService.checkExtendedDataStatus",
+    "inputs": {
+      "userId": "user-123"
+    },
+    "expectedOutputs": {
+      "fields": ["timeStatsValid", "timeStatsExists"]
+    },
+    "edgeCases": [
+      {
+        "case": "timeStatsData 存在且有效",
+        "mockRecord": {
+          "timeStatsData": "[{\"repository\": \"test/repo\"}]"
+        },
+        "expectedOutputs": {
+          "timeStatsExists": true,
+          "timeStatsValid": true
+        }
+      },
+      {
+        "case": "timeStatsData 存在但无效（空数组）",
+        "mockRecord": {
+          "timeStatsData": "[]"
+        },
+        "expectedOutputs": {
+          "timeStatsExists": true,
+          "timeStatsValid": false
+        }
+      },
+      {
+        "case": "timeStatsData 不存在",
+        "mockRecord": {
+          "timeStatsData": null
+        },
+        "expectedOutputs": {
+          "timeStatsExists": false,
+          "timeStatsValid": false
+        }
+      }
+    ],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-011",
+    "behavior": "checkExtendedDataStatus 向后兼容",
+    "method": "GitHubExtendedService.checkExtendedDataStatus",
+    "inputs": {
+      "userId": "user-123",
+      "mockRecord": {
+        "updateStatus": "completed",
+        "recentRepositoriesData": "[{}]",
+        "popularRepositoriesData": "[{}]",
+        "commitsData": "[{}]",
+        "readmeData": "[{}]",
+        "techStackFilesData": "[{}]",
+        "timeStatsData": null
+      }
+    },
+    "expectedOutputs": {
+      "valid": true,
+      "coreDataValid": true,
+      "validEqualsCoreDataValid": true
+    },
+    "edgeCases": [
+      {
+        "case": "核心数据无效时，valid 和 coreDataValid 都为 false",
+        "mockRecord": {
+          "updateStatus": "failed"
+        },
+        "expectedOutputs": {
+          "valid": false,
+          "coreDataValid": false
+        }
+      }
+    ],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-012",
+    "behavior": "API 端点检查核心数据是否存在",
+    "method": "POST /api/github/extended/time-stats",
+    "inputs": {
+      "user": {"id": "user-123"},
+      "mockStatus": {
+        "coreDataValid": false
+      }
+    },
+    "expectedOutputs": {
+      "statusCode": 400,
+      "responseBody": {
+        "success": false,
+        "error": "核心扩展数据是必需的，请先获取核心扩展数据",
+        "code": "CORE_DATA_REQUIRED"
+      }
+    },
+    "edgeCases": [],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-013",
+    "behavior": "API 端点检查时间统计数据是否已存在",
+    "method": "POST /api/github/extended/time-stats",
+    "inputs": {
+      "user": {"id": "user-123"},
+      "mockStatus": {
+        "coreDataValid": true,
+        "timeStatsExists": true,
+        "timeStatsValid": true
+      }
+    },
+    "expectedOutputs": {
+      "statusCode": 400,
+      "responseBody": {
+        "success": false,
+        "error": "时间统计数据已存在，无需重复获取",
+        "code": "ALREADY_EXISTS"
+      }
+    },
+    "edgeCases": [],
+    "errorConditions": []
+  },
+  {
+    "id": "BE-014",
+    "behavior": "API 端点成功触发时间统计数据获取",
+    "method": "POST /api/github/extended/time-stats",
+    "inputs": {
+      "user": {"id": "user-123"},
+      "mockStatus": {
+        "coreDataValid": true,
+        "timeStatsExists": false
+      }
+    },
+    "expectedOutputs": {
+      "statusCode": 200,
+      "responseBody": {
+        "success": true,
+        "message": "时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态"
+      },
+      "calls": [
+        "extendedService.markAsUpdating(user.id)",
+        "extendedService.updateTimeStatsData(user.id, 28000)"
+      ]
+    },
+    "edgeCases": [],
+    "errorConditions": []
+  }
+]
+

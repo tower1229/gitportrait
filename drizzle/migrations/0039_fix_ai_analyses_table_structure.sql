@@ -1,0 +1,15 @@
+-- Migration: Fix ai_analyses table structure
+-- Created: 2025-12-21
+-- Purpose: Data migration only (columns already exist in 0037)
+--
+-- Note: This migration was created to handle data migration from old structure,
+-- but since 0037_create_ai_analyses_table.sql already includes all required columns
+-- (stage and analysis_data_version), we only need to handle data migration if needed.
+--
+-- If there's existing data with data_version_label that needs to be copied to
+-- analysis_data_version, we can do that here. However, since this is a new table
+-- created in 0037, there should be no existing data to migrate.
+--
+-- This migration is now a no-op, but kept for migration history consistency.
+
+-- No operations needed - all columns already exist in 0037

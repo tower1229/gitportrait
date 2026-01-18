@@ -67,31 +67,63 @@ This document describes how data flows through the GitPortrait system.
 
 ## Extended Data Flow
 
-Extended GitHub data (detailed stats, language analysis) is fetched asynchronously:
+Extended GitHub data is split into two parts to avoid Cloudflare Worker timeout:
+
+### Core Extended Data Flow (Auto-fetched)
+
+Core data (steps 1-4) is automatically fetched when user refreshes basic data:
 
 ```
 ┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
-│   User       │────▶│  Trigger     │────▶│ POST /api/github/    │
-│  Logs In     │     │  Extended    │     │      extended        │
-└──────────────┘     │  Fetch Hook  │     └──────────────────────┘
-                     └──────────────┘              │
+│   User       │────▶│  Refresh     │────▶│ POST /api/github/    │
+│  Refreshes   │     │  Basic Data  │     │      data             │
+│  Basic Data  │     │              │     └──────────────────────┘
+└──────────────┘     └──────────────┘              │
                                                    ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│                      Background Job                              │
+│              Core Extended Data (Background Job)                 │
 │  ┌────────────────┐     ┌────────────────┐     ┌──────────────┐  │
-│  │ Fetch Repos    │────▶│ Analyze Data   │────▶│ Store in D1  │  │
-│  │ Contributions  │     │ Calculate Score│     │ Cache in KV  │  │
-│  │ Languages      │     │                │     │              │  │
+│  │ Fetch Repos    │────▶│ Fetch Commits │────▶│ Store in D1  │  │
+│  │ (Recent/Pop)   │     │ READMEs       │     │ Cache in KV  │  │
+│  │                │     │ Tech Stack    │     │              │  │
+│  └────────────────┘     └────────────────┘     └──────────────┘  │
+│  ⚠️ Time Stats NOT fetched (to avoid timeout)                    │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+### Time Statistics Data Flow (Optional, Manual)
+
+Time statistics (step 5) are fetched separately when user manually triggers:
+
+```
+┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
+│   User        │────▶│  Settings    │────▶│ POST /api/github/    │
+│  Clicks       │     │  Page        │     │ extended/time-stats  │
+│  "Fetch Time  │     │              │     └──────────────────────┘
+│   Stats"      │     │              │              │
+└──────────────┘     └──────────────┘              ▼
+┌──────────────────────────────────────────────────────────────────┐
+│         Time Statistics Fetch (Background Job)                    │
+│  ┌────────────────┐     ┌────────────────┐     ┌──────────────┐  │
+│  │ Read Core Data │────▶│ Fetch Time     │────▶│ Update D1    │  │
+│  │ from DB        │     │ Stats from     │     │ (timeStats   │  │
+│  │ (recentRepos)  │     │ GitHub API     │     │  only)       │  │
 │  └────────────────┘     └────────────────┘     └──────────────┘  │
 └──────────────────────────────────────────────────────────────────┘
                                                    │
                             ┌──────────────────────┘
                             ▼
 ┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
-│   SWR Auto   │◀────│ useExtended  │◀────│ GET /api/github/     │
-│   Refresh    │     │    Data()    │     │  extended/status     │
+│   Polling    │◀────│ useDataValidity│◀────│ GET /api/github/    │
+│   Status     │     │              │     │ data/validity       │
 └──────────────┘     └──────────────┘     └──────────────────────┘
 ```
+
+**Key Design Points:**
+- Core data (steps 1-4) is auto-fetched, takes ~10-15 seconds
+- Time statistics (step 5) is optional, manually triggered, takes ~15-30 seconds
+- Core data update preserves existing `timeStatsData` if present
+- Time statistics update only modifies `timeStatsData` and `timeStatsCount` fields
 
 ## Share Link Flow
 
@@ -232,6 +264,46 @@ Extended GitHub data (detailed stats, language analysis) is fetched asynchronous
 └──────────────────────────────────────────────────────────────────┘
 ```
 
+### Background Preload Flow (Non-blocking)
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│              Background Preload (waitUntil 后台任务)              │
+│                                                                   │
+│  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
+│  │ GET /api/  │────▶│ 从队列随机  │────▶│ 返回 302 重定向    │  │
+│  │ background │     │ 选择图片    │     │ (毫秒级响应)       │  │
+│  └────────────┘     └──────────────┘     └────────────────────┘  │
+│        │                                                          │
+│        │ waitUntil (响应后继续执行)                               │
+│        ▼                                                          │
+│  ┌────────────┐     ┌──────────────┐     ┌────────────────────┐  │
+│  │ preloadIf  │────▶│ 队列状态    │────▶│ 队列已满 ?         │  │
+│  │ Needed()   │     │ 检查        │     │                    │  │
+│  └────────────┘     └──────────────┘     └────────────────────┘  │
+│                                                   │               │
+│                              ┌────────────────────┴───────────┐  │
+│                              ▼                                ▼  │
+│                     ┌──────────────┐                   ┌────────┐│
+│                     │ 填充率<80%? │                   │ 跳过   ││
+│                     └──────┬───────┘                   │ (等待  ││
+│                            │                           │ 过期)  ││
+│               ┌────────────┴────────────┐              └────────┘│
+│               ▼                         ▼                        │
+│        ┌──────────────┐          ┌────────┐                      │
+│        │ 后台获取新  │          │ 跳过   │                      │
+│        │ 图片并入队  │          └────────┘                      │
+│        └──────────────┘                                          │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+**设计优势**:
+
+- 用户请求不等待图片获取，响应时间稳定在毫秒级
+- 每次请求自动触发队列检查，在队列未满时补充新图片
+- 队列满时不移除旧图片，充分利用 12 小时缓存期
+- 图片过期后自然腾出空间，减少对外部 API 的调用
+
 ### Key Implementation Details
 
 1. **backgroundId 来源**: 从 `/api/background` 响应头 `Image-Id` 获取
@@ -241,7 +313,8 @@ Extended GitHub data (detailed stats, language analysis) is fetched asynchronous
    - 当前模板类型未尝试过生成
    - 现有链接不存在或模板类型不匹配
 3. **防重复机制**: `shareLinkAttemptedRef` 确保每个模板只生成一次
-4. **预览 vs 持久化**:
+4. **后台预加载**: 使用 `waitUntil` 在响应后填充队列，不阻塞用户
+5. **预览 vs 持久化**:
    - Change Background: 更新 Store (预览)，不更新分享链接
    - Apply Background: 调用 API 更新分享链接的 backgroundId
 
@@ -295,6 +368,9 @@ useSubscription(); // Subscription status
 
 ## Related Documentation
 
-- [Frontend Architecture](./frontend.md)
-- [Backend Architecture](./backend.md)
-- [State Management](../implementation/state-management.md)
+- [Frontend Architecture](./frontend.md) - React SPA architecture
+- [Backend Architecture](./backend.md) - Backend API architecture
+- [Database Schema](./database-schema.md) - Database structure and relationships
+- [State Management](../implementation/state-management.md) - State management patterns
+- [GitHub Integration](../implementation/github-integration.md) - GitHub API integration
+- [Extended Data Time Stats Split](../implementation/extended-data-time-stats-split.md) - Extended data implementation

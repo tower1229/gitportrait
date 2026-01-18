@@ -2,54 +2,17 @@
 import { useEffect, Suspense, useState, useCallback, useRef, lazy } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
+import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
 import Loading from "../components/loading";
 import { Navbar } from "../components/layout";
 import { ProfileStatisticsPage } from "../components/cards/ProfileStatisticsPage";
-import { useBackgroundStore, useShareLinksStore, generateShareLink } from "@/stores";
-
-// Types
-interface UserData {
-  commits: number;
-  contributedRepos: number;
-  pullRequests: number;
-  reviews: number;
-  issues: number;
-  totalStars: number;
-  totalForks: number;
-  followers: number;
-  following: number;
-  publicRepos: number;
-  languageStats?: {
-    topLanguages?: Array<{ name: string; percentage: number }>;
-    totalLanguages?: number;
-  };
-}
-
-interface MultiDimensionScore {
-  codeArchitect: { score: number; percentage: number };
-  communityBuilder: { score: number; percentage: number };
-  openSourcePioneer: { score: number; percentage: number };
-  innovationExplorer: { score: number; percentage: number };
-  overallScore: number;
-  overallGrade: string;
-}
-
-interface CompleteUserResponse {
-  userData: UserData;
-  multiDimensionScore: MultiDimensionScore;
-  user?: {
-    username: string;
-    displayName?: string;
-    avatarUrl?: string;
-  };
-}
-
-interface GitHubDataResponse {
-  success: boolean;
-  data?: CompleteUserResponse;
-  error?: string;
-}
+import { useBackgroundStore, useShareLinksStore, generateShareLink, loadShareLinks } from "@/stores";
+import type { CompleteUserResponse } from "@/types";
+import { useAIAnalysis } from "@/hooks/use-ai-analysis";
+import { useAIPortrait } from "@/hooks/use-ai-portrait";
+import { useTranslation } from "react-i18next";
+import toast from "react-hot-toast";
 
 // Template types
 const TEMPLATE_TYPES = [
@@ -60,6 +23,8 @@ const TEMPLATE_TYPES = [
   "activity",
   "dimension",
   "statistics",
+  "ai-portrait",
+  "github-profile",
 ] as const;
 
 type TemplateType = (typeof TEMPLATE_TYPES)[number];
@@ -105,6 +70,18 @@ const ProfileDimensionPage = lazy(
   }))
 );
 
+const ProfileAIPortraitPage = lazy(
+  () => import("../components/cards/ProfileAIPortraitPage").then((mod) => ({
+    default: mod.ProfileAIPortraitPage,
+  }))
+);
+
+const ProfileGitHubPage = lazy(
+  () => import("../components/cards/ProfileGitHubPage").then((mod) => ({
+    default: mod.ProfileGitHubPage,
+  }))
+);
+
 // Template mapping
 const templates: Record<TemplateType, React.LazyExoticComponent<React.ComponentType<any>>> = {
   contribute: ProfileContributePage,
@@ -114,6 +91,8 @@ const templates: Record<TemplateType, React.LazyExoticComponent<React.ComponentT
   activity: ProfileActivityPage,
   dimension: ProfileDimensionPage,
   statistics: lazy(() => Promise.resolve({ default: ProfileStatisticsPage })),
+  "ai-portrait": ProfileAIPortraitPage,
+  "github-profile": ProfileGitHubPage,
 };
 
 function GitCardContent() {
@@ -124,18 +103,36 @@ function GitCardContent() {
   const [userData, setUserData] = useState<CompleteUserResponse | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Use Zustand stores for background and share links
-  const backgroundId = useBackgroundStore((state) => state.backgroundId);
-  const shareLink = useShareLinksStore((state) => state.shareLink);
+  // Get template from URL params
+  const template = searchParams.get("template") || "linktree";
+  const templateType = isValidTemplateType(template) ? template : "linktree";
+  const SelectedComponent = templates[templateType];
+
+  // Use Zustand stores for background and share links - per template
+  // Subscribe directly to the specific template's background to trigger re-render on changes
+  const backgroundId = useBackgroundStore((state) => state.backgrounds[templateType] ?? null);
+  const getShareLink = useShareLinksStore((state) => state.getShareLink);
   const shareLinkLoading = useShareLinksStore((state) => state.isLoading);
+  const { t } = useTranslation();
+
+  // Get share link for current template
+  const shareLink = getShareLink(templateType);
 
   // Ref to track if share link generation was attempted for current template
   const shareLinkAttemptedRef = useRef<string | null>(null);
+  // Ref to track if share links loading was attempted
+  const shareLinksLoadAttemptedRef = useRef<boolean>(false);
 
-  // Get template from URL params
-  const template = searchParams.get("template") || "contribute";
-  const templateType = isValidTemplateType(template) ? template : "contribute";
-  const SelectedComponent = templates[templateType];
+  // AI Portrait template: Get AI Analysis and Portrait status
+  const isAIPortraitTemplate = templateType === "ai-portrait";
+  const {
+    status: analysisStatus,
+    isLoading: analysisLoading,
+  } = useAIAnalysis(isAIPortraitTemplate && isAuthenticated);
+  const {
+    status: portraitStatus,
+    isLoading: portraitLoading,
+  } = useAIPortrait(isAIPortraitTemplate && isAuthenticated);
 
   // Callback for download state change
   const handleDownloadStateChange = useCallback((downloading: boolean) => {
@@ -146,13 +143,12 @@ function GitCardContent() {
   const fetchUserData = useCallback(async () => {
     try {
       setIsLoading(true);
-      const res = await fetch("/api/github/data");
-      const result: GitHubDataResponse = await res.json();
-      if (result.success && result.data && result.data.userData) {
-        console.log("result.data", result.data);
-        setUserData(result.data);
+      const result = await apiGet<CompleteUserResponse>("/api/github/data");
+      if (result?.userData) {
+        console.log("result", result);
+        setUserData(result);
       } else {
-        console.error("Error in API response:", result);
+        console.error("Error in API response: no userData");
       }
     } catch (error: unknown) {
       console.error("Error fetching user data:", error);
@@ -187,34 +183,172 @@ function GitCardContent() {
     }
   }, [authLoading, isAuthenticated, user, userData, navigate, fetchUserData]);
 
-  // Auto-generate share link ONCE when authenticated and no link exists for this template
+  // Load share links when authenticated (only once per template)
+  // CRITICAL: This must complete BEFORE allowing share link creation
+  useEffect(() => {
+    if (isAuthenticated && !shareLinkLoading && !shareLinksLoadAttemptedRef.current) {
+      // Try loading share links from API
+      shareLinksLoadAttemptedRef.current = true;
+      loadShareLinks()
+        .then(() => {
+          // After share links loaded, check if we should set backgroundId from share link
+          const currentShareLink = getShareLink(templateType);
+          if (currentShareLink?.backgroundId) {
+            const setBackgroundId = useBackgroundStore.getState().setBackgroundId;
+            const currentBgId = useBackgroundStore.getState().backgrounds[templateType];
+
+            // CRITICAL: Only set backgroundId from share link in specific cases:
+            // 1. Initial load (currentBgId is null)
+            // 2. Refresh request (currentBgId starts with "refresh-")
+            // 3. Already matches (no-op)
+            // DO NOT override if user has already selected a new backgroundId
+            const isInitialLoad = !currentBgId;
+            const isRefreshRequest = currentBgId?.startsWith("refresh-");
+            const matchesShareLink = currentBgId === currentShareLink.backgroundId;
+
+            if (isInitialLoad || isRefreshRequest || matchesShareLink) {
+              if (currentBgId !== currentShareLink.backgroundId) {
+                if (import.meta.env.DEV) {
+                  console.log("🔗 [DEV] Setting backgroundId from share link:", currentShareLink.backgroundId, "replacing:", currentBgId);
+                }
+                setBackgroundId(templateType, currentShareLink.backgroundId);
+              } else {
+                if (import.meta.env.DEV) {
+                  console.log("🔗 [DEV] BackgroundId already matches share link:", currentShareLink.backgroundId);
+                }
+              }
+            } else {
+              // User has selected a new backgroundId, don't override it
+              if (import.meta.env.DEV) {
+                console.log("🔗 [DEV] User has selected new background (", currentBgId, "), not overriding with share link (", currentShareLink.backgroundId, ")");
+              }
+            }
+          } else {
+            if (import.meta.env.DEV) {
+              console.log("🔗 [DEV] Share link exists but has no backgroundId, allowing BingImg to use random background");
+            }
+          }
+        })
+        .catch((error) => {
+          console.error("Failed to load share links:", error);
+          // Reset flag on error so we can retry if needed
+          shareLinksLoadAttemptedRef.current = false;
+          // Continue with fallback logic - allow creating new link
+        });
+    }
+  }, [isAuthenticated, shareLinkLoading, templateType, getShareLink]);
+
+  // Handle share link creation (only when no existing link)
   // Key behaviors:
-  // 1. Wait for backgroundId to be available (set by BingImg after initial fetch)
-  // 2. Only generate ONCE per template (tracked by shareLinkAttemptedRef)
-  // 3. Don't regenerate when backgroundId changes (Change Background)
-  // 4. Background updates are handled separately via "Apply Background" button
+  // 1. Wait for share links to load from API
+  // 2. Only create new link if no existing link AND we have a valid backgroundId
+  // 3. Don't create if existing link already has backgroundId (handled in loadShareLinks effect)
+  // 4. Don't regenerate when backgroundId changes (Change Background)
   useEffect(() => {
     if (import.meta.env.DEV) {
-      console.log("🔗 [DEV] Share link check:", {
+      console.log("🔗 [DEV] Share link creation check:", {
         isAuthenticated,
         backgroundId,
         shareLinkLoading,
         hasShareLink: !!shareLink,
+        shareLinkBackgroundId: shareLink?.backgroundId,
         shareLinkTemplateType: shareLink?.templateType,
         currentTemplateType: templateType,
         attemptedRef: shareLinkAttemptedRef.current,
       });
     }
 
-    // Strategy: Only generate share link ONCE per template
-    // 1. Must be authenticated
-    // 2. Must have a valid backgroundId (wait for BingImg to load initial background)
-    // 3. Not currently loading
-    // 4. Haven't attempted for this template yet
-    // 5. No existing share link for this template
+    // Wait for share links to finish loading
+    if (shareLinkLoading) {
+      return;
+    }
+
+    // Get current template's share link
+    const currentShareLink = getShareLink(templateType);
+
+    // Handle ai-portrait template differently
+    if (templateType === "ai-portrait") {
+      // For ai-portrait template, check if we have valid analysis and portrait IDs
+      if (currentShareLink?.aiAnalysisId && currentShareLink?.aiPortraitId) {
+        // Share link already exists with AI IDs, skip creation
+        if (import.meta.env.DEV) {
+          console.log("🔗 [DEV] Share link exists with AI IDs, skipping creation");
+        }
+        return;
+      }
+
+      // Check if analysis and portrait data are ready
+      const hasAnalysisId = analysisStatus?.analysisId && analysisStatus.status === "done";
+      const hasPortraitId = portraitStatus?.portraitId && portraitStatus.status === "done";
+
+      // Wait for loading to complete
+      if (analysisLoading || portraitLoading || !shareLinksLoadAttemptedRef.current) {
+        return;
+      }
+
+      const needsShareLink = !currentShareLink;
+      const notAttemptedYet = shareLinkAttemptedRef.current !== templateType;
+
+      if (needsShareLink && hasAnalysisId && hasPortraitId && notAttemptedYet) {
+        shareLinkAttemptedRef.current = templateType;
+
+        if (import.meta.env.DEV) {
+          console.log("🔗 [DEV] Generating new share link for ai-portrait template:", {
+            analysisId: analysisStatus.analysisId,
+            portraitId: portraitStatus.portraitId,
+          });
+        }
+
+        generateShareLink(
+          templateType,
+          null,
+          analysisStatus.analysisId!,
+          portraitStatus.portraitId!
+        ).catch((error) => {
+          console.error("Failed to generate share link:", error);
+          shareLinkAttemptedRef.current = null;
+        });
+      } else if (needsShareLink && (!hasAnalysisId || !hasPortraitId)) {
+        // Show error if missing required data
+        if (!hasAnalysisId && !hasPortraitId) {
+          toast.error(t("gitCard.error.missingBoth"));
+        } else if (!hasAnalysisId) {
+          toast.error(t("gitCard.error.missingAnalysis"));
+        } else if (!hasPortraitId) {
+          toast.error(t("gitCard.error.missingPortrait"));
+        }
+      }
+
+      return;
+    }
+
+    // For non-ai-portrait templates, use backgroundId logic
+    // If existing share link already has backgroundId, don't create/update
+    // (backgroundId was already set in loadShareLinks effect)
+    if (currentShareLink?.backgroundId) {
+      if (import.meta.env.DEV) {
+        console.log("🔗 [DEV] Share link exists with backgroundId, skipping creation");
+      }
+      return;
+    }
+
+    // If no share link exists, wait for backgroundId then create new link
+    // CRITICAL: Only create if share links have been loaded (to avoid race condition)
+    // If share links haven't loaded yet, BingImg might have fetched a random background,
+    // but we should wait for share links to load before deciding to create a new link
     const hasValidBackgroundId = backgroundId && !backgroundId.startsWith("refresh-");
-    const needsShareLink = !shareLink || shareLink.templateType !== templateType;
+    const needsShareLink = !currentShareLink;
     const notAttemptedYet = shareLinkAttemptedRef.current !== templateType;
+
+    // CRITICAL CHECK: Only create link AFTER share links have been loaded
+    // This prevents creating link with random backgroundId when share link actually exists
+    // but hasn't loaded yet (race condition)
+    if (!shareLinksLoadAttemptedRef.current) {
+      if (import.meta.env.DEV) {
+        console.log("🔗 [DEV] Waiting for share links to load before creating new link");
+      }
+      return;
+    }
 
     const shouldGenerateLink =
       isAuthenticated &&
@@ -227,20 +361,34 @@ function GitCardContent() {
       shareLinkAttemptedRef.current = templateType; // Mark as attempted BEFORE async call
 
       if (import.meta.env.DEV) {
-        console.log("🔗 [DEV] Generating share link for template:", templateType, "backgroundId:", backgroundId);
+        console.log("🔗 [DEV] Generating new share link for template:", templateType, "backgroundId:", backgroundId);
       }
 
-      generateShareLink(templateType, backgroundId).catch((error) => {
+      generateShareLink(templateType, backgroundId, null, null).catch((error) => {
         console.error("Failed to generate share link:", error);
         // Reset attempt on error so user can retry
         shareLinkAttemptedRef.current = null;
       });
     }
-  }, [isAuthenticated, backgroundId, shareLinkLoading, shareLink, templateType]);
+  }, [
+    isAuthenticated,
+    backgroundId,
+    shareLinkLoading,
+    shareLink,
+    templateType,
+    getShareLink,
+    analysisStatus,
+    portraitStatus,
+    analysisLoading,
+    portraitLoading,
+    t,
+  ]);
 
   // Reset attempt ref when templateType changes
   useEffect(() => {
     shareLinkAttemptedRef.current = null;
+    // Also reset share links load attempt when template changes (to reload for new template)
+    shareLinksLoadAttemptedRef.current = false;
   }, [templateType]);
 
   // Loading state
@@ -259,6 +407,7 @@ function GitCardContent() {
           onDownloadStateChange={handleDownloadStateChange}
           sharedData={userData}
           backgroundId={backgroundId}
+          templateType={templateType}
         />
       </Suspense>
     </div>

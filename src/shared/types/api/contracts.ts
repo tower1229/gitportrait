@@ -70,8 +70,13 @@ export namespace APIContracts {
     export interface RefreshResponse {
       success: true;
       message: string;
+      data: CompleteUserResponse & {
+        dataVersionLabel: string;
+      };
       metadata: {
-        invalidationTime: number;
+        processingTime: number;
+        extendedDataUpdated?: "pending" | "completed" | "failed";
+        extendedDataMessage?: string;
       };
     }
 
@@ -117,6 +122,97 @@ export namespace APIContracts {
           hasTechStackAnalysis: boolean;
           hasAnalysisMetadata: boolean;
         };
+      };
+    }
+  }
+
+  // ==================== 数据完整性检测 API ====================
+
+  /**
+   * 数据完整性检测 API 契约
+   * 端点：GET /api/github/data/validity
+   */
+  export namespace DataValidity {
+    /**
+     * 数据完整性响应
+     */
+    export interface Response {
+      success: true;
+      data: {
+        basicData: {
+          exists: boolean;
+          valid: boolean;
+          updateStatus?: string;
+          issues?: string[];
+        };
+        extendedData: {
+          exists: boolean;
+          valid: boolean;
+          updateStatus?: string;
+          issues?: string[];
+          // 新增字段：时间统计相关状态
+          coreDataValid?: boolean; // 核心数据是否有效
+          timeStatsValid?: boolean; // 时间统计数据是否有效
+          timeStatsExists?: boolean; // 时间统计数据是否存在
+          errorMessage?: string; // 错误信息（如果更新失败）
+        };
+        isComplete: boolean;
+        requiresRetry: boolean;
+      };
+    }
+  }
+
+  // ==================== 数据重试 API ====================
+
+  /**
+   * 数据重试 API 契约
+   * 端点：POST /api/github/data/retry
+   */
+  export namespace DataRetry {
+    /**
+     * 请求体
+     */
+    export interface Request {
+      /** 是否修复基础数据 */
+      fixBasicData?: boolean;
+      /** 是否修复 Extended 数据 */
+      fixExtendedData?: boolean;
+    }
+
+    /**
+     * 成功响应
+     */
+    export interface Response {
+      success: true;
+      message: string;
+      data: {
+        basicDataFixed: boolean;
+        extendedDataFixed: boolean;
+        beforeFix: {
+          basicDataValid: boolean;
+          extendedDataValid: boolean;
+          basicDataIssues?: string[];
+          extendedDataIssues?: string[];
+        };
+        afterFix: {
+          basicDataValid: boolean;
+          extendedDataValid: boolean;
+        };
+      };
+      metadata: {
+        processingTime: number;
+      };
+    }
+
+    /**
+     * 错误响应（数据已完整）
+     */
+    export interface ErrorResponse {
+      success: false;
+      error: string;
+      data: {
+        basicData: { valid: boolean };
+        extendedData: { valid: boolean };
       };
     }
   }
@@ -424,7 +520,6 @@ export namespace APIContracts {
       success: true;
       result: unknown; // 模块特定的输出
       processingTime: number;
-      confidence: number;
       metadata: ResponseMetadata;
     }
 

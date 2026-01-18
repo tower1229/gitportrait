@@ -1,40 +1,10 @@
-import { useParams, Link } from "react-router-dom";
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useParams, Link, useSearchParams } from "react-router-dom";
+import { useEffect, useState, useRef, lazy, Suspense } from "react";
+import { apiGet } from "@/lib/api-client";
 import Loading from "../components/loading";
 
-// Types
-interface SharedCardResponse {
-  userData: {
-    commits: number;
-    contributedRepos: number;
-    pullRequests: number;
-    reviews: number;
-    issues: number;
-    totalStars: number;
-    totalForks: number;
-    followers: number;
-    following: number;
-    publicRepos: number;
-  };
-  multiDimensionScore: {
-    codeArchitect: { score: number; percentage: number };
-    communityBuilder: { score: number; percentage: number };
-    openSourcePioneer: { score: number; percentage: number };
-    innovationExplorer: { score: number; percentage: number };
-    overallScore: number;
-    overallGrade: string;
-  };
-  user?: {
-    username: string;
-    displayName?: string;
-    avatarUrl?: string;
-  };
-  username?: string;
-  templateType: string;
-  backgroundId?: string;
-  expiresAt: number;
-  linkToken: string;
-}
+// Import type from shared types
+import type { SharedCardResponse } from "@/types";
 
 // Template types
 const TEMPLATE_TYPES = [
@@ -45,6 +15,8 @@ const TEMPLATE_TYPES = [
   "activity",
   "dimension",
   "statistics",
+  "ai-portrait",
+  "github-profile",
 ] as const;
 
 type TemplateType = (typeof TEMPLATE_TYPES)[number];
@@ -103,6 +75,20 @@ const ProfileStatisticsPage = lazy(
     }))
 );
 
+const ProfileAIPortraitPage = lazy(
+  () =>
+    import("../components/cards/ProfileAIPortraitPage").then((mod) => ({
+      default: mod.ProfileAIPortraitPage,
+    }))
+);
+
+const ProfileGitHubPage = lazy(
+  () =>
+    import("../components/cards/ProfileGitHubPage").then((mod) => ({
+      default: mod.ProfileGitHubPage,
+    }))
+);
+
 // Template mapping
 const templates: Record<
   TemplateType,
@@ -115,13 +101,35 @@ const templates: Record<
   activity: ProfileActivityPage,
   dimension: ProfileDimensionPage,
   statistics: ProfileStatisticsPage,
+  "ai-portrait": ProfileAIPortraitPage,
+  "github-profile": ProfileGitHubPage,
 };
 
 export function SharedCard() {
   const { token } = useParams<{ token: string }>();
+  const [searchParams] = useSearchParams();
+  const hideBanner = searchParams.get("hideBanner") === "true";
   const [data, setData] = useState<SharedCardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // PRD-01: Prevent duplicate tracking (React StrictMode protection)
+  const hasTracked = useRef(false);
+
+  // PRD-01: PV Tracking - Fire-and-forget after successful data load
+  useEffect(() => {
+    if (data && token && !hasTracked.current) {
+      hasTracked.current = true;
+      // Silent tracking - don't await, don't block rendering
+      fetch("/api/pv/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      }).catch(() => {
+        // Silent failure - tracking errors must not affect UX
+      });
+    }
+  }, [data, token]);
 
   useEffect(() => {
     if (!token) {
@@ -132,14 +140,9 @@ export function SharedCard() {
 
     async function fetchShareData() {
       try {
-        const response = await fetch(`/api/share-links/${token}`);
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.error || "Failed to load shared card");
-        }
-
-        const cardData: SharedCardResponse = await response.json();
+        const cardData = await apiGet<SharedCardResponse>(
+          `/api/share/${token}`
+        );
         console.log("Share link data received:", cardData);
         setData(cardData);
       } catch (err) {
@@ -237,19 +240,35 @@ export function SharedCard() {
   // Get template type and component
   const templateType = isValidTemplateType(data.templateType)
     ? data.templateType
-    : "contribute";
+    : "linktree";
   const TemplateComponent = templates[templateType];
-  const username = data.user?.username || data.username || "Unknown";
+  const username = data.userData?.username || "Unknown";
 
-  // Render the template
+  // Render the template with CTA
   return (
-    <Suspense fallback={<Loading />}>
-      <TemplateComponent
-        username={username}
-        sharedData={data}
-        hideMenu={true}
-        backgroundId={data.backgroundId}
-      />
-    </Suspense>
+    <>
+      <Suspense fallback={<Loading />}>
+        {/* Add bottom padding to prevent CTA from overlapping content */}
+        <TemplateComponent
+          username={username}
+          sharedData={data}
+          hideMenu={true}
+          backgroundId={data.backgroundId}
+          templateType={templateType}
+        />
+      </Suspense>
+
+      {/* PRD-04: Floating CTA bar for visitor conversion */}
+      {/* Hide banner when hideBanner=true (used for Browser Rendering) */}
+      {!hideBanner && (
+        <div className="fixed bottom-0 left-0 right-0 bg-base-100/60 backdrop-blur-sm border-t border-base-200 p-3 z-50">
+          <Link to="/" className="flex items-center justify-center gap-3 max-w-lg mx-auto">
+            <span className="text-sm text-base-content/70 sm:inline">
+              Create your own GitPortrait card
+            </span>
+          </Link>
+        </div>
+      )}
+    </>
   );
 }

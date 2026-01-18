@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { authMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { createSubscriptionService } from "../../services/stripe/subscription";
+import { errorResponse, handleError, HttpStatus } from "../utils/response";
+import { normalizePlanId, toPlanKey } from "../../shared/constants/subscription";
 
 const subscription = new Hono<{ Bindings: Bindings }>();
 
@@ -13,9 +15,12 @@ subscription.get("/plans", async (c) => {
       c.env.STRIPE_SECRET_KEY
     );
 
-    const plans = await subscriptionService.getPlans();
+    let plans = await subscriptionService.getPlans();
 
-    // If no plans in database, return default plans
+    // Filter out plans without stripePriceId (legacy/invalid plans)
+    plans = plans.filter((plan) => plan.stripePriceId != null);
+
+    // If no valid plans in database, return default plans (prices in cents)
     if (!plans.length) {
       return c.json({
         success: true,
@@ -25,41 +30,39 @@ subscription.get("/plans", async (c) => {
             name: "Free",
             description: "Basic access to GitPortrait",
             price: 0,
+            currency: "USD",
             interval: "month",
             features: [
               "Basic GitHub card",
               "Public profile sharing",
-              "Standard templates",
             ],
             isActive: true,
           },
           {
-            id: "pro",
+            id: "pro_month",
             name: "Pro",
             description: "Enhanced features for serious developers",
-            price: 9.99,
+            price: 900, // $9.00 in cents
+            currency: "USD",
             interval: "month",
             features: [
               "All Free features",
-              "AI-powered descriptions",
-              "Custom backgrounds",
-              "Advanced templates",
-              "Priority support",
+              "Manual data refresh (1/day)",
+              "Share link auto-renewal",
             ],
             isActive: true,
           },
           {
-            id: "premium",
-            name: "Premium",
-            description: "Everything for power users",
-            price: 19.99,
-            interval: "month",
+            id: "pro_year",
+            name: "Pro",
+            description: "Enhanced features for serious developers",
+            price: 3600, // $36.00 in cents (yearly)
+            currency: "USD",
+            interval: "year",
             features: [
-              "All Pro features",
-              "Custom branding",
-              "API access",
-              "Extended analytics",
-              "Dedicated support",
+              "All Free features",
+              "Manual data refresh (1/day)",
+              "Share link auto-renewal",
             ],
             isActive: true,
           },
@@ -72,13 +75,7 @@ subscription.get("/plans", async (c) => {
       plans,
     });
   } catch (error) {
-    console.error("Error fetching subscription plans:", error);
-    return c.json(
-      {
-        error: error instanceof Error ? error.message : "Failed to fetch plans",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to fetch plans");
   }
 });
 
@@ -117,20 +114,11 @@ async function getSubscriptionStatus(c: any) {
           userSubscription.status === "active" &&
           userSubscription.currentPeriodEnd > Date.now(),
       },
-      plan: userSubscription.planId,
+      plan: normalizePlanId(userSubscription.planId),
       status: userSubscription.status,
     });
   } catch (error) {
-    console.error("Error fetching user subscription:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to fetch subscription",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to fetch subscription");
   }
 }
 
@@ -149,7 +137,7 @@ subscription.post("/checkout", authMiddleware, async (c) => {
   }>();
 
   if (!body.planId) {
-    return c.json({ error: "Plan ID is required" }, 400);
+    return errorResponse(c, HttpStatus.BAD_REQUEST, "Plan ID is required");
   }
 
   try {
@@ -161,19 +149,24 @@ subscription.post("/checkout", authMiddleware, async (c) => {
     const baseUrl =
       c.env.APP_URL || "https://gitportrait.refined-x.workers.dev";
 
+    const basePlanId = normalizePlanId(body.planId);
+    if (basePlanId === "free") {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "Invalid plan");
+    }
+
+    const interval = body.isYearly ? "year" : "month";
+    const planKey = toPlanKey(basePlanId, interval);
+
     const result = await subscriptionService.createCheckoutSession(
       user.id,
-      body.planId,
+      planKey,
       body.isYearly || false,
       `${baseUrl}/dashboard?subscription=success`,
       `${baseUrl}/dashboard?subscription=canceled`
     );
 
     if (result.error || !result.url) {
-      return c.json(
-        { error: result.error || "Failed to create checkout session" },
-        500
-      );
+      return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, result.error || "Failed to create checkout session");
     }
 
     return c.json({
@@ -181,14 +174,7 @@ subscription.post("/checkout", authMiddleware, async (c) => {
       checkoutUrl: result.url,
     });
   } catch (error) {
-    console.error("Error creating checkout session:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to create checkout",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to create checkout");
   }
 });
 
@@ -205,10 +191,7 @@ subscription.post("/cancel", authMiddleware, async (c) => {
     const result = await subscriptionService.cancelSubscription(user.id);
 
     if (!result.success) {
-      return c.json(
-        { error: result.error || "Failed to cancel subscription" },
-        500
-      );
+      return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, result.error || "Failed to cancel subscription");
     }
 
     return c.json({
@@ -216,16 +199,7 @@ subscription.post("/cancel", authMiddleware, async (c) => {
       message: "Subscription canceled successfully",
     });
   } catch (error) {
-    console.error("Error canceling subscription:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to cancel subscription",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to cancel subscription");
   }
 });
 

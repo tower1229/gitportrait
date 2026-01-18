@@ -388,6 +388,10 @@ export const SankeyChart = React.memo(function SankeyChart({
         bottomMargin,
       } = finalConfig;
 
+      // 计算缩放比例（基于默认宽度 1100px）
+      const scaleFactor = Math.min(width / 1100, 1.2); // 最大放大 1.2 倍
+      const fontSizeScale = Math.max(scaleFactor, 0.6); // 最小缩小到 0.6 倍
+
       svg.attr("width", width).attr("height", height);
 
       // 创建节点颜色映射
@@ -992,7 +996,7 @@ export const SankeyChart = React.memo(function SankeyChart({
                 .attr("y", lineY)
                 .attr("text-anchor", textAnchor)
                 .attr("dominant-baseline", "middle")
-                .attr("font-size", isScoreLine ? "11px" : "12px") // 得分使用稍小字体
+                .attr("font-size", `${Math.round((isScoreLine ? 11 : 12) * fontSizeScale)}px`) // 得分使用稍小字体
                 .attr("font-weight", isScoreLine ? "bold" : "normal") // 得分加粗
                 .attr("fill", "#fff")
                 .text(line);
@@ -1050,7 +1054,7 @@ export const SankeyChart = React.memo(function SankeyChart({
                   .attr("y", lineY)
                   .attr("text-anchor", textAnchor)
                   .attr("dominant-baseline", "middle")
-                  .attr("font-size", "12px")
+                  .attr("font-size", `${Math.round(12 * fontSizeScale)}px`)
                   .attr("font-weight", "normal")
                   .attr("fill", "#fff")
                   .text(line);
@@ -1063,7 +1067,7 @@ export const SankeyChart = React.memo(function SankeyChart({
                 .attr("y", y)
                 .attr("text-anchor", textAnchor)
                 .attr("dominant-baseline", "middle")
-                .attr("font-size", "13px")
+                .attr("font-size", `${Math.round(13 * fontSizeScale)}px`)
                 .attr("font-weight", "normal")
                 .attr("fill", "#fff")
                 .text(displayText);

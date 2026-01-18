@@ -1,14 +1,17 @@
-
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "./use-auth";
 import useSWR from "swr";
+import { apiGet, apiPost } from "@/lib/api-client";
 import type { GitHubExtendedData } from "@/types";
 
 // 常量定义
 const EXPIRY_DURATION = 24 * 60 * 60 * 1000; // 24小时后过期
 const STATUS_CHECK_DELAY = 2000; // 2秒后重新检查状态
 
-const fetcher = (url: string) => fetch(url).then((res) => res.json());
+// API response type for extended data
+interface ExtendedDataResponse {
+  data: GitHubExtendedData | null;
+}
 
 export interface ExtendedDataStatus {
   exists: boolean;
@@ -64,14 +67,16 @@ export function useExtendedData(): UseExtendedDataReturn {
   const [isUpdating, setIsUpdating] = useState(false);
 
   // 使用 SWR 获取扩展数据内容
+  // 注意：apiGet 会自动解包 API 响应中的 data 字段，
+  // 所以这里直接返回 GitHubExtendedData 类型
   const {
-    data,
+    data: extendedData,
     error: swrError,
     isLoading: swrLoading,
     mutate,
-  } = useSWR(
+  } = useSWR<GitHubExtendedData | null>(
     isAuthenticated && user?.id ? "/api/github/extended" : null,
-    fetcher,
+    (url: string) => apiGet<GitHubExtendedData>(url),
     {
       revalidateOnFocus: false,
       refreshInterval: 0,
@@ -108,9 +113,9 @@ export function useExtendedData(): UseExtendedDataReturn {
 
   // 当 SWR 数据变化时，更新状态
   useEffect(() => {
-    const newStatus = extractStatusFromData(data?.data || null);
+    const newStatus = extractStatusFromData(extendedData || null);
     setStatus(newStatus);
-  }, [data, extractStatusFromData]);
+  }, [extendedData, extractStatusFromData]);
 
   // 检查扩展数据状态
   const checkStatus = useCallback(async () => {
@@ -155,39 +160,21 @@ export function useExtendedData(): UseExtendedDataReturn {
         prev ? { ...prev, updateStatus: "updating" } : null
       );
 
-      const response = await fetch("/api/github/extended", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
+      await apiPost<ExtendedDataPostResponse>("/api/github/extended");
 
-      const rawData = await response.json();
+      console.log(`✅ [useExtendedData] Update triggered successfully`);
 
-      if (!isExtendedDataPostResponse(rawData)) {
-        throw new Error("Invalid response format");
-      }
-
-      if (rawData.success) {
-        console.log(`✅ [useExtendedData] Update triggered successfully`);
-
-        try {
-          await mutate();
-          setTimeout(() => {
-            checkStatus();
-          }, STATUS_CHECK_DELAY);
-        } catch (mutateError) {
-          console.error("Failed to refresh data after update:", mutateError);
-          setStatus((prev) =>
-            prev ? { ...prev, updateStatus: "failed" } : null
-          );
-          throw new Error("Update completed but failed to refresh data");
-        }
-      } else {
+      try {
+        await mutate();
+        setTimeout(() => {
+          checkStatus();
+        }, STATUS_CHECK_DELAY);
+      } catch (mutateError) {
+        console.error("Failed to refresh data after update:", mutateError);
         setStatus((prev) =>
           prev ? { ...prev, updateStatus: "failed" } : null
         );
-        throw new Error(rawData.error || "Failed to trigger update");
+        throw new Error("Update completed but failed to refresh data");
       }
     } catch (err) {
       console.error("Failed to trigger extended data update:", err);
@@ -206,7 +193,7 @@ export function useExtendedData(): UseExtendedDataReturn {
     error: error || swrError?.message || null,
     triggerUpdate,
     checkStatus,
-    data: data?.data || null,
+    data: extendedData || null,
     refresh: mutate,
     isAuthenticated: isAuthenticated && !!user?.id,
     isUpdating,
@@ -230,29 +217,11 @@ export function useAutoTriggerExtendedData() {
       setHasTriggered(true);
       setIsTriggering(true);
 
-      fetch("/api/github/extended", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      })
-        .then((response) => {
-          if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
-          }
-          return response.json();
-        })
-        .then((rawData) => {
-          if (rawData.success) {
-            console.log(
-              `✅ [AutoTrigger] Extended data fetch triggered successfully`
-            );
-          } else {
-            console.warn(
-              `⚠️ [AutoTrigger] Extended data fetch failed:`,
-              rawData.error
-            );
-          }
+      apiPost<ExtendedDataPostResponse>("/api/github/extended")
+        .then(() => {
+          console.log(
+            `✅ [AutoTrigger] Extended data fetch triggered successfully`
+          );
         })
         .catch((error) => {
           console.error(

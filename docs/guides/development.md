@@ -115,20 +115,18 @@ src/
 
 ### Local Development (`.dev.vars`)
 
+**Required variables:**
+
 ```bash
-# Required
 APP_URL=http://localhost:3000
 BETTER_AUTH_SECRET=your-secret-key
 GITHUB_ID=your-github-oauth-id
 GITHUB_SECRET=your-github-oauth-secret
 GITHUB_TOKENS=ghp_your_token
-
-# Optional (for full features)
-STRIPE_SECRET_KEY=sk_test_...
-STRIPE_WEBHOOK_SECRET=whsec_...
-DOUBAO_API_KEY=...
-OPENROUTER_API_KEY=...
+R2_PUBLIC_URL=https://pub-xxx.r2.dev
 ```
+
+**For complete environment variable documentation including all optional variables (Stripe, AI services, image providers, etc.), see [Environment Variables Guide](./environment-variables.md).**
 
 ### Client-Side Environment
 
@@ -329,3 +327,53 @@ wrangler d1 execute gitportrait --local --command "SELECT * FROM users LIMIT 10"
 4. **Use PascalCase for components** - `ExampleCard.tsx`, not `example-card.tsx`
 5. **Import from `@/` aliases** - Don't use relative paths like `../../`
 6. **Add types** - Don't use `any`, define proper interfaces
+7. **Never use `process.env`** - Use `c.env` for API routes, `import.meta.env` for client (enforced by ESLint)
+8. **Use i18n for user-facing text** - Import `useTranslation` from `react-i18next` for translatable strings
+
+## Internationalization (i18n)
+
+The project uses `i18next` for internationalization:
+
+```typescript
+import { useTranslation } from "react-i18next";
+
+function MyComponent() {
+  const { t } = useTranslation();
+  return <button>{t("cta.getStarted")}</button>;
+}
+```
+
+Translations are in:
+- `src/client/locales/en.json` - English (default)
+- `src/client/locales/zh.json` - Chinese
+
+## API Error Handling
+
+Use the standardized error response utilities for consistent API responses:
+
+```typescript
+import { errorResponse, handleError, HttpStatus } from "../utils/response";
+
+// Simple error response
+return errorResponse(c, HttpStatus.NOT_FOUND, "User not found");
+
+// Handle unknown errors in catch blocks
+catch (error) {
+  return handleError(c, error, "Failed to process request");
+}
+```
+
+Available status codes: `OK`, `CREATED`, `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `GONE`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`
+
+## Linting
+
+Run ESLint to check for issues:
+
+```bash
+yarn lint
+```
+
+Key rules enforced:
+- **No `process.env`** - Will error if used outside legacy AI code
+- **No unused variables** - Prefix with `_` if intentionally unused
+- **No `any` types** - Use proper TypeScript types

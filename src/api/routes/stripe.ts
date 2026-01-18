@@ -4,6 +4,7 @@ import { createSubscriptionService } from "../../services/stripe/subscription";
 import { createStripeClient } from "../../services/stripe/client";
 import { createAuth } from "../../auth";
 import Stripe from "stripe";
+import { errorResponse, handleError, HttpStatus } from "../utils/response";
 
 const stripe = new Hono<{ Bindings: Bindings }>();
 
@@ -15,13 +16,13 @@ async function createCheckoutHandler(c: any) {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
 
     if (!session?.user?.id) {
-      return c.json({ error: "Unauthorized" }, 401);
+      return errorResponse(c, HttpStatus.UNAUTHORIZED, "Unauthorized");
     }
 
     const { priceId, successUrl, cancelUrl, interval } = await c.req.json();
 
     if (!priceId) {
-      return c.json({ error: "Price ID is required" }, 400);
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "Price ID is required");
     }
 
     const stripeClient = createStripeClient(c.env.STRIPE_SECRET_KEY);
@@ -30,10 +31,14 @@ async function createCheckoutHandler(c: any) {
     try {
       const price = await stripeClient.prices.retrieve(priceId);
       if (!price.active) {
-        return c.json({ error: "Selected plan is not available" }, 400);
+        return errorResponse(
+          c,
+          HttpStatus.BAD_REQUEST,
+          "Selected plan is not available"
+        );
       }
     } catch {
-      return c.json({ error: "Invalid price ID" }, 400);
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "Invalid price ID");
     }
 
     // Check for existing active subscription
@@ -42,9 +47,15 @@ async function createCheckoutHandler(c: any) {
       c.env.STRIPE_SECRET_KEY
     );
 
-    const existingPlan = await subscriptionService.getUserPlan(session.user.id);
-    if (existingPlan && existingPlan.planId !== "free") {
-      return c.json({ error: "You already have an active subscription" }, 400);
+    const existingSubscription = await subscriptionService.getUserSubscription(
+      session.user.id
+    );
+    if (existingSubscription && existingSubscription.planId !== "free") {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "You already have an active subscription"
+      );
     }
 
     // Create checkout session
@@ -81,7 +92,11 @@ async function createCheckoutHandler(c: any) {
     );
 
     if (!checkoutSession.url) {
-      return c.json({ error: "Failed to create checkout session" }, 500);
+      return errorResponse(
+        c,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+        "Failed to create checkout session"
+      );
     }
 
     return c.json({
@@ -89,14 +104,7 @@ async function createCheckoutHandler(c: any) {
       sessionId: checkoutSession.id,
     });
   } catch (error) {
-    console.error("Error creating checkout session:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to create checkout",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to create checkout");
   }
 }
 
@@ -114,7 +122,7 @@ stripe.post("/create-portal-session", async (c) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
 
     if (!session?.user?.id) {
-      return c.json({ error: "Unauthorized" }, 401);
+      return errorResponse(c, HttpStatus.UNAUTHORIZED, "Unauthorized");
     }
 
     const { returnUrl } = await c.req.json();
@@ -127,30 +135,36 @@ stripe.post("/create-portal-session", async (c) => {
       c.env.STRIPE_SECRET_KEY
     );
 
-    const userPlan = await subscriptionService.getUserPlan(session.user.id);
+    const userSubscription = await subscriptionService.getUserSubscription(
+      session.user.id
+    );
 
-    if (!userPlan || !userPlan.stripeCustomerId) {
-      return c.json({ error: "No active subscription found" }, 400);
+    if (!userSubscription) {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "No active subscription found"
+      );
+    }
+
+    // Check for dev/test subscriptions without real Stripe data
+    if (!userSubscription.stripeCustomerId || userSubscription.stripeCustomerId === "null") {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "This subscription was created in development mode and cannot be managed through Stripe"
+      );
     }
 
     // Create portal session
     const portalSession = await stripeClient.billingPortal.sessions.create({
-      customer: userPlan.stripeCustomerId,
+      customer: userSubscription.stripeCustomerId,
       return_url: returnUrl || `${c.env.APP_URL}/dashboard`,
     });
 
     return c.json({ url: portalSession.url });
   } catch (error) {
-    console.error("Error creating portal session:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to create portal session",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to create portal session");
   }
 });
 
@@ -159,7 +173,11 @@ stripe.post("/webhook", async (c) => {
   const signature = c.req.header("stripe-signature");
 
   if (!signature) {
-    return c.json({ error: "Missing stripe-signature header" }, 400);
+    return errorResponse(
+      c,
+      HttpStatus.BAD_REQUEST,
+      "Missing stripe-signature header"
+    );
   }
 
   try {
@@ -176,7 +194,11 @@ stripe.post("/webhook", async (c) => {
       );
     } catch (err) {
       console.error("Webhook signature verification failed:", err);
-      return c.json({ error: "Webhook signature verification failed" }, 400);
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Webhook signature verification failed"
+      );
     }
 
     console.log(`Processing Stripe event: ${event.type}`);
@@ -191,19 +213,16 @@ stripe.post("/webhook", async (c) => {
 
     if (!result.success) {
       console.error("Failed to process webhook event:", result.error);
-      return c.json({ error: result.error }, 500);
+      return errorResponse(
+        c,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+        result.error || "Webhook processing failed"
+      );
     }
 
     return c.json({ received: true, type: event.type });
   } catch (error) {
-    console.error("Error processing webhook:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Webhook processing failed",
-      },
-      500
-    );
+    return handleError(c, error, "Webhook processing failed");
   }
 });
 

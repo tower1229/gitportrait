@@ -10,13 +10,23 @@ import {
   createCacheManager,
 } from "./cloudflare/kv-cache-manager";
 import type { AnyKVNamespace } from "./cloudflare/kv-service";
-import { contributeDatas, shareLinks, users } from "./db/schema";
+import {
+  contributeDatas,
+  shareLinks,
+  users,
+  aiAnalyses,
+  aiPortraits,
+} from "./db/schema";
 import {
   calculateMultiDimensionScores,
   GitHubService,
   createGitHubService,
 } from "./github";
-import { KV_CACHE_CONFIG } from "../constants";
+import { KV_CACHE_CONFIG } from "@shared/constants/github-extended-cache";
+import { AnalysisService } from "./ai-analysis/analysis-service";
+import type { AIBindings } from "./llm-clients/clients/types";
+import type { SharedCardResponse } from "../shared/types/core/user";
+import { formatPortraitImageUrl } from "../shared/utils/image-url";
 
 // ==================== Cache Configuration ====================
 
@@ -94,12 +104,6 @@ export interface CompleteUserResponse {
   };
 }
 
-export interface SharedCardResponse extends CompleteUserResponse {
-  templateType: string;
-  backgroundId?: string;
-  expiresAt: number;
-}
-
 export interface ShareMetadata {
   templateType: string;
   backgroundId?: string;
@@ -116,6 +120,8 @@ export interface DataStatusInfo {
   needsUpdate: boolean;
   lastUpdated?: number;
   updateStatus?: UpdateStatus;
+  valid?: boolean; // 数据是否完整（包含关键字段验证）
+  issues?: string[]; // 具体问题描述数组
 }
 
 // ==================== Constants ====================
@@ -123,6 +129,9 @@ export interface DataStatusInfo {
 const DATA_FRESHNESS_THRESHOLD = 30 * 60 * 1000; // 30 minutes - data is considered fresh
 const MAX_WAIT_FOR_UPDATE = 30000; // 30 seconds max wait for ongoing update
 const POLL_INTERVAL = 500; // 500ms polling interval
+// Default hidden refresh policy: keep GitHub source data reasonably fresh without user action
+// (cost control for downstream AI brief generation)
+const DEFAULT_AUTO_FULL_REFRESH_INTERVAL = 10 * 24 * 60 * 60 * 1000; // 10 days
 
 // ==================== UserDataService Class ====================
 
@@ -153,11 +162,9 @@ export class UserDataService {
    */
   async checkDataStatus(userId: string): Promise<DataStatusInfo> {
     try {
+      // 查询完整的 contributeDatas 记录，用于关键字段完整性检查
       const record = await this.db
-        .select({
-          lastUpdated: contributeDatas.lastUpdated,
-          updateStatus: contributeDatas.updateStatus,
-        })
+        .select()
         .from(contributeDatas)
         .where(eq(contributeDatas.userId, userId))
         .get();
@@ -167,6 +174,8 @@ export class UserDataService {
           exists: false,
           expired: true,
           needsUpdate: true,
+          valid: false,
+          issues: ["数据不存在"],
         };
       }
 
@@ -174,12 +183,48 @@ export class UserDataService {
       const expired = now - record.lastUpdated > DATA_FRESHNESS_THRESHOLD;
       const needsUpdate = expired || record.updateStatus === "failed";
 
+      // 检查关键字段完整性
+      const issues: string[] = [];
+
+      // 检查 login 字段
+      if (!record.login || record.login.trim() === "") {
+        issues.push("login 字段为空");
+      }
+
+      // 检查数值字段
+      if (record.commits === null || record.commits === undefined) {
+        issues.push("commits 字段为 null");
+      }
+      if (record.pullRequests === null || record.pullRequests === undefined) {
+        issues.push("pullRequests 字段为 null");
+      }
+      if (record.issues === null || record.issues === undefined) {
+        issues.push("issues 字段为 null");
+      }
+      if (record.reviews === null || record.reviews === undefined) {
+        issues.push("reviews 字段为 null");
+      }
+
+      // 检查 languageStats JSON 可正常解析（如存在且不为 null）
+      if (record.languageStats !== null && record.languageStats !== undefined) {
+        try {
+          JSON.parse(record.languageStats);
+        } catch (error) {
+          issues.push("languageStats JSON 解析失败");
+        }
+      }
+
+      // 判断数据是否有效
+      const valid = record.updateStatus === "completed" && issues.length === 0;
+
       return {
         exists: true,
         expired,
         needsUpdate,
         lastUpdated: record.lastUpdated,
         updateStatus: record.updateStatus as UpdateStatus,
+        valid,
+        issues: issues.length > 0 ? issues : undefined,
       };
     } catch (error) {
       console.error(`❌ Error checking data status for ${userId}:`, error);
@@ -187,6 +232,8 @@ export class UserDataService {
         exists: false,
         expired: true,
         needsUpdate: true,
+        valid: false,
+        issues: ["数据状态检查失败"],
       };
     }
   }
@@ -231,7 +278,9 @@ export class UserDataService {
         lastUpdated: Date.now(),
       })
       .where(eq(contributeDatas.userId, userId));
-    console.log(`❌ [UserDataService] Marked as failed for ${userId}: ${error}`);
+    console.log(
+      `❌ [UserDataService] Marked as failed for ${userId}: ${error}`
+    );
   }
 
   /**
@@ -242,7 +291,9 @@ export class UserDataService {
     maxWaitMs = MAX_WAIT_FOR_UPDATE
   ): Promise<DataStatusInfo | null> {
     const startTime = Date.now();
-    console.log(`⏳ [UserDataService] Waiting for update completion for ${userId}`);
+    console.log(
+      `⏳ [UserDataService] Waiting for update completion for ${userId}`
+    );
 
     while (Date.now() - startTime < maxWaitMs) {
       const status = await this.checkDataStatus(userId);
@@ -327,7 +378,9 @@ export class UserDataService {
 
       // Step 2: If data is currently being updated, wait for completion (request deduplication)
       if (status.updateStatus === "updating" && !options.forceRefresh) {
-        console.log(`⏳ [UserDataService] Data is updating, waiting for completion...`);
+        console.log(
+          `⏳ [UserDataService] Data is updating, waiting for completion...`
+        );
         const completedStatus = await this.waitForUpdateCompletion(userId);
 
         if (completedStatus) {
@@ -335,13 +388,18 @@ export class UserDataService {
           return this.getCompleteDataFromCache(userId, cacheKey);
         } else {
           // Timeout or failed, try to fetch anyway
-          console.warn(`⚠️ [UserDataService] Wait timeout, proceeding with fetch`);
+          console.warn(
+            `⚠️ [UserDataService] Wait timeout, proceeding with fetch`
+          );
         }
       }
 
       // Step 3: Try to get from cache if not forcing refresh
       if (!options.forceRefresh && status.exists && !status.needsUpdate) {
-        const cacheResult = await this.getCompleteDataFromCache(userId, cacheKey);
+        const cacheResult = await this.getCompleteDataFromCache(
+          userId,
+          cacheKey
+        );
         if (cacheResult.success && cacheResult.data) {
           return cacheResult;
         }
@@ -417,9 +475,15 @@ export class UserDataService {
   private async getCompleteDataFromCache(
     userId: string,
     cacheKey: string
-  ): Promise<{ success: boolean; data?: CompleteUserResponse; error?: string }> {
+  ): Promise<{
+    success: boolean;
+    data?: CompleteUserResponse;
+    error?: string;
+  }> {
     try {
-      const cached = await this.cacheManager.get<CompleteUserResponse>(cacheKey);
+      const cached = await this.cacheManager.get<CompleteUserResponse>(
+        cacheKey
+      );
       if (cached) {
         console.log(`🚀 Cache HIT: Complete data for ${userId}`);
         return {
@@ -444,7 +508,11 @@ export class UserDataService {
   private async rebuildCompleteDataFromDB(
     userId: string,
     cacheKey: string
-  ): Promise<{ success: boolean; data?: CompleteUserResponse; error?: string }> {
+  ): Promise<{
+    success: boolean;
+    data?: CompleteUserResponse;
+    error?: string;
+  }> {
     const githubData = await this.db
       .select()
       .from(contributeDatas)
@@ -540,8 +608,15 @@ export class UserDataService {
 
   /**
    * Get user data by share token (for /api/share/validate/:token)
+   * @param token - Share link token
+   * @param d1Database - Optional D1Database for creating AnalysisService (required for ai-portrait template)
+   * @param bindings - Optional AI bindings for fetching analysis data (required for ai-portrait template)
    */
-  async getUserDataByShareToken(token: string): Promise<{
+  async getUserDataByShareToken(
+    token: string,
+    d1Database?: D1Database,
+    bindings?: AIBindings
+  ): Promise<{
     success: boolean;
     data?: SharedCardResponse;
     error?: string;
@@ -549,20 +624,7 @@ export class UserDataService {
     const cacheKey = generateUnifiedCacheKey("SHARE", token);
 
     try {
-      // 1. Try to get from cache
-      try {
-        const cached = await this.cacheManager.get<SharedCardResponse>(
-          cacheKey
-        );
-        if (cached) {
-          console.log(`🚀 Cache HIT: Share data for token ${token}`);
-          return { success: true, data: cached };
-        }
-      } catch (error) {
-        console.warn(`Cache get failed for share token ${token}:`, error);
-      }
-
-      // 2. Get share link from database
+      // 1. Get share link from database first (needed to check cache completeness)
       const shareLink = await this.db
         .select()
         .from(shareLinks)
@@ -574,6 +636,48 @@ export class UserDataService {
           success: false,
           error: shareLink ? "Share link has expired" : "Share link not found",
         };
+      }
+
+      // 2. Try to get from cache (after we know the share link exists)
+      try {
+        const cached = await this.cacheManager.get<SharedCardResponse>(
+          cacheKey
+        );
+        if (cached) {
+          // Check if cached data is complete for ai-portrait template
+          // If template is ai-portrait and has aiPortraitId but no portraitResult, skip cache
+          if (
+            shareLink.templateType === "ai-portrait" &&
+            shareLink.aiPortraitId &&
+            !cached.portraitResult
+          ) {
+            console.log(
+              `⚠️ [UserDataService] Cache MISS (incomplete): Share data for token ${token} missing portraitResult, will refetch`
+            );
+            // Skip cache and continue to fetch fresh data
+          } else {
+            // Fix legacy cached data: format imageUrl if it's in R2 key format
+            if (
+              cached.portraitResult?.imageUrl &&
+              cached.portraitResult.id &&
+              !cached.portraitResult.imageUrl.startsWith("/api/")
+            ) {
+              console.log(
+                `🔧 [UserDataService] Fixing legacy cached imageUrl format for token ${token}`
+              );
+              cached.portraitResult.imageUrl = formatPortraitImageUrl(
+                cached.portraitResult.imageUrl,
+                cached.portraitResult.id
+              );
+            }
+            console.log(
+              `🚀 Cache HIT: Share data for token ${token}, hasPortraitResult: ${!!cached.portraitResult}`
+            );
+            return { success: true, data: cached };
+          }
+        }
+      } catch (error) {
+        console.warn(`Cache get failed for share token ${token}:`, error);
       }
 
       // 3. Get complete user data
@@ -592,19 +696,121 @@ export class UserDataService {
         ...completeDataResponse.data,
         templateType: shareLink.templateType,
         backgroundId: shareLink.backgroundId || undefined,
+        aiAnalysisId: shareLink.aiAnalysisId || undefined,
+        aiPortraitId: shareLink.aiPortraitId || undefined,
         expiresAt: shareLink.expiresAt,
       };
+
+      // 4.5. If template is ai-portrait, fetch AI analysis and portrait data
+      console.log(
+        `🔍 [UserDataService] Processing share link for token ${token}, templateType: ${shareLink.templateType}, aiPortraitId: ${shareLink.aiPortraitId}, aiAnalysisId: ${shareLink.aiAnalysisId}`
+      );
+      if (shareLink.templateType === "ai-portrait") {
+        // Fetch AI Analysis data if aiAnalysisId exists (requires bindings)
+        if (shareLink.aiAnalysisId && d1Database && bindings) {
+          try {
+            const analysisService = new AnalysisService(d1Database, bindings);
+            const analysisDetail = await analysisService.getDetail(
+              shareLink.userId,
+              shareLink.aiAnalysisId
+            );
+
+            if (
+              analysisDetail &&
+              analysisDetail.status === "done" &&
+              analysisDetail.result
+            ) {
+              shareData.analysisResult = analysisDetail.result;
+              console.log(
+                `✅ [UserDataService] Added AI analysis result to share data for token ${token}`
+              );
+            } else {
+              console.log(
+                `⚠️ [UserDataService] AI analysis ${shareLink.aiAnalysisId} not found or not completed`
+              );
+            }
+          } catch (error) {
+            console.warn(
+              `⚠️ [UserDataService] Failed to fetch AI analysis data for token ${token}:`,
+              error
+            );
+            // Don't fail the entire request if analysis fetch fails
+          }
+        }
+
+        // Fetch AI Portrait data if aiPortraitId exists (only requires database)
+        if (shareLink.aiPortraitId) {
+          console.log(
+            `🔍 [UserDataService] Fetching AI portrait for token ${token}, aiPortraitId: ${shareLink.aiPortraitId}`
+          );
+          try {
+            const portrait = await this.db
+              .select()
+              .from(aiPortraits)
+              .where(eq(aiPortraits.id, shareLink.aiPortraitId))
+              .limit(1);
+
+            console.log(
+              `🔍 [UserDataService] Portrait query result: ${portrait.length} records found`
+            );
+
+            if (portrait.length > 0) {
+              const p = portrait[0];
+              // Format imageUrl using the same utility as other API endpoints
+              // This converts R2 key to proxy endpoint URL: /api/ai/portrait/view/{portraitId}
+              shareData.portraitResult = {
+                id: p.id,
+                tagline: p.tagline,
+                movieWork: p.movieWork || undefined,
+                movieRole: p.movieRole || undefined,
+                imageUrl: formatPortraitImageUrl(p.imageUrl, p.id),
+                status: p.status,
+                locale: p.locale,
+              };
+              console.log(
+                `✅ [UserDataService] Added AI portrait result to share data for token ${token}`,
+                {
+                  id: p.id,
+                  hasImageUrl: !!p.imageUrl,
+                  imageUrl: p.imageUrl,
+                  status: p.status,
+                  tagline: p.tagline,
+                }
+              );
+            } else {
+              console.log(
+                `⚠️ [UserDataService] AI portrait ${shareLink.aiPortraitId} not found in database`
+              );
+            }
+          } catch (error) {
+            console.error(
+              `❌ [UserDataService] Failed to fetch AI portrait data for token ${token}:`,
+              error
+            );
+            // Don't fail the entire request if portrait fetch fails
+          }
+        } else {
+          console.log(
+            `⚠️ [UserDataService] No aiPortraitId found for token ${token}, templateType: ${shareLink.templateType}`
+          );
+        }
+      }
 
       // 5. Cache result
       try {
         await this.cacheManager.set(cacheKey, shareData, {
           expirationTtl: UNIFIED_CACHE_CONFIG.TTL.SHARE_TOKEN,
         });
-        console.log(`💾 Cached share data for token ${token}`);
+        console.log(
+          `💾 Cached share data for token ${token}, hasPortraitResult: ${!!shareData.portraitResult}`
+        );
       } catch (error) {
         console.warn(`Cache set failed for share token ${token}:`, error);
       }
 
+      console.log(
+        `✅ [UserDataService] Returning share data for token ${token}, hasPortraitResult: ${!!shareData.portraitResult}, hasAnalysisResult: ${!!shareData.analysisResult}`
+      );
       return { success: true, data: shareData };
     } catch (error: any) {
       console.error(`Error in getUserDataByShareToken for ${token}:`, error);
@@ -650,7 +856,14 @@ export class UserDataService {
       .get();
 
     // Check if we need to fetch from GitHub
-    const needsFetch = !githubData || options.forceRefresh;
+    // - forceRefresh: explicit/manual refresh (API-level permission enforced elsewhere)
+    // - auto refresh: hidden periodic refresh to control staleness (default 10 days)
+    const now = Date.now();
+    const isAutoStale =
+      !!githubData &&
+      (!githubData.lastFullUpdate ||
+        now - githubData.lastFullUpdate > DEFAULT_AUTO_FULL_REFRESH_INTERVAL);
+    const needsFetch = !githubData || options.forceRefresh || isAutoStale;
 
     if (needsFetch) {
       // Get user info for GitHub username
@@ -666,36 +879,46 @@ export class UserDataService {
 
       const username = user.username;
       console.log(
-        `🚀 [UserDataService] Fetching from GitHub for ${username}...`
+        `🚀 [UserDataService] Fetching from GitHub for ${username}...`,
+        {
+          reason: !githubData
+            ? "missing"
+            : options.forceRefresh
+            ? "force_refresh"
+            : "auto_refresh_10d",
+        }
       );
 
       // Mark as updating BEFORE GitHub API call (acquire lock)
       // For new users, we insert a pending record first
       if (!githubData) {
-        await this.db.insert(contributeDatas).values({
-          userId: userId,
-          login: username,
-          name: user.displayName || username,
-          avatarUrl: user.avatarUrl,
-          bio: "",
-          blog: "",
-          location: "",
-          twitterUsername: "",
-          publicRepos: 0,
-          followers: 0,
-          following: 0,
-          userCreatedAt: Date.now(),
-          totalStars: 0,
-          contributionScore: 0,
-          commits: 0,
-          pullRequests: 0,
-          issues: 0,
-          reviews: 0,
-          totalForks: 0,
-          contributedRepos: 0,
-          updateStatus: "updating",
-          lastUpdated: Date.now(),
-        }).onConflictDoNothing();
+        await this.db
+          .insert(contributeDatas)
+          .values({
+            userId: userId,
+            login: username,
+            name: user.displayName || username,
+            avatarUrl: user.avatarUrl,
+            bio: "",
+            blog: "",
+            location: "",
+            twitterUsername: "",
+            publicRepos: 0,
+            followers: 0,
+            following: 0,
+            userCreatedAt: Date.now(),
+            totalStars: 0,
+            contributionScore: 0,
+            commits: 0,
+            pullRequests: 0,
+            issues: 0,
+            reviews: 0,
+            totalForks: 0,
+            contributedRepos: 0,
+            updateStatus: "updating",
+            lastUpdated: Date.now(),
+          })
+          .onConflictDoNothing();
       }
 
       await this.markAsUpdating(userId);
@@ -824,21 +1047,30 @@ export class UserDataService {
 
       // Skip if data exists and is not expired
       if (status.exists && !status.needsUpdate) {
-        console.log(`✅ [UserDataService] Data already exists for ${userId}, skipping`);
+        console.log(
+          `✅ [UserDataService] Data already exists for ${userId}, skipping`
+        );
         return;
       }
 
       // Skip if already updating
       if (status.updateStatus === "updating") {
-        console.log(`⏳ [UserDataService] Already updating for ${userId}, skipping`);
+        console.log(
+          `⏳ [UserDataService] Already updating for ${userId}, skipping`
+        );
         return;
       }
 
       // Fetch and save data
       await this.getUserCompleteData(userId, { forceRefresh: false });
-      console.log(`✅ [UserDataService] Silent initialization completed for ${userId}`);
+      console.log(
+        `✅ [UserDataService] Silent initialization completed for ${userId}`
+      );
     } catch (error) {
-      console.error(`❌ [UserDataService] Silent initialization failed for ${userId}:`, error);
+      console.error(
+        `❌ [UserDataService] Silent initialization failed for ${userId}:`,
+        error
+      );
       // Don't throw - this is a background task
     }
   }

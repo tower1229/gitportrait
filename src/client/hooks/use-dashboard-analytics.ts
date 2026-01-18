@@ -1,30 +1,12 @@
+/**
+ * Dashboard Analytics Hook
+ *
+ * Fetches comprehensive analytics data for the user dashboard.
+ */
 
 import useSWR from "swr";
 import { useAuth } from "./use-auth";
-
-const fetcher = (url: string) => fetch(url).then((res) => res.json());
-
-// Dashboard分析数据Hook
-export function useDashboardAnalytics() {
-  const { user, isAuthenticated } = useAuth();
-
-  const { data, error, isLoading, mutate } = useSWR(
-    isAuthenticated && user?.id ? "/api/dashboard/analytics" : null,
-    fetcher,
-    {
-      revalidateOnFocus: false,
-      dedupingInterval: 60000,
-    }
-  );
-
-  return {
-    data,
-    error,
-    isLoading,
-    refresh: mutate,
-    isAuthenticated: isAuthenticated && !!user?.id,
-  };
-}
+import { fetcher, swrConfigs } from "@/lib/swr-config";
 
 export interface DashboardAnalyticsData {
   activityMetrics: {
@@ -83,5 +65,37 @@ export interface DashboardAnalyticsData {
     };
     growthPotential: string;
     benchmarkStatus: string;
+  };
+}
+
+/**
+ * Hook return type
+ */
+export interface UseDashboardAnalyticsResult {
+  data: DashboardAnalyticsData | undefined;
+  error: Error | undefined;
+  isLoading: boolean;
+  refresh: () => void;
+  isAuthenticated: boolean;
+}
+
+/**
+ * Dashboard analytics data hook
+ */
+export function useDashboardAnalytics(): UseDashboardAnalyticsResult {
+  const { user, isAuthenticated } = useAuth();
+
+  const { data, error, isLoading, mutate } = useSWR<DashboardAnalyticsData>(
+    isAuthenticated && user?.id ? "/api/dashboard/analytics" : null,
+    fetcher,
+    swrConfigs.analytics
+  );
+
+  return {
+    data,
+    error,
+    isLoading,
+    refresh: mutate,
+    isAuthenticated: isAuthenticated && !!user?.id,
   };
 }

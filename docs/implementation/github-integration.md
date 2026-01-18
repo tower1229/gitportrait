@@ -2,6 +2,8 @@
 
 GitPortrait integrates with the GitHub API to fetch user profile data, repositories, and contribution statistics.
 
+> **相关文档：** [Data Flow](../architecture/data-flow.md) | [Backend Architecture](../architecture/backend.md) | [Database Schema](../architecture/database-schema.md)
+
 ## Overview
 
 ```
@@ -96,6 +98,126 @@ Checks extended data status:
 }
 ```
 
+### POST /api/github/data
+
+Force refresh user's GitHub data (Pro users only, consumes quota):
+
+- Updates both basic data and extended data
+- Basic data is updated synchronously
+- Extended data is updated asynchronously in the background (to avoid Cloudflare Worker 30s timeout)
+- Only one quota check is performed for both data types
+
+```typescript
+// Response
+{
+  success: true,
+  message: "基础数据更新成功，扩展数据正在后台更新",
+  data: {
+    // Complete user data with dataVersionLabel
+    userData: UserData,
+    multiDimensionScore: MultiDimensionScore,
+    dataVersionLabel: string
+  },
+  metadata: {
+    processingTime: number,
+    extendedDataUpdated: "pending" | "completed" | "failed",
+    extendedDataMessage: string
+  }
+}
+```
+
+### GET /api/github/data/validity
+
+Checks data integrity for both basic and extended data:
+
+```typescript
+// Response
+{
+  success: true,
+  data: {
+    basicData: {
+      exists: boolean,
+      valid: boolean,
+      updateStatus?: string,
+      issues?: string[]
+    },
+    extendedData: {
+      exists: boolean,
+      valid: boolean, // Backward compatible: checks core data only
+      updateStatus?: string,
+      issues?: string[],
+      // New fields for time stats separation
+      coreDataValid?: boolean, // Core data (steps 1-4) validity
+      timeStatsValid?: boolean, // Time statistics validity
+      timeStatsExists?: boolean // Whether time statistics data exists
+    },
+    isComplete: boolean, // basicData.valid && extendedData.valid
+    requiresRetry: boolean // !isComplete
+  }
+}
+```
+
+### POST /api/github/extended/time-stats
+
+Manually trigger time statistics data fetch (optional enhancement):
+
+**Authentication:** Required
+
+**Response:**
+
+```typescript
+{
+  success: true,
+  message: "时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态"
+}
+```
+
+**Error Responses:**
+
+- `400 CORE_DATA_REQUIRED`: Core extended data is required first
+- `400 ALREADY_EXISTS`: Time statistics data already exists and is valid
+
+**Note:** This endpoint uses `waitUntil` to bind background task. Frontend should poll `/api/github/data/validity` to check completion status.
+
+### POST /api/github/data/retry
+
+Free retry for incomplete data (no quota consumed, available to all users):
+
+- Only repairs data that is invalid (`valid === false`)
+- Returns 400 error if data is already complete (prevents abuse)
+- Does not consume refresh quota
+
+```typescript
+// Request
+{
+  fixBasicData?: boolean, // Optional: specify which data to fix
+  fixExtendedData?: boolean
+}
+
+// Response
+{
+  success: true,
+  message: "Data retry completed",
+  data: {
+    basicDataFixed: boolean,
+    extendedDataFixed: boolean,
+    beforeFix: {
+      basicDataValid: boolean,
+      extendedDataValid: boolean,
+      basicDataIssues?: string[],
+      extendedDataIssues?: string[]
+    },
+    afterFix: {
+      basicDataValid: boolean,
+      extendedDataValid: boolean
+    }
+  },
+  metadata: {
+    processingTime: number
+  }
+}
+```
+
 ## Data Structure
 
 ### Basic Profile Data
@@ -118,7 +240,7 @@ interface GitHubProfile {
 
 ### Extended Data (V5)
 
-Extended data provides detailed information for AI analysis and advanced features:
+Extended data provides detailed information for AI analysis and advanced features. **Note:** Time statistics (`timeStats`) are now optional and fetched separately to avoid Cloudflare Worker timeout issues.
 
 ```typescript
 interface GitHubExtendedData {
@@ -128,20 +250,21 @@ interface GitHubExtendedData {
   username: string; // GitHub username
 
   // Repository Details
-  recentRepositories: RepositoryDetailData[]; // Recently updated repos (max 10)
-  popularRepositories: RepositoryDetailData[]; // Most starred repos (max 10)
+  recentRepositories: RepositoryDetailData[]; // Recently updated repos (max 5)
+  popularRepositories: RepositoryDetailData[]; // Most starred repos (max 5)
 
   // Contribution Details
-  commits: CommitDetailData[]; // Recent commits (max 500)
+  commits: CommitDetailData[]; // Recent commits (max 200)
   readmes: ReadmeDetailData[]; // Repository README contents
   techStackFiles: TechStackFileData[]; // package.json, Cargo.toml, etc.
-  timeStats: TimeStatsData[]; // Commit time distribution
-
-  // Analysis Results
-  projectTypeAnalysis: ProjectTypeResult; // Detected project types
-  techStackAnalysis: TechStackResult; // Detected tech stack
-  analysisMetadata: AnalysisMetadata; // Analysis quality info
+  timeStats: TimeStatsData[]; // Commit time distribution (optional, fetched separately)
 }
+```
+
+**Data Fetching Strategy:**
+
+- **Core Data (Auto-fetched)**: Steps 1-4 (repositories, commits, READMEs, tech stack files) - automatically fetched when user refreshes basic data
+- **Time Statistics (Optional)**: Step 5 - manually triggered by user in Settings page to enhance AI analysis accuracy
 
 interface RepositoryDetailData {
   name: string;
@@ -192,6 +315,13 @@ interface ExtendedDataStatusInfo {
   lastFetchedAt?: number; // Last successful fetch timestamp
   expiresAt?: number; // When data expires
   updateStatus?: ExtendedDataStatus; // 'pending' | 'updating' | 'completed' | 'failed'
+  valid?: boolean; // Data integrity (backward compatible: checks core data only)
+  issues?: string[]; // Specific data issues found
+
+  // New fields for time stats separation
+  coreDataValid?: boolean; // Core data (steps 1-4) validity
+  timeStatsValid?: boolean; // Time statistics validity
+  timeStatsExists?: boolean; // Whether time statistics data exists
 }
 ```
 
@@ -260,7 +390,7 @@ GitPortrait uses a three-layer caching architecture for optimal performance:
 // Cache key format
 `vk-cache:github_extended:${userId}`; // Extended data
 
-// Configuration (src/constants/github-extended-cache.ts)
+// Configuration (src/shared/constants/github-extended-cache.ts)
 export const KV_EXTENDED_CACHE_CONFIG = {
   TTL_SECONDS: 30 * 24 * 60 * 60, // 30 days
   KEY_PREFIX: "github_extended:",
@@ -282,11 +412,6 @@ CREATE TABLE github_extended_datas (
   readme_data TEXT,
   tech_stack_files_data TEXT,
   time_stats_data TEXT,
-
-  -- Analysis results
-  project_type_data TEXT,
-  tech_stack_data TEXT,
-  analysis_metadata TEXT,
 
   -- Metadata
   data_version TEXT DEFAULT '1.0.0',
@@ -357,10 +482,12 @@ github.get("/extended", authMiddleware, async (c) => {
 
 | Method                            | Description                                |
 | --------------------------------- | ------------------------------------------ |
-| `checkExtendedDataStatus(userId)` | Check if extended data exists and is valid |
+| `checkExtendedDataStatus(userId)` | Check if extended data exists and is valid (returns coreDataValid, timeStatsValid, timeStatsExists) |
 | `getExtendedData(userId)`         | Get extended data (waits if updating)      |
-| `silentCheckAndUpdate(userId)`    | Check and update if needed (non-blocking)  |
-| `forceUpdateExtendedData(userId)` | Force refresh regardless of status         |
+| `fetchTimeStatsData(userId)`      | Fetch time statistics from saved core data |
+| `updateTimeStatsData(userId)`     | Update and save time statistics separately |
+| `silentCheckAndUpdate(userId)`    | Check and update if needed (non-blocking, only core data) |
+| `forceUpdateExtendedData(userId)` | Force refresh regardless of status (only core data) |
 | `invalidateUserCaches(userId)`    | Clear all caches for user                  |
 
 ## Data Completeness & Status Management
@@ -401,6 +528,8 @@ interface DataStatus {
   expired: boolean;       // Data older than TTL (30 days)
   needsUpdate: boolean;   // expired || failed
   updateStatus?: 'pending' | 'updating' | 'completed' | 'failed';
+  valid?: boolean;        // Data integrity check (key fields complete)
+  issues?: string[];      // Specific data issues found
 }
 
 // Extended data status check
@@ -411,8 +540,35 @@ interface ExtendedDataStatus {
   lastFetchedAt?: number;
   expiresAt?: number;
   updateStatus?: ExtendedDataStatus;
+  valid?: boolean;        // Data integrity check (key fields complete)
+  issues?: string[];      // Specific data issues found
 }
 ```
+
+### Data Integrity Validation
+
+Both `checkDataStatus()` and `checkExtendedDataStatus()` methods now include comprehensive field validation:
+
+**Basic Data Validation:**
+- Checks `login` field is not empty
+- Validates numeric fields (`commits`, `pullRequests`, `issues`, `reviews`) are not null
+- Verifies `languageStats` JSON can be parsed (if present)
+- Returns `valid: true` only if `updateStatus === "completed"` and all key fields are valid
+
+**Extended Data Validation:**
+- **Core Data Fields** (required):
+  - `recentRepositoriesData`
+  - `popularRepositoriesData`
+  - `commitsData`
+  - `readmeData`
+  - `techStackFilesData`
+- **Time Statistics Field** (optional):
+  - `timeStatsData` - checked separately, does not affect core data validity
+- Returns `coreDataValid: true` only if `updateStatus === "completed"` and all core fields are valid
+- Returns `timeStatsValid: true` only if `timeStatsData` exists and is valid
+- Returns `valid: true` (backward compatible) only if core data is valid
+
+**Note:** Data integrity checks do not validate expiration time, as automatic refresh mechanisms handle data freshness.
 
 ### Request Deduplication
 
@@ -438,13 +594,14 @@ async getUserCompleteData(userId: string) {
 
 ### Scenarios
 
-| Scenario                          | Basic Data | Extended Data | Action on Login        |
-| --------------------------------- | ---------- | ------------- | ---------------------- |
-| New user (first login)            | Missing    | Missing       | Fetch both             |
-| Returning user (data fresh)       | Exists     | Exists        | Skip both              |
-| Returning user (data expired)     | Expired    | Expired       | Refresh both           |
-| Code update (extended added)      | Exists     | Missing       | Skip basic, fetch ext  |
-| Partial failure                   | Exists     | Failed        | Skip basic, retry ext  |
+| Scenario                          | Basic Data | Extended Data (Core) | Time Stats | Action on Login        |
+| --------------------------------- | ---------- | -------------------- | ---------- | ---------------------- |
+| New user (first login)            | Missing    | Missing              | Missing    | Fetch basic + core ext |
+| Returning user (data fresh)       | Exists     | Exists               | Optional   | Skip all              |
+| Returning user (data expired)     | Expired    | Expired              | Preserved  | Refresh basic + core  |
+| Code update (extended added)      | Exists     | Missing              | Missing    | Skip basic, fetch core |
+| Partial failure                   | Exists     | Failed               | Preserved  | Skip basic, retry core |
+| User wants enhanced analysis      | Exists     | Exists               | Missing    | Manual fetch time stats|
 
 ### Extended Fetch Service
 
@@ -454,16 +611,21 @@ The `ExtendedFetchService` handles actual GitHub API calls:
 // src/services/github/extended-fetch.ts
 const fetchService = createExtendedFetchService(githubTokens);
 
-// Fetches detailed data:
+// Fetches core data (steps 1-4):
 // - Repository details (recent + popular)
 // - Commit history via Search API
 // - README content
 // - Tech stack files (package.json, etc.)
-// - Time statistics (punch card, activity)
+// Note: timeStats is now empty array, fetched separately
 const extendedData = await fetchService.fetchExtendedGitHubData(
   username,
   repositories
 );
+
+// Fetch time statistics separately (optional):
+// - Requires core data to exist first
+// - Fetches from saved recentRepositoriesData
+const timeStats = await fetchService.fetchTimeStats(username, repos);
 ```
 
 ### Data Flow
@@ -613,8 +775,106 @@ function calculateScore(data: GitHubExtendedData): number {
 }
 ```
 
+## Repository Architecture Analysis
+
+### Runtime Computation Mechanism
+
+Repository architecture analysis results are computed at runtime, not stored in the database:
+
+```typescript
+// Architecture analysis flow
+techStackFiles → File Parsers → Rule Engine → Architecture Signals
+                                                      ↓
+                                    Analysis Computation Service
+                                                      ↓
+                                    project_type (runtime, no cache)
+                                    tech_stack_list (runtime + KV cache)
+```
+
+**Key Components:**
+
+1. **File Parsers** (`src/services/github/architecture/parsers/`)
+   - Parse `package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`, `go.mod`
+   - Extract dependencies, devDependencies, scripts, file paths
+
+2. **Rule Engine** (`src/services/github/architecture/rule-engine.ts`)
+   - Load rules from `src/shared/config/rules.json`
+   - Match rules against parsed files
+   - Generate architecture signals with categories
+
+3. **Repository Analysis Service** (`src/services/github/architecture/repository-analysis-service.ts`)
+   - Analyze individual repositories
+   - Batch parallel analysis for multiple repositories
+   - Returns `RuleEngineResult` with signals and evidence
+
+4. **Analysis Computation Service** (`src/services/github/architecture/analysis-computation-service.ts`)
+   - `getProjectType()`: Runtime computation, no caching
+   - `getTechStack()`: Runtime computation + KV caching (7 days TTL)
+
+### KV Cache for Analysis Results
+
+**Cache Strategy:**
+
+- **`tech_stack_list`**: Cached in KV (involves LLM calls, expensive)
+- **`project_type`**: Not cached (pure algorithm, fast computation)
+
+**Cache Structure:**
+
+```typescript
+interface AnalysisCacheData {
+  techStackList: string[]; // Only tech_stack_list is cached
+  extendedDataVersion: string; // Data version dependency
+  analysisVersion: string; // Analysis logic version
+  expiresAt: number; // Expiration timestamp
+}
+```
+
+**Cache Key Format:**
+
+```
+analysis_result:{userId}:{extendedDataVersion}
+```
+
+**Version Dependency Check:**
+
+- Cache is invalidated if `extendedDataVersion` or `analysisVersion` mismatch
+- Cache is invalidated if expired (`expiresAt` check)
+- Automatic cache deletion on version mismatch
+
+**Configuration:**
+
+```typescript
+// src/shared/constants/analysis-cache.ts
+export const ANALYSIS_CACHE_CONFIG = {
+  KEY_PREFIX: "analysis_result:",
+  TTL_SECONDS: 604800, // 7 days
+};
+```
+
+### Analysis Result Formats
+
+**`project_type` Format:**
+
+```typescript
+// New format: string[] (Top 2 project types)
+["web_application", "mobile_application"]
+
+// Status: "success" | "insufficient_signals" | "fallback"
+```
+
+**`tech_stack_list` Format:**
+
+```typescript
+// New format: string[] (3-8 core technologies)
+["React", "TypeScript", "Node.js", "Vite"]
+```
+
+Both formats are returned as JSON strings in the analysis results, compatible with existing frontend code.
+
 ## Related Documentation
 
 - [Backend Architecture](../architecture/backend.md)
 - [Data Flow](../architecture/data-flow.md)
 - [API Reference](../api/api-reference.md)
+- [Extended Data Time Stats Split](./extended-data-time-stats-split.md) - Time statistics as optional data
+- [Repository Architecture Analysis PRD](../prd/repository-architecture-storage-and-analysis-prd.md)

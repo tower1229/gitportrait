@@ -1,0 +1,1 @@
+ALTER TABLE `ai_module_logs` DROP COLUMN `confidence_score`;

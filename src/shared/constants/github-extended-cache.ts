@@ -37,8 +37,8 @@ export const DATABASE_CONFIG = {
   EXPIRY_HOURS: GITHUB_EXTENDED_CACHE_DURATION.HOURS,
   /** 最大更新尝试次数 */
   MAX_UPDATE_ATTEMPTS: 3,
-  /** 更新超时时间（毫秒） */
-  UPDATE_TIMEOUT_MS: 30000,
+  /** 更新超时时间（毫秒）28秒，留2秒余地避免超过 waitUntil 的30秒限制 */
+  UPDATE_TIMEOUT_MS: 28000,
   /** 后台更新延迟（毫秒） */
   BACKGROUND_UPDATE_DELAY: 1000,
 } as const;
@@ -47,13 +47,24 @@ export const DATABASE_CONFIG = {
  * KV缓存层配置
  * 用于 Cloudflare KV 缓存的 TTL 设置
  */
+export const KV_EXTENDED_CACHE_CONFIG = {
+  /** KV缓存TTL（秒） */
+  TTL_SECONDS: GITHUB_EXTENDED_CACHE_DURATION.SECONDS,
+  /** 缓存键前缀 */
+  KEY_PREFIX: "github_extended:",
+  /** 分析结果缓存键前缀 */
+  ANALYSIS_KEY_PREFIX: "analysis:extended",
+} as const;
+
+/**
+ * 向后兼容的别名
+ * 新代码应使用 KV_EXTENDED_CACHE_CONFIG
+ */
 export const KV_CACHE_CONFIG = {
   /** KV缓存TTL（秒） */
   TTL_SECONDS: GITHUB_EXTENDED_CACHE_DURATION.SECONDS,
   /** 缓存键前缀 */
   KEY_PREFIX: "unified:extended",
-  /** 分析结果缓存键前缀 */
-  ANALYSIS_KEY_PREFIX: "analysis:extended",
 } as const;
 
 /**
@@ -74,12 +85,14 @@ export const API_CACHE_CONFIG = {
  * 基于统一的缓存时间配置
  */
 export const EXTENDED_FETCH_CONFIG = {
-  /** 最大最近更新仓库数 */
-  maxRecentRepositories: 10,
-  /** 最大受欢迎仓库数 */
-  maxPopularRepositories: 10,
-  /** 最大commit总数 */
-  maxCommitsTotal: 500,
+  /** 最大最近更新仓库数（优化：减少以提升性能，从 10 降至 5） */
+  maxRecentRepositories: 5,
+  /** 最大受欢迎仓库数（优化：减少以提升性能，从 10 降至 5） */
+  maxPopularRepositories: 5,
+  /** 最大commit总数（优化：减少以提升性能，从 500 降至 200） */
+  maxCommitsTotal: 200,
+  /** 最大时间统计仓库数（优化：减少以提升性能） */
+  maxTimeStatsRepos: 5,
   /** 是否获取README内容 */
   includeReadme: true,
   /** 是否获取技术栈文件 */
@@ -148,6 +161,7 @@ export type DatabaseConfig = typeof DATABASE_CONFIG;
  * KV缓存配置类型
  */
 export type KVCacheConfig = typeof KV_CACHE_CONFIG;
+export type KVExtendedCacheConfig = typeof KV_EXTENDED_CACHE_CONFIG;
 
 /**
  * API缓存配置类型

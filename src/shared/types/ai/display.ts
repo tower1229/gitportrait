@@ -58,7 +58,6 @@ export interface DisplayResult {
     structure?: any;
   };
   metadata: {
-    confidence: number;
     processingTime?: number;
     dataSize: number;
     complexity: "simple" | "medium" | "complex";

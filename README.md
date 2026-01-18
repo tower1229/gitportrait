@@ -1,11 +1,15 @@
-# GitPortrait v2 - Hono + React SPA Architecture
+# GitPortrait v2
 
-This is the new architecture for GitPortrait, built with:
+GitPortrait v2 - GitHub profile visualization and AI-powered insights.
 
-- **Hono** - Lightweight web framework for Cloudflare Workers
-- **React SPA** - Single Page Application with React Router
-- **Better Auth** - Modern authentication library with native Edge support
-- **Vite** - Fast build tool for both client and worker bundles
+> **完整技术栈列表：** 查看 [文档技术栈](../docs/README.md#technology-stack)
+
+**核心技术：**
+
+- **Hono** - Edge-native web framework
+- **React SPA** - Single Page Application
+- **Better Auth** - Authentication
+- **Cloudflare Workers** - Edge compute platform
 
 ## Quick Start
 
@@ -64,7 +68,6 @@ STRIPE_SECRET_KEY=<stripe-secret-key>
 STRIPE_WEBHOOK_SECRET=<stripe-webhook-secret>
 
 # AI Services
-DOUBAO_API_KEY=<doubao-api-key>
 OPENROUTER_API_KEY=<openrouter-api-key>
 AI_GATEWAY_API_KEY=<cloudflare-ai-gateway-key>
 

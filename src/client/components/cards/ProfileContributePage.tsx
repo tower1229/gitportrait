@@ -5,8 +5,10 @@ import { ShareButton } from "@/components/share-button";
 import { ProfileContribute } from "@/components/profile-contribute";
 import { ProfileTotal } from "@/components/profile-total";
 import { BingImg } from "@/components/bing-img";
-import { CompleteUserResponse, ApiResponse, ApiErrorResponse } from "@/types";
+import { apiGet } from "@/lib/api-client";
+import { CompleteUserResponse } from "@/types";
 import Loading from "@/components/loading";
+import { cn } from "@/client/lib/utils";
 
 interface ProfileContributePageProps {
   username: string;
@@ -14,6 +16,7 @@ interface ProfileContributePageProps {
   sharedData?: CompleteUserResponse;
   onDownloadStateChange?: (downloading: boolean) => void;
   backgroundId?: string;
+  templateType?: string;
 }
 
 export function ProfileContributePage({
@@ -22,6 +25,7 @@ export function ProfileContributePage({
   sharedData,
   onDownloadStateChange,
   backgroundId,
+  templateType = "contribute",
 }: ProfileContributePageProps) {
   const [data, setData] = useState<CompleteUserResponse | null>(null);
   const [loading, setLoading] = useState(!sharedData);
@@ -40,13 +44,11 @@ export function ProfileContributePage({
     const fetchUserData = async () => {
       try {
         setLoading(true);
-        const res = await fetch(`/api/github/data`);
-        const result: ApiResponse<CompleteUserResponse> = await res.json();
-
-        if (result.success && result.data && result.data.userData) {
-          setData(result.data);
+        const result = await apiGet<CompleteUserResponse>("/api/github/data");
+        if (result?.userData) {
+          setData(result);
         } else {
-          console.error("Error in API response:", result);
+          console.error("Error in API response: no userData");
         }
       } catch (error: unknown) {
         console.error("Error fetching user data:", error);
@@ -68,20 +70,21 @@ export function ProfileContributePage({
   if (loading) return <Loading />;
   if (!data)
     return (
-      <div className="bg-gradient-to-b flex min-h-screen from-primary via-primary-focus to-base-300 text-primary-content items-center justify-center">
+      <div className="bg-linear-to-b flex min-h-screen from-base-300 via-neutral to-base-100 text-base-content items-center justify-center">
         User not found
       </div>
     );
 
   return (
-    <div className="bg-gradient-to-b min-h-screen from-primary via-primary-focus to-base-300 text-primary-content pt-20 pb-4 px-4 relative sm:pb-8">
+    <div className={cn("bg-linear-to-b min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative sm:pb-8", (hideMenu || isDownloading) ? "pt-4" : "pt-20")}>
       <BingImg
         className="h-full object-cover w-full top-0 left-0 absolute"
         backgroundId={backgroundId}
+        templateType={templateType}
       />
 
       <div
-        className={`relative z-10 w-content max-w-[100%] mx-auto ${isDownloading ? "bg-gray-900/70" : "bg-gray-900/20"
+        className={`relative z-10 w-content max-w-full mx-auto ${isDownloading ? "bg-gray-900/70" : "bg-gray-900/20"
           } backdrop-blur-lg rounded-lg p-4 pt-8`}
       >
         {/* Settings button - only shown if hideMenu is false */}
@@ -107,7 +110,7 @@ export function ProfileContributePage({
         {/* Footer */}
         {
           <BlurFade delay={1300}>
-            <Footer showQrcode />
+            <Footer showQrcode templateType={templateType} />
           </BlurFade>
         }
       </div>

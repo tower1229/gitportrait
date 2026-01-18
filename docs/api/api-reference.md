@@ -182,39 +182,17 @@ Get extended GitHub data for AI analysis. This includes detailed repository info
         "commitActivity": [...],
         "contributors": [...]
       }
-    ],
-    "projectTypeAnalysis": {
-      "primaryType": "web_application",
-      "secondaryTypes": ["library_framework"],
-      "confidence": 0.85,
-      "sources": {...}
-    },
-    "techStackAnalysis": {
-      "primaryStack": [
-        { "name": "React", "category": "web_framework", "importance": "primary" }
-      ],
-      "supportingTools": [...],
-      "confidence": 0.9
-    },
-    "analysisMetadata": {
-      "version": "1.0.0",
-      "analyzedAt": 1702339200000,
-      "processingTime": 5432,
-      "dataQuality": 0.85
-    }
+    ]
   },
   "metadata": {
     "processingTime": 150,
     "dataSize": {
-      "recentRepositories": 10,
-      "popularRepositories": 8,
-      "commits": 500,
-      "readmes": 18,
+      "recentRepositories": 5,
+      "popularRepositories": 5,
+      "commits": 200,
+      "readmes": 10,
       "techStackFiles": 12,
-      "timeStats": 5,
-      "hasProjectTypeAnalysis": true,
-      "hasTechStackAnalysis": true,
-      "hasAnalysisMetadata": true
+      "timeStats": 5
     }
   }
 }
@@ -293,20 +271,153 @@ Check extended data processing status (lightweight endpoint).
     "needsUpdate": false,
     "lastFetchedAt": 1702339200000,
     "expiresAt": 1704931200000,
-    "updateStatus": "completed"
+    "updateStatus": "completed",
+    "valid": true,
+    "coreDataValid": true,
+    "timeStatsValid": true,
+    "timeStatsExists": true
   }
 }
 ```
 
 **Possible `updateStatus` values:**
+
 - `pending` - Data needs to be fetched
 - `updating` - Data fetch in progress
 - `completed` - Data successfully fetched and stored
 - `failed` - Data fetch failed (check `errorMessage`)
 
+### POST /github/extended/time-stats
+
+Manually trigger time statistics data fetch (optional enhancement). This endpoint fetches time statistics separately to avoid timeout issues with core data fetch.
+
+**Authentication:** Required
+
+**Request Body:**
+
+```json
+{
+  "force": false  // Optional: Force update even if data exists
+}
+```
+
+**Response (Success):**
+
+Returns detailed update result with one of three modes:
+
+**Mode: Skipped** (data is up-to-date):
+
+```json
+{
+  "success": true,
+  "message": "数据较新，已跳过更新",
+  "data": {
+    "mode": "skipped",
+    "skipped": true,
+    "skippedReason": "Data is up-to-date",
+    "newReposCount": 0,
+    "totalReposCount": 5
+  }
+}
+```
+
+**Mode: Incremental** (only new repositories updated):
+
+```json
+{
+  "success": true,
+  "message": "增量更新完成，新增 2 个仓库",
+  "data": {
+    "mode": "incremental",
+    "skipped": false,
+    "newReposCount": 2,
+    "totalReposCount": 7
+  }
+}
+```
+
+**Mode: Full** (complete update):
+
+```json
+{
+  "success": true,
+  "message": "全量更新完成",
+  "data": {
+    "mode": "full",
+    "skipped": false,
+    "newReposCount": 0,
+    "totalReposCount": 5
+  }
+}
+```
+
+**Error Response (400 - Core Data Required):**
+
+```json
+{
+  "success": false,
+  "error": "核心扩展数据是必需的，请先获取核心扩展数据",
+  "code": "CORE_DATA_REQUIRED"
+}
+```
+
+**Notes:**
+
+- The endpoint automatically determines update mode based on repository changes
+- **Skipped**: No new repositories since last update
+- **Incremental**: Only fetches time stats for new repositories
+- **Full**: Complete refresh of all repositories
+- Updates `timeStatsData` and `timeStatsCount` fields only, does not update `fetchedAt` or `expiresAt`
+- The endpoint waits for completion (not background task), so response may take 15-30 seconds for full updates
+
 ---
 
 ## AI Analysis
+
+> **实现文档：** [AI Analysis System Implementation](../implementation/ai-analysis-system.md)
+
+### Analysis Result Formats
+
+The AI analysis system generates structured analysis results, including `project_type` and `tech_stack_list`:
+
+**`project_type` Format:**
+
+```json
+{
+  "name": "project_type",
+  "value": "[\"web_application\", \"mobile_application\"]",
+  "source": "extendedData.techStackFiles, languageStats (运行时计算)",
+  "usedLLM": false,
+  "metadata": {
+    "status": "success",
+    "dataCompleteness": 1
+  }
+}
+```
+
+- **Format**: JSON array string containing 1-2 project types
+- **Computation**: Runtime calculation (not cached)
+- **Status**: `"success"` | `"insufficient_signals"` | `"fallback"`
+
+**`tech_stack_list` Format:**
+
+```json
+{
+  "name": "tech_stack_list",
+  "value": "[\"React\", \"TypeScript\", \"Node.js\", \"Vite\"]",
+  "source": "extendedData.techStackFiles (运行时计算 + KV缓存)",
+  "usedLLM": true,
+  "metadata": {
+    "dataCompleteness": 1
+  }
+}
+```
+
+- **Format**: JSON array string containing 3-8 core technologies
+- **Computation**: Runtime calculation + KV cache (7 days TTL)
+- **Cache**: Stored in KV with version dependency checks
+
+**Note:** Both `project_type` and `tech_stack_list` are computed at runtime from `techStackFiles` using a rule engine. They are not stored in the database.
 
 ### POST /ai/stream
 
@@ -420,7 +531,595 @@ Save a custom (user-edited) description.
 
 ---
 
+## AI Brief (PRD-05)
+
+The AI Brief system generates structured profile insights including tagline and image prompt.
+
+### POST /ai/brief/trigger
+
+Trigger AI brief generation.
+
+**Authentication:** Required
+
+**Request Body:**
+
+```json
+{
+  "locale": "en",
+  "reason": "data_refresh"
+}
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "status": "generating",
+  "briefId": "brief_abc123"
+}
+```
+
+### GET /ai/brief/status
+
+Get current AI brief status and data.
+
+**Authentication:** Required
+
+**Response (generating):**
+
+```json
+{
+  "status": "generating",
+  "canRegenerate": false,
+  "nextRegenerateAt": 1702425600000
+}
+```
+
+**Response (ready):**
+
+```json
+{
+  "status": "ready_prompt",
+  "brief": {
+    "tagline": "Code architect building the future",
+    "taglineZh": "代码建筑师，筑梦未来",
+    "why": "Based on your 1.2k commits and focus on TypeScript...",
+    "whyZh": "基于您的1.2k提交和TypeScript专注...",
+    "imagePrompt": "A cinematic movie poster featuring a developer...",
+    "promptVersion": "movie_poster_v1",
+    "locale": "en"
+  },
+  "canRegenerate": true
+}
+```
+
+**Possible status values:**
+
+- `generating` - Brief generation in progress
+- `ready_prompt` - Brief ready (tagline + imagePrompt available)
+- `done` - Brief and AI portrait complete
+- `failed` - Generation failed
+
+### GET /ai/brief/stream
+
+Stream AI brief generation with real-time progress (Pro users only).
+
+**Authentication:** Required (Pro subscription)
+
+**Query Parameters:**
+
+- `userData` - URL-encoded JSON of user GitHub data
+- `scores` - URL-encoded JSON of multi-dimension scores
+
+**Response:** Server-Sent Events (SSE) stream
+
+**Event Structure:**
+
+```json
+{
+  "type": "progress",
+  "sessionId": "session_123",
+  "timestamp": 1702339200000,
+  "data": {
+    "stage": "analyzer",
+    "progress": 33,
+    "message": "Analyzing profile..."
+  }
+}
+```
+
+**Error Response (403 - Not Pro):**
+
+```json
+{
+  "error": "Pro subscription required for streaming regeneration"
+}
+```
+
+**Error Response (429 - Daily limit):**
+
+```json
+{
+  "error": "Daily regeneration limit reached. Next available: 2024-12-13T00:00:00Z"
+}
+```
+
+---
+
+## AI Portrait (PRD-06)
+
+> **实现文档：** [AI Portrait System Implementation](../implementation/ai-portrait-system.md)
+
+The AI Portrait system generates cinematic portrait images from AI Brief taglines and prompts.
+
+### POST /ai/portrait/generate-image
+
+Generate a portrait image from ready AI Brief or existing portrait.
+
+**Authentication:** Required
+
+**Request Body:**
+
+```json
+{
+  "source": "brief",
+  "portraitId": "optional-portrait-id"
+}
+```
+
+**Request Fields:**
+
+- `source` (optional) - Source type: `"brief"` (default) or `"portraitId"`
+- `portraitId` (required if `source` is `"portraitId"`) - Existing portrait ID to regenerate
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "portraitId": "portrait_abc123",
+    "status": "generating_prompt",
+    "imageUrl": null,
+    "remainingQuota": {
+      "canGenerate": true,
+      "quotaType": "monthly",
+      "lifetimeRemaining": 3,
+      "monthlyRemaining": 28,
+      "isPro": true,
+      "monthlyResetAt": 1704931200000
+    }
+  }
+}
+```
+
+**Error Responses:**
+
+- `400` - Bad Request: Invalid parameters (e.g., missing `portraitId` when `source` is `"portraitId"`)
+- `401` - Unauthorized: Authentication required
+- `429` - Too Many Requests: Quota exceeded or concurrent generation in progress
+- `502` - Bad Gateway: Upstream image generation service failed
+- `500` - Internal Server Error: Server error
+
+**Notes:**
+
+- Uses `waitUntil` for non-blocking image generation (async processing)
+- Quota check: Free users have 3 lifetime generations, Pro users have 30 monthly generations
+- Status progression: `generating_prompt` → `ready_prompt` → `generating_image` → `uploading` → `done`
+
+### GET /ai/portrait/history
+
+Get user's portrait generation history with pagination and filtering.
+
+**Authentication:** Required
+
+**Query Parameters:**
+
+- `limit` (optional) - Number of items per page (default: 20, max: 100)
+- `cursor` (optional) - Portrait ID for pagination (cursor-based)
+- `status` (optional) - Filter by status: `"all"` (default), `"in_progress"`, `"done"`, `"failed"`
+- `timeRange` (optional) - Filter by time range: `"all"` (default), `"7d"`, `"30d"`, `"90d"`
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "id": "portrait_abc123",
+        "status": "done",
+        "tagline": "Code architect building the future",
+        "imageUrl": "https://pub-xxx.r2.dev/ai-portraits/...",
+        "createdAt": 1702339200000,
+        "updatedAt": 1702339300000
+      }
+    ],
+    "nextCursor": "portrait_def456"
+  }
+}
+```
+
+### GET /ai/portrait/status
+
+Get the current portrait status for the user (for polling). Returns the latest portrait status, prioritizing in-progress portraits.
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "portraitId": "portrait_abc123",
+    "status": "generating_image",
+    "imageUrl": null,
+    "tagline": "Code architect building the future",
+    "remainingQuota": {
+      "canGenerate": true,
+      "quotaType": "monthly",
+      "lifetimeRemaining": 3,
+      "monthlyRemaining": 28,
+      "isPro": true,
+      "monthlyResetAt": 1704931200000
+    },
+    "startedAt": 1702339200000,
+    "elapsed": 15000,
+    "timeoutThreshold": 30000,
+    "isTimeout": false
+  }
+}
+```
+
+**Status Values:**
+
+- `not_generated` - No portrait generated yet
+- `generating_prompt` - Generating image prompt from tagline
+- `ready_prompt` - Prompt ready, waiting for image generation
+- `generating_image` - Image generation in progress
+- `uploading` - Uploading image to R2 storage
+- `done` - Portrait complete and available
+- `failed` - Generation failed (check `error` field)
+
+**Timeout Detection:**
+
+- `generating_prompt` timeout: 5 minutes (automatically marked as failed)
+- `generating_image` / `uploading` timeout: 30 seconds (waitUntil limit, automatically marked as failed)
+- Response includes `startedAt`, `elapsed`, `timeoutThreshold`, `isTimeout` fields for monitoring
+
+### GET /ai/portrait/status/:id
+
+Get the current status of a specific portrait (for polling).
+
+**Authentication:** Required
+
+**Path Parameters:**
+
+- `id` - Portrait ID
+
+**Response:**
+
+Same format as `GET /ai/portrait/status`, but for a specific portrait ID.
+
+**Error Responses:**
+
+- `404` - Portrait not found
+
+### GET /ai/portrait/quota
+
+Get current quota information for the user.
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "canGenerate": true,
+    "quotaType": "monthly",
+    "lifetimeRemaining": 3,
+    "monthlyRemaining": 28,
+    "isPro": true,
+    "monthlyResetAt": 1704931200000,
+    "displayText": "28 generations remaining this month",
+    "isExhausted": false,
+    "showUpgrade": false,
+    "nextAvailableAt": null
+  }
+}
+```
+
+**Quota Types:**
+
+- `lifetime` - Free tier: 3 lifetime generations
+- `monthly` - Pro tier: 30 generations per month (resets at subscription period start)
+
+### GET /ai/portrait/detail/:id
+
+Get detailed information for a specific portrait.
+
+**Authentication:** Required
+
+**Path Parameters:**
+
+- `id` - Portrait ID
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "portrait_abc123",
+    "status": "done",
+    "tagline": "Code architect building the future",
+    "movieWork": "The Matrix",
+    "movieRole": "Neo",
+    "imageUrl": "https://pub-xxx.r2.dev/ai-portraits/...",
+    "locale": "en",
+    "createdAt": 1702339200000,
+    "updatedAt": 1702339300000,
+    "errorMessage": null
+  }
+}
+```
+
+**Error Responses:**
+
+- `404` - Portrait not found or not owned by user
+
+### DELETE /ai/portrait/:id
+
+Delete a portrait record (hard delete). Also deletes associated R2 image object (best-effort).
+
+**Authentication:** Required
+
+**Path Parameters:**
+
+- `id` - Portrait ID
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "portraitId": "portrait_abc123",
+    "deleted": true
+  }
+}
+```
+
+**Error Responses:**
+
+- `404` - Portrait not found or not owned by user
+- `409` - Cannot delete while generating (portrait is in `generating_prompt`, `generating_image`, or `uploading` status)
+- `500` - Server error
+
+**Notes:**
+
+- R2 image deletion is best-effort (may fail silently if image already deleted)
+- Cannot delete portraits that are currently generating
+
+### GET /ai/portrait/view/:id
+
+View portrait image (proxy to avoid CORS issues). Returns image binary data for display in browser.
+
+**Authentication:** Required
+
+**Path Parameters:**
+
+- `id` - Portrait ID
+
+**Response:** Image binary (PNG/JPEG)
+
+**Response Headers:**
+
+```
+Content-Type: image/png | image/jpeg
+Cache-Control: public, max-age=3600
+```
+
+**Error Responses:**
+
+- `404` - Portrait not found or image not found
+- `400` - Invalid image URL format
+- `503` - R2 bucket not configured
+
+### GET /ai/portrait/download/:id
+
+Download portrait image (proxy to avoid CORS issues). Returns image binary data with download headers.
+
+**Authentication:** Required
+
+**Path Parameters:**
+
+- `id` - Portrait ID
+
+**Response:** Image binary (PNG/JPEG)
+
+**Response Headers:**
+
+```
+Content-Type: image/png | image/jpeg
+Content-Disposition: attachment; filename="portrait-{id}.png"
+Cache-Control: no-cache
+```
+
+**Error Responses:**
+
+- `404` - Portrait not found or image not found
+- `400` - Invalid image URL format
+- `503` - R2 bucket not configured
+
+### POST /ai/portrait/admin
+
+Admin operations for portrait image cleanup. Requires `REFRESH_CACHE_TOKEN` for authorization.
+
+**Authentication:** Required (via `refreshToken` in request body)
+
+**Request Body:**
+
+```json
+{
+  "action": "cleanup",
+  "refreshToken": "your-admin-token",
+  "cursor": "optional-pagination-cursor",
+  "maxScanPerRun": 500,
+  "batchDeleteSize": 100
+}
+```
+
+**Actions:**
+
+- `cleanup` - Clean up orphaned R2 image files (requires auth)
+- `stats` - Get cleanup statistics (no auth required)
+- `health_check` - Health check (no auth required)
+
+**Response (cleanup):**
+
+```json
+{
+  "success": true,
+  "message": "Cleanup completed",
+  "result": {
+    "scanned": 1000,
+    "deleted": 50,
+    "errors": 0,
+    "nextCursor": "cursor_xyz"
+  }
+}
+```
+
+**Response (stats):**
+
+```json
+{
+  "success": true,
+  "stats": {
+    "r2Available": true,
+    "cleanupEnabled": true,
+    "defaultConfig": {
+      "maxScanPerRun": 500,
+      "batchDeleteSize": 100
+    }
+  },
+  "timestamp": 1702339200000
+}
+```
+
+**Error Responses:**
+
+- `401` - Unauthorized (for protected actions)
+- `400` - Unknown action
+- `500` - Server error
+
+**Related Documentation:**
+
+- [AI Portrait System Implementation](../implementation/ai-portrait-system.md)
+
+---
+
+## PV Tracking (PRD-01)
+
+### POST /pv/track
+
+Track page views for share links. Fire-and-forget endpoint.
+
+**Authentication:** Not required (public endpoint)
+
+**Request Body:**
+
+```json
+{
+  "token": "share_link_token"
+}
+```
+
+**Response:**
+
+```json
+{
+  "success": true
+}
+```
+
+**Notes:**
+
+- Silent failure - errors don't affect client
+- Deduplication handled server-side
+- Updates both daily and total PV counters
+
+---
+
 ## Leaderboard
+
+### GET /leaderboard/preview
+
+Get public leaderboard preview for home page (PRD-03).
+
+**Authentication:** Not required (public endpoint)
+
+**Query Parameters:**
+
+- `limit` (optional) - Number of entries (default: 10, max: 50)
+
+**Response:**
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "username": "johndoe",
+        "avatarUrl": "https://...",
+        "rank": 1,
+        "grade": "S",
+        "shareUrl": "https://gitportrait.com/shared/abc123"
+      }
+    ]
+  }
+}
+```
+
+### GET /leaderboard/me
+
+Get current user's rank (PRD-03).
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "data": {
+    "rank": 42,
+    "grade": "A",
+    "updatedAt": "2024-12-12T00:00:00.000Z"
+  }
+}
+```
+
+**Error Response (404 - No data):**
+
+```json
+{
+  "error": "No contribution data found. Generate a card first to appear on the leaderboard."
+}
+```
+
+**Error Response (404 - Opted out):**
+
+```json
+{
+  "error": "You have opted out of the leaderboard. Enable visibility in Settings to see your rank."
+}
+```
 
 ### GET /leaderboard
 
@@ -459,6 +1158,85 @@ Get ranked list of users by contribution score.
     "hasNext": true,
     "hasPrev": false
   }
+}
+```
+
+---
+
+## Settings
+
+### GET /settings
+
+Get current user's settings including privacy preferences, display defaults, and locale.
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "leaderboardVisible": true,
+    "defaultTemplateType": "contribute",
+    "defaultBackgroundId": null,
+    "includeAiTaglineByDefault": true,
+    "locale": "en",
+    "plan": "free",
+    "lastUpdated": 1702339200000,
+    "updateStatus": "completed"
+  }
+}
+```
+
+### PUT /settings
+
+Update user settings (partial update supported).
+
+**Authentication:** Required
+
+**Request Body:**
+
+```json
+{
+  "leaderboardVisible": false,
+  "defaultTemplateType": "multidimension",
+  "defaultBackgroundId": "bg_123",
+  "includeAiTaglineByDefault": true,
+  "locale": "zh"
+}
+```
+
+All fields are optional. Only provided fields will be updated.
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "leaderboardVisible": false,
+    "defaultTemplateType": "multidimension",
+    "defaultBackgroundId": "bg_123",
+    "includeAiTaglineByDefault": true,
+    "locale": "zh",
+    "plan": "free",
+    "lastUpdated": 1702339200000,
+    "updateStatus": "completed"
+  }
+}
+```
+
+**Validation:**
+
+- `locale` must be "en" or "zh"
+- `defaultTemplateType` must be a valid template type: "linktree", "contribute", "flomo", "multidimension", "activity", "dimension", "statistics"
+
+**Error Response (400):**
+
+```json
+{
+  "error": "Invalid locale. Must be one of: en, zh"
 }
 ```
 
@@ -573,7 +1351,7 @@ Get share links for a specific user (own links only).
 
 ### GET /share/stats
 
-Get share link statistics for current user.
+Get share link statistics for current user including PV data (PRD-01).
 
 **Authentication:** Required
 
@@ -582,10 +1360,23 @@ Get share link statistics for current user.
 ```json
 {
   "success": true,
-  "stats": {
-    "totalLinks": 5,
-    "activeLinks": 3,
-    "expiredLinks": 2
+  "data": {
+    "totalPv": 1234,
+    "topLinks": [
+      { "linkId": "link_1", "linkToken": "abc123", "pvTotal": 500 },
+      { "linkId": "link_2", "linkToken": "def456", "pvTotal": 300 },
+      { "linkId": "link_3", "linkToken": "ghi789", "pvTotal": 200 }
+    ],
+    "links": [
+      {
+        "linkId": "link_1",
+        "linkToken": "abc123",
+        "templateType": "contribute",
+        "pvTotal": 500,
+        "expiresAt": 1735689600000,
+        "isActive": true
+      }
+    ]
   }
 }
 ```
@@ -891,15 +1682,157 @@ List user's uploaded background images.
 
 ## Error Codes
 
-| Status | Description                            |
-| ------ | -------------------------------------- |
-| 200    | Success                                |
-| 400    | Bad Request - Invalid parameters       |
-| 401    | Unauthorized - Authentication required |
-| 403    | Forbidden - Insufficient permissions   |
-| 404    | Not Found - Resource doesn't exist     |
-| 429    | Too Many Requests - Rate limited       |
-| 500    | Internal Server Error                  |
+### Standard HTTP Status Codes
+
+| Status | Constant | Description | Common Scenarios |
+| ------ | -------- | ----------- | ---------------- |
+| 200    | `OK` | Success | Request completed successfully |
+| 201    | `CREATED` | Created | Resource created successfully |
+| 202    | `ACCEPTED` | Accepted | Request accepted, processing |
+| 400    | `BAD_REQUEST` | Bad Request | Invalid parameters, missing required fields, validation errors |
+| 401    | `UNAUTHORIZED` | Unauthorized | Authentication required, invalid session token |
+| 403    | `FORBIDDEN` | Forbidden | Insufficient permissions, resource access denied |
+| 404    | `NOT_FOUND` | Not Found | Resource doesn't exist, invalid ID |
+| 409    | `CONFLICT` | Conflict | Resource already exists, concurrent modification |
+| 410    | `GONE` | Gone | Resource expired, permanently unavailable |
+| 429    | `TOO_MANY_REQUESTS` | Too Many Requests | Rate limit exceeded, quota exhausted |
+| 500    | `INTERNAL_SERVER_ERROR` | Internal Server Error | Unexpected server error, processing failure |
+| 502    | Bad Gateway | Bad Gateway | Upstream service error (e.g., image generation service failed) |
+| 503    | `SERVICE_UNAVAILABLE` | Service Unavailable | Service temporarily unavailable, R2 bucket not configured |
+
+### Business Error Codes
+
+Some endpoints return structured error responses with error codes:
+
+| Error Code | HTTP Status | Description | Scenarios | Handling |
+| ---------- | ---------- | ----------- | --------- | -------- |
+| `CORE_DATA_REQUIRED` | 400 | Core data is required | Extended data endpoint called before core data exists | Fetch core data first via `/api/github/extended` |
+| `ALREADY_EXISTS` | 409 | Resource already exists | Creating duplicate resource | Use existing resource or update instead |
+| `QUOTA_EXHAUSTED` | 429 | Quota limit reached | AI analysis or portrait generation quota exceeded | Wait for reset or upgrade to Pro |
+| `GITHUB_API_ERROR` | 500/502 | GitHub API error | GitHub API request failed | Retry after delay, check GitHub status |
+| `GITHUB_RATE_LIMIT` | 429 | GitHub API rate limit | GitHub API rate limit exceeded | Wait for rate limit reset |
+| `GITHUB_NOT_FOUND` | 404 | GitHub resource not found | User or repository not found on GitHub | Verify GitHub username/repository |
+| `GITHUB_UNAUTHORIZED` | 401 | GitHub authentication failed | Invalid or expired GitHub token | Re-authenticate with GitHub |
+| `AUTH_REQUIRED` | 401 | Authentication required | Endpoint requires authentication | Sign in via GitHub OAuth |
+| `AUTH_INVALID` | 401 | Invalid authentication | Session token invalid or expired | Re-authenticate |
+| `AUTH_EXPIRED` | 401 | Authentication expired | Session expired | Re-authenticate |
+| `AUTH_INSUFFICIENT_PERMISSIONS` | 403 | Insufficient permissions | User lacks required permissions | Check user role/subscription |
+| `VALIDATION_ERROR` | 400 | Validation failed | Request data validation failed | Check request format and required fields |
+| `INVALID_INPUT` | 400 | Invalid input | Invalid parameter value | Verify parameter format and constraints |
+| `MISSING_REQUIRED_FIELD` | 400 | Missing required field | Required field not provided | Include all required fields |
+| `DB_CONNECTION_ERROR` | 500 | Database connection error | D1 database connection failed | Retry request, check database status |
+| `DB_QUERY_ERROR` | 500 | Database query error | Database query execution failed | Check query parameters, retry |
+| `DB_TRANSACTION_ERROR` | 500 | Database transaction error | Transaction rollback or failure | Retry operation |
+| `EXTERNAL_SERVICE_ERROR` | 502/503 | External service error | Third-party service (Stripe, AI service) error | Retry after delay, check service status |
+| `SERVICE_UNAVAILABLE` | 503 | Service unavailable | Required service (R2, KV) not configured | Check environment configuration |
+| `TIMEOUT_ERROR` | 504 | Request timeout | Request exceeded timeout limit | Retry with longer timeout or reduce payload |
+
+### Error Response Format
+
+**Standard Error Response:**
+
+```json
+{
+  "error": "Error message description"
+}
+```
+
+**Structured Error Response (with success wrapper):**
+
+```json
+{
+  "success": false,
+  "error": "Error message description",
+  "code": "ERROR_CODE"
+}
+```
+
+**Example Error Responses:**
+
+```json
+// 400 - Bad Request
+{
+  "error": "portraitId is required when source is 'portraitId'"
+}
+
+// 401 - Unauthorized
+{
+  "error": "Unauthorized"
+}
+
+// 404 - Not Found
+{
+  "error": "Portrait not found"
+}
+
+// 409 - Conflict
+{
+  "success": false,
+  "error": "You already have an active subscription"
+}
+
+// 410 - Gone
+{
+  "error": "Share link has expired"
+}
+
+// 429 - Too Many Requests
+{
+  "success": false,
+  "error": "AI analysis quota exhausted",
+  "code": "QUOTA_EXHAUSTED"
+}
+
+// 400 - Core Data Required
+{
+  "success": false,
+  "error": "核心扩展数据是必需的，请先获取核心扩展数据",
+  "code": "CORE_DATA_REQUIRED"
+}
+```
+
+### Error Handling Best Practices
+
+1. **Check HTTP Status Code First**: Use status code to determine error category
+2. **Parse Error Message**: Extract user-friendly error message for display
+3. **Handle Specific Error Codes**: Use error codes for specific handling logic (e.g., quota exhausted → show upgrade prompt)
+4. **Retry Logic**: Implement retry for transient errors (5xx, rate limits)
+5. **User Feedback**: Display clear error messages to users
+
+**Example Client-Side Error Handling:**
+
+```typescript
+try {
+  const response = await fetch("/api/ai/portrait/generate-image", {
+    method: "POST",
+    body: JSON.stringify({ source: "brief" }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+
+    if (response.status === 429) {
+      // Quota exhausted - show upgrade prompt
+      if (error.code === "QUOTA_EXHAUSTED") {
+        showUpgradePrompt();
+      }
+    } else if (response.status === 401) {
+      // Authentication required - redirect to login
+      redirectToLogin();
+    } else {
+      // Generic error - show message
+      showError(error.error || "An error occurred");
+    }
+    return;
+  }
+
+  const data = await response.json();
+  // Handle success
+} catch (error) {
+  // Network error
+  showError("Network error. Please try again.");
+}
+```
 
 ## Rate Limiting
 

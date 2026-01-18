@@ -19,7 +19,8 @@ The GitPortrait backend runs on Cloudflare Workers using the Hono framework, pro
 src/
 ├── api/                    # Hono API routes
 │   └── routes/
-│       ├── ai.ts          # AI generation endpoints
+│       ├── analysis.ts   # AI Analysis endpoints
+│       ├── portrait.ts   # AI Portrait endpoints
 │       ├── github.ts      # GitHub data endpoints
 │       ├── leaderboard.ts # Leaderboard endpoints
 │       ├── share.ts       # Share link endpoints
@@ -28,56 +29,68 @@ src/
 ├── auth/
 │   └── index.ts           # Better Auth configuration
 ├── services/              # Business logic
+│   ├── ai-analysis/       # AI Analysis service (pipeline, analyzers, prompts)
 │   ├── cloudflare/       # KV, R2 services
 │   ├── db/               # Drizzle schema
 │   ├── github/           # GitHub API integration
 │   ├── leaderboard.ts    # Leaderboard service
+│   ├── llm-clients/      # LLM client implementations
+│   ├── portrait/         # AI Portrait image generation service
+│   ├── share-link-cleanup.ts  # Cron: share link expiration
 │   ├── stripe/           # Payment service
 │   └── user-data-service.ts
-└── worker.ts              # Worker entry point
+└── worker/
+    └── index.ts           # Worker entry point (fetch + scheduled)
 ```
 
 ## Worker Entry Point
 
 ```typescript
-// src/worker.ts
+// src/worker/index.ts
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { createAuth } from "./auth";
-import { githubRoutes } from "./api/routes/github";
-import { shareRoutes } from "./api/routes/share";
-
-export type Bindings = {
-  DB: D1Database;
-  KV: KVNamespace;
-  R2: R2Bucket;
-  GITHUB_CLIENT_ID: string;
-  GITHUB_CLIENT_SECRET: string;
-  // ... other bindings
-};
+import { logger } from "hono/logger";
+import { api } from "../api/routes";
+// Import unified Bindings type from shared types
+import type { Bindings } from "../shared/types/platform/bindings";
+export type { Bindings };
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-// Middleware
-app.use("*", cors({ origin: "*", credentials: true }));
+// Global middleware
+app.use("*", logger()); // Optional: request logging
+app.use(
+  "/api/*",
+  cors({
+    origin: (origin) => origin || "*",
+    credentials: true,
+  })
+);
 
-// Auth routes
-app.on(["POST", "GET"], "/api/auth/*", (c) => {
-  const auth = createAuth(c.env);
-  return auth.handler(c.req.raw);
+// Mount all API routes (includes auth, github, share, etc.)
+app.route("/api", api);
+
+// SPA fallback - serve index.html for client-side routing
+app.get("*", async (c) => {
+  // Serve static assets or index.html
+  // ...
 });
 
-// API routes
-app.route("/api/github", githubRoutes);
-app.route("/api/share", shareRoutes);
-// ... other routes
-
-export default app;
+// Export worker with both fetch and scheduled handlers
+export default {
+  fetch: app.fetch,
+  scheduled: async (event, env, ctx) => {
+    // Cron tasks
+    // ...
+  },
+};
 ```
 
 ## Authentication
 
-Better Auth handles GitHub OAuth and session management:
+Better Auth handles GitHub OAuth and session management. For complete configuration details, see [Auth System Implementation](../implementation/auth-system.md).
+
+**Quick Overview:**
 
 ```typescript
 // src/auth/index.ts
@@ -88,22 +101,22 @@ export function createAuth(env: Bindings) {
   const db = drizzle(env.DB, { schema });
 
   return betterAuth({
-    database: drizzleAdapter(db, {
-      provider: "sqlite",
-    }),
+    database: drizzleAdapter(db, { provider: "sqlite" }),
+    basePath: "/api/auth",
+    baseURL: env.APP_URL,
     socialProviders: {
       github: {
-        clientId: env.GITHUB_CLIENT_ID,
-        clientSecret: env.GITHUB_CLIENT_SECRET,
+        clientId: env.GITHUB_ID,
+        clientSecret: env.GITHUB_SECRET,
+        scope: ["read:user", "user:email"],
       },
     },
-    session: {
-      expiresIn: 60 * 60 * 24 * 7, // 7 days
-      updateAge: 60 * 60 * 24, // 1 day
-    },
+    // ... session configuration, hooks, etc.
   });
 }
 ```
+
+**See also:** [Auth System Implementation](../implementation/auth-system.md) for complete setup, client usage, and troubleshooting.
 
 ## API Route Pattern
 
@@ -240,6 +253,65 @@ app.onError((err, c) => {
 });
 ```
 
+## Scheduled Tasks (Cron)
+
+Cloudflare Workers support Cron Triggers for executing scheduled tasks.
+
+### Configuration
+
+```jsonc
+// wrangler.jsonc
+{
+  "triggers": {
+    "crons": ["0 0 * * *"] // Daily at UTC 00:00
+  }
+}
+```
+
+### Worker Entry Point
+
+```typescript
+// src/worker/index.ts
+import { processExpiredShareLinks } from "../services/share-link-cleanup";
+
+export default {
+  fetch: app.fetch,
+  scheduled: async (event, env, ctx) => {
+    // Task 1: Process expired share links
+    const result = await processExpiredShareLinks(env.DB);
+    console.log(
+      `[Cron] Share links: ${result.renewed} renewed, ${result.deleted} deleted`
+    );
+  },
+};
+```
+
+### Current Task List
+
+| Task                  | Trigger Time | Description                             |
+| --------------------- | ------------ | --------------------------------------- |
+| Share link expiration | UTC 00:00    | Auto-renew Pro links, delete Free links |
+
+### Constraints
+
+- **Execution time limit**: 30 seconds (Cloudflare Workers free plan)
+- **Optimization strategy**: Use SQL JOIN + batch operations to avoid N+1 queries
+
+### Testing
+
+For development, a debug endpoint can be added:
+
+```typescript
+// GET /api/cron/cleanup-share-links (development only)
+app.get("/api/cron/cleanup-share-links", async (c) => {
+  if (c.env.ENVIRONMENT !== "development") {
+    return c.json({ error: "Not available in production" }, 403);
+  }
+  const result = await processExpiredShareLinks(c.env.DB);
+  return c.json({ success: true, ...result });
+});
+```
+
 ## Development
 
 ```bash
@@ -256,6 +328,9 @@ yarn deploy        # Deploy to Cloudflare Workers
 
 ## Related Documentation
 
-- [API Reference](../api/api-reference.md)
-- [GitHub Integration](../implementation/github-integration.md)
-- [Authentication System](../implementation/auth-system.md)
+- [Frontend Architecture](./frontend.md) - React SPA architecture
+- [Data Flow](./data-flow.md) - Data flow patterns
+- [Database Schema](./database-schema.md) - Complete database schema reference
+- [API Reference](../api/api-reference.md) - API endpoints documentation
+- [Authentication System](../implementation/auth-system.md) - Better Auth implementation
+- [GitHub Integration](../implementation/github-integration.md) - GitHub API integration

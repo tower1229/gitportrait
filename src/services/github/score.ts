@@ -1,4 +1,4 @@
-import { getAllDimensionConfigs } from "../../constants";
+import { getAllDimensionConfigs } from "@shared/constants/dimensions";
 import {
   MAX_SCORE,
   MIN_SCORE,
@@ -50,7 +50,7 @@ import {
   LEARNING_NETWORK_SCORES,
   DIMENSION_WEIGHTS,
   DATA_VERSION,
-} from "../../constants/score";
+} from "@shared/constants/score";
 
 // Type definitions
 export interface DimensionScores {

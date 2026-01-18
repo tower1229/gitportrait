@@ -201,6 +201,56 @@ export interface CommitDetailData {
   changedFiles?: number;
 }
 
+// ==================== Commit 增量同步类型 ====================
+
+/**
+ * Commit 增量同步状态
+ */
+export interface CommitSyncState {
+  /** 最新已同步的 commit SHA */
+  lastSyncedSha: string;
+  /** 上次同步时间戳 */
+  lastSyncedAt: number;
+  /** 当前存储的 commit 总数 */
+  totalCount: number;
+  /** 同步历史记录（最近 5 次） */
+  syncHistory: CommitSyncHistoryEntry[];
+}
+
+/**
+ * 同步历史记录条目
+ */
+export interface CommitSyncHistoryEntry {
+  /** 同步时间戳 */
+  syncedAt: number;
+  /** 新增 Commits 数量 */
+  newCommits: number;
+  /** 同步模式 */
+  mode: "full" | "incremental";
+  /** 错误信息（如果有） */
+  error?: string;
+}
+
+/**
+ * 增量更新结果
+ */
+export interface IncrementalUpdateResult {
+  /** 是否成功 */
+  success: boolean;
+  /** 更新模式 */
+  mode: "full" | "incremental" | "skip";
+  /** 新增 Commits 数量 */
+  newCommitsCount: number;
+  /** 总 Commits 数量 */
+  totalCommitsCount: number;
+  /** 处理时间（毫秒） */
+  processingTime: number;
+  /** 是否遇到 lastSyncedSha */
+  hitLastSynced?: boolean;
+  /** 错误信息（如果有） */
+  error?: string;
+}
+
 // ==================== README详细信息 ====================
 
 export interface ReadmeDetailData {
@@ -267,8 +317,54 @@ export type TechStackFileType =
 // ==================== 时间统计数据类型 ====================
 
 /**
+ * 提交活动周数据
+ */
+export interface CommitActivityWeek {
+  /** 周开始时间戳（秒） */
+  week: number;
+  /** 每天提交数 [周日-周六]，长度为 7 */
+  days: number[];
+  /** 本周总提交数 */
+  total: number;
+}
+
+/**
+ * 贡献者周统计数据
+ */
+export interface ContributorWeek {
+  /** 周开始时间戳（秒） */
+  w: number;
+  /** 添加行数 */
+  a: number;
+  /** 删除行数 */
+  d: number;
+  /** 提交数 */
+  c: number;
+}
+
+/**
+ * 贡献者统计数据
+ */
+export interface ContributorStats {
+  /** 作者信息 */
+  author: {
+    login: string;
+    id: number;
+    avatarUrl: string;
+  };
+  /** 总提交数 */
+  total: number;
+  /** 每周统计 */
+  weeks: ContributorWeek[];
+}
+
+/**
  * 时间分布统计数据
  * 包含仓库的提交时间分布、活动统计和贡献者信息
+ *
+ * 注意：此类型定义了理想的数据结构。实际从 GitHub API 获取时，
+ * contributors 和 commitActivity 可能是对象（当 API 返回 202 Accepted 时）。
+ * 使用 validateTimeStatsData 函数来验证和规范化数据。
  */
 export interface TimeStatsData {
   /** 仓库名称 */
@@ -276,35 +372,173 @@ export interface TimeStatsData {
   /** 每小时提交统计 [day, hour, commits] */
   punchCard: Array<[number, number, number]>;
   /** 每周提交活动 */
-  commitActivity: Array<{
-    /** 周开始时间戳 */
-    week: number;
-    /** 每天提交数 [周日-周六] */
-    days: number[];
-    /** 本周总提交数 */
-    total: number;
-  }>;
+  commitActivity: CommitActivityWeek[];
   /** 贡献者统计 */
-  contributors: Array<{
-    /** 作者信息 */
-    author: {
-      login: string;
-      id: number;
-      avatarUrl: string;
-    };
-    /** 总提交数 */
-    total: number;
-    /** 每周统计 */
-    weeks: Array<{
-      /** 周开始时间戳 */
-      w: number;
-      /** 添加行数 */
-      a: number;
-      /** 删除行数 */
-      d: number;
-      /** 提交数 */
-      c: number;
-    }>;
+  contributors: ContributorStats[];
+}
+
+/**
+ * 原始时间统计数据（从 API 获取，可能包含非数组格式）
+ * 用于处理 GitHub API 可能返回的对象格式数据
+ */
+export interface RawTimeStatsData {
+  /** 仓库名称 */
+  repository: string;
+  /** 每小时提交统计 [day, hour, commits] */
+  punchCard?: Array<[number, number, number]> | null;
+  /** 每周提交活动（可能是数组或对象） */
+  commitActivity?: CommitActivityWeek[] | Record<string, unknown> | null;
+  /** 贡献者统计（可能是数组或对象） */
+  contributors?: ContributorStats[] | Record<string, unknown> | null;
+}
+
+/**
+ * 类型守卫：检查是否为有效的 CommitActivityWeek
+ */
+export function isCommitActivityWeek(
+  value: unknown
+): value is CommitActivityWeek {
+  if (!value || typeof value !== "object") return false;
+  const week = value as Record<string, unknown>;
+  return (
+    typeof week.week === "number" &&
+    Array.isArray(week.days) &&
+    week.days.length === 7 &&
+    week.days.every((d) => typeof d === "number") &&
+    typeof week.total === "number"
+  );
+}
+
+/**
+ * 类型守卫：检查是否为有效的 ContributorWeek
+ */
+export function isContributorWeek(value: unknown): value is ContributorWeek {
+  if (!value || typeof value !== "object") return false;
+  const week = value as Record<string, unknown>;
+  return (
+    typeof week.w === "number" &&
+    typeof week.a === "number" &&
+    typeof week.d === "number" &&
+    typeof week.c === "number"
+  );
+}
+
+/**
+ * 类型守卫：检查是否为有效的 ContributorStats
+ */
+export function isContributorStats(value: unknown): value is ContributorStats {
+  if (!value || typeof value !== "object") return false;
+  const stats = value as Record<string, unknown>;
+  const author = stats.author as Record<string, unknown> | undefined;
+
+  // GitHub API 返回的 author 可能使用 avatar_url (下划线) 或 avatarUrl (驼峰)
+  const hasAuthor =
+    author !== undefined &&
+    typeof author === "object" &&
+    author !== null &&
+    typeof author.login === "string" &&
+    typeof author.id === "number";
+
+  return (
+    hasAuthor &&
+    typeof stats.total === "number" &&
+    Array.isArray(stats.weeks) &&
+    stats.weeks.every(isContributorWeek)
+  );
+}
+
+/**
+ * 类型守卫：检查是否为有效的 TimeStatsData
+ */
+export function isTimeStatsData(value: unknown): value is TimeStatsData {
+  if (!value || typeof value !== "object") return false;
+  const data = value as Record<string, unknown>;
+  return (
+    typeof data.repository === "string" &&
+    Array.isArray(data.punchCard) &&
+    Array.isArray(data.commitActivity) &&
+    data.commitActivity.every(isCommitActivityWeek) &&
+    Array.isArray(data.contributors) &&
+    data.contributors.every(isContributorStats)
+  );
+}
+
+/**
+ * 规范化时间统计数据
+ * 将可能包含对象格式的原始数据转换为标准的 TimeStatsData 格式
+ *
+ * @param rawData 原始数据（可能包含对象格式的 contributors 或 commitActivity）
+ * @returns 规范化后的 TimeStatsData，确保 contributors 和 commitActivity 是数组
+ */
+export function normalizeTimeStatsData(
+  rawData: RawTimeStatsData
+): TimeStatsData {
+  return {
+    repository: rawData.repository,
+    punchCard: Array.isArray(rawData.punchCard) ? rawData.punchCard : [],
+    commitActivity: Array.isArray(rawData.commitActivity)
+      ? rawData.commitActivity.filter(isCommitActivityWeek)
+      : [],
+    contributors: Array.isArray(rawData.contributors)
+      ? rawData.contributors.filter(isContributorStats)
+      : [],
+  };
+}
+
+/**
+ * 验证并规范化时间统计数据数组
+ *
+ * @param rawDataArray 原始数据数组
+ * @returns 规范化后的 TimeStatsData 数组
+ */
+export function normalizeTimeStatsDataArray(
+  rawDataArray: RawTimeStatsData[]
+): TimeStatsData[] {
+  return rawDataArray.map(normalizeTimeStatsData);
+}
+
+/**
+ * 时间统计同步状态
+ * 用于增量更新机制，记录上次同步时间和已同步的仓库列表
+ */
+export interface TimeStatsSyncState {
+  /** 上次同步时间戳（毫秒） */
+  lastSyncedAt: number;
+  /** 已同步的仓库列表（格式：["owner/repo1", "owner/repo2"]） */
+  syncedRepositories: string[];
+  /** 数据版本（默认 "1.0.0"） */
+  version: string;
+}
+
+// ==================== 运行时计算类型定义 ====================
+
+/**
+ * 架构信号
+ * 规则引擎输出的架构信号
+ */
+export interface ArchitectureSignal {
+  /** 信号名称 */
+  name: string;
+  /** 信号得分 (0-1) */
+  score: number;
+  /** 信号分类（只能由 rules.json 产生） */
+  category: string;
+  /** 分类版本 */
+  taxonomyVersion: string;
+}
+
+/**
+ * 规则引擎结果
+ * 单个仓库的规则引擎分析结果
+ */
+export interface RuleEngineResult {
+  /** 架构信号列表 */
+  signals: ArchitectureSignal[];
+  /** 证据列表（匹配的规则和文件） */
+  evidence: Array<{
+    ruleId: string;
+    matchedFiles: string[];
+    matchedConditions: string[];
   }>;
 }
 
@@ -360,8 +594,6 @@ export interface TechStackItem {
   category: TechStackCategory;
   /** 重要性级别 */
   importance: "primary" | "secondary" | "supporting";
-  /** 置信度 (0-1) */
-  confidence: number;
   /** 版本信息 (如果可用) */
   version?: string;
 }
@@ -375,8 +607,6 @@ export interface ProjectTypeResult {
   primaryType: ProjectType;
   /** 次要项目类型列表 */
   secondaryTypes: ProjectType[];
-  /** 整体置信度 (0-1) */
-  confidence: number;
   /** 各数据源的权重贡献 */
   sources: {
     /** 技术栈文件分析权重 (40%) */
@@ -401,8 +631,6 @@ export interface TechStackResult {
   primaryStack: TechStackItem[];
   /** 支持工具列表 */
   supportingTools: TechStackItem[];
-  /** 整体置信度 (0-1) */
-  confidence: number;
   /** 各数据源的权重贡献 */
   sources: {
     /** 技术栈文件分析权重 (85%) */
@@ -472,8 +700,6 @@ export interface LLMAnalysisResult {
   projectTypeHints: {
     /** 建议的项目类型 */
     suggestedType: ProjectType;
-    /** 置信度 */
-    confidence: number;
     /** 推理依据 */
     reasoning: string;
   };
@@ -481,13 +707,9 @@ export interface LLMAnalysisResult {
   techStackHints: {
     /** 识别的技术栈 */
     identifiedStack: TechStackItem[];
-    /** 置信度 */
-    confidence: number;
     /** 推理依据 */
     reasoning: string;
   };
-  /** 整体置信度 */
-  confidence: number;
 }
 
 /**
@@ -528,8 +750,6 @@ export interface AnalysisMetadata {
 // ==================== 扩展数据存储结构 ====================
 
 export interface GitHubExtendedData {
-  /** 数据版本 */
-  version: string;
   /** 获取时间戳 */
   fetchedAt: number;
   /** 用户名 */
@@ -547,14 +767,6 @@ export interface GitHubExtendedData {
   techStackFiles: TechStackFileData[];
   /** 时间分布统计数据 */
   timeStats: TimeStatsData[];
-
-  // ==================== 新增分析结果字段 ====================
-  /** 项目类型分析结果 */
-  projectTypeAnalysis: ProjectTypeResult;
-  /** 技术栈分析结果 */
-  techStackAnalysis: TechStackResult;
-  /** 分析元数据 */
-  analysisMetadata: AnalysisMetadata;
 }
 
 // ==================== API响应类型 ====================
@@ -589,12 +801,6 @@ export interface ExtendedDataFetchResponse {
       techStackFiles: number;
       /** 时间统计数量 */
       timeStats: number;
-      /** 是否包含项目类型分析 */
-      hasProjectTypeAnalysis: boolean;
-      /** 是否包含技术栈分析 */
-      hasTechStackAnalysis: boolean;
-      /** 是否包含分析元数据 */
-      hasAnalysisMetadata: boolean;
     };
   };
 }
@@ -634,17 +840,7 @@ export interface GitHubExtendedDataRecord {
   /** 时间统计数据 (JSON字符串) */
   timeStatsData: string | null;
 
-  // ==================== 新增分析结果存储字段 ====================
-  /** 项目类型分析结果 (JSON字符串) */
-  projectTypeData: string | null;
-  /** 技术栈分析结果 (JSON字符串) */
-  techStackData: string | null;
-  /** 分析元数据 (JSON字符串) */
-  analysisMetadata: string | null;
-
   // 元数据
-  /** 数据版本 */
-  dataVersion: string;
   /** 数据获取时间戳 */
   fetchedAt: number;
   /** 数据过期时间戳 */
@@ -653,12 +849,6 @@ export interface GitHubExtendedDataRecord {
   updateStatus: ExtendedDataStatus;
   /** 错误信息 */
   errorMessage: string | null;
-
-  // ==================== 新增分析状态字段 ====================
-  /** 分析版本 */
-  analysisVersion: string;
-  /** 最后分析时间戳 */
-  lastAnalyzedAt: number | null;
 
   // 统计信息
   /** 仓库总数量 */
@@ -695,6 +885,18 @@ export interface ExtendedDataStatusInfo {
   expiresAt?: number;
   /** 当前更新状态 */
   updateStatus?: ExtendedDataStatus;
+  /** 数据是否完整（向后兼容：仅检查核心数据） */
+  valid?: boolean;
+  /** 具体问题描述数组 */
+  issues?: string[];
+  /** 核心数据是否有效（新增） */
+  coreDataValid?: boolean;
+  /** 时间统计数据是否有效（新增） */
+  timeStatsValid?: boolean;
+  /** 时间统计数据是否存在（新增） */
+  timeStatsExists?: boolean;
+  /** 错误信息（如果更新失败） */
+  errorMessage?: string;
 }
 
 // ==================== 分析错误处理类型 ====================
@@ -756,45 +958,7 @@ export function parseExtendedDataRecord(
       ? JSON.parse(record.popularRepositoriesData)
       : [];
 
-    // 解析新增的分析结果字段 - 提供默认值以确保类型安全
-    const projectTypeAnalysis = record.projectTypeData
-      ? JSON.parse(record.projectTypeData)
-      : {
-          primaryType: "web_application" as ProjectType,
-          secondaryTypes: [],
-          confidence: 0.5,
-          sources: {
-            techStackFiles: 0,
-            languageStats: 0,
-            topics: 0,
-            readme: 0,
-            description: 0,
-          },
-        };
-
-    const techStackAnalysis = record.techStackData
-      ? JSON.parse(record.techStackData)
-      : {
-          primaryStack: [],
-          supportingTools: [],
-          confidence: 0.5,
-          sources: {
-            techStackFiles: 0,
-            readme: 0,
-          },
-        };
-
-    const analysisMetadata = record.analysisMetadata
-      ? JSON.parse(record.analysisMetadata)
-      : {
-          version: "1.0.0",
-          analyzedAt: Date.now(),
-          processingTime: 0,
-          dataQuality: 0.5,
-        };
-
     return {
-      version: record.dataVersion,
       fetchedAt: record.fetchedAt,
       username: "", // 需要从用户表获取
       recentRepositories,
@@ -803,10 +967,6 @@ export function parseExtendedDataRecord(
       readmes: JSON.parse(record.readmeData || "[]"),
       techStackFiles: JSON.parse(record.techStackFilesData || "[]"),
       timeStats: JSON.parse(record.timeStatsData || "[]"),
-      // 新增分析结果字段
-      projectTypeAnalysis,
-      techStackAnalysis,
-      analysisMetadata,
     };
   } catch (error) {
     console.error("Failed to parse extended data record:", error);
@@ -830,18 +990,10 @@ export function serializeExtendedData(
     readmeData: JSON.stringify(data.readmes),
     techStackFilesData: JSON.stringify(data.techStackFiles),
     timeStatsData: JSON.stringify(data.timeStats),
-    // 新增分析结果字段序列化 - 必需字段总是序列化
-    projectTypeData: JSON.stringify(data.projectTypeAnalysis),
-    techStackData: JSON.stringify(data.techStackAnalysis),
-    analysisMetadata: JSON.stringify(data.analysisMetadata),
-    dataVersion: data.version,
     fetchedAt: data.fetchedAt,
     expiresAt,
     updateStatus: "completed",
     errorMessage: null,
-    // 新增分析状态字段
-    analysisVersion: data.analysisMetadata?.version || "1.0.0",
-    lastAnalyzedAt: data.analysisMetadata?.analyzedAt || null,
     repositoriesCount:
       data.recentRepositories.length + data.popularRepositories.length,
     commitsCount: data.commits.length,

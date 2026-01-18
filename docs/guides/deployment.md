@@ -97,7 +97,6 @@ wrangler secret put UNSPLASH_ACCESS_KEY
 
 # AI Services
 wrangler secret put AI_GATEWAY_API_KEY
-wrangler secret put DOUBAO_API_KEY
 wrangler secret put OPENROUTER_API_KEY
 ```
 
@@ -347,6 +346,7 @@ curl -v https://gitportrait.dev/api/health
 
 ## Related Documentation
 
-- [Development Guide](./development.md)
-- [Backend Architecture](../architecture/backend.md)
-- [Troubleshooting](../maintenance/troubleshooting.md)
+- [Development Guide](./development.md) - Local development setup
+- [Environment Variables](./environment-variables.md) - Complete environment variable reference
+- [Backend Architecture](../architecture/backend.md) - Backend API architecture
+- [Troubleshooting](../maintenance/troubleshooting.md) - Common issues and solutions

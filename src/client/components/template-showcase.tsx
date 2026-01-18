@@ -277,6 +277,15 @@ export function TemplateShowcase() {
 
                 {/* Subtle Dark Overlay for Better Text Readability */}
                 <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+
+                {/* Template Tag - 右上角显示 */}
+                {template.tag && (
+                  <div className="absolute top-2 right-2">
+                    <div className="px-2 py-1 rounded-lg backdrop-blur-sm border bg-base-100/50 text-primary text-xs font-medium">
+                      {template.tag}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Content Overlay - Hidden by default, shown on hover */}
@@ -336,6 +345,7 @@ export function TemplateShowcase() {
           </span>
         </div>
       </div>
+
 
       {/* Template Modal */}
       {selectedTemplate !== null && (

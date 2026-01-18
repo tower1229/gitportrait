@@ -8,27 +8,40 @@ Welcome to the GitPortrait v2 technical documentation. This documentation covers
 | ------------------------------------------------------ | ------------------------ |
 | [Quick Start](./guides/getting-started.md)             | Get running in 5 minutes |
 | [Development Guide](./guides/development.md)           | Local development setup  |
+| [Environment Variables](./guides/environment-variables.md) | Complete environment variable reference |
 | [Architecture Overview](./architecture/overview.md)    | System design            |
+| [Database Schema](./architecture/database-schema.md)    | Database structure reference |
 | [API Reference](./api/api-reference.md)                | API endpoints            |
+| [PRD Index](./prd/README.md)                           | Product requirements index |
 | [Migration Checklist](./guides/migration-checklist.md) | 复用旧代码必查清单       |
 
 ## Documentation Structure
 
 ```
 docs/
-├── README.md                 # This file
+├── README.md                 # This file (documentation index)
 ├── architecture/             # System architecture documentation
 │   ├── overview.md           # High-level architecture
 │   ├── frontend.md           # React SPA architecture
 │   ├── backend.md            # Hono API architecture
-│   └── data-flow.md          # Data flow diagrams
+│   ├── data-flow.md          # Data flow diagrams
+│   └── database-schema.md    # Database schema reference (NEW)
 ├── implementation/           # Implementation details
 │   ├── auth-system.md        # Better Auth configuration
 │   ├── github-integration.md # GitHub API integration
-│   └── state-management.md   # Zustand state management
+│   ├── ai-analysis-system.md # AI analysis system
+│   ├── ai-portrait-system.md # AI portrait system
+│   ├── subscription-system.md # Subscription system
+│   ├── state-management.md   # Zustand state management
+│   └── extended-data-time-stats-split.md # Extended data time stats split
+├── changelog/                # Historical change records (NEW)
+│   ├── prd-plan-review.md    # PRD plan review history
+│   ├── refactoring-statistics.md # Refactoring statistics
+│   └── share-link-background-fix.md # Share link background fix
 ├── guides/                   # Developer guides
 │   ├── getting-started.md    # Quick start guide
 │   ├── development.md        # Local development
+│   ├── environment-variables.md # Environment variables reference (NEW)
 │   ├── coding-standards.md   # Coding conventions
 │   ├── deployment.md         # Deployment process
 │   └── migration-checklist.md # 架构迁移代码复用检查清单
@@ -36,8 +49,11 @@ docs/
 │   ├── troubleshooting.md    # Common issues
 │   ├── performance.md        # Performance optimization
 │   └── dependencies.md       # Dependency management
-└── api/                      # API documentation
-    └── api-reference.md      # Complete API reference
+├── api/                      # API documentation
+│   └── api-reference.md      # Complete API reference (updated with error codes)
+└── prd/                      # Product Requirements Documents
+    ├── README.md             # PRD index (NEW)
+    └── *.md                  # Individual PRD documents
 ```
 
 ## Technology Stack
@@ -62,6 +78,8 @@ docs/
 1. Check [Troubleshooting](./maintenance/troubleshooting.md) for common issues
 2. Review [Development Guide](./guides/development.md) for setup problems
 3. Read [Architecture Overview](./architecture/overview.md) to understand the system
+4. Consult [Environment Variables](./guides/environment-variables.md) for configuration
+5. Reference [Database Schema](./architecture/database-schema.md) for data structure
 
 ## Contributing
 
@@ -71,8 +89,27 @@ Before making changes:
 2. Understand the [Architecture](./architecture/overview.md)
 3. Follow the [Development Guide](./guides/development.md)
 
+## Document Organization Principles
+
+1. **Single Source of Truth (SSOT)**: Each piece of information has one authoritative source
+   - Better Auth config: [Auth System Implementation](./implementation/auth-system.md)
+   - React Router usage: [Frontend Architecture](./architecture/frontend.md)
+   - Technology stack: [Technology Stack](#technology-stack) (this file)
+   - Environment variables: [Environment Variables Guide](./guides/environment-variables.md)
+   - Database schema: [Database Schema](./architecture/database-schema.md)
+
+2. **Cross-References**: Related documents link to each other for easy navigation
+
+3. **Separation of Concerns**:
+   - `architecture/` - System design and structure
+   - `implementation/` - Current implementation details
+   - `changelog/` - Historical change records
+   - `guides/` - How-to guides and references
+   - `prd/` - Product requirements documents
+
 ## Version History
 
-| Version | Date    | Changes                                    |
-| ------- | ------- | ------------------------------------------ |
-| 2.0.0   | 2024-12 | Initial v2 architecture (Hono + React SPA) |
+| Version | Date       | Changes                                    |
+| ------- | ---------- | ------------------------------------------ |
+| 2.0.0   | 2024-12    | Initial v2 architecture (Hono + React SPA) |
+| 2.1.0   | 2025-12-30 | Documentation improvement (SSOT, cross-references, new docs) |

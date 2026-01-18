@@ -31,6 +31,18 @@ export interface APIRouteMap {
     response: APIContracts.GitHubData.RefreshResponse;
   };
 
+  // 数据完整性检测 API
+  "GET /api/github/data/validity": {
+    request: never;
+    response: APIContracts.DataValidity.Response;
+  };
+
+  // 数据重试 API
+  "POST /api/github/data/retry": {
+    request: APIContracts.DataRetry.Request;
+    response: APIContracts.DataRetry.Response | APIContracts.DataRetry.ErrorResponse;
+  };
+
   // GitHub 扩展数据 API
   "GET /api/github-extended": {
     request: never;

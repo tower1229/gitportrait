@@ -1,6 +1,6 @@
 import { BlurFade } from "@/components/blur-fade";
 import { Footer } from "@/components/footer";
-import { CompleteUserResponse, UserData } from "@/types";
+import { CompleteUserResponse } from "@/types";
 import { useState, useEffect } from "react";
 import { BingImg } from "@/components/bing-img";
 import { HyperText } from "@/components/magicui/hyper-text";
@@ -9,6 +9,7 @@ import { ProfileTotal } from "@/components/profile-total";
 import { ShareButton } from "@/components/share-button";
 import { BookOpen, Users, Star, GitBranch } from "lucide-react";
 import Loading from "@/components/loading";
+import { cn } from "@/client/lib/utils";
 
 interface ProfileLinktreePageProps {
   username: string;
@@ -16,6 +17,7 @@ interface ProfileLinktreePageProps {
   sharedData?: CompleteUserResponse;
   onDownloadStateChange?: (downloading: boolean) => void;
   backgroundId?: string;
+  templateType?: string;
 }
 
 export function ProfileLinktreePage({
@@ -24,20 +26,11 @@ export function ProfileLinktreePage({
   sharedData,
   onDownloadStateChange,
   backgroundId,
+  templateType = "linktree",
 }: ProfileLinktreePageProps) {
-  const [data, setData] = useState<CompleteUserResponse | null>(null);
-  const [loading, setLoading] = useState(!sharedData);
-
-  useEffect(() => {
-    // If sharedData is provided, use it directly
-    if (sharedData) {
-      setData(sharedData);
-      setLoading(false);
-      return;
-    }
-
-    if (!username) return;
-  }, [username, sharedData]);
+  // Initialize state with sharedData if available (avoid effect-based setState)
+  const [data] = useState<CompleteUserResponse | null>(sharedData || null);
+  const [loading] = useState(!sharedData);
 
   const [isDownloading, setIsDownloading] = useState(false);
 
@@ -55,13 +48,14 @@ export function ProfileLinktreePage({
     );
 
   return (
-    <div className="bg-linear-to-b flex flex-col min-h-screen from-orange-600  via-orange-800 to-gray-900 text-white pt-20 pb-4 px-4 relative justify-center sm:pb-8">
+    <div className={cn("bg-linear-to-b flex flex-col min-h-screen from-orange-600  via-orange-800 to-gray-900 text-white pb-4 px-4 relative justify-center sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
       <BingImg
         className="h-full object-cover w-full top-0 left-0 absolute"
         backgroundId={backgroundId}
+        templateType={templateType}
       />
 
-      <div className={`relative z-10 w-content max-w-[100%] mx-auto`}>
+      <div className={`relative z-10 w-content max-w-full mx-auto`}>
         {/* Settings button */}
         {!isDownloading && !hideMenu && (
           <BlurFade delay={100}>
@@ -126,7 +120,7 @@ export function ProfileLinktreePage({
         </div>
         {/* Footer */}
         <BlurFade delay={1300}>
-          <Footer showQrcode />
+          <Footer showQrcode templateType={templateType} />
         </BlurFade>
       </div>
     </div>

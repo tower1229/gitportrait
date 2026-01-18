@@ -1,18 +1,21 @@
 /**
  * Cloudflare 平台类型定义
  *
- * 本文件整合了原有的 cloudflare-kv.d.ts 和 d1.d.ts 中的所有类型定义，
- * 提供完整的 Cloudflare Workers 环境类型支持。
+ * @deprecated 此文件中的 D1Database、KVNamespace、R2Bucket 类型已废弃。
+ * 请使用 @cloudflare/workers-types 提供的全局类型，
+ * 或从 "@/types/platform/bindings" 导入。
  *
  * 主要包含：
- * - Cloudflare KV 存储类型
- * - D1 数据库类型
- * - Workers 环境类型
- * - R2 对象存储类型
+ * - Cloudflare KV 存储类型 (deprecated - use global KVNamespace)
+ * - D1 数据库类型 (deprecated - use global D1Database)
+ * - Workers 环境类型 (deprecated - use Bindings from bindings.ts)
+ * - R2 对象存储类型 (deprecated - use global R2Bucket)
  * - 平台特定 API 类型
  *
- * 版本：V2.0 - 类型系统重构完成
- * 状态：已合并所有 Cloudflare 相关类型，支持边缘计算环境
+ * 版本：V2.1 - 类型已迁移至 bindings.ts
+ * 状态：维护模式 - 仅保留向后兼容，新代码请使用 bindings.ts
+ *
+ * @see {@link ./bindings.ts} 统一的类型定义
  */
 
 // Cloudflare platform types - unified definitions
@@ -48,6 +51,8 @@ export interface KVStoredValue<T> {
 
 /**
  * Cloudflare R2 bucket interface for object storage operations
+ *
+ * @deprecated 请使用 @cloudflare/workers-types 提供的全局 R2Bucket 类型
  */
 export interface R2Bucket {
   put(
@@ -165,6 +170,8 @@ export interface R2Range {
 
 /**
  * Cloudflare D1 database interface
+ *
+ * @deprecated 请使用 @cloudflare/workers-types 提供的全局 D1Database 类型
  */
 export interface D1Database {
   exec(query: string): Promise<any>;
@@ -215,6 +222,8 @@ export interface CloudflareEnv {
 
 /**
  * Standard Cloudflare KV namespace interface
+ *
+ * @deprecated 请使用 @cloudflare/workers-types 提供的全局 KVNamespace 类型
  */
 export interface KVNamespace {
   get(

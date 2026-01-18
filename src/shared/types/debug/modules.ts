@@ -41,7 +41,6 @@ export interface DebugDeepAnalysisOutput {
   insights: string[];
   patterns: string[];
   recommendations: string[];
-  confidence: number;
   metadata: {
     processingTime: number;
     timestamp: number;
@@ -86,7 +85,7 @@ export type AnalysisItemName =
   | "commit_density"
   | "commit_consistency"
   | "commit_activity_type"
-  | "commit_sentiment"
+  | "personality_analysis"
   | "active_hours"
   | "weekend_dev"
   | "long_pause_gaps"
@@ -95,7 +94,14 @@ export type AnalysisItemName =
   | "star_to_follower_ratio"
   | "project_type"
   | "tech_stack_list"
-  | "open_source_contribution";
+  | "open_source_contribution"
+  | "max_consecutive_days"
+  | "top_repositories"
+  | "longest_break"
+  | "total_lines_of_code"
+  | "weekly_code_trend"
+  | "monthly_code_stats"
+  | "busiest_day";
 
 /**
  * Analysis item value types
@@ -358,7 +364,6 @@ export type DebugRequest =
 export interface BaseDebugResponse {
   success: boolean;
   processingTime: number;
-  confidence?: number;
   error?: string;
 }
 
@@ -372,7 +377,6 @@ export interface SuccessDebugResponse extends BaseDebugResponse {
     | DebugDeepAnalysisOutput
     | WriterOutput
     | CriticOutput;
-  confidence: number;
   metadata: {
     module: DebugSupportedModuleType;
     sessionId: string;
@@ -638,7 +642,7 @@ export const DEFAULT_ANALYZER_CONFIG_TEMPLATE: AnalyzerConfig = {
 /**
  * Analysis items that require LLM
  */
-export const LLM_REQUIRED_ITEMS: AnalysisItemName[] = ["commit_sentiment"];
+export const LLM_REQUIRED_ITEMS: AnalysisItemName[] = ["personality_analysis"];
 
 /**
  * Algorithm-based analysis items
@@ -655,6 +659,14 @@ export const ALGORITHM_ITEMS: AnalysisItemName[] = [
   "star_to_follower_ratio",
   "project_type",
   "tech_stack_list",
+  "open_source_contribution",
+  "max_consecutive_days",
+  "top_repositories",
+  "longest_break",
+  "total_lines_of_code",
+  "weekly_code_trend",
+  "monthly_code_stats",
+  "busiest_day",
 ];
 
 // =================================================================

@@ -20,6 +20,18 @@
       "@/*": [
         "./src/*"
       ],
+      "@/types": [
+        "./src/shared/types"
+      ],
+      "@/types/*": [
+        "./src/shared/types/*"
+      ],
+      "@/stores": [
+        "./src/client/stores"
+      ],
+      "@/stores/*": [
+        "./src/client/stores/*"
+      ],
       "@/lib/*": [
         "./src/client/lib/*"
       ],
@@ -35,10 +47,19 @@
       "@/contexts/*": [
         "./src/client/contexts/*"
       ],
+      "@/constants": [
+        "./src/shared/constants"
+      ],
       "@/constants/*": [
-        "./src/client/constants/*"
+        "./src/shared/constants/*"
       ],
       "@/shared/*": [
+        "./src/shared/*"
+      ],
+      "@shared": [
+        "./src/shared"
+      ],
+      "@shared/*": [
         "./src/shared/*"
       ],
       "@/client/*": [

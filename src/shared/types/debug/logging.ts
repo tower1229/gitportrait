@@ -124,8 +124,6 @@ export interface PerformanceMetrics {
   memoryUsage?: number;
   /** CPU usage (%) */
   cpuUsage?: number;
-  /** Confidence score */
-  confidence?: number;
   /** Quality score */
   qualityScore?: number;
   /** Network latency (milliseconds) */
@@ -267,7 +265,6 @@ export interface LogAggregations {
     averageProcessingTime: number;
     medianProcessingTime: number;
     totalTokensUsed: number;
-    averageConfidence: number;
   };
 }
 
@@ -458,7 +455,6 @@ export interface SessionReport {
   performanceSummary: {
     totalProcessingTime: number;
     totalTokensUsed: number;
-    averageConfidence: number;
     cacheHitRate: number;
   };
   /** Error summary */

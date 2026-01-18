@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { apiGet } from "@/lib/api-client";
 import { LeaderboardClient } from "./LeaderboardClient";
 import { LeaderboardErrorBoundary } from "./LeaderboardErrorBoundary";
 import { LeaderboardSkeleton } from "./LeaderboardSkeleton";
@@ -22,12 +23,7 @@ export function LeaderboardClientWrapper() {
         setLoading(true);
         setError(null);
 
-        const response = await fetch("/api/leaderboard");
-        if (!response.ok) {
-          throw new Error("Failed to fetch leaderboard data");
-        }
-
-        const leaderboardData = (await response.json()) as LeaderboardData;
+        const leaderboardData = await apiGet<LeaderboardData>("/api/leaderboard");
         setData(leaderboardData);
       } catch (err) {
         console.error("Error loading leaderboard:", err);

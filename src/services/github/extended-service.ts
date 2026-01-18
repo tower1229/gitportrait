@@ -30,13 +30,19 @@ import {
   calculateExpirationTimestamp,
   isExpired,
   KV_EXTENDED_CACHE_CONFIG,
-} from "../../constants/github-extended-cache";
+  DATABASE_CONFIG,
+} from "@shared/constants/github-extended-cache";
 import type {
   GitHubExtendedData,
   ExtendedDataStatusInfo,
   ExtendedDataStatus,
-  ExpansionAnalysisResult,
+  TimeStatsData,
+  RepositoryDetailData,
+  CommitSyncState,
+  CommitDetailData,
+  TimeStatsSyncState,
 } from "../../shared/types";
+import { normalizeTimeStatsData } from "../../shared/types";
 
 // ==================== Serialization Utils ====================
 
@@ -62,40 +68,28 @@ function serializeExtendedData(data: GitHubExtendedData): {
 }
 
 /**
- * Serialize analysis result for storage
- */
-function serializeAnalysisResult(result: ExpansionAnalysisResult | null): {
-  projectType: string | null;
-  techStack: string | null;
-  metadata: string | null;
-  version: string;
-  analyzedAt: number | null;
-} {
-  if (!result) {
-    return {
-      projectType: null,
-      techStack: null,
-      metadata: null,
-      version: "1.0.0",
-      analyzedAt: null,
-    };
-  }
-  return {
-    projectType: JSON.stringify(result.projectType),
-    techStack: JSON.stringify(result.techStack),
-    metadata: JSON.stringify(result.metadata),
-    version: "1.0.0",
-    analyzedAt: Date.now(),
-  };
-}
-
-/**
  * Deserialize extended data from database record
  */
 function deserializeExtendedData(record: any): GitHubExtendedData | null {
   try {
+    // 解析 timeStats 数据并规范化（处理可能存在的对象格式）
+    let timeStats: TimeStatsData[] = [];
+    if (record.timeStatsData) {
+      try {
+        const parsed = JSON.parse(record.timeStatsData);
+        if (Array.isArray(parsed)) {
+          // 使用规范化函数确保数据格式正确
+          timeStats = parsed.map((item) => normalizeTimeStatsData(item));
+        }
+      } catch (parseError) {
+        console.warn(
+          `⚠️ [ExtendedService] Failed to parse timeStatsData:`,
+          parseError
+        );
+      }
+    }
+
     return {
-      version: record.dataVersion,
       fetchedAt: record.fetchedAt,
       username: "",
       recentRepositories: JSON.parse(record.recentRepositoriesData || "[]"),
@@ -103,37 +97,7 @@ function deserializeExtendedData(record: any): GitHubExtendedData | null {
       commits: JSON.parse(record.commitsData || "[]"),
       readmes: JSON.parse(record.readmeData || "[]"),
       techStackFiles: JSON.parse(record.techStackFilesData || "[]"),
-      timeStats: JSON.parse(record.timeStatsData || "[]"),
-      projectTypeAnalysis: record.projectTypeData
-        ? JSON.parse(record.projectTypeData)
-        : {
-            primaryType: "web_application",
-            secondaryTypes: [],
-            confidence: 0.5,
-            sources: {
-              techStackFiles: 0,
-              languageStats: 0,
-              topics: 0,
-              readme: 0,
-              description: 0,
-            },
-          },
-      techStackAnalysis: record.techStackData
-        ? JSON.parse(record.techStackData)
-        : {
-            primaryStack: [],
-            supportingTools: [],
-            confidence: 0.5,
-            sources: { techStackFiles: 0, readme: 0 },
-          },
-      analysisMetadata: record.analysisMetadata
-        ? JSON.parse(record.analysisMetadata)
-        : {
-            version: "1.0.0",
-            analyzedAt: Date.now(),
-            processingTime: 0,
-            dataQuality: 0.5,
-          },
+      timeStats,
     };
   } catch (error) {
     console.error("Failed to deserialize extended data:", error);
@@ -174,17 +138,37 @@ export class GitHubExtendedService {
     userId: string
   ): Promise<ExtendedDataStatusInfo> {
     try {
+      // 查询完整的 githubExtendedDatas 记录，用于关键字段完整性检查
       const record = await this.db
         .select()
         .from(githubExtendedDatas)
         .where(eq(githubExtendedDatas.userId, userId))
         .get();
 
+      console.log(
+        `[ExtendedService] checkExtendedDataStatus query result for ${userId}:`,
+        {
+          recordFound: !!record,
+          recordType: typeof record,
+          record: record
+            ? { userId: record.userId, updateStatus: record.updateStatus }
+            : null,
+        }
+      );
+
       if (!record) {
+        console.log(
+          `[ExtendedService] checkExtendedDataStatus: No record found for ${userId}, returning exists: false`
+        );
         return {
           exists: false,
           expired: true,
           needsUpdate: true,
+          valid: false,
+          coreDataValid: false,
+          timeStatsValid: false,
+          timeStatsExists: false,
+          issues: ["数据不存在"],
         };
       }
 
@@ -194,6 +178,84 @@ export class GitHubExtendedService {
         record.updateStatus === "failed" ||
         record.updateStatus === "pending";
 
+      // 辅助函数：检查字段是否有效
+      const isFieldValid = (fieldValue: string | null): boolean => {
+        if (fieldValue === null || fieldValue.trim() === "") {
+          return false;
+        }
+        try {
+          const parsed = JSON.parse(fieldValue);
+          if (Array.isArray(parsed) && parsed.length === 0) {
+            return false;
+          }
+          if (
+            typeof parsed === "object" &&
+            parsed !== null &&
+            Object.keys(parsed).length === 0
+          ) {
+            return false;
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
+      // 核心字段列表（必需）
+      const coreFields = [
+        {
+          name: "recentRepositoriesData",
+          value: record.recentRepositoriesData,
+        },
+        {
+          name: "popularRepositoriesData",
+          value: record.popularRepositoriesData,
+        },
+        { name: "commitsData", value: record.commitsData },
+        { name: "readmeData", value: record.readmeData },
+        { name: "techStackFilesData", value: record.techStackFilesData },
+      ];
+
+      // 可选字段（时间统计）
+      const timeStatsField = {
+        name: "timeStatsData",
+        value: record.timeStatsData,
+      };
+
+      // 检查核心字段
+      const coreIssues: string[] = [];
+      coreFields.forEach((field) => {
+        if (!isFieldValid(field.value)) {
+          coreIssues.push(`${field.name} 字段无效`);
+        }
+      });
+
+      // 检查时间统计字段
+      const timeStatsExists = record.timeStatsData !== null;
+      const timeStatsValid =
+        timeStatsExists && isFieldValid(record.timeStatsData);
+
+      // 核心数据有效性（不包含时间统计）
+      const coreDataValid =
+        record.updateStatus === "completed" && coreIssues.length === 0;
+
+      // 整体有效性（向后兼容：仅检查核心数据）
+      const valid = coreDataValid;
+
+      // 所有问题
+      const allIssues = [...coreIssues];
+
+      console.log(`[ExtendedService] checkExtendedDataStatus for ${userId}:`, {
+        exists: !!record,
+        updateStatus: record.updateStatus,
+        coreDataValid,
+        timeStatsValid,
+        timeStatsExists,
+        valid,
+        issuesCount: allIssues.length,
+        issues: allIssues,
+      });
+
       return {
         exists: true,
         expired,
@@ -201,6 +263,12 @@ export class GitHubExtendedService {
         lastFetchedAt: record.fetchedAt,
         expiresAt: record.expiresAt,
         updateStatus: record.updateStatus as ExtendedDataStatus,
+        valid, // 向后兼容：仅检查核心数据
+        coreDataValid, // 新增：核心数据有效性
+        timeStatsValid, // 新增：时间统计数据有效性
+        timeStatsExists, // 新增：时间统计数据是否存在
+        issues: allIssues.length > 0 ? allIssues : undefined,
+        errorMessage: record.errorMessage || undefined, // 错误信息（如果更新失败）
       };
     } catch (error) {
       console.error(
@@ -211,6 +279,11 @@ export class GitHubExtendedService {
         exists: false,
         expired: true,
         needsUpdate: true,
+        valid: false,
+        coreDataValid: false,
+        timeStatsValid: false,
+        timeStatsExists: false,
+        issues: ["数据状态检查失败"],
       };
     }
   }
@@ -218,7 +291,7 @@ export class GitHubExtendedService {
   /**
    * Mark user's data as updating
    */
-  private async markAsUpdating(userId: string): Promise<void> {
+  async markAsUpdating(userId: string): Promise<void> {
     try {
       await this.db
         .update(githubExtendedDatas)
@@ -234,27 +307,51 @@ export class GitHubExtendedService {
         updateStatus: "updating",
         fetchedAt: 0,
         expiresAt: 0,
-        dataVersion: "1.0.0",
-        analysisVersion: "1.0.0",
       });
     }
   }
 
   /**
    * Mark update as failed
+   * Creates a record if it doesn't exist, ensuring the failed status can be detected
    */
-  private async markAsFailed(userId: string, errorMessage: string): Promise<void> {
+  private async markAsFailed(
+    userId: string,
+    errorMessage: string
+  ): Promise<void> {
     try {
+      const now = Date.now();
+
+      // Use upsert to ensure record exists (update if exists, insert if not)
+      // This is critical for timeout cases where the record might not exist
       await this.db
-        .update(githubExtendedDatas)
-        .set({
+        .insert(githubExtendedDatas)
+        .values({
+          userId,
           updateStatus: "failed",
           errorMessage,
-          updatedAt: Date.now(),
+          fetchedAt: 0,
+          expiresAt: 0,
+          createdAt: now,
+          updatedAt: now,
         })
-        .where(eq(githubExtendedDatas.userId, userId));
+        .onConflictDoUpdate({
+          target: githubExtendedDatas.userId,
+          set: {
+            updateStatus: "failed",
+            errorMessage,
+            updatedAt: now,
+          },
+        });
+
+      console.log(
+        `✅ [ExtendedService] Marked as failed for ${userId}: ${errorMessage}`
+      );
     } catch (error) {
-      console.error(`❌ [ExtendedService] Failed to mark as failed:`, error);
+      console.error(
+        `❌ [ExtendedService] Failed to mark as failed for ${userId}:`,
+        error
+      );
     }
   }
 
@@ -262,17 +359,25 @@ export class GitHubExtendedService {
 
   /**
    * Save extended data to database
+   * Preserves existing timeStatsData and timeStatsCount when updating core data
+   * @param commitSyncState Optional commit sync state to save
    */
   private async saveExtendedData(
     userId: string,
     extendedData: GitHubExtendedData,
-    analysisResult?: ExpansionAnalysisResult | null
+    commitSyncState?: CommitSyncState
   ): Promise<void> {
     const now = Date.now();
     const expiresAt = calculateExpirationTimestamp(now);
 
     const serializedData = serializeExtendedData(extendedData);
-    const serializedAnalysis = serializeAnalysisResult(analysisResult || null);
+
+    // Query existing record to preserve timeStatsData and timeStatsCount
+    const existing = await this.db
+      .select()
+      .from(githubExtendedDatas)
+      .where(eq(githubExtendedDatas.userId, userId))
+      .get();
 
     const dataToSave = {
       userId,
@@ -281,24 +386,22 @@ export class GitHubExtendedService {
       commitsData: serializedData.commits,
       readmeData: serializedData.readmes,
       techStackFilesData: serializedData.techStackFiles,
-      timeStatsData: serializedData.timeStats,
-      projectTypeData: serializedAnalysis.projectType,
-      techStackData: serializedAnalysis.techStack,
-      analysisMetadata: serializedAnalysis.metadata,
-      dataVersion: extendedData.version,
+      // Preserve existing timeStatsData and timeStatsCount, use new value (empty array) if not exists
+      timeStatsData: existing?.timeStatsData ?? serializedData.timeStats,
+      timeStatsCount: existing?.timeStatsCount ?? extendedData.timeStats.length,
       fetchedAt: now,
       expiresAt,
       updateStatus: "completed" as const,
       errorMessage: null,
-      analysisVersion: serializedAnalysis.version,
-      lastAnalyzedAt: serializedAnalysis.analyzedAt,
       repositoriesCount:
         extendedData.recentRepositories.length +
         extendedData.popularRepositories.length,
       commitsCount: extendedData.commits.length,
       readmesCount: extendedData.readmes.length,
       techStackFilesCount: extendedData.techStackFiles.length,
-      timeStatsCount: extendedData.timeStats.length,
+      commitSyncState: commitSyncState
+        ? JSON.stringify(commitSyncState)
+        : null,
       updatedAt: now,
     };
 
@@ -345,6 +448,7 @@ export class GitHubExtendedService {
 
   /**
    * Get from KV cache
+   * CacheManager automatically handles corrupted cache (JSON parse errors)
    */
   private async getFromCache(
     userId: string
@@ -362,7 +466,11 @@ export class GitHubExtendedService {
 
       return null;
     } catch (error) {
-      console.warn(`⚠️ [ExtendedService] KV cache get error for ${userId}`);
+      // This catch is for any unexpected errors (shouldn't happen as CacheManager.get returns null on error)
+      console.warn(
+        `⚠️ [ExtendedService] Unexpected KV cache get error for ${userId}:`,
+        error
+      );
       return null;
     }
   }
@@ -396,10 +504,29 @@ export class GitHubExtendedService {
   // ==================== Update Management ====================
 
   /**
-   * Update extended data in background
+   * Update extended data in background with timeout protection
    */
-  private async updateExtendedDataInBackground(userId: string): Promise<void> {
-    console.log(`🚀 [ExtendedService] Starting background update for ${userId}`);
+  private async updateExtendedDataInBackground(
+    userId: string,
+    timeoutMs: number = DATABASE_CONFIG.UPDATE_TIMEOUT_MS
+  ): Promise<void> {
+    console.log(
+      `🚀 [ExtendedService] Starting background update for ${userId} (timeout: ${timeoutMs}ms)`
+    );
+
+    const startTime = Date.now();
+
+    // Create timeout promise
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => {
+        const elapsed = Date.now() - startTime;
+        reject(
+          new Error(
+            `Extended data update timeout after ${elapsed}ms (limit: ${timeoutMs}ms)`
+          )
+        );
+      }, timeoutMs);
+    });
 
     try {
       // Step 1: Get user info
@@ -420,34 +547,560 @@ export class GitHubExtendedService {
       const reposResponse = await this.fetchService.fetchWithAuth(reposUrl);
 
       if (!reposResponse.ok) {
-        throw new Error(`Failed to fetch repositories: ${reposResponse.status}`);
+        throw new Error(
+          `Failed to fetch repositories: ${reposResponse.status}`
+        );
       }
 
       const repos = (await reposResponse.json()) as any[];
       console.log(`📦 [ExtendedService] Found ${repos.length} repositories`);
 
-      // Step 3: Fetch extended data
-      const extendedData = await this.fetchService.fetchExtendedGitHubData(
-        user.username,
-        repos
+      // Step 3: Get existing commit sync state and commits for incremental update
+      const existingRecord = await this.db
+        .select()
+        .from(githubExtendedDatas)
+        .where(eq(githubExtendedDatas.userId, userId))
+        .get();
+
+      let syncState: CommitSyncState | null = null;
+      let existingCommits: CommitDetailData[] = [];
+
+      if (existingRecord?.commitSyncState) {
+        try {
+          syncState = JSON.parse(existingRecord.commitSyncState) as CommitSyncState;
+          // Parse existing commits from database
+          if (existingRecord.commitsData) {
+            existingCommits = JSON.parse(existingRecord.commitsData) as CommitDetailData[];
+          }
+        } catch (error) {
+          console.warn(
+            `⚠️ [ExtendedService] Failed to parse commit sync state for ${userId}:`,
+            error
+          );
+          syncState = null;
+        }
+      }
+
+      // Step 4: Fetch commits incrementally
+      console.log(
+        `🔄 [ExtendedService] Fetching commits incrementally for ${user.username}`
       );
-
-      // Step 4: Save to database
-      await this.saveExtendedData(userId, extendedData);
-
-      // Step 5: Update cache async
-      this.updateCacheAsync(userId, extendedData);
+      const commitsResult = await this.fetchService.fetchCommitsIncremental(
+        user.username,
+        syncState,
+        existingCommits
+      );
 
       console.log(
-        `✅ [ExtendedService] Background update completed for ${userId}`
+        `✅ [ExtendedService] Commits fetched: mode=${commitsResult.updateResult.mode}, new=${commitsResult.updateResult.newCommitsCount}, total=${commitsResult.updateResult.totalCommitsCount}`
+      );
+
+      // Step 5: Fetch extended data (with timeout protection)
+      // Pass commits from incremental update to avoid duplicate API calls
+      const fetchPromise = this.fetchService.fetchExtendedGitHubData(
+        user.username,
+        repos,
+        commitsResult.commits
+      );
+
+      const extendedData = await Promise.race([fetchPromise, timeoutPromise]);
+
+      // Step 6: Save to database with commit sync state
+      await this.saveExtendedData(userId, extendedData, commitsResult.newSyncState);
+
+      // Step 7: Invalidate cache and update with fresh data
+      // This ensures cache consistency after data update
+      await this.invalidateUserCaches(userId);
+      const freshData = await this.getExtendedDataFromDb(userId);
+      if (freshData) {
+        this.updateCacheAsync(userId, freshData);
+      }
+
+      const elapsed = Date.now() - startTime;
+      console.log(
+        `✅ [ExtendedService] Background update completed for ${userId} in ${elapsed}ms`
       );
     } catch (error) {
-      console.error(`❌ [ExtendedService] Background update failed:`, error);
+      const elapsed = Date.now() - startTime;
+      const isTimeout =
+        error instanceof Error && error.message.includes("timeout");
+
+      if (isTimeout) {
+        console.error(
+          `⏱️ [ExtendedService] Background update timeout for ${userId} after ${elapsed}ms (limit: ${timeoutMs}ms)`
+        );
+      } else {
+        console.error(
+          `❌ [ExtendedService] Background update failed for ${userId} after ${elapsed}ms:`,
+          error
+        );
+      }
 
       await this.markAsFailed(
         userId,
         error instanceof Error ? error.message : "Unknown error"
       );
+
+      throw error;
+    }
+  }
+
+  // ==================== Time Stats Management ====================
+
+  /**
+   * Extract repository list from recentRepositoriesData JSON
+   */
+  private extractRepositoryList(
+    recentRepositoriesData: string
+  ): string[] {
+    try {
+      const repos = JSON.parse(
+        recentRepositoriesData
+      ) as RepositoryDetailData[];
+      return repos.map((repo) => repo.fullName);
+    } catch (error) {
+      console.error(
+        "[ExtendedService] Failed to parse recentRepositoriesData:",
+        error
+      );
+      return [];
+    }
+  }
+
+  /**
+   * Find new repositories that are not in synced list
+   */
+  private findNewRepositories(
+    currentRepos: string[],
+    syncedRepos: string[]
+  ): string[] {
+    return currentRepos.filter((repo) => !syncedRepos.includes(repo));
+  }
+
+  /**
+   * Check if repository list has changed
+   */
+  private hasRepositoriesChanged(
+    currentRepos: string[],
+    syncedRepos: string[]
+  ): boolean {
+    // 数量变化
+    if (currentRepos.length !== syncedRepos.length) return true;
+
+    // 有新仓库
+    if (this.findNewRepositories(currentRepos, syncedRepos).length > 0)
+      return true;
+
+    // 有删除的仓库
+    if (syncedRepos.some((repo) => !currentRepos.includes(repo))) return true;
+
+    return false;
+  }
+
+  /**
+   * Determine update strategy for time statistics
+   * Returns update mode and reason
+   */
+  private shouldUpdateTimeStats(
+    syncState: TimeStatsSyncState | null,
+    recentRepositoriesData: string,
+    force: boolean = false
+  ): {
+    mode: "full" | "incremental" | "skipped";
+    reason: string;
+    newRepos?: string[];
+  } {
+    // 1. 解析当前仓库列表
+    const currentRepos = this.extractRepositoryList(recentRepositoriesData);
+    const syncedRepos = syncState?.syncedRepositories || [];
+    const newRepos = this.findNewRepositories(currentRepos, syncedRepos);
+    const reposChanged = this.hasRepositoriesChanged(currentRepos, syncedRepos);
+
+    // 2. 首次获取：全量更新
+    if (!syncState) {
+      return { mode: "full", reason: "first_sync", newRepos: currentRepos };
+    }
+
+    // 3. 计算时间差
+    const daysSinceLastSync =
+      (Date.now() - syncState.lastSyncedAt) / (1000 * 60 * 60 * 24);
+
+    // 4. force=true: 忽略时间戳判断，但仍然遵循增量/全量逻辑
+    if (force) {
+      if (reposChanged && daysSinceLastSync < 30 && newRepos.length > 0) {
+        // 有新仓库：增量更新
+        return {
+          mode: "incremental",
+          reason: "force_with_new_repos",
+          newRepos,
+        };
+      } else {
+        // 无新仓库或数据过期：全量更新
+        return {
+          mode: "full",
+          reason: "force_refresh",
+          newRepos: currentRepos,
+        };
+      }
+    }
+
+    // 5. force=false: 正常逻辑判断
+    if (daysSinceLastSync < 7) {
+      return { mode: "skipped", reason: "data_too_recent" };
+    }
+
+    if (daysSinceLastSync >= 30 || reposChanged) {
+      return {
+        mode: "full",
+        reason: "data_expired_or_repos_changed",
+        newRepos: currentRepos,
+      };
+    }
+
+    if (newRepos.length > 0) {
+      return { mode: "incremental", reason: "new_repos", newRepos };
+    }
+
+    // 默认：全量更新
+    return { mode: "full", reason: "default", newRepos: currentRepos };
+  }
+
+  /**
+   * Fetch time statistics data from saved core data
+   * Reads recentRepositoriesData from database and fetches time stats
+   */
+  async fetchTimeStatsData(userId: string): Promise<TimeStatsData[]> {
+    // 1. Get user info
+    const user = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .get();
+
+    if (!user) {
+      throw new Error("User not found");
+    }
+
+    // 2. Read core data from database
+    const record = await this.db
+      .select()
+      .from(githubExtendedDatas)
+      .where(eq(githubExtendedDatas.userId, userId))
+      .get();
+
+    if (!record || !record.recentRepositoriesData) {
+      throw new Error("Core extended data not found");
+    }
+
+    // 3. Parse recentRepositoriesData to get repository list
+    const recentRepos = JSON.parse(
+      record.recentRepositoriesData
+    ) as RepositoryDetailData[];
+
+    // 4. Convert to format needed by fetchTimeStats
+    // fetchTimeStats uses full_name to build API URL, pushed_at for sorting
+    const repos = recentRepos.map((repo) => ({
+      full_name: repo.fullName,
+      pushed_at: repo.pushedAt,
+    }));
+
+    // 5. Call fetchTimeStats
+    return await this.fetchService.fetchTimeStats(user.username, repos);
+  }
+
+  /**
+   * Fetch time statistics data incrementally for new repositories only
+   * @param userId User ID
+   * @param newRepos List of new repository full names (format: "owner/repo")
+   * @returns Time statistics data for new repositories only
+   */
+  private async fetchTimeStatsIncremental(
+    userId: string,
+    newRepos: string[]
+  ): Promise<TimeStatsData[]> {
+    if (newRepos.length === 0) {
+      return [];
+    }
+
+    // 1. Get user info
+    const user = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .get();
+
+    if (!user) {
+      throw new Error("User not found");
+    }
+
+    // 2. Read core data from database
+    const record = await this.db
+      .select()
+      .from(githubExtendedDatas)
+      .where(eq(githubExtendedDatas.userId, userId))
+      .get();
+
+    if (!record || !record.recentRepositoriesData) {
+      throw new Error("Core extended data not found");
+    }
+
+    // 3. Parse recentRepositoriesData to get repository list
+    const recentRepos = JSON.parse(
+      record.recentRepositoriesData
+    ) as RepositoryDetailData[];
+
+    // 4. Filter to only new repositories
+    const newReposData = recentRepos.filter((repo) =>
+      newRepos.includes(repo.fullName)
+    );
+
+    // 5. Convert to format needed by fetchTimeStats
+    const repos = newReposData.map((repo) => ({
+      full_name: repo.fullName,
+      pushed_at: repo.pushedAt,
+    }));
+
+    // 6. Call fetchTimeStats (only for new repositories)
+    return await this.fetchService.fetchTimeStats(user.username, repos);
+  }
+
+  /**
+   * Merge existing and new time statistics data
+   * New data takes precedence over existing data (deduplication by repository name)
+   * @param existingTimeStats Existing time statistics data
+   * @param newTimeStats New time statistics data
+   * @returns Merged time statistics data
+   */
+  private mergeTimeStats(
+    existingTimeStats: TimeStatsData[],
+    newTimeStats: TimeStatsData[]
+  ): TimeStatsData[] {
+    // Use Map for O(1) lookup and deduplication by repository name
+    const timeStatsMap = new Map<string, TimeStatsData>();
+
+    // Add existing time stats first
+    for (const stats of existingTimeStats) {
+      timeStatsMap.set(stats.repository, stats);
+    }
+
+    // Add new time stats (will overwrite existing if repository matches, keeping new data)
+    for (const stats of newTimeStats) {
+      timeStatsMap.set(stats.repository, stats);
+    }
+
+    // Convert to array
+    return Array.from(timeStatsMap.values());
+  }
+
+  /**
+   * Update and save time statistics data separately
+   * Supports incremental update, full update, and skip modes
+   * Only updates timeStatsData and timeStatsCount fields, does not update fetchedAt and expiresAt
+   * @param userId User ID
+   * @param options Update options
+   * @returns Update result with mode and statistics
+   */
+  async updateTimeStatsData(
+    userId: string,
+    options: {
+      force?: boolean;
+      timeoutMs?: number;
+    } = {}
+  ): Promise<{
+    mode: "full" | "incremental" | "skipped";
+    newReposCount: number;
+    totalReposCount: number;
+    skipped?: boolean;
+    skippedReason?: string;
+  }> {
+    const { force = false, timeoutMs = DATABASE_CONFIG.UPDATE_TIMEOUT_MS } =
+      options;
+    const startTime = Date.now();
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => {
+        const elapsed = Date.now() - startTime;
+        reject(
+          new Error(
+            `Time stats update timeout after ${elapsed}ms (limit: ${timeoutMs}ms)`
+          )
+        );
+      }, timeoutMs);
+    });
+
+    try {
+      // 1. Read current record to get sync state and recentRepositoriesData
+      const record = await this.db
+        .select()
+        .from(githubExtendedDatas)
+        .where(eq(githubExtendedDatas.userId, userId))
+        .get();
+
+      if (!record || !record.recentRepositoriesData) {
+        throw new Error("Core extended data not found");
+      }
+
+      // 2. Parse sync state
+      let syncState: TimeStatsSyncState | null = null;
+      if (record.timeStatsSyncState) {
+        try {
+          syncState = JSON.parse(
+            record.timeStatsSyncState
+          ) as TimeStatsSyncState;
+        } catch (error) {
+          console.warn(
+            `⚠️ [ExtendedService] Failed to parse timeStatsSyncState for ${userId}:`,
+            error
+          );
+          syncState = null;
+        }
+      }
+
+      // 3. Determine update strategy
+      const updateDecision = this.shouldUpdateTimeStats(
+        syncState,
+        record.recentRepositoriesData,
+        force
+      );
+
+      // 4. Handle skipped mode
+      if (updateDecision.mode === "skipped") {
+        console.log(
+          `⏭️ [ExtendedService] Time stats update skipped for ${userId}: ${updateDecision.reason}`
+        );
+        return {
+          mode: "skipped",
+          newReposCount: 0,
+          totalReposCount: syncState
+            ? syncState.syncedRepositories.length
+            : 0,
+          skipped: true,
+          skippedReason: updateDecision.reason,
+        };
+      }
+
+      // 5. Fetch time statistics data based on mode
+      let timeStatsData: TimeStatsData[];
+      let existingTimeStats: TimeStatsData[] = [];
+
+      if (updateDecision.mode === "incremental") {
+        // Incremental: fetch only new repositories
+        console.log(
+          `🔄 [ExtendedService] Incremental time stats update for ${userId}, new repos: ${updateDecision.newRepos?.length || 0}`
+        );
+
+        // Get existing time stats
+        if (record.timeStatsData) {
+          try {
+            const parsed = JSON.parse(record.timeStatsData);
+            if (Array.isArray(parsed)) {
+              // 规范化现有数据，确保格式正确
+              existingTimeStats = parsed.map((item) =>
+                normalizeTimeStatsData(item)
+              );
+            }
+          } catch (error) {
+            console.warn(
+              `⚠️ [ExtendedService] Failed to parse existing timeStatsData:`,
+              error
+            );
+          }
+        }
+
+        // Fetch new repositories
+        const fetchPromise = this.fetchTimeStatsIncremental(
+          userId,
+          updateDecision.newRepos || []
+        );
+        const newTimeStats = await Promise.race([
+          fetchPromise,
+          timeoutPromise,
+        ]);
+
+        // Merge existing and new data
+        timeStatsData = this.mergeTimeStats(existingTimeStats, newTimeStats);
+      } else {
+        // Full: fetch all repositories
+        console.log(
+          `🔄 [ExtendedService] Full time stats update for ${userId}`
+        );
+        const fetchPromise = this.fetchTimeStatsData(userId);
+        timeStatsData = await Promise.race([fetchPromise, timeoutPromise]);
+      }
+
+      // 6. Extract current repository list for sync state
+      const currentRepos = this.extractRepositoryList(
+        record.recentRepositoriesData
+      );
+
+      // 7. Create new sync state
+      const newSyncState: TimeStatsSyncState = {
+        lastSyncedAt: Date.now(),
+        syncedRepositories: currentRepos,
+        version: syncState?.version || "1.0.0",
+      };
+
+      // 8. Serialize data
+      const serializedTimeStats = JSON.stringify(timeStatsData);
+      const serializedSyncState = JSON.stringify(newSyncState);
+
+      // 9. Update database
+      await this.db
+        .update(githubExtendedDatas)
+        .set({
+          timeStatsData: serializedTimeStats,
+          timeStatsCount: timeStatsData.length,
+          timeStatsSyncState: serializedSyncState,
+          updatedAt: Date.now(),
+          updateStatus: "completed",
+          errorMessage: null,
+        })
+        .where(eq(githubExtendedDatas.userId, userId));
+
+      // 10. Invalidate cache to ensure fresh data on next fetch
+      // This is important because timeStats data has changed
+      await this.invalidateUserCaches(userId);
+
+      // 11. Update cache with fresh data from database
+      const fullData = await this.getExtendedDataFromDb(userId);
+      if (fullData) {
+        this.updateCacheAsync(userId, fullData);
+      }
+
+      const elapsed = Date.now() - startTime;
+      const newReposCount =
+        updateDecision.mode === "incremental"
+          ? updateDecision.newRepos?.length || 0
+          : timeStatsData.length;
+
+      console.log(
+        `✅ [ExtendedService] Time stats update completed for ${userId} in ${elapsed}ms, mode: ${updateDecision.mode}, new: ${newReposCount}, total: ${timeStatsData.length}`
+      );
+
+      return {
+        mode: updateDecision.mode,
+        newReposCount,
+        totalReposCount: timeStatsData.length,
+      };
+    } catch (error) {
+      const elapsed = Date.now() - startTime;
+      const isTimeout =
+        error instanceof Error && error.message.includes("timeout");
+
+      console.error(
+        `❌ [ExtendedService] Time stats update failed for ${userId} after ${elapsed}ms:`,
+        error
+      );
+
+      // Mark as failed (but don't affect core data status)
+      await this.db
+        .update(githubExtendedDatas)
+        .set({
+          updateStatus: "failed",
+          errorMessage:
+            error instanceof Error ? error.message : "Unknown error",
+          updatedAt: Date.now(),
+        })
+        .where(eq(githubExtendedDatas.userId, userId));
 
       throw error;
     }
@@ -480,12 +1133,29 @@ export class GitHubExtendedService {
   }
 
   /**
+   * Trigger background update (assumes markAsUpdating has already been called)
+   * This method returns a Promise for the background update.
+   * The caller should use waitUntil to bind the Promise to the request lifecycle.
+   * Includes timeout protection to prevent waitUntil silent interruption.
+   */
+  async triggerBackgroundUpdate(userId: string): Promise<void> {
+    console.log(
+      `🚀 [ExtendedService] Triggering background update for ${userId}`
+    );
+    return this.updateExtendedDataInBackground(userId);
+  }
+
+  /**
    * Force update extended data
+   * Note: This method waits for markAsUpdating to complete, then returns the background update Promise.
+   * The caller should use waitUntil to bind the Promise to the request lifecycle.
    */
   async forceUpdateExtendedData(userId: string): Promise<void> {
     console.log(`🔄 [ExtendedService] Force update for ${userId}`);
+    // Wait for markAsUpdating to complete so that status check can find the record
     await this.markAsUpdating(userId);
-    await this.updateExtendedDataInBackground(userId);
+    // Return the background update Promise so caller can use waitUntil
+    return this.updateExtendedDataInBackground(userId);
   }
 
   /**
@@ -571,4 +1241,3 @@ export function createGitHubExtendedService(
 ): GitHubExtendedService {
   return new GitHubExtendedService(d1Binding, kvBinding, githubTokens);
 }
-

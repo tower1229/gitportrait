@@ -197,6 +197,83 @@
       "when": 1753583775221,
       "tag": "0027_conscious_annihilus",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1765604425814,
+      "tag": "0029_v2_growth_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1765623480753,
+      "tag": "0029_loose_pestilence",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1765630993390,
+      "tag": "0030_rare_zombie",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1765632525929,
+      "tag": "0031_plain_slipstream",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1765802636841,
+      "tag": "0032_tiny_marauders",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1766918848513,
+      "tag": "0033_violet_meltdown",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1766920353753,
+      "tag": "0034_tiresome_glorian",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1766922206212,
+      "tag": "0035_mean_the_stranger",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1767006851975,
+      "tag": "0036_boring_yellow_claw",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1767579441858,
+      "tag": "0037_keen_daredevil",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1767682100221,
+      "tag": "0038_keen_kat_farrell",
+      "breakpoints": true
     }
   ]
 }

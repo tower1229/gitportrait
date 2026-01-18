@@ -22,7 +22,6 @@ export interface ModuleOutput {
   content: any;
   error_details?: string;
   processing_time?: number;
-  confidence?: number;
   metadata?: Record<string, any>;
 }
 

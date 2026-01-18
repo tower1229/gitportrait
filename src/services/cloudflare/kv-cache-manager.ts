@@ -61,6 +61,7 @@ export class CacheManager {
 
   /**
    * Get a value from cache
+   * If JSON parsing fails (corrupted cache), automatically delete the corrupted cache
    */
   async get<T>(key: string): Promise<T | null> {
     const fullKey = this.prefix + key;
@@ -74,7 +75,34 @@ export class CacheManager {
 
       return cacheItem as T;
     } catch (error) {
-      console.error("KV get error:", error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+
+      // Check if error is JSON parsing error (corrupted cache)
+      const isJsonParseError =
+        errorMessage.includes("Unterminated string in JSON") ||
+        errorMessage.includes("Unexpected token") ||
+        errorMessage.includes("JSON") ||
+        errorMessage.includes("parse");
+
+      if (isJsonParseError) {
+        console.warn(
+          `⚠️ [CacheManager] Corrupted cache detected for ${fullKey}, deleting...`
+        );
+        // Delete corrupted cache
+        try {
+          await this.delete(key);
+          console.log(`🗑️ [CacheManager] Corrupted cache deleted for ${fullKey}`);
+        } catch (deleteError) {
+          console.warn(
+            `⚠️ [CacheManager] Failed to delete corrupted cache for ${fullKey}:`,
+            deleteError
+          );
+        }
+      } else {
+        console.error("KV get error:", error);
+      }
+
       return null;
     }
   }

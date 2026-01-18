@@ -2,16 +2,71 @@ import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "../../worker/index";
 import { createUserDataService } from "../../services/user-data-service";
+import { createSubscriptionService } from "../../services/stripe/subscription";
+import { drizzle } from "drizzle-orm/d1";
+import { normalizePlanId } from "../../shared/constants/subscription";
 import {
   createGitHubService,
   createGitHubExtendedService,
 } from "../../services/github";
+import { DataVersionService } from "../../services/data-version-service";
+import {
+  errorResponse,
+  errorWithSuccess,
+  handleError,
+  HttpStatus,
+} from "../utils/response";
 
 const github = new Hono<{ Bindings: Bindings }>();
+
+async function assertManualRefreshAllowed(
+  c: any,
+  userId: string
+): Promise<{ ok: true } | Response> {
+  const subscriptionService = createSubscriptionService(
+    c.env.DB,
+    c.env.STRIPE_SECRET_KEY
+  );
+  const subscription = await subscriptionService.getUserSubscription(userId);
+
+  const isActive =
+    !!subscription &&
+    subscription.status === "active" &&
+    subscription.currentPeriodEnd > Date.now();
+  const planId = normalizePlanId(subscription?.planId);
+  const isPro = isActive && (planId === "pro" || planId === "premium");
+
+  if (!isPro) {
+    return errorWithSuccess(
+      c,
+      HttpStatus.FORBIDDEN,
+      "Manual refresh is available for Pro users only. Free users are auto-updated every 10 days."
+    );
+  }
+
+  // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
+  // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
+  const dataVersionService = new DataVersionService(c.env.DB);
+  const refreshQuota = await dataVersionService.checkRefreshQuota(
+    userId,
+    isPro
+  );
+
+  if (!refreshQuota.canRefresh) {
+    return errorWithSuccess(
+      c,
+      HttpStatus.TOO_MANY_REQUESTS,
+      "You can refresh your GitHub data once per day on Pro."
+    );
+  }
+
+  return { ok: true };
+}
 
 // GET /api/github/data - Get user's complete GitHub data
 github.get("/data", authMiddleware, async (c) => {
   const { user } = c.get("auth");
+  const invalidateCache = c.req.query("invalidateCache") === "true";
   const forceRefresh = c.req.query("refresh") === "true";
 
   try {
@@ -21,12 +76,25 @@ github.get("/data", authMiddleware, async (c) => {
       c.env.GITHUB_TOKENS
     );
 
+    if (invalidateCache) {
+      await userDataService.invalidateUserCaches(user.id);
+    }
+
+    if (forceRefresh) {
+      const allowed = await assertManualRefreshAllowed(c, user.id);
+      if (allowed instanceof Response) return allowed;
+    }
+
     const result = await userDataService.getUserCompleteData(user.id, {
       forceRefresh,
     });
 
     if (!result.success) {
-      return c.json({ error: result.error }, 500);
+      return errorResponse(
+        c,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+        result.error || "Failed to fetch data"
+      );
     }
 
     return c.json({
@@ -34,13 +102,7 @@ github.get("/data", authMiddleware, async (c) => {
       data: result.data,
     });
   } catch (error) {
-    console.error("Error fetching GitHub data:", error);
-    return c.json(
-      {
-        error: error instanceof Error ? error.message : "Failed to fetch data",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to fetch data");
   }
 });
 
@@ -65,13 +127,7 @@ github.get("/data/status", authMiddleware, async (c) => {
       },
     });
   } catch (error) {
-    console.error("Error checking data status:", error);
-    return c.json(
-      {
-        error: error instanceof Error ? error.message : "Failed to check status",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to check status");
   }
 });
 
@@ -80,6 +136,12 @@ github.post("/data", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
+    const startTime = Date.now();
+
+    // 只调用一次 assertManualRefreshAllowed 检查配额，基础数据和 Extended 数据共享配额
+    const allowed = await assertManualRefreshAllowed(c, user.id);
+    if (allowed instanceof Response) return allowed;
+
     const userDataService = createUserDataService(
       c.env.DB,
       c.env.KV,
@@ -89,44 +151,318 @@ github.post("/data", authMiddleware, async (c) => {
     // Invalidate caches first
     await userDataService.invalidateUserCaches(user.id);
 
-    // Get fresh data
+    // 更新基础数据
     const result = await userDataService.getUserCompleteData(user.id, {
       forceRefresh: true,
     });
 
     if (!result.success) {
-      return c.json({ error: result.error }, 500);
+      // Record failed refresh
+      const dataVersionService = new DataVersionService(c.env.DB);
+      const versionLabel = DataVersionService.generateVersionLabel();
+      await dataVersionService.recordDataUpdate(
+        user.id,
+        versionLabel,
+        "manual",
+        "failed",
+        result.error
+      );
+
+      return errorResponse(
+        c,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+        result.error || "Failed to refresh data"
+      );
     }
+
+    // Generate version label and record successful refresh
+    const dataVersionService = new DataVersionService(c.env.DB);
+    const versionLabel = DataVersionService.generateVersionLabel();
+
+    // Update version label in contributeData and record to history
+    await Promise.all([
+      dataVersionService.updateVersionLabel(user.id, versionLabel),
+      dataVersionService.recordDataUpdate(
+        user.id,
+        versionLabel,
+        "manual",
+        "success"
+      ),
+      dataVersionService.recordManualRefresh(user.id),
+    ]);
+
+    console.log(
+      `[GitHub Data Refresh] Data refreshed for user ${user.id}, version: ${versionLabel}`
+    );
+
+    // 触发 Extended 数据更新（直接调用 service 层方法，不通过 API，不消耗额外配额）
+    // 使用 waitUntil 绑定后台更新任务到请求生命周期
+    // 即使任务可能超过 30 秒，至少能确保任务开始执行
+    const extendedService = createGitHubExtendedService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+
+    // 先标记为 updating（确保状态检查时记录已存在）
+    await extendedService.markAsUpdating(user.id);
+
+    // 使用 waitUntil 绑定后台更新任务
+    const updatePromise = extendedService
+      .triggerBackgroundUpdate(user.id)
+      .catch((error: Error) => {
+        console.error(
+          `[GitHub Data Refresh] Extended data update failed for user ${user.id}:`,
+          error
+        );
+      });
+    c.executionCtx.waitUntil(updatePromise);
+
+    const processingTime = Date.now() - startTime;
+
+    // NOTE: Auto AI Portrait trigger removed per PRD - GitHub数据版本管理与配额体系
+    // Users should manually trigger AI analysis when they see "new version available" prompt
 
     return c.json({
       success: true,
-      message: "Data refreshed successfully",
-      data: result.data,
+      message: "基础数据更新成功，扩展数据正在后台更新",
+      data: {
+        ...result.data,
+        dataVersionLabel: versionLabel,
+      },
+      metadata: {
+        processingTime,
+        extendedDataUpdated: "pending" as const,
+        extendedDataMessage:
+          "扩展数据更新可能需要几分钟，请稍后通过数据完整性检测查看状态",
+      },
     });
   } catch (error) {
-    console.error("Error refreshing GitHub data:", error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to refresh data",
-      },
-      500
+    return handleError(c, error, "Failed to refresh data");
+  }
+});
+
+// GET /api/github/data/validity - Check data integrity
+github.get("/data/validity", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    const userDataService = createUserDataService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
     );
+    const extendedService = createGitHubExtendedService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+
+    // 调用增强后的检测方法获取数据完整性状态
+    const basicDataStatus = await userDataService.checkDataStatus(user.id);
+    const extendedDataStatus = await extendedService.checkExtendedDataStatus(
+      user.id
+    );
+
+    // 判断整体完整性
+    const isComplete =
+      (basicDataStatus.valid ?? false) && (extendedDataStatus.valid ?? false);
+    const requiresRetry = !isComplete;
+
+    return c.json({
+      success: true,
+      data: {
+        basicData: {
+          exists: basicDataStatus.exists,
+          valid: basicDataStatus.valid ?? false,
+          updateStatus: basicDataStatus.updateStatus,
+          issues: basicDataStatus.issues,
+        },
+        extendedData: {
+          exists: extendedDataStatus.exists,
+          valid: extendedDataStatus.valid ?? false,
+          updateStatus: extendedDataStatus.updateStatus,
+          issues: extendedDataStatus.issues,
+          // 新增字段：时间统计相关状态
+          coreDataValid: extendedDataStatus.coreDataValid,
+          timeStatsValid: extendedDataStatus.timeStatsValid,
+          timeStatsExists: extendedDataStatus.timeStatsExists,
+          // 错误信息（如果更新失败）
+          errorMessage: extendedDataStatus.errorMessage,
+        },
+        isComplete,
+        requiresRetry,
+      },
+    });
+  } catch (error) {
+    return handleError(c, error, "Failed to check data validity");
+  }
+});
+
+// POST /api/github/data/retry - Free retry for incomplete data (no quota consumed)
+github.post("/data/retry", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    const startTime = Date.now();
+
+    const userDataService = createUserDataService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+    const extendedService = createGitHubExtendedService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+
+    // 先检测数据完整性，获取当前状态
+    const basicDataStatus = await userDataService.checkDataStatus(user.id);
+    const extendedDataStatus = await extendedService.checkExtendedDataStatus(
+      user.id
+    );
+
+    // 记录修复前的状态
+    const beforeFix = {
+      basicDataValid: basicDataStatus.valid ?? false,
+      extendedDataValid: extendedDataStatus.valid ?? false,
+      basicDataIssues: basicDataStatus.issues,
+      extendedDataIssues: extendedDataStatus.issues,
+    };
+
+    // 严格判断是否需要修复（防止滥用）
+    if (
+      beforeFix.basicDataValid === true &&
+      beforeFix.extendedDataValid === true
+    ) {
+      return c.json(
+        {
+          success: false,
+          error: "Data is already complete. No retry needed.",
+          data: {
+            basicData: { valid: true },
+            extendedData: { valid: true },
+          },
+        },
+        HttpStatus.BAD_REQUEST
+      );
+    }
+
+    // 解析请求体（可选：指定要修复的数据类型）
+    let fixBasicData: boolean | undefined;
+    let fixExtendedData: boolean | undefined;
+    try {
+      const body = await c.req.json();
+      fixBasicData = body.fixBasicData;
+      fixExtendedData = body.fixExtendedData;
+    } catch {
+      // 如果请求体为空或解析失败，使用默认逻辑（修复所有不完整的数据）
+    }
+
+    // 分别修复数据（只修复有问题的数据，节省资源）
+    let basicDataFixed = false;
+    let extendedDataFixed = false;
+
+    // 修复基础数据
+    if (
+      (fixBasicData === true ||
+        (fixBasicData === undefined && !beforeFix.basicDataValid)) &&
+      !beforeFix.basicDataValid
+    ) {
+      // 不调用 assertManualRefreshAllowed，不消耗配额
+      await userDataService.invalidateUserCaches(user.id);
+      const result = await userDataService.getUserCompleteData(user.id, {
+        forceRefresh: true,
+      });
+      if (result.success) {
+        basicDataFixed = true;
+      }
+    }
+
+    // 修复 Extended 数据
+    if (
+      (fixExtendedData === true ||
+        (fixExtendedData === undefined && !beforeFix.extendedDataValid)) &&
+      !beforeFix.extendedDataValid
+    ) {
+      // 不调用 assertManualRefreshAllowed，不消耗配额
+      // 先标记为 updating（确保状态检查时记录已存在）
+      await extendedService.markAsUpdating(user.id);
+      extendedDataFixed = true;
+
+      // 使用 waitUntil 绑定后台更新任务到请求生命周期
+      // 即使任务可能超过 30 秒，至少能确保任务开始执行
+      const updatePromise = extendedService
+        .triggerBackgroundUpdate(user.id)
+        .catch((error: Error) => {
+          console.error(
+            `[Data Retry] Extended data update failed for user ${user.id}:`,
+            error
+          );
+        });
+      c.executionCtx.waitUntil(updatePromise);
+    }
+
+    const processingTime = Date.now() - startTime;
+
+    // 获取修复后的状态（如果修复成功）
+    const afterBasicDataStatus = basicDataFixed
+      ? await userDataService.checkDataStatus(user.id)
+      : basicDataStatus;
+    const afterExtendedDataStatus = extendedDataFixed
+      ? await extendedService.checkExtendedDataStatus(user.id)
+      : extendedDataStatus;
+
+    const afterFix = {
+      basicDataValid: afterBasicDataStatus.valid ?? false,
+      extendedDataValid: afterExtendedDataStatus.valid ?? false,
+    };
+
+    return c.json({
+      success: true,
+      message: "Data retry completed",
+      data: {
+        basicDataFixed,
+        extendedDataFixed,
+        beforeFix,
+        afterFix,
+      },
+      metadata: {
+        processingTime,
+      },
+    });
+  } catch (error) {
+    return handleError(c, error, "Failed to retry data fix");
   }
 });
 
 // GET /api/github/extended - Get extended GitHub data for AI analysis
+// Query params:
+//   - invalidateCache?: boolean (optional, for debugging) - Force cache invalidation
+// Note: Cache is automatically invalidated when timeStats data is updated
 github.get("/extended", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
     const startTime = Date.now();
+    // Optional cache invalidation parameter (mainly for debugging)
+    // Normally not needed as cache is auto-invalidated on data updates
+    const invalidateCache = c.req.query("invalidateCache") === "true";
 
     const extendedService = createGitHubExtendedService(
       c.env.DB,
       c.env.KV,
       c.env.GITHUB_TOKENS
     );
+
+    // Manual cache invalidation (for debugging purposes)
+    if (invalidateCache) {
+      await extendedService.invalidateUserCaches(user.id);
+      console.log(
+        `[GET /api/github/extended] Cache invalidated for user ${user.id}`
+      );
+    }
 
     // Get extended data
     const extendedData = await extendedService.getExtendedData(user.id);
@@ -175,37 +511,15 @@ github.get("/extended", authMiddleware, async (c) => {
           readmes: extendedData.readmes.length,
           techStackFiles: extendedData.techStackFiles.length,
           timeStats: extendedData.timeStats.length,
-          hasProjectTypeAnalysis: !!extendedData.projectTypeAnalysis,
-          hasTechStackAnalysis: !!extendedData.techStackAnalysis,
-          hasAnalysisMetadata: !!extendedData.analysisMetadata,
         },
       },
     });
   } catch (error) {
     console.error("Error fetching extended GitHub data:", error);
-    return c.json(
-      {
-        success: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to fetch extended data",
-        metadata: {
-          processingTime: 0,
-          dataSize: {
-            recentRepositories: 0,
-            popularRepositories: 0,
-            commits: 0,
-            readmes: 0,
-            techStackFiles: 0,
-            timeStats: 0,
-            hasProjectTypeAnalysis: false,
-            hasTechStackAnalysis: false,
-            hasAnalysisMetadata: false,
-          },
-        },
-      },
-      500
+    return errorWithSuccess(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to fetch extended data"
     );
   }
 });
@@ -240,6 +554,8 @@ github.post("/extended", authMiddleware, async (c) => {
     );
 
     if (forceUpdate) {
+      const allowed = await assertManualRefreshAllowed(c, user.id);
+      if (allowed instanceof Response) return allowed;
       await extendedService.forceUpdateExtendedData(user.id);
     } else {
       await extendedService.silentCheckAndUpdate(user.id);
@@ -267,23 +583,13 @@ github.post("/extended", authMiddleware, async (c) => {
       },
     });
   } catch (error) {
-    const processingTime = Date.now();
     console.error("Error updating extended GitHub data:", error);
-
-    return c.json(
-      {
-        success: false,
-        error: `Data refresh failed: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-        metadata: {
-          processingTime,
-          userId: user.id,
-          timestamp: new Date().toISOString(),
-          errorDetails: error instanceof Error ? error.stack : undefined,
-        },
-      },
-      500
+    return errorWithSuccess(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      `Data refresh failed: ${
+        error instanceof Error ? error.message : String(error)
+      }`
     );
   }
 });
@@ -306,14 +612,73 @@ github.get("/extended/status", authMiddleware, async (c) => {
       status,
     });
   } catch (error) {
-    console.error("Error checking extended data status:", error);
-    return c.json(
-      {
-        success: false,
-        error:
-          error instanceof Error ? error.message : "Failed to check status",
+    return handleError(c, error, "Failed to check status");
+  }
+});
+
+// POST /api/github/extended/time-stats - Fetch time statistics data (optional)
+github.post("/extended/time-stats", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+
+  try {
+    const extendedService = createGitHubExtendedService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+
+    // 1. Check core data status
+    const status = await extendedService.checkExtendedDataStatus(user.id);
+
+    if (!status.coreDataValid) {
+      return c.json(
+        {
+          success: false,
+          error: "核心扩展数据是必需的，请先获取核心扩展数据",
+          code: "CORE_DATA_REQUIRED",
+        },
+        HttpStatus.BAD_REQUEST
+      );
+    }
+
+    // 2. Parse force parameter from request body
+    const body = await c.req.json().catch(() => ({}));
+    const force = body.force === true;
+
+    // 3. Mark as updating
+    await extendedService.markAsUpdating(user.id);
+
+    // 4. Execute update and wait for result
+    // For skipped mode, it returns immediately
+    // For incremental/full mode, it may take time but we wait for the result
+    // Note: updateTimeStatsData will automatically invalidate cache after update
+    const updateResult = await extendedService.updateTimeStatsData(user.id, {
+      force,
+    });
+
+    // 5. Return update result
+    return c.json({
+      success: true,
+      message:
+        updateResult.mode === "skipped"
+          ? "数据较新，已跳过更新"
+          : updateResult.mode === "incremental"
+          ? `增量更新完成，新增 ${updateResult.newReposCount} 个仓库`
+          : "全量更新完成",
+      data: {
+        mode: updateResult.mode,
+        newReposCount: updateResult.newReposCount,
+        totalReposCount: updateResult.totalReposCount,
+        skipped: updateResult.skipped,
+        skippedReason: updateResult.skippedReason,
       },
-      500
+    });
+  } catch (error) {
+    console.error("Error triggering time stats update:", error);
+    return errorWithSuccess(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      "Failed to trigger time stats update"
     );
   }
 });
@@ -359,13 +724,7 @@ github.get("/user/:username", optionalAuthMiddleware, async (c) => {
     });
   } catch (error) {
     console.error(`Error fetching user data for ${username}:`, error);
-    return c.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to fetch user data",
-      },
-      500
-    );
+    return handleError(c, error, "Failed to fetch user data");
   }
 });
 

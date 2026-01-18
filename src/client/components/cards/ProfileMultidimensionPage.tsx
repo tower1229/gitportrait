@@ -1,11 +1,14 @@
 
 import { Footer } from "@/components/footer";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { ShareButton } from "@/components/share-button";
 import { MultiDimensionCard } from "@/components/cards/MultiDimensionCard";
-import { CompleteUserResponse, ApiResponse, ApiErrorResponse } from "@/types";
+import { apiGet } from "@/lib/api-client";
+import { CompleteUserResponse } from "@/types";
 import { BingImg } from "@/components/bing-img";
 import { BlurFade } from "../blur-fade";
+import { cn } from "@/client/lib/utils";
 
 interface ProfileMultiDimensionPageProps {
   username: string;
@@ -13,6 +16,7 @@ interface ProfileMultiDimensionPageProps {
   sharedData?: CompleteUserResponse;
   onDownloadStateChange?: (downloading: boolean) => void;
   backgroundId?: string;
+  templateType?: string;
 }
 
 export function ProfileMultiDimensionPage({
@@ -21,7 +25,9 @@ export function ProfileMultiDimensionPage({
   sharedData,
   onDownloadStateChange,
   backgroundId,
+  templateType = "multidimension",
 }: ProfileMultiDimensionPageProps) {
+  const { t } = useTranslation();
   const [isDownloading, setIsDownloading] = useState(false);
   // CompleteUserResponse
   const [data, setData] = useState<CompleteUserResponse | null>(null);
@@ -49,50 +55,43 @@ export function ProfileMultiDimensionPage({
           setError(null);
           setLoadingStage("连接服务器...");
 
-          const res = await fetch(`/api/github/data`);
-
           setLoadingStage("获取数据中...");
-          const result: ApiResponse<CompleteUserResponse> = await res.json();
+          const result = await apiGet<CompleteUserResponse>("/api/github/data");
 
-          if (result.success && result.data) {
-            setLoadingStage("处理数据...");
+          setLoadingStage("处理数据...");
 
-            // 收集性能信息
-            const clientResponseTime = Date.now() - startTime;
-            const serverResponseTime = result.data.metadata?.responseTime || 0;
-            const cached = result.data.metadata?.cached || false;
-            const version = result.data.metadata?.version || "unknown";
+          // 收集性能信息
+          const clientResponseTime = Date.now() - startTime;
+          const serverResponseTime = result.metadata?.responseTime || 0;
+          const cached = result.metadata?.cached || false;
+          const version = result.metadata?.version || "unknown";
 
-            setPerformanceInfo({
-              responseTime: Math.max(clientResponseTime, serverResponseTime),
-              cached,
-              version,
-            });
+          setPerformanceInfo({
+            responseTime: Math.max(clientResponseTime, serverResponseTime),
+            cached,
+            version,
+          });
 
-            setLoadingStage("渲染界面...");
+          setLoadingStage("渲染界面...");
 
-            // 短暂延迟让用户看到"渲染界面"状态
-            await new Promise((resolve) => setTimeout(resolve, 200));
+          // 短暂延迟让用户看到"渲染界面"状态
+          await new Promise((resolve) => setTimeout(resolve, 200));
 
-            // 直接使用最优结构的返回数据
-            setData(result.data);
+          // 直接使用最优结构的返回数据
+          setData(result);
 
-            // 性能提示（仅在开发模式下显示）
-            if (import.meta.env.DEV) {
-              console.log(
-                `🚀 页面加载完成: ${clientResponseTime}ms (${cached ? "缓存命中" : "新数据"
-                })`
-              );
-            }
-          } else {
-            setError(
-              (result as ApiErrorResponse).error ||
-              "Failed to fetch GitHub data"
+          // 性能提示（仅在开发模式下显示）
+          if (import.meta.env.DEV) {
+            console.log(
+              `🚀 页面加载完成: ${clientResponseTime}ms (${cached ? "缓存命中" : "新数据"
+              })`
             );
           }
-        } catch (error) {
-          console.error("Error fetching GitHub data:", error);
-          setError("网络连接错误，请检查网络连接");
+        } catch (err) {
+          console.error("Error fetching GitHub data:", err);
+          setError(
+            err instanceof Error ? err.message : "网络连接错误，请检查网络连接"
+          );
         } finally {
           setIsLoading(false);
           setLoadingStage("初始化...");
@@ -109,11 +108,12 @@ export function ProfileMultiDimensionPage({
   // 增强的加载体验
   if (isLoading) {
     return (
-      <div className="bg-gradient-to-b flex flex-col min-h-screen from-primary via-primary-focus to-base-300 text-primary-content py-4 px-4 relative justify-center items-center">
+      <div className="bg-linear-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content py-4 px-4 relative justify-center items-center">
         {/* 背景图片 */}
         <BingImg
           className="h-full object-cover w-full top-0 left-0 fixed"
           backgroundId={backgroundId}
+          templateType={templateType}
         />
 
         {/* 增强的加载界面 */}
@@ -124,12 +124,12 @@ export function ProfileMultiDimensionPage({
 
             {/* 加载阶段显示 */}
             <h2 className="font-semibold text-xl mb-2">正在生成多维度卡片</h2>
-            <p className="text-sm mb-4 text-primary-content/80">
+            <p className="text-sm mb-4 text-base-content/80">
               {loadingStage}
             </p>
 
             {/* 技术提示 */}
-            <div className="space-y-1 text-xs text-primary-content/60">
+            <div className="space-y-1 text-xs text-base-content/60">
               <p>🚀 使用智能缓存技术，大幅提升加载速度</p>
               <p>📊 实时计算四维度评分数据</p>
               <p>✨ 统一数据类型优化版本</p>
@@ -160,31 +160,28 @@ export function ProfileMultiDimensionPage({
 
       try {
         // 强制刷新缓存
-        const res = await fetch(`/api/github/data?invalidateCache=true`);
-        const result: ApiResponse<CompleteUserResponse> = await res.json();
-
-        if (result.success && result.data) {
-          setData(result.data);
-          setIsLoading(false);
-        } else {
-          throw new Error(
-            (result as ApiErrorResponse).error || "Failed to refresh data"
-          );
-        }
-      } catch (error) {
-        console.error("Force refresh failed:", error);
-        setError("强制刷新失败，请稍后再试");
+        const result = await apiGet<CompleteUserResponse>(
+          "/api/github/data?invalidateCache=true"
+        );
+        setData(result);
+        setIsLoading(false);
+      } catch (err) {
+        console.error("Force refresh failed:", err);
+        setError(
+          err instanceof Error ? err.message : "强制刷新失败，请稍后再试"
+        );
         setIsLoading(false);
       }
       setLoadingStage("初始化...");
     };
 
     return (
-      <div className="bg-gradient-to-b flex flex-col min-h-screen from-primary via-primary-focus to-base-300 text-primary-content py-4 px-4 relative justify-center items-center">
+      <div className="bg-linear-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content py-4 px-4 relative justify-center items-center">
         {/* 背景图片 */}
         <BingImg
           className="h-full object-cover w-full top-0 left-0 fixed"
           backgroundId={backgroundId}
+          templateType={templateType}
         />
 
         {/* 增强的错误界面 */}
@@ -193,10 +190,6 @@ export function ProfileMultiDimensionPage({
             {/* 错误图标 */}
             <div className="mb-4 text-red-400 text-4xl">⚠️</div>
 
-            <h2 className="font-bold text-xl mb-4">数据加载失败</h2>
-            <p className="text-sm mb-6 leading-relaxed text-primary-content/80">
-              {error || "无法获取用户数据，可能是网络连接问题或服务暂时不可用"}
-            </p>
 
             {/* 操作按钮 */}
             <div className="space-y-3">
@@ -218,7 +211,7 @@ export function ProfileMultiDimensionPage({
             </div>
 
             {/* 帮助提示 */}
-            <div className="space-y-1 mt-6 text-xs text-primary-content/60">
+            <div className="space-y-1 mt-6 text-xs text-base-content/60">
               <p>💡 建议：检查网络连接或稍后再试</p>
               <p>🔧 如果问题持续，请尝试强制刷新缓存</p>
             </div>
@@ -232,7 +225,7 @@ export function ProfileMultiDimensionPage({
   const { userData, multiDimensionScore } = data;
 
   return (
-    <div className="bg-gradient-to-b flex flex-col min-h-screen from-primary via-primary-focus to-base-300 text-primary-content pt-20 pb-4 px-4 relative justify-center sm:pb-8">
+    <div className={cn("bg-linear-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative justify-center sm:pb-8", isDownloading ? "pt-4" : "pt-20")}>
       {/* 背景图片 */}
       <BingImg
         className={
@@ -240,10 +233,11 @@ export function ProfileMultiDimensionPage({
           (isDownloading ? "absolute" : "fixed")
         }
         backgroundId={backgroundId}
+        templateType={templateType}
       />
 
       {/* 主要内容 */}
-      <div className="mx-auto w-content max-w-[100%] z-10 relative">
+      <div className="mx-auto w-content max-w-full z-10 relative">
         {/* 导航栏 */}
         {!hideMenu && !isDownloading && (
           <div className="flex h-10 relative overflow-hidden justify-end">
@@ -266,11 +260,11 @@ export function ProfileMultiDimensionPage({
                   ) : (
                     <span className="text-blue-400">🔄 实时数据</span>
                   )}
-                  <span className="text-primary-content/70">
+                  <span className="text-base-content/70">
                     加载时间: {performanceInfo.responseTime}ms
                   </span>
                 </div>
-                <div className="text-xs text-primary-content/50">
+                <div className="text-xs text-base-content/50">
                   {performanceInfo.version}
                 </div>
               </div>
@@ -290,7 +284,7 @@ export function ProfileMultiDimensionPage({
 
         {/* Footer */}
         <BlurFade delay={1300}>
-          <Footer showQrcode showStyle={2} />
+          <Footer showQrcode showStyle={2} templateType={templateType} />
         </BlurFade>
       </div>
     </div>

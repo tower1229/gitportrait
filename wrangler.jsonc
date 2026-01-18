@@ -4,7 +4,10 @@
   "name": "gitportrait",
   "compatibility_date": "2025-04-02",
   "main": "dist/worker/index.js",
-  "compatibility_flags": ["nodejs_compat", "nodejs_als"],
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_als"
+  ],
   "observability": {
     "enabled": true
   },
@@ -15,7 +18,8 @@
   "kv_namespaces": [
     {
       "binding": "KV",
-      "id": "ee963ddf7c4d40c5bf12bb090b0c46fb"
+      "id": "ee963ddf7c4d40c5bf12bb090b0c46fb",
+      "preview_id": "75707c39389c4062b9ee067ec3bd357c"
     }
   ],
   "d1_databases": [
@@ -29,16 +33,23 @@
   "r2_buckets": [
     {
       "binding": "R2",
-      "bucket_name": "github-card-images"
+      "bucket_name": "github-card-images",
+      "preview_bucket_name": "github-card-images-preview"
     }
   ],
+  "browser": {
+    "binding": "BROWSER"
+  },
   "vars": {
     "APP_URL": "https://gitportrait.refined-x.workers.dev",
-    "ENABLE_DETAILED_LANGUAGE_ANALYSIS": "true",
     "MAX_LANGUAGE_ANALYSIS_REPOS": "50",
-    "R2_PUBLIC_URL": "https://pub-7fc4aeafd81144928c2b7700b70025da.r2.dev"
+    "R2_PUBLIC_URL": "https://pub-7fc4aeafd81144928c2b7700b70025da.r2.dev",
+    "AI_BRIEF_MODEL": "openai/gpt-4.1-mini",
+    "AI_BRIEF_PROVIDER": "openrouter"
   },
   "triggers": {
-    "crons": ["0 0 * * *"]
+    "crons": [
+      "0 0 * * *"
+    ]
   }
 }

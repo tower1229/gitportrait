@@ -50,8 +50,8 @@ export const DIMENSION_CONFIGS: Record<DimensionType, DimensionConfig> = {
       bg: "rgba(236, 96, 56,0.8)",
       bgEnd: "rgba(236, 96, 56,0.5)",
       border: "rgba(236, 96, 56,1)",
-      text: "text-info-content/80",
-      score: "text-info-content",
+      text: "text-white/65",
+      score: "text-white/80",
     },
   },
   collaboration: {
@@ -66,8 +66,8 @@ export const DIMENSION_CONFIGS: Record<DimensionType, DimensionConfig> = {
       bg: "rgba(240, 196, 71,0.8)",
       bgEnd: "rgba(240, 196, 71,0.5)",
       border: "rgba(240, 196, 71,1)",
-      text: "text-accent-content/80",
-      score: "text-accent-content",
+      text: "text-white/65",
+      score: "text-white/80",
     },
   },
   influence: {
@@ -82,8 +82,8 @@ export const DIMENSION_CONFIGS: Record<DimensionType, DimensionConfig> = {
       bg: "rgba(69, 243, 152,0.8)",
       bgEnd: "rgba(69, 243, 152,0.5)",
       border: "rgba(69, 243, 152,1)",
-      text: "text-primary-content/80",
-      score: "text-primary-content",
+      text: "text-white/65",
+      score: "text-white/80",
     },
   },
   exploration: {
@@ -98,8 +98,8 @@ export const DIMENSION_CONFIGS: Record<DimensionType, DimensionConfig> = {
       bg: "rgba(73, 125, 241,0.8)",
       bgEnd: "rgba(73, 125, 241,0.5)",
       border: "rgba(73, 125, 241,1)",
-      text: "text-primary-content/80",
-      score: "text-primary-content",
+      text: "text-white/65",
+      score: "text-white/80",
     },
   },
 } as const;

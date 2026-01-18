@@ -1,0 +1,3 @@
+[submodule ".cursor/shared"]
+	path = .cursor/shared
+	url = git@github.com:tower1229/cursor-config.git

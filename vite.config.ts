@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => {
           },
           {
             find: "@/constants",
-            replacement: path.resolve(__dirname, "./src/client/constants"),
+            replacement: path.resolve(__dirname, "./src/shared/constants"),
           },
           {
             find: "@/types",
@@ -52,6 +52,10 @@ export default defineConfig(({ mode }) => {
           },
           {
             find: "@/shared",
+            replacement: path.resolve(__dirname, "./src/shared"),
+          },
+          {
+            find: "@shared",
             replacement: path.resolve(__dirname, "./src/shared"),
           },
           { find: "@", replacement: path.resolve(__dirname, "./src") },
@@ -104,6 +108,10 @@ export default defineConfig(({ mode }) => {
         },
         {
           find: "@/shared",
+          replacement: path.resolve(__dirname, "./src/shared"),
+        },
+        {
+          find: "@shared",
           replacement: path.resolve(__dirname, "./src/shared"),
         },
         // Generic @ alias must come last

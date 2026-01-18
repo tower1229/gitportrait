@@ -7,9 +7,9 @@ import {
   Leaderboard,
   GitCard,
   GitInsights,
+  Score,
   MySpace,
-  Dashboard,
-  DashboardSettings,
+  Settings,
   Subscription,
   SharedCard,
   AuthError,
@@ -59,6 +59,14 @@ export function AppRouter() {
 
         {/* Protected Routes */}
         <Route
+          path="/score"
+          element={
+            <ProtectedRoute>
+              <Score />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/git-insights"
           element={
             <ProtectedRoute>
@@ -75,20 +83,21 @@ export function AppRouter() {
           }
         />
         <Route
-          path="/dashboard"
+          path="/setting"
           element={
             <ProtectedRoute>
-              <Dashboard />
+              <Settings />
             </ProtectedRoute>
           }
         />
+        {/* Legacy dashboard routes redirect to my-space */}
         <Route
-          path="/dashboard/settings"
-          element={
-            <ProtectedRoute>
-              <DashboardSettings />
-            </ProtectedRoute>
-          }
+          path="/dashboard"
+          element={<Navigate to="/my-space" replace />}
+        />
+        <Route
+          path="/dashboard/*"
+          element={<Navigate to="/my-space" replace />}
         />
       </Route>
     </Routes>

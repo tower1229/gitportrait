@@ -1,0 +1,843 @@
+{
+  "common": {
+    "loading": "加载中...",
+    "error": "发生错误",
+    "retry": "重试",
+    "cancel": "取消",
+    "save": "保存",
+    "confirm": "确认",
+    "back": "返回",
+    "next": "下一步",
+    "close": "关闭",
+    "on": "开启",
+    "off": "关闭"
+  },
+  "nav": {
+    "home": "首页",
+    "score": "评分",
+    "leaderboard": "排行榜",
+    "mySpace": "我的空间",
+    "settings": "设置",
+    "insights": "洞察",
+    "gitCard": "卡片",
+    "signIn": "登录",
+    "signOut": "退出登录"
+  },
+  "cta": {
+    "getStarted": "开始使用",
+    "createCard": "创建卡片",
+    "viewThemes": "查看主题",
+    "viewProfile": "查看我的主页",
+    "shareCard": "分享卡片",
+    "generatePortrait": "生成画像",
+    "upgradePro": "升级 Pro",
+    "manageSubscription": "管理订阅",
+    "learnMore": "了解更多",
+    "generateMyCard": "生成我的卡片",
+    "viewRankings": "查看排名"
+  },
+  "subscription": {
+    "currentPlan": "当前方案",
+    "included": "已包含",
+    "upgradeNow": "立即升级",
+    "redirecting": "正在跳转…",
+    "alreadySubscribed": "您已拥有有效订阅",
+    "stripeNotConfigured": "未配置 Stripe 价格（Price ID）",
+    "pageTitle": "选择您的方案",
+    "pageDescription": "解锁高级功能，创建更精美的 GitHub 个人资料卡片。",
+    "freePlan": "免费",
+    "proPlan": "专业版",
+    "popular": "热门",
+    "monthly": "月度",
+    "yearly": "年度",
+    "perMonth": "/月",
+    "groups": {
+      "coreFeatures": "核心功能",
+      "aiFeatures": "AI 功能",
+      "shareManagement": "分享与管理"
+    },
+    "features": {
+      "allCardTemplates": "所有卡片模板（7+专业模板）",
+      "highQualityPngExport": "高质量 PNG 导出",
+      "multiDimensionScoring": "多维评分系统（四维度评分 + 综合等级）",
+      "leaderboardRanking": "贡献排行榜和个人排名",
+      "aiAnalysisFree": "AI 分析简报（3 次终生配额）",
+      "aiPortraitFree": "AI 画像生成（3 次终生配额）",
+      "aiAnalysisPro": "AI 分析简报（3 次终生 + 30 次/月）",
+      "aiPortraitPro": "AI 画像生成（3 次终生 + 30 次/月）",
+      "shareLinkGeneration": "分享链接生成（30 天有效期）",
+      "autoDataRefresh": "自动数据刷新（每 10 天）",
+      "mySpace": "我的空间（PV 统计、链接管理、AI 内容管理）",
+      "manualDataRefresh": "手动数据刷新",
+      "shareLinkAutoRenewal": "分享链接自动续期",
+      "manualDataRefreshPro": "手动数据刷新（每天 1 次）",
+      "shareLinkAutoRenewalPro": "分享链接自动续期（过期前 7 天内自动续期 30 天）"
+    },
+    "faq": {
+      "title": "常见问题",
+      "cancelAnytime": {
+        "question": "我可以随时取消订阅吗？",
+        "answer": "可以，您可以随时取消订阅。您的专业版功能将在当前计费周期结束前保持有效。"
+      },
+      "paymentMethods": {
+        "question": "您接受哪些支付方式？",
+        "answer": "我们通过 Stripe 接受所有主要信用卡，包括 Visa、Mastercard 和 American Express。"
+      },
+      "refundPolicy": {
+        "question": "有退款政策吗？",
+        "answer": "是的，我们提供 7 天退款保证。如果您不满意，请联系我们全额退款。"
+      },
+      "creditsAfterSubscription": {
+        "question": "我的专业版订阅结束后，我的配额会怎样？",
+        "answer": "您的终生配额将永久保留。月度配额在每个计费周期结束时过期，不会累积到下一个月。"
+      },
+      "accumulateCredits": {
+        "question": "我可以累积未使用的月度配额吗？",
+        "answer": "不可以，月度配额在每个计费周期开始时重置。未使用的配额不会累积到下一个月。"
+      }
+    },
+    "paymentNotReady": {
+      "title": "支付功能暂未开放",
+      "apology": "非常抱歉，支付功能目前正在开发中，暂未开放使用。",
+      "message": "如果您需要高级功能，请发送邮件申请开通 Pro 账户。",
+      "email": "tower1229@gmail.com",
+      "emailTemplate": "主题：Pro 账户申请\n\n您好，\n\n我想申请开通 Pro 账户。\n\n用户 ID：{{userId}}\n\n谢谢！",
+      "copyTemplate": "复制邮件模板",
+      "templateCopied": "邮件模板已复制到剪贴板！",
+      "close": "关闭"
+    }
+  },
+  "auth": {
+    "signInWithGitHub": "使用 GitHub 登录",
+    "signInRequired": "请先登录",
+    "signInToAccess": "登录后可使用此功能"
+  },
+  "errors": {
+    "unauthorized": "请先登录",
+    "forbidden": "您没有权限访问此内容",
+    "notFound": "未找到请求的资源",
+    "expired": "此链接已过期",
+    "rateLimit": "请求过于频繁，请稍后再试",
+    "serverError": "服务器错误，请稍后重试",
+    "networkError": "网络错误，请检查您的连接",
+    "noPortraitImage": "AI 画像图片不可用，请先生成 AI 画像。",
+    "imageLoadFailed": "AI 画像图片加载失败，请稍后重试。",
+    "dataLoadFailed": "数据加载失败",
+    "dataLoadFailedDesc": "无法获取用户数据，可能是网络连接问题或服务暂时不可用"
+  },
+  "share": {
+    "title": "分享选项",
+    "copyLink": "复制链接",
+    "linkCopied": "链接已复制到剪贴板！",
+    "shareOn": "分享到 {{platform}}",
+    "expiresIn": "{{days}} 天后过期",
+    "saveAsImage": "保存为图片",
+    "changeBackground": "切换背景",
+    "changingBackground": "切换中...",
+    "backgroundChanged": "背景已切换！",
+    "applyBackground": "应用背景",
+    "changeTheme": "更换主题",
+    "openShareLink": "打开分享链接",
+    "selectTheme": "选择主题",
+    "error": {
+      "aiPortraitRequiresBoth": "AI Portrait 模板需要同时提供分析和画像 ID",
+      "invalidParams": "无效的参数",
+      "notOwned": "分析或画像不存在或不属于您"
+    }
+  },
+  "gitCard": {
+    "updateAnalysis": "更新分析结果",
+    "applyToLink": "应用到分享链接",
+    "analysisUpdated": "分析结果已更新",
+    "appliedToLink": "已应用到分享链接",
+    "newVersionAvailable": "有新版本可用",
+    "error": {
+      "missingAnalysis": "请先生成 AI 分析",
+      "missingPortrait": "请先生成 AI 画像",
+      "missingBoth": "请先生成 AI 分析和画像",
+      "updateFailed": "更新分析结果失败",
+      "applyFailed": "应用到分享链接失败",
+      "noNewVersion": "没有新版本可用",
+      "noNewAnalysis": "没有新的分析记录",
+      "noNewPortrait": "没有新的画像记录",
+      "recordsNotReady": "最新记录尚未完成",
+      "networkError": "网络错误，请重试"
+    },
+    "tooltip": {
+      "noNewRecords": "没有新记录可用",
+      "noUnsavedChanges": "没有未保存的更改"
+    }
+  },
+  "sharedCard": {
+    "generateMine": "生成我的"
+  },
+  "settings": {
+    "title": "设置",
+    "saving": "保存中...",
+    "saved": "设置已保存",
+    "saveError": "保存设置失败",
+    "privacy": {
+      "title": "隐私设置",
+      "leaderboardVisibility": "排行榜可见性",
+      "leaderboardDescription": "关闭后，您将不会出现在排行榜中，也不会参与排名计算。",
+      "visible": "可见",
+      "hidden": "隐藏"
+    },
+    "data": {
+      "title": "数据管理",
+      "refreshPolicy": "刷新策略",
+      "freePolicy": "GitHub 数据定期自动更新",
+      "proPolicy": "每天可手动刷新一次",
+      "refresh": "立即刷新",
+      "refreshing": "刷新中...",
+      "refreshSuccess": "GitHub 数据刷新成功",
+      "refreshError": "刷新 GitHub 数据失败",
+      "lastUpdated": "最后更新",
+      "never": "从未更新",
+      "updating": "数据更新中...",
+      "proOnly": "Pro 会员可手动刷新数据",
+      "currentVersion": "当前版本",
+      "noVersion": "暂无版本信息",
+      "integrityStatus": "数据完整性状态",
+      "basicData": "基础数据",
+      "extendedData": "扩展数据",
+      "statusValid": "正常",
+      "statusInvalid": "异常",
+      "issuesFound": "发现数据问题",
+      "retry": "修复数据",
+      "retrying": "修复中...",
+      "retrySuccess": "数据重试修复成功",
+      "retryError": {
+        "default": "数据重试修复失败",
+        "tokenExpired": "GitHub Token 已失效，请稍后再试或联系管理员",
+        "fetchFailed": "无法获取仓库数据，请稍后再试"
+      },
+      "alreadyComplete": "数据已完整，无需重试。",
+      "timeStats": {
+        "title": "时间统计数据（可选）",
+        "description": "获取后可提升 AI 分析的准确性，特别是活跃时间、周末开发等分析项",
+        "statusObtained": "已获取",
+        "statusNotObtained": "未获取",
+        "statusFetching": "获取中...",
+        "fetchButton": "获取时间统计数据",
+        "refetchButton": "重新获取时间统计数据",
+        "fetchingButton": "获取中...",
+        "fetchSuccess": "时间统计数据获取成功",
+        "fetchError": "获取时间统计数据失败",
+        "fetchTimeout": "获取超时，请稍后重试",
+        "coreDataRequired": "核心扩展数据是必需的，请先获取核心扩展数据",
+        "alreadyExists": "时间统计数据已存在，无需重复获取"
+      }
+    },
+    "language": {
+      "title": "语言"
+    },
+    "account": {
+      "title": "账户",
+      "currentPlan": "当前方案",
+      "freePlan": "免费版",
+      "proPlan": "专业版"
+    },
+    "quota": {
+      "title": "配额使用",
+      "aiAnalysis": "AI 分析",
+      "aiPortrait": "AI 画像生成",
+      "dataRefresh": "GitHub 数据刷新",
+      "freeQuotaDesc": "终生 3 次",
+      "proQuotaDesc": "终生 3 次 + 每月 30 次",
+      "upgradeHint": "升级 Pro 获取更多额度和每月刷新",
+      "githubDataRefresh": "GitHub 数据刷新",
+      "getMore": "获取更多",
+      "updateHistory": "更新历史",
+      "success": "成功",
+      "failed": "失败",
+      "auto": "自动",
+      "manual": "手动",
+      "availableInHours": "{{hours}}小时后可用"
+    }
+  },
+  "home": {
+    "badge": "实验性",
+    "title": "GitPortrait",
+    "subtitle": "智能画像解决方案",
+    "description": "将您的 GitHub 贡献转化为精美的开发者名片，配合 AI 洞察和惊艳的可视化效果。",
+    "assignedTo": "分配给：",
+    "loadingPreviews": "加载预览中...",
+    "cardStyles": "卡片样式",
+    "cardStylesDesc": "提供多种精美的社交卡片模板",
+    "popularCards": "热门卡片",
+    "popularCardsDesc": "看看开发者们都在分享什么"
+  },
+  "howItWorks": {
+    "title": "使用方法",
+    "subtitle": "简单几步创建您的专业开发者名片",
+    "step1": {
+      "title": "连接 GitHub",
+      "description": "通过 OAuth 安全连接您的 GitHub 账户",
+      "features": [
+        "OAuth 安全",
+        "只读权限",
+        "即时同步"
+      ]
+    },
+    "step2": {
+      "title": "AI 分析",
+      "description": "先进的 AI 分析您的贡献和编码模式",
+      "features": [
+        "智能洞察",
+        "模式识别",
+        "个性化指标"
+      ]
+    },
+    "step3": {
+      "title": "创建卡片",
+      "description": "用您的数据生成精美、可定制的卡片",
+      "features": [
+        "多种主题",
+        "自定义品牌",
+        "高质量导出"
+      ]
+    },
+    "step4": {
+      "title": "分享与追踪",
+      "description": "分享您的卡片并追踪互动数据",
+      "features": [
+        "社交分享",
+        "数据看板",
+        "效果追踪"
+      ]
+    }
+  },
+  "faq": {
+    "title": "常见问题",
+    "subtitle": "关于 GitPortrait 您需要了解的一切",
+    "items": [
+      {
+        "question": "GitHub 集成是如何工作的？",
+        "answer": "我们使用 GitHub 的 OAuth API 安全访问您的公开仓库数据。我们只读取您的贡献、提交和仓库信息 - 绝不会修改您账户中的任何内容。"
+      },
+      {
+        "question": "我的数据安全吗？",
+        "answer": "是的，我们非常重视安全。我们使用 OAuth 认证，对传输中和存储的所有数据进行加密，并且只在您明确授权的情况下访问公开的 GitHub 信息。"
+      },
+      {
+        "question": "分析了哪些信息？",
+        "answer": "我们分析您的公开 GitHub 贡献，包括提交、拉取请求、问题、仓库活动和协作模式，以创建全面的开发者档案。"
+      },
+      {
+        "question": "我可以自定义卡片设计吗？",
+        "answer": "是的，您可以从多种专业模板中选择，并自定义颜色、字体、布局和品牌以匹配您的个人或公司风格。"
+      },
+      {
+        "question": "数据多久更新一次？",
+        "answer": "每次生成新卡片时，您的卡片数据会实时更新。我们每次都会从 GitHub 获取最新信息以确保准确性。"
+      },
+      {
+        "question": "有哪些导出格式？",
+        "answer": "您可以将卡片导出为高质量 PNG 图片、PDF 文档，或通过链接直接分享。所有格式都保持专业质量，适用于各种场景。"
+      }
+    ]
+  },
+  "authError": {
+    "title": "认证错误",
+    "internalServerError": "服务器内部错误，请稍后重试。",
+    "unableToCreateUser": "无法创建您的账户，请重试。",
+    "accessDenied": "访问被拒绝，请授权应用程序。",
+    "configurationError": "配置问题，请联系支持。",
+    "unknownError": "发生未知错误，请重试。",
+    "errorCode": "错误代码：",
+    "returnHome": "返回首页",
+    "tryAgain": "重试"
+  },
+  "account": {
+    "title": "账户",
+    "freePlan": "免费版",
+    "proPlan": "专业版"
+  },
+  "aidraw": {
+    "title": "AI 画像",
+    "generateImage": "开始生成",
+    "generating": "生成中...",
+    "regenerate": "重新绘制",
+    "regenerating": "正在重新生成...",
+    "retry": "重试",
+    "retrying": "正在重试...",
+    "copy": "复制",
+    "download": "下载",
+    "pin": "置顶",
+    "pinned": "已置顶为精选",
+    "pinFailed": "置顶失败",
+    "copied": "已复制到剪贴板",
+    "copyFailed": "复制失败",
+    "upgrade": "升级",
+    "quota": "配额",
+    "quotaExceeded": "配额已用完",
+    "notReady": "请先完成 AI 简报才能生成图片",
+    "pleaseWait": "这可能需要最多 30 秒",
+    "status": {
+      "generating": "正在生成图片...",
+      "uploading": "正在上传...",
+      "processing": "处理中...",
+      "generatingPrompt": "正在生成提示词..."
+    },
+    "failed": {
+      "title": "生成失败",
+      "description": "出了点问题，请重试。"
+    },
+    "goToCard": "去生成卡片",
+    "goToCardTooltip": {
+      "missingBoth": "请先生成 AI 分析和 AI 画像",
+      "missingAnalysis": "请先生成 AI 分析",
+      "missingPortrait": "请先生成 AI 画像"
+    },
+    "stages": {
+      "prompt": "构思",
+      "image": "铺陈",
+      "upload": "完成"
+    }
+  },
+  "portrait": {
+    "title": "AI 画像",
+    "pageTitle": "{{name}} 的 AI 画像",
+    "data": {
+      "commits": "提交数",
+      "pullRequests": "合并请求",
+      "issues": "议题数",
+      "reviews": "代码审查",
+      "stars": "收获 Star",
+      "forks": "收获 Fork",
+      "followers": "关注者",
+      "publicRepos": "公开仓库",
+      "contributedRepos": "贡献仓库"
+    },
+    "quotaExhausted": "配额已用尽",
+    "quotaExhaustedTooltip": "免费分析额度已用尽。升级 Pro 获取更多！",
+    "regenerate": "重新生成画像",
+    "regenerating": "正在重新生成...",
+    "regenerateAnalysis": "重新分析",
+    "analysisBasedOn": "分析基于：",
+    "newVersionAvailable": "新版本数据可用",
+    "currentDataVersion": "当前 GitHub 数据版本：",
+    "analysisBasedOnVersion": "当前分析基于版本：",
+    "analyzer": {
+      "algorithm": "算法分析",
+      "llm": "LLM 分析",
+      "personalityAnalysis": "人格分析",
+      "timeStatsRequired": "依赖时间数据",
+      "timeStatsDescription": "此分析项依赖可选时间统计数据。请在设置页面手动获取时间统计数据以提升分析准确性。",
+      "timeStatsAriaLabel": "需要时间数据",
+      "llmDataBasis": "基于 GitHub 仓库 README 内容，通过 AI 分析提取人格特质。",
+      "llmDataBasisAriaLabel": "LLM 数据依据说明",
+      "maxConsecutiveDays": "最大连续提交天数",
+      "busiestDay": "最繁忙的一天",
+      "totalLinesOfCode": "新增代码"
+    },
+    "panel": {
+      "tier1": {
+        "developmentActivity": {
+          "title": "开发活跃度",
+          "frequency": {
+            "label": "开发频率"
+          },
+          "stability": {
+            "label": "稳定程度"
+          }
+        },
+        "timeHabits": {
+          "title": "开发时间习惯",
+          "activePeriod": {
+            "label": "活跃时段"
+          },
+          "commitment": {
+            "label": "投入情况"
+          }
+        },
+        "projectDirection": {
+          "title": "项目与技术方向",
+          "projectFocus": {
+            "label": "项目方向"
+          },
+          "techFocus": {
+            "label": "技术侧重"
+          }
+        },
+        "codeOutput": {
+          "title": "代码产出概览",
+          "totalLines": "净增代码量",
+          "viewDetails": "查看详情"
+        },
+        "repoContribution": {
+          "title": "仓库贡献概览",
+          "topRepo": "主要贡献仓库",
+          "viewAll": "查看全部",
+          "noData": "暂无仓库数据"
+        },
+        "totalLinesOfCode": {
+          "title": "代码总量"
+        }
+      },
+      "tier2": {
+        "openSource": {
+          "title": "开源参与与影响力",
+          "contribution": {
+            "label": "开源参与度"
+          },
+          "communityFeedback": {
+            "label": "社区反馈"
+          }
+        },
+        "codeDetails": {
+          "title": "代码产出详情",
+          "added": "添加代码",
+          "deleted": "删除代码",
+          "net": "净增代码",
+          "longestBreak": "最长休息期",
+          "requiresTimeStats": "需要时间数据"
+        },
+        "codeTrend": {
+          "title": "代码趋势分析",
+          "weeklyTrend": "周代码趋势",
+          "monthlyStats": "月代码统计",
+          "weeks": "周",
+          "months": "个月"
+        }
+      },
+      "tier3": {
+        "title": "行为细节分析",
+        "expand": "展开",
+        "collapse": "收起",
+        "dataSource": {
+          "title": "数据来源说明",
+          "algorithm": "算法分析",
+          "llm": "AI 分析",
+          "scope": "分析范围"
+        },
+        "fields": {
+          "commit_activity_type": "提交活动类型",
+          "long_pause_gaps": "长时间中断",
+          "language_diversity": "语言多样性",
+          "experimental_ratio": "实验性比例"
+        }
+      },
+      "noData": "暂无数据",
+      "insufficientData": "数据不足，无法分析"
+    },
+    "chart": {
+      "tooltip": {
+        "week": "周",
+        "month": "月份",
+        "added": "添加",
+        "deleted": "删除",
+        "net": "净增",
+        "lines": "行"
+      },
+      "label": {
+        "linesOfCode": "代码行数"
+      },
+      "noData": "暂无趋势数据"
+    },
+    "summary": {
+      "noResult": "暂无分析结果",
+      "legacyData": "这可能是旧版本数据，请点击下方按钮重新生成"
+    },
+    "mySpace": {
+      "title": "AI 画像管理",
+      "quota": "配额",
+      "upgrade": "升级",
+      "running": "进行中",
+      "status": "状态",
+      "all": "全部",
+      "reset": "重置",
+      "noPortraits": "还没有 AI 画像",
+      "goToInsights": "前往 Insights",
+      "goToInsightsDesc": "前往 Git Insights 页面，分析你的 GitHub 数据并生成专属画像",
+      "noMatching": "没有匹配的画像",
+      "view": "查看",
+      "generateImage": "生成图片",
+      "download": "下载",
+      "copy": "复制",
+      "delete": "删除",
+      "confirmDelete": "确认删除",
+      "cancel": "取消",
+      "confirm": "确认",
+      "deleted": "已删除",
+      "deleteFailed": "删除失败",
+      "generationStarted": "开始生成图片",
+      "generationFailed": "生成失败",
+      "copied": "已复制",
+      "copyFailed": "复制失败",
+      "generating": "生成中",
+      "done": "已生成",
+      "failed": "失败",
+      "notGenerated": "未生成",
+      "featured": "精选画像",
+      "pinned": "置顶",
+      "pin": "置顶",
+      "unpin": "取消置顶",
+      "pinnedAsFeatured": "已置顶",
+      "unpinned": "已取消置顶",
+      "updateFailed": "操作失败",
+      "created": "创建于",
+      "details": "查看详情",
+      "openInNewTab": "新窗口打开",
+      "imageUrlCopied": "已复制 URL",
+      "downloadFailed": "下载失败",
+      "noMatchingFilters": "没有符合筛选条件的记录",
+      "copyUrl": "复制 URL"
+    },
+    "detail": {
+      "title": "画像详情",
+      "overview": "概览",
+      "created": "创建时间",
+      "updated": "更新时间",
+      "status": "状态",
+      "pipelineVersion": "流水线版本",
+      "inProgress": "进行中",
+      "done": "完成",
+      "failed": "失败",
+      "image": "图片",
+      "copyUrl": "复制 URL",
+      "downloadSuccess": "下载成功",
+      "downloadFailed": "下载失败",
+      "urlCopied": "已复制 URL",
+      "copyFailed": "复制失败",
+      "loadFailed": "无法加载详情"
+    }
+  },
+  "analysis": {
+    "title": "AI 分析",
+    "failed": "分析失败",
+    "retry": "重试",
+    "retrying": "正在重试...",
+    "empty": "暂无分析结果。开始您的第一次分析！",
+    "generating": "生成中...",
+    "generate": "生成分析",
+    "regenerating": "正在重新生成...",
+    "regenerateAnalysis": "重新分析",
+    "dataVersion": "分析基于",
+    "outdated": "已过期",
+    "tabEmpty": "此标签页暂无数据",
+    "tabs": {
+      "analyzer": "多维度分析",
+      "insight": "洞见分析",
+      "gaze": "凝视分析",
+      "summary": "AI 简报"
+    },
+    "quota": "配额",
+    "quotaExhaustedTooltip": "免费分析配额已用尽。升级到 Pro 获取更多！",
+    "mySpace": {
+      "title": "AI 分析管理",
+      "quota": "配额",
+      "upgrade": "升级",
+      "running": "进行中",
+      "status": "状态",
+      "all": "全部",
+      "reset": "重置",
+      "noAnalysis": "还没有 AI 分析",
+      "goToInsights": "前往 Insights",
+      "goToInsightsDesc": "前往 Git Insights 页面，分析你的 GitHub 数据",
+      "noMatching": "没有匹配的分析",
+      "view": "查看",
+      "delete": "删除",
+      "confirmDelete": "确认删除",
+      "cancel": "取消",
+      "deleted": "已删除",
+      "deleteFailed": "删除失败",
+      "analyzing": "分析中",
+      "done": "已完成",
+      "failed": "失败",
+      "idle": "待处理",
+      "inProgress": "分析进行中...",
+      "data": "数据版本"
+    },
+    "detail": {
+      "title": "分析详情",
+      "overview": "概览",
+      "created": "创建时间",
+      "updated": "更新时间",
+      "status": "状态",
+      "pipelineVersion": "流水线版本",
+      "dataVersion": "数据版本",
+      "processingTime": "处理时间",
+      "inProgress": "进行中",
+      "done": "完成",
+      "failed": "失败",
+      "result": "分析结果",
+      "finalText": "最终文案",
+      "writerOriginal": "Writer 原始文案",
+      "insightAnalysis": "洞见分析",
+      "portraitText": "凝视画像",
+      "analyzerOutput": "多维分析",
+      "error": "错误信息",
+      "copied": "已复制",
+      "copyFailed": "复制失败",
+      "loadFailed": "无法加载详情"
+    }
+  },
+  "pvAnalysis": {
+    "title": "PV 分析",
+    "template": "模板",
+    "pv": "PV",
+    "share": "占比",
+    "change": "环比",
+    "actions": "操作",
+    "topLinks": "热门链接",
+    "trend": "趋势",
+    "noLinkData": "该时间范围内暂无数据。",
+    "noShareLinks": "还没有分享链接。创建卡片开始追踪访问量。",
+    "failedToLoad": "加载分析数据失败",
+    "noViewsYet": "暂无访问量。复制分享链接开始推广。",
+    "goToManage": "管理链接",
+    "fastestGrowing": "增长最快",
+    "highPvExpiring": "高访问量链接即将过期",
+    "linkDrilldown": "链接详情",
+    "totalPv": "总访问量",
+    "vsPrevious": "环比",
+    "bestLink": "最佳链接",
+    "activeLinks": "活跃链接",
+    "last7days": "近 7 天",
+    "range": "时间范围",
+    "dailyPv": "每日 PV",
+    "views": "次访问",
+    "copied": "已复制到剪贴板",
+    "copyFailed": "复制失败"
+  },
+  "leaderboard": {
+    "preview": {
+      "badge": "公开",
+      "title": "开发者排行榜",
+      "subtitle": "查看 GitPortrait 上顶尖开发者的排名"
+    },
+    "hero": {
+      "title1": "开发者",
+      "title2": "排行榜",
+      "subtitle": "发现顶尖开发者，看看您的贡献在社区中的排名。"
+    },
+    "cta": {
+      "viewLeaderboard": "查看排行榜",
+      "generateMine": "生成我的卡片",
+      "checkMyRank": "查看我的排名",
+      "signInToCheck": "登录查看排名"
+    },
+    "myRank": {
+      "loading": "正在查询您的排名...",
+      "rank": "排名 #{{rank}}",
+      "grade": "等级: {{grade}}",
+      "notRanked": "您还没有排名",
+      "optedOut": "您已退出排行榜"
+    },
+    "stats": {
+      "live": "实时排名",
+      "updated": "每小时更新"
+    },
+    "footer": {
+      "info": "排名基于我们的多维度评分算法计算，综合考虑贡献质量、活跃度和社区影响力。"
+    },
+    "loading": "正在加载排名…",
+    "grade": "等级",
+    "empty": "还没有排名数据，成为第一个！",
+    "error": "无法加载排名",
+    "loadMore": "加载更多",
+    "optOutInfo": "排名默认公开（可在设置中退出）。"
+  },
+  "insights": {
+    "title": "多维评分",
+    "tabs": {
+      "sankey": "桑基图",
+      "analysis": "评分分析",
+      "data": "基础数据"
+    },
+    "data": {
+      "metric": "指标",
+      "value": "数值"
+    },
+    "sankey": {
+      "tooltip": {
+        "calculationDetails": "计算详情：",
+        "primary": "主要",
+        "shared": "共享",
+        "sharedWith": "共享于：",
+        "points": "分",
+        "totalContribution": "总贡献：",
+        "dimensionTotal": "维度总分：",
+        "contributionPercentage": "贡献占比：",
+        "alreadyCounted": "分数已在主要连接中计入"
+      },
+      "calculations": {
+        "calculateCodeOutputScore": "代码产出质量评分",
+        "calculateEfficiencyScore": "效率与质量平衡评分",
+        "calculateAccountMaturityBonus": "账号成熟度加成",
+        "calculateContributionConsistencyScore": "贡献一致性评分",
+        "calculateTechnicalImpactScore": "技术影响力评分",
+        "calculateActiveCollaborationScore": "主动协作能力评分",
+        "calculateCollaborationEfficiencyScore": "协作效率与质量评分",
+        "calculateReviewProfessionalismScore": "代码审查专业度评分",
+        "calculateCommunityEngagementScore": "社区参与广度评分",
+        "calculateSocialNetworkScore": "社交网络活跃度评分",
+        "calculateTechnicalWorkImpactScore": "技术作品影响力评分",
+        "calculateInfluenceGrowthScore": "影响力增长潜力评分",
+        "calculateInfluenceQualityScore": "影响力质量与深度评分",
+        "calculateCommunityLeadershipScore": "社区领导力评分",
+        "calculateInfluenceSustainabilityScore": "影响力持续性评分",
+        "calculateTechnicalDiversityScore": "技术多样性评分",
+        "calculateGrowthPotentialScore": "成长潜力评分",
+        "calculateCareerDepthScore": "开发生涯深度评分",
+        "calculateLearningActivityScore": "学习活跃度评分",
+        "calculateLearningNetworkScore": "学习网络活跃度评分"
+      },
+      "dataSources": {
+        "Commits": "提交",
+        "Contributed Repos": "贡献仓库",
+        "Account Age": "账号年龄",
+        "Pull Requests": "拉取请求",
+        "Reviews": "代码审查",
+        "Issues": "问题",
+        "Following": "关注中",
+        "Followers": "关注者",
+        "Total Stars": "总星标",
+        "Total Forks": "总分支",
+        "Language Diversity": "语言多样性",
+        "Public Repos": "公开仓库"
+      },
+      "dimensions": {
+        "Code Architect": "代码架构师",
+        "Community Builder": "社区建设者",
+        "Open Source Pioneer": "开源先锋",
+        "Innovation Explorer": "创新探索者"
+      }
+    }
+  },
+  "dynamicCover": {
+    "setButton": "设为动态封面",
+    "setButton.noShareLink": "请先创建分享链接",
+    "setButton.loading": "设置中...",
+    "setButton.rendering": "渲染中...",
+    "success": "动态封面正在渲染中...",
+    "error": {
+      "shareLinkNotFound": "分享链接不存在，请创建新的分享链接",
+      "renderingInProgress": "渲染进行中，请稍候"
+    },
+    "manage": {
+      "title": "动态封面",
+      "status": {
+        "active": "已设置",
+        "notSet": "未设置"
+      },
+      "copyUrl": "复制 URL",
+      "preview": "预览",
+      "revoke": "撤销",
+      "rerender": "重新渲染",
+      "urlCopied": "URL 已复制到剪贴板",
+      "revoked": "动态封面已撤销",
+      "revokeFailed": "撤销动态封面失败",
+      "rerenderStarted": "重新渲染已开始",
+      "rerenderFailed": "启动重新渲染失败"
+    },
+    "task": {
+      "pending": "等待中",
+      "rendering": "渲染中",
+      "done": "已完成",
+      "failed": "失败"
+    }
+  }
+}

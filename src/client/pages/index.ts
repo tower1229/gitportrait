@@ -4,11 +4,11 @@ export { default as About } from "./About";
 export { default as Leaderboard } from "./Leaderboard";
 export { default as GitCard } from "./GitCard";
 export { default as GitInsights } from "./GitInsights";
+export { default as Score } from "./Score";
 
 // Pages with named exports
 export { MySpace } from "./MySpace";
-export { Dashboard } from "./Dashboard";
-export { DashboardSettings } from "./DashboardSettings";
+export { Settings } from "./Settings";
 export { Subscription } from "./Subscription";
 export { SharedCard } from "./SharedCard";
 export { AuthError } from "./AuthError";

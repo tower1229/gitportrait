@@ -115,13 +115,13 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateCodeOutputScore",
         weight: COMMIT_SCORE_WEIGHTS.CODE_OUTPUT,
-        description: "代码产出质量评分",
+        description: "insights.sankey.calculations.calculateCodeOutputScore",
         isShared: false,
       },
       {
         functionName: "calculateEfficiencyScore",
         weight: COMMIT_SCORE_WEIGHTS.EFFICIENCY,
-        description: "效率与质量平衡评分",
+        description: "insights.sankey.calculations.calculateEfficiencyScore",
         isShared: true,
         sharedConnections: [
           "Commits → Code Architect",
@@ -131,7 +131,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateAccountMaturityBonus",
         weight: COMMIT_SCORE_WEIGHTS.MATURITY_BONUS,
-        description: "账号成熟度加成",
+        description: "insights.sankey.calculations.calculateAccountMaturityBonus",
         isShared: true,
         sharedConnections: [
           "Commits → Code Architect",
@@ -149,19 +149,19 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateContributionConsistencyScore",
         weight: COMMIT_SCORE_WEIGHTS.CONSISTENCY,
-        description: "贡献一致性评分",
+        description: "insights.sankey.calculations.calculateContributionConsistencyScore",
         isShared: false,
       },
       {
         functionName: "calculateTechnicalImpactScore",
         weight: COMMIT_SCORE_WEIGHTS.TECHNICAL_IMPACT,
-        description: "技术影响力评分",
+        description: "insights.sankey.calculations.calculateTechnicalImpactScore",
         isShared: false,
       },
       {
         functionName: "calculateEfficiencyScore",
         weight: COMMIT_SCORE_WEIGHTS.EFFICIENCY,
-        description: "效率与质量平衡评分",
+        description: "insights.sankey.calculations.calculateEfficiencyScore",
         isShared: true,
         sharedConnections: [
           "Commits → Code Architect",
@@ -171,7 +171,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateAccountMaturityBonus",
         weight: COMMIT_SCORE_WEIGHTS.MATURITY_BONUS,
-        description: "账号成熟度加成",
+        description: "insights.sankey.calculations.calculateAccountMaturityBonus",
         isShared: true,
         sharedConnections: [
           "Commits → Code Architect",
@@ -189,7 +189,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateAccountMaturityBonus",
         weight: COMMIT_SCORE_WEIGHTS.MATURITY_BONUS,
-        description: "账号成熟度加成",
+        description: "insights.sankey.calculations.calculateAccountMaturityBonus",
         isShared: true,
         sharedConnections: [
           "Commits → Code Architect",
@@ -209,13 +209,13 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateActiveCollaborationScore",
         weight: COLLABORATION_SCORE_WEIGHTS.ACTIVE_COLLABORATION,
-        description: "主动协作能力评分",
+        description: "insights.sankey.calculations.calculateActiveCollaborationScore",
         isShared: false,
       },
       {
         functionName: "calculateCollaborationEfficiencyScore",
         weight: COLLABORATION_SCORE_WEIGHTS.COLLABORATION_EFFICIENCY,
-        description: "协作效率与质量评分",
+        description: "insights.sankey.calculations.calculateCollaborationEfficiencyScore",
         isShared: true,
         sharedConnections: [
           "Pull Requests → Community Builder",
@@ -233,13 +233,13 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateReviewProfessionalismScore",
         weight: COLLABORATION_SCORE_WEIGHTS.REVIEW_PROFESSIONALISM,
-        description: "代码审查专业度评分",
+        description: "insights.sankey.calculations.calculateReviewProfessionalismScore",
         isShared: false,
       },
       {
         functionName: "calculateCollaborationEfficiencyScore",
         weight: COLLABORATION_SCORE_WEIGHTS.COLLABORATION_EFFICIENCY,
-        description: "协作效率与质量评分",
+        description: "insights.sankey.calculations.calculateCollaborationEfficiencyScore",
         isShared: true,
         sharedConnections: [
           "Pull Requests → Community Builder",
@@ -257,7 +257,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateCommunityEngagementScore",
         weight: COLLABORATION_SCORE_WEIGHTS.COMMUNITY_ENGAGEMENT,
-        description: "社区参与广度评分",
+        description: "insights.sankey.calculations.calculateCommunityEngagementScore",
         isShared: false,
       },
     ],
@@ -271,7 +271,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateSocialNetworkScore",
         weight: COLLABORATION_SCORE_WEIGHTS.SOCIAL_NETWORK,
-        description: "社交网络活跃度评分",
+        description: "insights.sankey.calculations.calculateSocialNetworkScore",
         isShared: true,
         sharedConnections: [
           "Following → Community Builder",
@@ -289,7 +289,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateSocialNetworkScore",
         weight: COLLABORATION_SCORE_WEIGHTS.SOCIAL_NETWORK,
-        description: "社交网络活跃度评分",
+        description: "insights.sankey.calculations.calculateSocialNetworkScore",
         isShared: true,
         sharedConnections: [
           "Following → Community Builder",
@@ -309,7 +309,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateTechnicalWorkImpactScore",
         weight: INFLUENCE_SCORE_WEIGHTS.TECHNICAL_IMPACT,
-        description: "技术作品影响力评分",
+        description: "insights.sankey.calculations.calculateTechnicalWorkImpactScore",
         isShared: true,
         sharedConnections: [
           "Total Stars → Open Source Pioneer",
@@ -319,7 +319,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateInfluenceGrowthScore",
         weight: INFLUENCE_SCORE_WEIGHTS.INFLUENCE_GROWTH,
-        description: "影响力增长潜力评分",
+        description: "insights.sankey.calculations.calculateInfluenceGrowthScore",
         isShared: true,
         sharedConnections: [
           "Total Stars → Open Source Pioneer",
@@ -347,7 +347,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateInfluenceQualityScore",
         weight: INFLUENCE_SCORE_WEIGHTS.INFLUENCE_QUALITY,
-        description: "影响力质量与深度评分",
+        description: "insights.sankey.calculations.calculateInfluenceQualityScore",
         isShared: false,
       },
     ],
@@ -361,13 +361,13 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateCommunityLeadershipScore",
         weight: INFLUENCE_SCORE_WEIGHTS.COMMUNITY_LEADERSHIP,
-        description: "社区领导力评分",
+        description: "insights.sankey.calculations.calculateCommunityLeadershipScore",
         isShared: false,
       },
       {
         functionName: "calculateInfluenceGrowthScore",
         weight: INFLUENCE_SCORE_WEIGHTS.INFLUENCE_GROWTH,
-        description: "影响力增长潜力评分",
+        description: "insights.sankey.calculations.calculateInfluenceGrowthScore",
         isShared: true,
         sharedConnections: [
           "Total Stars → Open Source Pioneer",
@@ -377,7 +377,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateInfluenceSustainabilityScore",
         weight: INFLUENCE_SCORE_WEIGHTS.INFLUENCE_SUSTAINABILITY,
-        description: "影响力持续性评分",
+        description: "insights.sankey.calculations.calculateInfluenceSustainabilityScore",
         isShared: true,
         sharedConnections: [
           "Followers → Open Source Pioneer",
@@ -395,7 +395,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateInfluenceSustainabilityScore",
         weight: INFLUENCE_SCORE_WEIGHTS.INFLUENCE_SUSTAINABILITY,
-        description: "影响力持续性评分",
+        description: "insights.sankey.calculations.calculateInfluenceSustainabilityScore",
         isShared: true,
         sharedConnections: [
           "Followers → Open Source Pioneer",
@@ -413,7 +413,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateInfluenceSustainabilityScore",
         weight: INFLUENCE_SCORE_WEIGHTS.INFLUENCE_SUSTAINABILITY,
-        description: "影响力持续性评分",
+        description: "insights.sankey.calculations.calculateInfluenceSustainabilityScore",
         isShared: true,
         sharedConnections: [
           "Followers → Open Source Pioneer",
@@ -433,13 +433,13 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateTechnicalDiversityScore",
         weight: EXPLORATION_SCORE_WEIGHTS.TECHNICAL_DIVERSITY,
-        description: "技术多样性评分",
+        description: "insights.sankey.calculations.calculateTechnicalDiversityScore",
         isShared: false,
       },
       {
         functionName: "calculateGrowthPotentialScore",
         weight: EXPLORATION_SCORE_WEIGHTS.GROWTH_POTENTIAL,
-        description: "成长潜力评分",
+        description: "insights.sankey.calculations.calculateGrowthPotentialScore",
         isShared: true,
         sharedConnections: [
           "Language Diversity → Innovation Explorer",
@@ -457,19 +457,19 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateCareerDepthScore",
         weight: EXPLORATION_SCORE_WEIGHTS.CAREER_DEPTH,
-        description: "开发生涯深度评分",
+        description: "insights.sankey.calculations.calculateCareerDepthScore",
         isShared: false,
       },
       {
         functionName: "calculateLearningActivityScore",
         weight: EXPLORATION_SCORE_WEIGHTS.LEARNING_ACTIVITY,
-        description: "学习活跃度评分",
+        description: "insights.sankey.calculations.calculateLearningActivityScore",
         isShared: false,
       },
       {
         functionName: "calculateGrowthPotentialScore",
         weight: EXPLORATION_SCORE_WEIGHTS.GROWTH_POTENTIAL,
-        description: "成长潜力评分",
+        description: "insights.sankey.calculations.calculateGrowthPotentialScore",
         isShared: true,
         sharedConnections: [
           "Language Diversity → Innovation Explorer",
@@ -487,7 +487,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateLearningNetworkScore",
         weight: EXPLORATION_SCORE_WEIGHTS.LEARNING_NETWORK,
-        description: "学习网络活跃度评分",
+        description: "insights.sankey.calculations.calculateLearningNetworkScore",
         isShared: false,
       },
     ],
@@ -501,7 +501,7 @@ export const CALCULATION_MAPPING_CONFIG: DataSourceToDimensionMapping[] = [
       {
         functionName: "calculateLearningActivityScore",
         weight: EXPLORATION_SCORE_WEIGHTS.LEARNING_ACTIVITY,
-        description: "学习活跃度评分",
+        description: "insights.sankey.calculations.calculateLearningActivityScore",
         isShared: true,
         sharedConnections: [
           "Public Repos → Innovation Explorer",

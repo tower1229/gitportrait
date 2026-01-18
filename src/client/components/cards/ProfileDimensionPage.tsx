@@ -7,11 +7,13 @@ import {
   LiquidGlassBlock,
   DimensionBreakdownSection,
 } from "@/components/MultiDimension";
-import { CompleteUserResponse, ApiResponse, ApiErrorResponse } from "@/types";
+import { apiGet } from "@/lib/api-client";
+import { CompleteUserResponse } from "@/types";
 import Loading from "@/components/loading";
 import { BingImg } from "@/components/bing-img";
 import { BlurFade } from "../blur-fade";
 import { CardHeader } from "@/components/CardHeader";
+import { cn } from "@/client/lib/utils";
 
 interface ProfileDimensionPageProps {
   username: string;
@@ -19,6 +21,7 @@ interface ProfileDimensionPageProps {
   sharedData?: CompleteUserResponse;
   onDownloadStateChange?: (downloading: boolean) => void;
   backgroundId?: string;
+  templateType?: string;
 }
 
 export function ProfileDimensionPage({
@@ -27,6 +30,7 @@ export function ProfileDimensionPage({
   sharedData,
   onDownloadStateChange,
   backgroundId,
+  templateType = "dimension",
 }: ProfileDimensionPageProps) {
   const [isDownloading, setIsDownloading] = useState(false);
   const [data, setData] = useState<CompleteUserResponse | null>(null);
@@ -46,20 +50,13 @@ export function ProfileDimensionPage({
           setIsLoading(true);
           setError(null);
 
-          const res = await fetch(`/api/github/data`);
-          const result: ApiResponse<CompleteUserResponse> = await res.json();
-
-          if (result.success && result.data) {
-            // 直接使用新的统一API响应格式
-            setData(result.data);
-          } else {
-            setError(
-              (result as ApiErrorResponse).error || "Failed to fetch user data"
-            );
-          }
-        } catch (error) {
-          console.error("Error fetching user data:", error);
-          setError("Network error occurred");
+          const result = await apiGet<CompleteUserResponse>("/api/github/data");
+          setData(result);
+        } catch (err) {
+          console.error("Error fetching user data:", err);
+          setError(
+            err instanceof Error ? err.message : "Failed to fetch user data"
+          );
         } finally {
           setIsLoading(false);
         }
@@ -101,7 +98,7 @@ export function ProfileDimensionPage({
   const { userData, multiDimensionScore } = data;
 
   return (
-    <div className="bg-linear-to-b flex flex-col min-h-screen from-orange-600 via-orange-800 to-gray-900 text-white pt-20 pb-4 px-4 relative justify-center sm:pb-8">
+    <div className={cn("bg-linear-to-b flex flex-col min-h-screen from-base-300 via-neutral to-base-100 text-base-content pb-4 px-4 relative justify-center sm:pb-8", (hideMenu || isDownloading) ? "pt-4" : "pt-20")}>
       {/* 背景图片 */}
       <BingImg
         className={
@@ -109,10 +106,11 @@ export function ProfileDimensionPage({
           (isDownloading ? "absolute" : "fixed")
         }
         backgroundId={backgroundId}
+        templateType={templateType}
       />
 
       {/* 主要内容 */}
-      <div className="mx-auto w-content max-w-[100%] z-10 relative">
+      <div className="mx-auto w-content max-w-full z-10 relative">
         {/* 导航栏 */}
         {!hideMenu && !isDownloading && (
           <div className="flex h-10 relative overflow-hidden justify-end">
@@ -124,7 +122,7 @@ export function ProfileDimensionPage({
         )}
 
         {/* 卡片展示区域 */}
-        <div className={"space-y-8 text-white mb-10 mt-2"}>
+        <div className={"space-y-8 text-base-content mb-10 mt-2"}>
           <LiquidGlassBlock isDownloading={isDownloading}>
             {/* Header */}
             <div className="card">
@@ -146,7 +144,7 @@ export function ProfileDimensionPage({
 
         {/* Footer */}
         <BlurFade delay={1300}>
-          <Footer showQrcode showStyle={2} />
+          <Footer showQrcode showStyle={2} templateType={templateType} />
         </BlurFade>
       </div>
     </div>

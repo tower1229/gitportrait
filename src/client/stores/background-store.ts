@@ -2,40 +2,50 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 interface BackgroundState {
-  /** Current background ID */
-  backgroundId: string | null;
-  /** Version counter for forcing refreshes */
-  version: number;
-  /** Set the current background ID */
-  setBackgroundId: (id: string | null) => void;
-  /** Trigger background refresh by generating a new temporary ID */
-  refreshBackground: () => void;
+  /** Background ID per template type */
+  backgrounds: Record<string, string | null>;
+  /** Get background ID for a specific template */
+  getBackgroundId: (templateType: string) => string | null;
+  /** Set background ID for a specific template */
+  setBackgroundId: (templateType: string, id: string | null) => void;
+  /** Trigger background refresh for a specific template by generating a new temporary ID */
+  refreshBackground: (templateType: string) => void;
 }
 
 /**
  * Background state store with persistence
  *
- * Manages the selected background ID and provides a refresh mechanism.
- * Background ID is persisted to localStorage.
+ * Manages background IDs per template type.
+ * Each template has its own independent background.
+ * Background IDs are persisted to localStorage.
  */
 export const useBackgroundStore = create<BackgroundState>()(
   persist(
-    (set) => ({
-      backgroundId: null,
-      version: 0,
-      setBackgroundId: (id) => set({ backgroundId: id }),
-      // Generate a temporary ID to trigger BingImg re-fetch
-      // The new backgroundId will be set by BingImg after fetching
-      refreshBackground: () =>
+    (set, get) => ({
+      backgrounds: {},
+
+      getBackgroundId: (templateType) => {
+        return get().backgrounds[templateType] ?? null;
+      },
+
+      setBackgroundId: (templateType, id) =>
         set((state) => ({
-          backgroundId: `refresh-${Date.now()}`,
-          version: state.version + 1,
+          backgrounds: { ...state.backgrounds, [templateType]: id },
+        })),
+
+      // Generate a temporary ID to trigger BingImg re-fetch for a specific template
+      // The new backgroundId will be set by BingImg after fetching
+      refreshBackground: (templateType) =>
+        set((state) => ({
+          backgrounds: {
+            ...state.backgrounds,
+            [templateType]: `refresh-${Date.now()}`,
+          },
         })),
     }),
     {
-      name: "git-card-background",
-      // Only persist backgroundId, not version
-      partialize: (state) => ({ backgroundId: state.backgroundId }),
+      name: "git-card-backgrounds",
+      partialize: (state) => ({ backgrounds: state.backgrounds }),
     }
   )
 );

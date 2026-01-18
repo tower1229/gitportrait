@@ -31,7 +31,7 @@ Create a `.dev.vars` file in the project root:
 cp .env.example .dev.vars
 ```
 
-Edit `.dev.vars` with your credentials:
+Edit `.dev.vars` with your credentials. **Required variables:**
 
 ```bash
 # Application URL (must match GitHub OAuth callback)
@@ -46,7 +46,12 @@ GITHUB_SECRET=your-github-oauth-app-secret
 
 # GitHub Personal Access Token (for API access)
 GITHUB_TOKENS=ghp_your_personal_access_token
+
+# R2 Public URL
+R2_PUBLIC_URL=https://pub-xxx.r2.dev
 ```
+
+**For complete environment variable documentation including optional variables, see [Environment Variables Guide](./environment-variables.md).**
 
 ### 3. Create GitHub OAuth App
 
@@ -65,7 +70,21 @@ GITHUB_TOKENS=ghp_your_personal_access_token
 yarn db:push
 ```
 
-### 5. Start Development Server
+### 5. Initialize Subscription Plans (Optional)
+
+如果需要测试订阅功能，需要同步 Stripe 价格数据：
+
+```bash
+# Sync Pro monthly plan
+yarn stripe:sync-plans --plan pro --interval month
+
+# Sync Pro yearly plan
+yarn stripe:sync-plans --plan pro --interval year
+```
+
+> **注意**：需要在 `.dev.vars` 中配置 `STRIPE_SECRET_KEY`。如果跳过此步骤，订阅页面会显示默认价格。
+
+### 6. Start Development Server
 
 ```bash
 # Start both frontend and backend
@@ -89,6 +108,7 @@ The application will be available at:
 - Read the [Development Guide](./development.md) for the full workflow
 - Check the [Architecture Overview](../architecture/overview.md) to understand the system
 - Review [Coding Standards](./coding-standards.md) before making changes
+- See [Subscription System](../implementation/subscription-system.md) for payment integration
 
 ## Troubleshooting
 

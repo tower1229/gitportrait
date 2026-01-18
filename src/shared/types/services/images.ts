@@ -207,6 +207,54 @@ export interface R2StorageStats {
 }
 
 // ============================================================================
+// 背景图服务配置类型
+// ============================================================================
+
+/**
+ * 图片 API Keys 配置
+ * 用于依赖注入模式，从 Hono context 传入
+ */
+export interface ImageApiKeys {
+  pexels?: string;
+  pixabay?: string;
+  unsplash?: string;
+}
+
+/**
+ * 背景图队列配置
+ */
+export interface QueueConfig {
+  maxSize: number; // 队列最大容量
+  ttl: number; // 图片过期时间（毫秒）
+  kvKey: string; // KV 存储键名
+}
+
+/**
+ * 队列常量默认值
+ * MAX_QUEUE_SIZE reduced to 20 for more frequent image updates
+ */
+export const QUEUE_CONSTANTS = {
+  QUEUE_KEY: "background_image_queue",
+  MAX_QUEUE_SIZE: 20,
+  QUEUE_TTL: 7 * 24 * 60 * 60 * 1000, // 7 天
+  CURRENT_VERSION: "2.0",
+  /** Preload threshold: trigger preload when queue is below this ratio */
+  PRELOAD_THRESHOLD: 0.8,
+} as const;
+
+/**
+ * 背景图获取结果
+ */
+export interface BackgroundResult {
+  success: boolean;
+  imageId: string;
+  r2Url?: string;
+  contentType?: string;
+  error?: string;
+  source?: "queue" | "new" | "r2_direct";
+}
+
+// ============================================================================
 // 常量定义
 // ============================================================================
 

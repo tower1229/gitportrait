@@ -1,0 +1,4 @@
+-- No-op: brief_gen_last_at is now included in 0029_v2_growth_schema.sql
+-- This migration is kept for journal compatibility with existing deployments
+-- that have already run this ALTER TABLE statement.
+-- For new deployments, this is a no-op since the column exists from initial creation.

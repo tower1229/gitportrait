@@ -1,11 +1,17 @@
 /**
  * Leaderboard Service for Hono architecture
  * Handles leaderboard data fetching and ranking calculations
+ *
+ * PRD-02: All leaderboard queries filter by user_settings.leaderboard_visible
+ * Users with leaderboard_visible=false are excluded from:
+ * - Leaderboard list
+ * - Rank calculations
+ * - Total user counts
  */
 
 import { DrizzleD1Database, drizzle } from "drizzle-orm/d1";
-import { eq, sql } from "drizzle-orm";
-import { contributeDatas, users } from "./db/schema";
+import { eq, sql, and, or, isNull } from "drizzle-orm";
+import { contributeDatas, users, userSettings } from "./db/schema";
 import { calculateMultiDimensionScores } from "./github/score";
 
 // Types
@@ -43,14 +49,59 @@ export class LeaderboardService {
   }
 
   /**
-   * Get user rank
+   * Check if user is visible on leaderboard
+   * Returns true if user has leaderboard_visible=true or no settings row (default visible)
+   */
+  private async isUserVisibleOnLeaderboard(userId: string): Promise<boolean> {
+    try {
+      const settings = await this.db
+        .select({ leaderboardVisible: userSettings.leaderboardVisible })
+        .from(userSettings)
+        .where(eq(userSettings.userId, userId))
+        .limit(1);
+
+      // Default to visible if no settings row exists
+      if (settings.length === 0) {
+        return true;
+      }
+
+      return settings[0].leaderboardVisible;
+    } catch {
+      // Default to visible on error
+      return true;
+    }
+  }
+
+  /**
+   * Get user rank (only among visible users)
+   * Returns null if user has opted out of leaderboard
    */
   async getUserRank(userId: string): Promise<number | null> {
     try {
+      // First check if the user is visible on leaderboard
+      const isVisible = await this.isUserVisibleOnLeaderboard(userId);
+      if (!isVisible) {
+        return null; // User has opted out
+      }
+
+      // Get all visible users ordered by score
+      // LEFT JOIN user_settings and filter: visible = true OR no settings row (default visible)
       const rankedUsers = await this.db
-        .select()
+        .select({
+          userId: contributeDatas.userId,
+          contributionScore: contributeDatas.contributionScore,
+        })
         .from(contributeDatas)
-        .where(sql`${contributeDatas.userId} IS NOT NULL`)
+        .leftJoin(userSettings, eq(contributeDatas.userId, userSettings.userId))
+        .where(
+          and(
+            sql`${contributeDatas.userId} IS NOT NULL`,
+            or(
+              eq(userSettings.leaderboardVisible, true),
+              isNull(userSettings.userId)
+            )
+          )
+        )
         .orderBy(sql`${contributeDatas.contributionScore} DESC`);
 
       const userRankIndex = rankedUsers.findIndex(
@@ -65,7 +116,8 @@ export class LeaderboardService {
   }
 
   /**
-   * Get leaderboard data
+   * Get leaderboard data (only visible users)
+   * PRD-02: Filters out users with leaderboard_visible=false
    */
   async getLeaderboard(
     limit: number = 20,
@@ -74,11 +126,22 @@ export class LeaderboardService {
     try {
       const offset = (page - 1) * limit;
 
-      // Query leaderboard data with user join
+      // Query leaderboard data with user join and visibility filter
+      // LEFT JOIN user_settings: visible = true OR no settings row (default visible)
       const leaderboardData = await this.db
-        .select()
+        .select({
+          contribute_datas: contributeDatas,
+          users: users,
+        })
         .from(contributeDatas)
         .innerJoin(users, eq(contributeDatas.userId, users.id))
+        .leftJoin(userSettings, eq(contributeDatas.userId, userSettings.userId))
+        .where(
+          or(
+            eq(userSettings.leaderboardVisible, true),
+            isNull(userSettings.userId)
+          )
+        )
         .orderBy(sql`${contributeDatas.contributionScore} DESC`)
         .limit(limit)
         .offset(offset);
@@ -122,8 +185,17 @@ export class LeaderboardService {
         }
       );
 
-      // Get total user count
-      const totalUsersResult = await this.db.select().from(contributeDatas);
+      // Get total visible user count (only users visible on leaderboard)
+      const totalUsersResult = await this.db
+        .select({ userId: contributeDatas.userId })
+        .from(contributeDatas)
+        .leftJoin(userSettings, eq(contributeDatas.userId, userSettings.userId))
+        .where(
+          or(
+            eq(userSettings.leaderboardVisible, true),
+            isNull(userSettings.userId)
+          )
+        );
       const totalUsers = totalUsersResult.length;
 
       // Get last updated timestamp
@@ -246,11 +318,13 @@ export class LeaderboardService {
 
   /**
    * Get user rank by username
+   * PRD-02: Returns null rank if user has opted out of leaderboard
    */
   async getUserRankByUsername(username: string): Promise<{
     rank: number | null;
     user?: LeaderboardEntry;
     error?: string;
+    optedOut?: boolean;
   }> {
     try {
       // Find user
@@ -265,6 +339,17 @@ export class LeaderboardService {
       }
 
       const userId = user[0].id;
+
+      // Check if user has opted out of leaderboard
+      const isVisible = await this.isUserVisibleOnLeaderboard(userId);
+      if (!isVisible) {
+        return {
+          rank: null,
+          optedOut: true,
+          error: "User has opted out of leaderboard",
+        };
+      }
+
       const rank = await this.getUserRank(userId);
 
       if (!rank) {

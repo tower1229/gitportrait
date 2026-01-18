@@ -15,7 +15,9 @@ export type TemplateType =
   | "multidimension"
   | "activity"
   | "dimension"
-  | "statistics";
+  | "statistics"
+  | "ai-portrait"
+  | "github-profile";
 
 // 模板配置接口
 export interface TemplateConfig {
@@ -27,7 +29,19 @@ export interface TemplateConfig {
   tag?: string;
 }
 
-// 统一的模板配置数据
+// 不在模板选择列表中显示的模板配置（但仍保留在系统中供其他功能使用）
+const HIDDEN_TEMPLATES: TemplateConfig[] = [
+  {
+    name: "Multi-Dimension",
+    description:
+      "Comprehensive developer scoring across four dimensions to showcase your technical expertise",
+    image: "/preview/multidimension.jpg",
+    value: "multidimension",
+    color: "bg-blue-100 text-blue-800",
+  },
+];
+
+// 统一的模板配置数据（用于模板选择界面）
 export const TEMPLATES: TemplateConfig[] = [
   {
     name: "Linktree",
@@ -50,17 +64,16 @@ export const TEMPLATES: TemplateConfig[] = [
     description:
       "A beautiful card showcasing your social links and developer insights",
     image: "/preview/flomo.jpg",
-    tag: "New",
     value: "flomo",
     color: "bg-rose-100 text-rose-800",
   },
   {
-    name: "Multi-Dimension",
-    description:
-      "Comprehensive developer scoring across four dimensions to showcase your technical expertise",
-    image: "/preview/multidimension.jpg",
-    value: "multidimension",
-    color: "bg-blue-100 text-blue-800",
+    name: "AI Portrait",
+    description: "A blank template for AI-generated developer portraits",
+    image: "/preview/ai-portrait.png",
+    tag: "AI",
+    value: "ai-portrait",
+    color: "bg-cyan-100 text-cyan-800",
   },
   {
     name: "Activity",
@@ -86,14 +99,24 @@ export const TEMPLATES: TemplateConfig[] = [
     value: "statistics",
     color: "bg-green-100 text-green-800",
   },
+  {
+    name: "GitHub Profile",
+    description:
+      "A GitHub-style profile card showcasing your contributions, achievements, and repositories",
+    image: "/preview/github-profile.png",
+    value: "github-profile",
+    color: "bg-gray-100 text-gray-800",
+  },
 ];
 
-// 从数组生成的映射对象，用于快速查找
-export const TEMPLATE_CONFIGS: Record<TemplateType, TemplateConfig> =
-  TEMPLATES.reduce((acc, template) => {
-    acc[template.value] = template;
-    return acc;
-  }, {} as Record<TemplateType, TemplateConfig>);
+// 从数组生成的映射对象，用于快速查找（包含所有模板，包括隐藏的）
+export const TEMPLATE_CONFIGS: Record<TemplateType, TemplateConfig> = [
+  ...TEMPLATES,
+  ...HIDDEN_TEMPLATES,
+].reduce((acc, template) => {
+  acc[template.value] = template;
+  return acc;
+}, {} as Record<TemplateType, TemplateConfig>);
 
 // 工具函数
 export function getTemplateConfig(templateType: string): TemplateConfig | null {

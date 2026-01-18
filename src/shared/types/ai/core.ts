@@ -63,6 +63,8 @@ export interface AnalysisItem {
     dataCompleteness: number;
     /** 错误信息（如果有） */
     error?: string;
+    /** 额外元数据字段（用于特定分析项） */
+    [key: string]: unknown;
   };
 }
 
@@ -131,7 +133,6 @@ export interface ModuleOutput {
   content: any;
   error_details?: string;
   processing_time?: number;
-  confidence?: number;
   metadata?: Record<string, any>;
 }
 
@@ -153,7 +154,6 @@ export interface ModuleExecutionResult<T = any> {
     tokensUsed?: number;
     apiCalls?: number;
     cacheHit?: boolean;
-    confidence?: number;
   };
 }
 
@@ -290,7 +290,6 @@ export interface MetricAnalysis {
     | "highly_negative";
   analysis: string;
   talkingPoint?: string;
-  confidence?: number;
   contextualWeight?: number;
   patternRelevance?: number;
 }

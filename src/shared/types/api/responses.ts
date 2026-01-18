@@ -261,7 +261,6 @@ export interface AnalyzerDebugResponse {
   success: true;
   result: AnalyzerOutput;
   processingTime: number;
-  confidence: number;
   metadata: {
     module: "analyzer";
     sessionId: string;
@@ -278,7 +277,6 @@ export interface StrategistDebugResponse {
   success: true;
   result: StrategistOutput;
   processingTime: number;
-  confidence: number;
   metadata: {
     module: "strategist";
     sessionId: string;
@@ -295,7 +293,6 @@ export interface WriterDebugResponse {
   success: true;
   result: WriterOutput;
   processingTime: number;
-  confidence: number;
   metadata: {
     module: "writer";
     sessionId: string;
@@ -312,7 +309,6 @@ export interface CriticDebugResponse {
   success: true;
   result: CriticOutput;
   processingTime: number;
-  confidence: number;
   metadata: {
     module: "critic";
     sessionId: string;
@@ -449,4 +445,100 @@ export function isCriticResponse(
   response: ModuleDebugSuccessResponse
 ): response is CriticDebugResponse {
   return response.metadata.module === "critic";
+}
+
+// ==================== Dynamic Cover API 响应类型 ====================
+
+/**
+ * 分享链接信息（用于动态封面响应）
+ */
+export interface ShareLinkInfo {
+  id: string;
+  templateType: string;
+  backgroundId?: string;
+  aiAnalysisId?: string;
+  aiPortraitId?: string;
+  linkToken: string;
+}
+
+/**
+ * 动态封面状态响应
+ */
+export interface DynamicCoverStatusResponse {
+  success: boolean;
+  data: {
+    isActive: boolean; // 是否已设置动态封面
+    coverUrl?: string; // 动态封面公开访问 URL（用于嵌入 README），格式：/api/git-card/${githubUsername}
+    coverImageUrl?: string; // R2 中存储的实际图片文件 URL（用于前端预览）
+    shareLinkId?: string; // 关联的分享链接 ID
+    shareLink?: ShareLinkInfo; // 分享链接信息（通过 JOIN 查询获取）
+    createdAt?: number; // 设置时间
+    updatedAt?: number; // 更新时间
+  };
+  error?: string;
+}
+
+/**
+ * 渲染任务状态
+ */
+export type RenderingTaskStatus = "pending" | "rendering" | "done" | "failed";
+
+/**
+ * 渲染任务信息
+ */
+export interface RenderingTask {
+  id: string;
+  status: RenderingTaskStatus;
+  shareLinkId: string; // 关联的分享链接 ID
+  shareLink?: ShareLinkInfo; // 分享链接信息（通过 JOIN 查询获取）
+  createdAt: number;
+  startedAt?: number;
+  completedAt?: number;
+  errorMessage?: string;
+  coverImageUrl?: string; // 渲染成功后的图片 URL
+}
+
+/**
+ * 渲染任务列表响应
+ */
+export interface RenderingTasksResponse {
+  success: boolean;
+  data: {
+    tasks: RenderingTask[];
+    nextCursor?: string; // 下一页游标
+  };
+  error?: string;
+}
+
+/**
+ * 单个渲染任务响应
+ */
+export interface RenderingTaskResponse {
+  success: boolean;
+  data: RenderingTask;
+  error?: string;
+}
+
+/**
+ * 设置动态封面响应
+ */
+export interface SetDynamicCoverResponse {
+  success: boolean;
+  data: {
+    taskId: string; // 渲染任务 ID
+    status: RenderingTaskStatus;
+    message: string; // 提示信息
+  };
+  error?: string;
+}
+
+/**
+ * 撤销动态封面响应
+ */
+export interface RevokeDynamicCoverResponse {
+  success: boolean;
+  data: {
+    message: string; // "Dynamic cover revoked"
+  };
+  error?: string;
 }

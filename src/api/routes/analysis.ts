@@ -1,0 +1,393 @@
+/**
+ * AI Analysis API Routes
+ *
+ * Handles AI Analysis endpoints:
+ * - POST /api/ai/analysis/trigger - Trigger analysis
+ * - GET /api/ai/analysis/status - Get analysis status
+ * - GET /api/ai/analysis/detail - Get analysis detail
+ * - GET /api/ai/analysis/history - Get analysis history
+ * - POST /api/ai/analysis/reset - Reset analysis (debug)
+ */
+
+import { Hono } from "hono";
+import { drizzle } from "drizzle-orm/d1";
+import { eq } from "drizzle-orm";
+import { authMiddleware } from "../middleware/auth";
+import type { Bindings } from "../../worker/index";
+import { AnalysisService } from "../../services/ai-analysis";
+import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
+import { SubscriptionService } from "../../services/stripe/subscription";
+import { errorResponse, handleError, HttpStatus } from "../utils/response";
+import type { AnalysisPipelineInput } from "@/shared/types/ai/analysis";
+import type { UserData, GitHubExtendedData } from "@/shared/types";
+import { userSettings } from "@/services/db/schema";
+
+// =================================================================
+// Helper Functions
+// =================================================================
+
+/**
+ * Get user locale from user_settings table
+ */
+async function getUserLocale(
+  db: D1Database,
+  userId: string
+): Promise<"en" | "zh"> {
+  try {
+    const drizzleDb = drizzle(db);
+    const result = await drizzleDb
+      .select({
+        locale: userSettings.locale,
+      })
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId))
+      .limit(1);
+
+    if (result.length > 0 && result[0].locale) {
+      const locale = result[0].locale;
+      // Validate locale is one of the supported values
+      if (locale === "en" || locale === "zh") {
+        console.log(
+          `[Analysis Route] Retrieved locale from user_settings for user ${userId}: ${locale}`
+        );
+        return locale;
+      } else {
+        console.warn(
+          `[Analysis Route] Invalid locale value "${locale}" for user ${userId}, using default locale: en`
+        );
+      }
+    } else {
+      console.warn(
+        `[Analysis Route] No user_settings record found for user ${userId}, using default locale: en`
+      );
+    }
+  } catch (error) {
+    console.error(
+      `[Analysis Route] Error getting locale for user ${userId}:`,
+      error
+    );
+  }
+  return "en"; // Default locale
+}
+
+/**
+ * Check if user has active Pro subscription
+ */
+async function checkProStatus(
+  db: D1Database,
+  userId: string
+): Promise<boolean> {
+  const subscriptionService = new SubscriptionService(db);
+  const subscription = await subscriptionService.getUserSubscription(userId);
+
+  if (!subscription) {
+    return false;
+  }
+
+  // Check if subscription is active and not expired
+  const isActive = subscription.status === "active";
+  const isNotExpired = subscription.currentPeriodEnd > Date.now();
+
+  return isActive && isNotExpired;
+}
+
+// =================================================================
+// Route Definitions
+// =================================================================
+
+const analysis = new Hono<{ Bindings: Bindings }>();
+
+/**
+ * POST /api/ai/analysis/trigger - Trigger analysis
+ *
+ * Triggers the 4-stage AI analysis pipeline:
+ * 1. Analyzer - 12-item structured analysis
+ * 2. Insight - Pattern recognition
+ * 3. Gaze - Deep character portrait
+ * 4. Writer - Creative text generation
+ */
+analysis.post("/trigger", authMiddleware, async (c) => {
+  console.log("[Analysis Route] POST /trigger - Request received");
+  try {
+    const { user } = c.get("auth");
+    console.log(`[Analysis Route] User authenticated: ${user.id}`);
+
+    const body = await c.req.json<{
+      userData: UserData;
+      extendedData: GitHubExtendedData;
+      reason?: "data_refresh" | "manual";
+    }>();
+    console.log(`[Analysis Route] Request body parsed: reason=${body.reason}`);
+
+    // Validate required fields
+    if (!body.userData || !body.extendedData) {
+      console.log(
+        "[Analysis Route] Validation failed: Missing userData or extendedData"
+      );
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Missing userData or extendedData"
+      );
+    }
+
+    // Check AI analysis quota
+    const isPro = await checkProStatus(c.env.DB, user.id);
+    const quotaService = new AnalysisQuotaService(c.env.DB);
+    const quotaCheck = await quotaService.checkQuota(user.id, isPro);
+
+    if (!quotaCheck.canAnalyze) {
+      console.log(`[Analysis Route] Quota exhausted for user ${user.id}`);
+      return errorResponse(
+        c,
+        HttpStatus.TOO_MANY_REQUESTS,
+        quotaCheck.error || "AI analysis quota exhausted"
+      );
+    }
+
+    console.log("[Analysis Route] Creating AnalysisService...");
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+
+    // Get locale from user settings (single source of truth)
+    const locale = await getUserLocale(c.env.DB, user.id);
+    console.log(
+      `[Analysis Route] Using locale: ${locale} for user ${user.id} (from user_settings)`
+    );
+
+    const input: AnalysisPipelineInput = {
+      userData: body.userData,
+      extendedData: body.extendedData,
+      locale,
+    };
+
+    console.log(
+      "[Analysis Route] Calling analysisService.trigger with waitUntil..."
+    );
+    // NOTE: Use waitUntil to mount long task to request lifecycle
+    const result = await analysisService.trigger(
+      user.id,
+      input,
+      body.reason || "data_refresh",
+      false, // syncMode - do NOT block the request
+      c.executionCtx.waitUntil.bind(c.executionCtx)
+    );
+    console.log(
+      `[Analysis Route] Trigger result: status=${result.status}, analysisId=${result.analysisId}`
+    );
+
+    // Consume quota on successful trigger
+    if (result.status !== "failed") {
+      try {
+        await quotaService.consumeQuota(user.id, isPro);
+        console.log(`[Analysis Route] Quota consumed for user ${user.id}`);
+      } catch (quotaError) {
+        console.error("[Analysis Route] Failed to consume quota:", quotaError);
+      }
+    }
+
+    return c.json({
+      success: true,
+      status: result.status,
+      analysisId: result.analysisId,
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Analysis trigger failed:", error);
+
+    // 处理并发冲突错误
+    if (error instanceof Error && error.message === "Analysis already running") {
+      return errorResponse(
+        c,
+        HttpStatus.CONFLICT, // 409
+        error.message
+      );
+    }
+
+    // 其他错误返回 500
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to trigger analysis"
+    );
+  }
+});
+
+/**
+ * GET /api/ai/analysis/status - Get analysis status
+ *
+ * Returns current analysis status and final text (if completed)
+ */
+analysis.get("/status", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+
+    // Check Pro subscription status
+    const isPro = await checkProStatus(c.env.DB, user.id);
+
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+    const status = await analysisService.getStatus(user.id, isPro);
+
+    return c.json({
+      success: true,
+      data: status,
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Get status failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to get analysis status"
+    );
+  }
+});
+
+/**
+ * GET /api/ai/analysis/detail - Get analysis detail
+ *
+ * Returns full analysis result including all stages
+ */
+analysis.get("/detail", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const analysisId = c.req.query("analysisId");
+
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+    const detail = await analysisService.getDetail(
+      user.id,
+      analysisId || undefined
+    );
+
+    if (!detail) {
+      return errorResponse(c, HttpStatus.NOT_FOUND, "Analysis not found");
+    }
+
+    return c.json({
+      success: true,
+      data: detail,
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Get detail failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to get analysis detail"
+    );
+  }
+});
+
+/**
+ * GET /api/ai/analysis/history - Get analysis history
+ *
+ * Query Parameters:
+ * - limit?: number (default: 20, max: 100)
+ * - cursor?: string (pagination cursor)
+ * - status?: "all" | "in_progress" | "done" | "failed" (default: "all")
+ * - timeRange?: "all" | "7d" | "30d" | "90d" (default: "all")
+ *
+ * Returns paginated list of analysis history
+ */
+analysis.get("/history", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const cursor = c.req.query("cursor");
+    const limit = parseInt(c.req.query("limit") || "20", 10);
+    const status = (c.req.query("status") || "all") as
+      | "all"
+      | "in_progress"
+      | "done"
+      | "failed";
+    const timeRange = (c.req.query("timeRange") || "all") as
+      | "all"
+      | "7d"
+      | "30d"
+      | "90d";
+
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+    const history = await analysisService.getHistory(
+      user.id,
+      cursor || undefined,
+      limit,
+      status,
+      timeRange
+    );
+
+    return c.json({
+      success: true,
+      ...history,
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Get history failed:", error);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to get analysis history"
+    );
+  }
+});
+
+/**
+ * POST /api/ai/analysis/reset - Reset analysis (debug)
+ *
+ * Resets the status of a specific analysis or all in-progress analyses for the user to 'failed'.
+ * Useful for debugging stuck generations.
+ */
+analysis.post("/reset", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const analysisId = c.req.query("id"); // Optional: reset specific analysis
+
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+
+    if (analysisId && typeof analysisId === "string") {
+      await analysisService.deleteAnalysis(user.id, analysisId);
+      return c.json({
+        success: true,
+        message: `Analysis ${analysisId} deleted.`,
+      });
+    } else {
+      await analysisService.reset(user.id);
+      return c.json({
+        success: true,
+        message: "All analyses reset.",
+      });
+    }
+  } catch (error) {
+    console.error("[Analysis Route] Analysis reset failed:", error);
+    return handleError(c, error, "Failed to reset analysis");
+  }
+});
+
+/**
+ * DELETE /api/ai/analysis/:id - Delete analysis record
+ *
+ * Deletes a specific analysis record for the user.
+ *
+ * Response:
+ * - success: boolean
+ */
+analysis.delete("/:id", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const analysisId = c.req.param("id");
+
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+    const success = await analysisService.deleteAnalysis(user.id, analysisId);
+
+    if (!success) {
+      return errorResponse(
+        c,
+        HttpStatus.NOT_FOUND,
+        "Analysis not found or not authorized"
+      );
+    }
+
+    return c.json({
+      success: true,
+      message: "Analysis deleted successfully",
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Delete analysis failed:", error);
+    return handleError(c, error, "Failed to delete analysis");
+  }
+});
+
+export { analysis };

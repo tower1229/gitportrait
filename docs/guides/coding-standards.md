@@ -61,7 +61,7 @@ interface CardProps { ... }
 ```typescript
 // 1. Imports (external, then internal)
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router-dom"; // See [Frontend Architecture](../architecture/frontend.md) for routing details
 import { useAuth } from "@/hooks/use-auth";
 
 // 2. Types
@@ -217,7 +217,7 @@ app.get("/data", async (c) => {
 ```typescript
 // 1. External packages
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom"; // See [Frontend Architecture](../architecture/frontend.md) for routing patterns
 import useSWR from "swr";
 
 // 2. Internal aliases (@/)

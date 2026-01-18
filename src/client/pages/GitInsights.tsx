@@ -1,56 +1,38 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
+import { useAIAnalysis } from "../hooks/use-ai-analysis";
+import { useExtendedData } from "../hooks/use-extended-data";
+import { usePortrait } from "../hooks/use-portrait";
+import { useSubscription } from "../hooks/use-subscription";
+import { useSettings } from "../hooks/use-settings";
 import { Navbar } from "../components/layout/Navbar";
-import { SankeyChart } from "../components/charts";
-import {
-  generateSankeyDataFromUserData,
-  generateSankeyNodeConfigs,
-} from "../lib/utils/sankey-data-generator";
+import { AnalysisSection } from "../components/ai-analysis";
+import { PortraitSection } from "../components/ai-portrait";
 import Loading from "../components/loading";
-
-interface UserData {
-  commits: number;
-  contributedRepos: number;
-  pullRequests: number;
-  reviews: number;
-  issues: number;
-  totalStars: number;
-  totalForks: number;
-  followers: number;
-  following: number;
-  publicRepos: number;
-  languageStats?: {
-    topLanguages?: Array<{ name: string; percentage: number }>;
-    totalLanguages?: number;
-  };
-}
-
-interface MultiDimensionScore {
-  codeArchitect: { score: number; percentage: number };
-  communityBuilder: { score: number; percentage: number };
-  openSourcePioneer: { score: number; percentage: number };
-  innovationExplorer: { score: number; percentage: number };
-  overallScore: number;
-  overallGrade: string;
-}
-
-interface GitHubDataResponse {
-  success: boolean;
-  data?: {
-    userData: UserData;
-    multiDimensionScore: MultiDimensionScore;
-  };
-  error?: string;
-}
+import type { CompleteUserResponse } from "@/types";
 
 export default function GitInsightsPage() {
-  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { t } = useTranslation();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isPro } = useSubscription();
+  const { settings } = useSettings();
   const navigate = useNavigate();
-  const [data, setData] = useState<GitHubDataResponse["data"] | null>(null);
+  const [data, setData] = useState<CompleteUserResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Extended data hook (for Analysis)
+  const extendedData = useExtendedData();
+
+  // AI Analysis hook (four-stage pipeline)
+  const aiAnalysis = useAIAnalysis(isAuthenticated && !!extendedData.data);
+
+  // AI Portrait Draw hook (PRD-06)
+  const portrait = usePortrait({ fetchQuota: isAuthenticated });
 
   // Fetch GitHub data
   useEffect(() => {
@@ -59,14 +41,8 @@ export default function GitInsightsPage() {
 
       try {
         setIsLoading(true);
-        const response = await fetch("/api/github/data");
-        const result: GitHubDataResponse = await response.json();
-
-        if (result.success && result.data) {
-          setData(result.data);
-        } else {
-          setError(result.error || "Failed to load data");
-        }
+        const result = await apiGet<CompleteUserResponse>("/api/github/data");
+        setData(result ?? null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "An error occurred");
       } finally {
@@ -77,6 +53,80 @@ export default function GitInsightsPage() {
     fetchData();
   }, [isAuthenticated]);
 
+  // Handle regenerate Analysis
+  const handleRegenerateAnalysis = useCallback(async () => {
+    if (!data || !extendedData.data) {
+      toast.error("No data available for regeneration");
+      return;
+    }
+
+    try {
+      // Convert userData to Analysis format
+      const userData = {
+        ...data.userData,
+        languageStats: data.userData.languageStats
+          ? data.userData.languageStats.languages.reduce((acc, lang) => {
+            const pct = Math.round(
+              (lang.totalBytes / data.userData.languageStats!.totalBytes) * 100
+            );
+            return { ...acc, [lang.language]: pct };
+          }, {} as Record<string, number>)
+          : undefined,
+      };
+
+      await aiAnalysis.trigger(userData, extendedData.data, "manual");
+      toast.success("AI Analysis regeneration started");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to regenerate");
+    }
+  }, [data, extendedData.data, aiAnalysis]);
+
+  // Handle generate portrait image (PRD-06)
+  const handleGenerateImage = useCallback(async () => {
+    try {
+      const result = await portrait.generateImage({ source: "brief" });
+      if (result) {
+        toast.success("Image generation started");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to generate image");
+    }
+  }, [portrait]);
+
+  // Handle regenerate portrait image
+  // Always use "brief" source to regenerate prompt for randomness
+  // Backend will handle concurrent generation check
+  const handleRegenerateImage = useCallback(async () => {
+    try {
+      const result = await portrait.generateImage({ source: "brief" });
+      if (result) {
+        toast.success("Regenerating image...");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to regenerate image");
+    }
+  }, [portrait]);
+
+  // Handle retry portrait image (for timeout/failed states, supports state recovery)
+  const handleRetryImage = useCallback(
+    async (portraitId: string) => {
+      try {
+        const result = await portrait.generateImage({
+          source: "portraitId",
+          portraitId,
+        });
+        if (result) {
+          toast.success("Retrying image generation...");
+        }
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to retry image generation"
+        );
+      }
+    },
+    [portrait]
+  );
+
   // Handle unauthenticated state
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -85,10 +135,12 @@ export default function GitInsightsPage() {
     }
   }, [isAuthenticated, authLoading, navigate]);
 
+
+
   // Loading state
   if (authLoading || !isAuthenticated || isLoading) {
     return (
-      <div className="min-h-screen bg-base-100 text-base-content">
+      <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
         <div className="container mx-auto py-16 px-4">
           <div className="flex flex-col items-center justify-center min-h-[60vh]">
             <Loading />
@@ -101,7 +153,7 @@ export default function GitInsightsPage() {
   // Error state
   if (error) {
     return (
-      <div className="min-h-screen bg-base-100 text-base-content">
+      <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
         <div className="container mx-auto py-16 px-4">
           <div className="flex flex-col items-center justify-center min-h-[60vh]">
             <div className="text-center">
@@ -125,7 +177,7 @@ export default function GitInsightsPage() {
   // No data state
   if (!data) {
     return (
-      <div className="min-h-screen bg-base-100 text-base-content">
+      <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
         <div className="container mx-auto py-16 px-4">
           <div className="flex flex-col items-center justify-center min-h-[60vh]">
             <div className="text-center">
@@ -140,89 +192,57 @@ export default function GitInsightsPage() {
     );
   }
 
-  // Generate Sankey chart data and node configs
-  const sankeyData = generateSankeyDataFromUserData(
-    data.userData,
-    data.multiDimensionScore
-  );
-  const nodeConfigs = generateSankeyNodeConfigs(
-    data.userData,
-    data.multiDimensionScore
-  );
+
+
+  // Determine if Analysis is ready for image generation
+  const isAnalysisReady = aiAnalysis.status?.status === "done" && !!aiAnalysis.result?.finalText;
+
+  // Check if AI analysis result is available
+  const hasAnalysisResult = aiAnalysis.status?.status === "done" && !!aiAnalysis.status?.analysisId;
 
   return (
-    <div className="min-h-screen bg-base-100 text-base-content">
+    <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
       <Navbar />
-      <div className="container mx-auto py-16 px-4">
+      <div className="container mx-auto pt-10 pb-8 px-4">
         <div className="flex flex-col items-center justify-center">
-          {/* Page title and description */}
-          <div className="text-center mb-4 py-10">
-            <h1 className="text-4xl font-bold mb-4">Git Insights</h1>
-            <p className="text-lg text-base-content/70 max-w-2xl">
-              Multi-dimensional analysis Sankey diagram shows how your GitHub
-              contribution data transforms into four dimension scores:
-              <span className="font-semibold text-primary"> Code Architect</span>、
-              <span className="font-semibold text-warning"> Community Builder</span>、
-              <span className="font-semibold text-secondary"> Open Source Pioneer</span>、
-              <span className="font-semibold text-accent"> Innovation Explorer</span>.
-              Hover over the connections to see detailed calculation formulas
-              and weights.
-            </p>
+          {/* AI Analysis Section (Four-stage Pipeline) */}
+          <div className="w-full max-w-4xl">
+            <AnalysisSection
+              status={aiAnalysis.status?.status ?? "idle"}
+              stage={aiAnalysis.status?.stage}
+              result={aiAnalysis.result}
+              error={aiAnalysis.error}
+              canRegenerate={aiAnalysis.status?.canRegenerate ?? false}
+              isPro={isPro}
+              isGenerating={aiAnalysis.isGenerating}
+              isTriggering={aiAnalysis.isTriggering}
+              onRegenerate={handleRegenerateAnalysis}
+              analysisDataVersion={aiAnalysis.status?.analysisDataVersion ?? null}
+              currentDataVersion={settings?.dataVersionLabel ?? null}
+              progress={aiAnalysis.status?.progress}
+            />
           </div>
 
-          {/* Sankey Chart */}
-          <SankeyChart
-            data={sankeyData}
-            nodeConfigs={nodeConfigs}
-            userData={data.userData}
-            fullUserData={data.userData}
-            scores={data.multiDimensionScore}
-            showTooltip={true}
-            config={{
-              width: 1100,
-              height: 780,
-              nodeWidth: 60,
-              nodePadding: 12,
-              minLinkWidth: 3,
-              leftMargin: 180,
-              rightMargin: 180,
-              topMargin: 80,
-              bottomMargin: 80,
-            }}
-          />
-
-          {/* Data statistics panel */}
-          <div className="mt-8 w-full max-w-6xl">
-            <h3 className="text-xl font-semibold mb-6 text-center">
-              Key Metrics Overview
-            </h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="stat bg-base-200 rounded-lg">
-                <div className="stat-title">Total Commits</div>
-                <div className="stat-value text-primary">
-                  {data.userData.commits.toLocaleString()}
-                </div>
-              </div>
-              <div className="stat bg-base-200 rounded-lg">
-                <div className="stat-title">Contributed Repos</div>
-                <div className="stat-value text-warning">
-                  {data.userData.contributedRepos}
-                </div>
-              </div>
-              <div className="stat bg-base-200 rounded-lg">
-                <div className="stat-title">Pull Requests</div>
-                <div className="stat-value text-secondary">
-                  {data.userData.pullRequests}
-                </div>
-              </div>
-              <div className="stat bg-base-200 rounded-lg">
-                <div className="stat-title">Total Stars</div>
-                <div className="stat-value text-accent">
-                  {data.userData.totalStars.toLocaleString()}
-                </div>
-              </div>
+          {/* AI Portrait Draw Section (Image Generation) - Only show when analysis result is available */}
+          {hasAnalysisResult && (
+            <div className="w-full max-w-4xl mt-8">
+              <PortraitSection
+                isBriefReady={isAnalysisReady}
+                portraitQuota={portrait.quota}
+                isPortraitGenerating={portrait.isGenerating}
+                portraitStatus={portrait.currentStatus}
+                portraitImageUrl={portrait.currentImageUrl}
+                portraitError={portrait.generationError}
+                onGenerateImage={handleGenerateImage}
+                onRegenerateImage={handleRegenerateImage}
+                onRetryImage={handleRetryImage}
+                currentPortraitId={portrait.currentPortraitId}
+                isPro={isPro}
+                hasAnalysisResult={hasAnalysisResult}
+              />
             </div>
-          </div>
+          )}
+
         </div>
       </div>
     </div>
