@@ -843,5 +843,88 @@
       "done": "Completed",
       "failed": "Failed"
     }
+  },
+  "terms": {
+    "title": "Terms of Service",
+    "lastUpdated": "Last Updated",
+    "lastUpdatedDate": "January 15, 2025",
+    "termsOfService": {
+      "title": "Terms of Service",
+      "acceptance": {
+        "title": "1. Acceptance of Terms",
+        "content": "By accessing and using GitPortrait, you accept and agree to be bound by these Terms of Service. If you do not agree to these terms, please do not use our service."
+      },
+      "description": {
+        "title": "2. Service Description",
+        "content": "GitPortrait is a SaaS platform that transforms GitHub developer activity data into beautiful, shareable visual cards and AI-powered insights. Our services include GitHub data visualization, AI analysis, portrait generation, leaderboard rankings, and subscription-based premium features."
+      },
+      "account": {
+        "title": "3. User Accounts and Responsibilities",
+        "content": "You are responsible for maintaining the confidentiality of your account credentials. You agree to provide accurate information when creating an account and to notify us immediately of any unauthorized use. You are responsible for all activities that occur under your account."
+      },
+      "use": {
+        "title": "4. Acceptable Use",
+        "content": "You agree to use GitPortrait only for lawful purposes and in accordance with these Terms. You may not: (a) use the service to violate any laws or regulations; (b) attempt to gain unauthorized access to our systems; (c) interfere with or disrupt the service; (d) use automated systems to access the service without permission; (e) share or distribute content that is illegal, harmful, or violates others' rights."
+      },
+      "intellectualProperty": {
+        "title": "5. Intellectual Property",
+        "content": "All content, features, and functionality of GitPortrait, including but not limited to text, graphics, logos, and software, are owned by GitPortrait and are protected by international copyright, trademark, and other intellectual property laws. You may not reproduce, distribute, or create derivative works without our written permission."
+      },
+      "changes": {
+        "title": "6. Service Modifications and Termination",
+        "content": "We reserve the right to modify, suspend, or discontinue any aspect of the service at any time. We may terminate or suspend your account immediately, without prior notice, for conduct that we believe violates these Terms or is harmful to other users, us, or third parties."
+      }
+    },
+    "privacyPolicy": {
+      "title": "Privacy Policy",
+      "dataCollection": {
+        "title": "1. Data We Collect",
+        "content": "When you sign in with GitHub OAuth, we collect your GitHub profile information, including username, email, avatar, and repository data. We also collect usage data, such as which features you use and when you access the service."
+      },
+      "dataStorage": {
+        "title": "2. Data Storage",
+        "content": "Your data is stored securely using Cloudflare D1 (SQLite database). We implement industry-standard security measures to protect your information from unauthorized access, disclosure, or destruction."
+      },
+      "dataUsage": {
+        "title": "3. How We Use Your Data",
+        "content": "We use your GitHub data to: (a) generate personalized profile cards and visualizations; (b) perform AI analysis to provide insights about your development activity; (c) create AI-generated portrait images; (d) calculate rankings for leaderboard features; (e) improve our services and user experience."
+      },
+      "dataSharing": {
+        "title": "4. Data Sharing",
+        "content": "Your profile data may be displayed on public leaderboards if you have not opted out in Settings. Share links you create are publicly accessible. We do not sell your personal data to third parties. We may share aggregated, anonymized data for analytics purposes."
+      },
+      "cookies": {
+        "title": "5. Cookies and Tracking",
+        "content": "We use session cookies to maintain your login state and provide a seamless user experience. These cookies are essential for the service to function properly and are not used for tracking purposes beyond authentication."
+      },
+      "userRights": {
+        "title": "6. Your Rights",
+        "content": "You have the right to: (a) access your personal data; (b) request deletion of your account and associated data; (c) opt out of leaderboard visibility in Settings; (d) request a copy of your data. To exercise these rights, contact us at tower1229@gmail.com."
+      }
+    },
+    "refundPolicy": {
+      "title": "Refund Policy",
+      "guarantee": {
+        "title": "1. 7-Day Money-Back Guarantee",
+        "content": "We offer a 7-day money-back guarantee for all Pro subscription purchases. If you are not satisfied with our service for any reason, you may request a full refund within 7 days of your initial purchase."
+      },
+      "process": {
+        "title": "2. Refund Process",
+        "content": "To request a refund, please contact us at tower1229@gmail.com with your account email and subscription details. Refunds will be processed to the original payment method within 5-10 business days after approval."
+      },
+      "conditions": {
+        "title": "3. Refund Conditions",
+        "content": "Refunds are available for initial purchases only. Refunds are not available for subscription renewals after the initial 7-day period. If you have used premium features extensively, we may review your request on a case-by-case basis."
+      },
+      "contact": {
+        "title": "4. Contact for Refunds",
+        "content": "For refund requests or questions about our refund policy, please email us at tower1229@gmail.com. We aim to respond to all refund requests within 48 hours."
+      }
+    },
+    "contact": {
+      "title": "Contact Us",
+      "content": "If you have any questions about these Terms of Service, Privacy Policy, or Refund Policy, please contact us:",
+      "email": "Email"
+    }
   }
 }

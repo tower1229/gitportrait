@@ -5,6 +5,7 @@ export { default as Leaderboard } from "./Leaderboard";
 export { default as GitCard } from "./GitCard";
 export { default as GitInsights } from "./GitInsights";
 export { default as Score } from "./Score";
+export { default as TermsOfService } from "./TermsOfService";
 
 // Pages with named exports
 export { MySpace } from "./MySpace";

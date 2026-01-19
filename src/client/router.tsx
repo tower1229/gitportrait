@@ -13,6 +13,7 @@ import {
   Subscription,
   SharedCard,
   AuthError,
+  TermsOfService,
 } from "./pages";
 
 // Protected route wrapper
@@ -55,6 +56,7 @@ export function AppRouter() {
         <Route path="/about" element={<About />} />
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/subscription" element={<Subscription />} />
+        <Route path="/terms" element={<TermsOfService />} />
         <Route path="/auth/error" element={<AuthError />} />
 
         {/* Protected Routes */}
