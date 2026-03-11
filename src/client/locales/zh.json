@@ -830,6 +830,7 @@
         "active": "已设置",
         "notSet": "未设置"
       },
+      "expiresAtLabel": "有效期至",
       "copyUrl": "复制 URL",
       "preview": "预览",
       "revoke": "撤销",

@@ -459,6 +459,7 @@ export interface ShareLinkInfo {
   aiAnalysisId?: string;
   aiPortraitId?: string;
   linkToken: string;
+  expiresAt?: number; // 关联分享链接过期时间（毫秒时间戳），用于动态封面有效期展示
 }
 
 /**

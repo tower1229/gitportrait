@@ -270,6 +270,7 @@ dynamicCover.get("/status", authMiddleware, async (c) => {
           aiAnalysisId: shareLinks.aiAnalysisId,
           aiPortraitId: shareLinks.aiPortraitId,
           linkToken: shareLinks.linkToken,
+          expiresAt: shareLinks.expiresAt,
         },
       })
       .from(dynamicCovers)
@@ -311,6 +312,7 @@ dynamicCover.get("/status", authMiddleware, async (c) => {
               aiAnalysisId: cover.shareLink.aiAnalysisId ?? undefined,
               aiPortraitId: cover.shareLink.aiPortraitId ?? undefined,
               linkToken: cover.shareLink.linkToken,
+              expiresAt: cover.shareLink.expiresAt,
             }
           : undefined,
         createdAt: cover.createdAt,

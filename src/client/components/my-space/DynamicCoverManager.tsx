@@ -197,6 +197,14 @@ export function DynamicCoverManager() {
               )}
             </div>
 
+            {/* Expiry (when active and shareLink has expiresAt) */}
+            {isActive && status?.shareLink?.expiresAt && (
+              <p className="text-sm text-base-content/70">
+                {t("dynamicCover.manage.expiresAtLabel")}:{" "}
+                {new Date(status.shareLink.expiresAt).toLocaleString()}
+              </p>
+            )}
+
             {/* URL Input with Actions - Centered */}
             {isActive && coverUrl && (
               <div className="flex justify-center items-center gap-2">

@@ -834,6 +834,7 @@
         "active": "Active",
         "notSet": "Not Set"
       },
+      "expiresAtLabel": "Valid until",
       "copyUrl": "Copy URL",
       "preview": "Preview",
       "revoke": "Revoke",
