@@ -6,6 +6,7 @@ import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
 import { useAIAnalysis } from "../hooks/use-ai-analysis";
 import { useExtendedData } from "../hooks/use-extended-data";
+import { useDataValidity } from "../hooks/use-data-validity";
 import { usePortrait } from "../hooks/use-portrait";
 import { useSubscription } from "../hooks/use-subscription";
 import { useSettings } from "../hooks/use-settings";
@@ -27,6 +28,7 @@ export default function GitInsightsPage() {
 
   // Extended data hook (for Analysis)
   const extendedData = useExtendedData();
+  const { data: validityData, mutate: mutateValidity } = useDataValidity();
 
   // AI Analysis hook (four-stage pipeline)
   const aiAnalysis = useAIAnalysis(isAuthenticated && !!extendedData.data);
@@ -55,8 +57,17 @@ export default function GitInsightsPage() {
 
   // Handle regenerate Analysis
   const handleRegenerateAnalysis = useCallback(async () => {
-    if (!data || !extendedData.data) {
-      toast.error("No data available for regeneration");
+    if (!data) {
+      toast.error(t("analysis.noDataForRegeneration", "No data available for analysis"));
+      return;
+    }
+    if (!extendedData.data) {
+      const isUpdating = validityData?.extendedData?.updateStatus === "updating";
+      toast.error(
+        isUpdating
+          ? t("analysis.extendedDataUpdating", "Extended data is updating. Please try again in 1–2 minutes.")
+          : t("analysis.noDataForRegeneration", "No data available for analysis")
+      );
       return;
     }
 
@@ -75,11 +86,11 @@ export default function GitInsightsPage() {
       };
 
       await aiAnalysis.trigger(userData, extendedData.data, "manual");
-      toast.success("AI Analysis regeneration started");
+      toast.success(t("analysis.regenerateStarted", "AI analysis started"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to regenerate");
+      toast.error(err instanceof Error ? err.message : t("analysis.regenerateFailed", "Reanalysis failed"));
     }
-  }, [data, extendedData.data, aiAnalysis]);
+  }, [data, extendedData.data, aiAnalysis, validityData?.extendedData?.updateStatus, t]);
 
   // Handle generate portrait image (PRD-06)
   const handleGenerateImage = useCallback(async () => {
@@ -205,6 +216,25 @@ export default function GitInsightsPage() {
       <Navbar />
       <div className="container mx-auto pt-10 pb-8 px-4">
         <div className="flex flex-col items-center justify-center">
+          {/* Banner: Extended data is updating */}
+          {!extendedData.data &&
+            validityData?.extendedData?.updateStatus === "updating" && (
+              <div className="w-full max-w-4xl mb-4 alert alert-warning shadow-sm">
+                <span>
+                  {t("analysis.extendedDataUpdating", "Extended data is updating. Please try again in 1–2 minutes.")}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={async () => {
+                    await Promise.all([extendedData.refresh(), mutateValidity()]);
+                  }}
+                  disabled={extendedData.isLoading}
+                >
+                  {extendedData.isLoading ? t("analysis.retrying", "Retrying...") : t("settings.data.refresh", "Refresh")}
+                </button>
+              </div>
+            )}
           {/* AI Analysis Section (Four-stage Pipeline) */}
           <div className="w-full max-w-4xl">
             <AnalysisSection

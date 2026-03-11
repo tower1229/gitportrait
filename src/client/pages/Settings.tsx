@@ -615,6 +615,77 @@ export function Settings() {
                   </div>
                 </div>
 
+                {/* Data integrity status - always visible when loaded */}
+                {validityData && (
+                  <>
+                    <div className="divider my-2"></div>
+                    <div className="p-4 bg-base-100 rounded-lg border border-base-content/10 space-y-3">
+                      <p className="text-sm font-medium text-base-content/70">
+                        {t("settings.data.integrityStatus")}
+                      </p>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          {validityData.basicData.valid ? (
+                            <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 text-warning shrink-0" />
+                          )}
+                          <span className="text-sm">
+                            {t("settings.data.basicData")}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-xs ${
+                            validityData.basicData.updateStatus === "updating"
+                              ? "text-warning"
+                              : validityData.basicData.valid
+                                ? "text-success"
+                                : "text-warning"
+                          }`}
+                        >
+                          {validityData.basicData.updateStatus === "updating"
+                            ? t("settings.data.statusUpdating")
+                            : validityData.basicData.valid
+                              ? t("settings.data.statusValid")
+                              : t("settings.data.statusInvalid")}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          {validityData.extendedData.valid ? (
+                            <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 text-warning shrink-0" />
+                          )}
+                          <span className="text-sm">
+                            {t("settings.data.extendedData")}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-xs ${
+                            validityData.extendedData.updateStatus === "updating"
+                              ? "text-warning"
+                              : validityData.extendedData.valid
+                                ? "text-success"
+                                : "text-warning"
+                          }`}
+                        >
+                          {validityData.extendedData.updateStatus === "updating"
+                            ? t("settings.data.statusUpdating")
+                            : validityData.extendedData.valid
+                              ? t("settings.data.statusValid")
+                              : t("settings.data.statusInvalid")}
+                        </span>
+                      </div>
+                      {validityData.extendedData.updateStatus === "updating" && (
+                        <p className="text-xs text-warning mt-1">
+                          {t("settings.data.extendedDataRequiredHint")}
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
+
                 {/* Last Updated */}
                 <div className="divider my-2"></div>
 
@@ -691,19 +762,6 @@ export function Settings() {
                             <p className="text-sm text-base-content/70">
                               {t("settings.data.timeStats.description")}
                             </p>
-                            {showFetchedAt && (
-                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mt-2">
-                                <p className="text-sm text-base-content/70">
-                                  {t("settings.data.timeStats.fetchedAt")}
-                                </p>
-                                <p
-                                  className="text-sm font-medium text-base-content/70"
-                                  aria-label={t("settings.data.timeStats.fetchedAt")}
-                                >
-                                  {formatLastUpdated(timeStatsFetchedAt ?? null)}
-                                </p>
-                              </div>
-                            )}
                           </div>
                           {canShowButton && (
                             <button
@@ -718,6 +776,23 @@ export function Settings() {
                             </button>
                           )}
                         </div>
+                        {/* 获取日期：与数据管理「最后更新」同款展示 */}
+                        {showFetchedAt && (
+                          <>
+                            <div className="divider my-2"></div>
+                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                              <p className="text-sm text-base-content/70">
+                                {t("settings.data.timeStats.fetchedAt")}
+                              </p>
+                              <p
+                                className="text-sm font-medium text-base-content/70"
+                                aria-label={t("settings.data.timeStats.fetchedAt")}
+                              >
+                                {formatLastUpdated(timeStatsFetchedAt ?? null)}
+                              </p>
+                            </div>
+                          </>
+                        )}
                       </div>
                     </>
                   );
