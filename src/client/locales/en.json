@@ -214,6 +214,7 @@
       "timeStats": {
         "title": "Time Statistics Data (Optional)",
         "description": "Fetching this data can improve the accuracy of AI analysis, especially for active time, weekend development, and other analysis items.",
+        "fetchedAt": "Fetched at",
         "statusObtained": "Obtained",
         "statusNotObtained": "Not Obtained",
         "statusFetching": "Fetching...",

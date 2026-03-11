@@ -1,0 +1,1 @@
+ALTER TABLE `github_extended_datas` ADD `time_stats_fetched_at` integer;

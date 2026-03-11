@@ -653,6 +653,9 @@ export function Settings() {
                 {(() => {
                   const canShowButton = coreDataValid || validityData?.extendedData.coreDataValid;
                   const isTimeStatsValid = validityData?.extendedData.timeStatsValid;
+                  const timeStatsFetchedAt = validityData?.extendedData.timeStatsFetchedAt;
+                  const showFetchedAt =
+                    isTimeStatsValid && timeStatsFetchedAt != null && timeStatsFetchedAt !== 0;
 
                   // Button state logic
                   const buttonClass = isFetchingTimeStats
@@ -683,6 +686,19 @@ export function Settings() {
                             <p className="text-sm text-base-content/70">
                               {t("settings.data.timeStats.description")}
                             </p>
+                            {showFetchedAt && (
+                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mt-2">
+                                <p className="text-sm text-base-content/70">
+                                  {t("settings.data.timeStats.fetchedAt")}
+                                </p>
+                                <p
+                                  className="text-sm font-medium text-base-content/70"
+                                  aria-label={t("settings.data.timeStats.fetchedAt")}
+                                >
+                                  {formatLastUpdated(timeStatsFetchedAt ?? null)}
+                                </p>
+                              </div>
+                            )}
                           </div>
                           {canShowButton && (
                             <button

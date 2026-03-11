@@ -216,6 +216,7 @@
       "timeStats": {
         "title": "时间统计数据（可选）",
         "description": "获取后可提升 AI 分析的准确性，特别是活跃时间、周末开发等分析项",
+        "fetchedAt": "获取日期",
         "statusObtained": "已获取",
         "statusNotObtained": "未获取",
         "statusFetching": "获取中...",

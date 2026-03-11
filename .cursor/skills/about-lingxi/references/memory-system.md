@@ -4,7 +4,7 @@
 
 记忆系统是灵犀实现“心有灵犀”的核心能力。它以 **更好的检索与注入** 为最终目的：把对话中的判断与取舍沉淀为可检索资产，并在每一轮对话前做最小注入，提升一致性与长期复用能力。
 
-**记忆系统分为三部分**：**记忆沉淀**（用户通过 /remember 触发 + 心跳自动会话提炼）、**记忆写入**（由 lingxi-memory 子代理执行）、**记忆提取**（由 memory-retrieve 每轮执行）。记忆沉淀包含**主动记忆捕获**（/remember）与**心跳触发的会话提炼**（新会话时若距上次提炼超过 30 分钟，基于 transcript 增量自动入队最多 3 个候选会话，由 lingxi-session-distill 后台子代理提炼，source=heartbeat）；**工作流内置品味嗅探**（task/plan/build/review 等 **skill** 环节在情境驱动时经 ask-questions 收集用户选择，产出 payload 的 source=choice）同样是重要沉淀来源；/init 在初始化流程中可将确认草稿可选写入，为初始化额外产物，非惯常记忆捕获方式。
+**记忆系统分为三部分**：**记忆沉淀**（用户通过 /remember 触发 + 心跳自动会话提炼）、**记忆写入**（由 lingxi-memory-write 子代理执行）、**记忆提取**（由 memory-retrieve 按 pre/post 双时机执行）。记忆沉淀包含**主动记忆捕获**（/remember）与**心跳触发的会话提炼**（新会话时若距上次提炼超过 30 分钟，基于 transcript 增量自动入队最多 3 个候选会话，由 lingxi-session-distill 后台子代理提炼，source=heartbeat）；**工作流内置品味嗅探**（task/plan/build/review 等 **skill** 环节在情境驱动时经 ask-questions 收集用户选择，产出 payload 的 source=choice）同样是重要沉淀来源；/init 在初始化流程中可将确认草稿可选写入，为初始化额外产物，非惯常记忆捕获方式。
 
 本版本采用 **扁平化记忆库**：
 
@@ -14,7 +14,7 @@
 
 ## 每轮参与
 
-检索与注入在**每次用户输入**时由 sessionStart 约定触发（每轮先执行 memory-retrieve），因此每一轮都有机会根据最新上下文做匹配；写入则通过用户触发的 /remember 或**心跳自动会话提炼**在需要时触发；/init 在初始化时可将确认草稿可选写入，属初始化额外产物。新输入与后续轮次自然带来纠错与更新机会。
+检索与注入在**每次用户输入**时由 sessionStart 约定触发，采用“步骤 C 的 pre 检索 + 步骤 D 的 post 检索（条件触发）”双时机机制：每轮先执行 pre 检索；若本轮发生文件写入，再执行 post 检索并根据 `TriggerTiming` 立即履约。因此每一轮都有机会根据最新上下文与实际变更做匹配；写入则通过用户触发的 /remember 或**心跳自动会话提炼**在需要时触发；/init 在初始化时可将确认草稿可选写入，属初始化额外产物。新输入与后续轮次自然带来纠错与更新机会。
 
 **「何时写入、何时纠错」由「每轮触发检索 + 按需写入」的机制覆盖，无需额外“记忆可错/纠错”规则。**
 
@@ -22,31 +22,31 @@
 
 ### 1) 触发方式
 
-由用户通过 **/remember** 主动触发记忆捕获；**会话提炼**由**心跳**自动触发（新会话时若距上次提炼超过 30 分钟，按 transcript 增量入队最多 3 个候选会话，由 lingxi-session-distill 后台子代理提炼）；**工作流内置品味嗅探**（task/plan/build/review 等 **skill** 环节在情境驱动时按各环节 `references/taste-sniff-rules.md` 经 ask-questions 收集用户选择，经 taste-recognition 产出 payload、source=choice）也会产生沉淀并写入。主 Agent 在用户执行 /remember 或环节选择题反馈时，先经 taste-recognition 产出 payload，再调用 lingxi-memory 完成写入。**/init** 在初始化项目时可将确认草稿可选写入，为初始化流程的额外产物，非惯常记忆捕获入口。
+由用户通过 **/remember** 主动触发记忆捕获；**会话提炼**由**心跳**自动触发（新会话时若距上次提炼超过 30 分钟，按 transcript 增量入队最多 3 个候选会话，由 lingxi-session-distill 后台子代理提炼）；**工作流内置品味嗅探**（task/plan/build/review 等 **skill** 环节在情境驱动时按各环节 `references/taste-sniff-rules.md` 经 ask-questions 收集用户选择，经 taste-recognition 产出 payload、source=choice）也会产生沉淀并写入。主 Agent 在用户执行 /remember 或环节选择题反馈时，先经 taste-recognition 产出 payload，再调用 lingxi-memory-write 完成写入。**/init** 在初始化项目时可将确认草稿可选写入，为初始化流程的额外产物，非惯常记忆捕获入口。
 
-### 2) 记忆写入（Subagent lingxi-memory）
+### 2) 记忆写入（Subagent lingxi-memory-write）
 
-**数据流（实现逻辑）**：taste-recognition 产出扩展品味 payload（已含升维结果：layer、可选 l0OneLiner/l1OneLiner、patternHint）；仅「判定为写」的条目进入 payloads 数组。主 Agent **仅当 payloads 非空时**调用 lingxi-memory 并传入 payloads 数组；lingxi-memory 校验 payloads 后调用 **memory-write** skill 执行：按 payload 映射生成 note → 治理（TopK）→ 门控 → 写 note 与 INDEX。
+**数据流（实现逻辑）**：taste-recognition 产出扩展品味 payload（已含升维结果：layer、可选 l0OneLiner/l1OneLiner、patternHint）；仅「判定为写」的条目进入 payloads 数组。主 Agent **仅当 payloads 非空时**调用 lingxi-memory-write 并传入 payloads 数组；lingxi-memory-write 校验 payloads 后调用 **memory-write** skill 执行：按 payload 映射生成 note → 治理（TopK）→ 门控 → 写 note 与 INDEX。
 
-**输入约定**：lingxi-memory 仅接受 **payloads 数组**（每项为扩展结构：必填 7 字段 + layer；可选 l0OneLiner、l1OneLiner、patternHint、patternConfidence）；可选 conversation_id、generation_id。详见 `.cursor/agents/lingxi-memory.md`。
+**输入约定**：lingxi-memory-write 仅接受 **payloads 数组**（每项为扩展结构：必填 7 字段 + layer；可选 l0OneLiner、l1OneLiner、patternHint、patternConfidence）；可选 conversation_id、generation_id。详见 `.cursor/agents/lingxi-memory-write.md`。
 
-**写入流程**：payload → lingxi-memory 校验 → **memory-write skill** 按 payload 映射生成 note 字段（规则见 `.cursor/skills/memory-write/references/write-protocol.md`）→ 治理（语义近邻 TopK，merge/replace/veto/new）→ 门控 → 写 `memory/project/` 或 `memory/share/` 与 INDEX。
+**写入流程**：payload → lingxi-memory-write 校验 → **memory-write skill** 按 payload 映射生成 note 字段（含 `TriggerTiming`，规则见 `.cursor/skills/memory-write/references/write-protocol.md`）→ 治理（语义近邻 TopK，dedupe/merge/replace/veto/new）→ 门控 → 写 `memory/project/` 或 `memory/share/` 与 INDEX。
 
 **准入规则归属**：可写判定统一由 taste-recognition 在既有流程内执行：识别阶段前置 Exclusions（敏感信息、一次性指令、瞬时细节），升维阶段综合 Inclusion 语义（actionable、stable、repeated-or-broad-rule、non-sensitive）；仅产出通过判定的 payload。
 
-**升维归属**：升维（写/不写、L0/L1、设计模式靠拢）在 taste-recognition 内完成，见 `.cursor/skills/taste-recognition/references/elevation-rules.md` 与 `references/pattern-catalog.md`；lingxi-memory 仅按 payload 映射写入，不执行评分卡。
+**升维归属**：升维（写/不写、L0/L1、设计模式靠拢）在 taste-recognition 内完成，见 `.cursor/skills/taste-recognition/references/elevation-rules.md` 与 `references/pattern-catalog.md`；lingxi-memory-write 仅按 payload 映射写入，不执行评分卡。
 
-- **写入方式**：lingxi-memory 调用 **memory-write** skill（`.cursor/skills/memory-write/SKILL.md`），skill 使用 Cursor 提供的**文件读写能力**直接操作 `memory/project/*.md`、`memory/share/*.md` 与 `memory/INDEX.md`，不通过脚本。
-- **门控**：merge/replace 时**必须** ask-questions 确认（按 `question_id + option id` 协议）；new 路径按 `payload.confidence` 分流：high 可静默写入，medium/low 须 ask-questions。删除与替换须用户确认。
-- **治理策略**：语义近邻 TopK（merge/replace/veto/new）；合并/替换时更新 Supersedes，与 INDEX 同步。
-- **生命周期**：Status 为 active / local / archive（约定见 lingxi-memory 映射规则）。
+- **写入方式**：lingxi-memory-write 调用 **memory-write** skill（`.cursor/skills/memory-write/SKILL.md`），skill 使用 Cursor 提供的**文件读写能力**直接操作 `memory/project/*.md`、`memory/share/*.md` 与 `memory/INDEX.md`，不通过脚本。
+- **门控**：dedupe 可低风险自动执行；merge/replace 时**必须** ask-questions 确认（按 `question_id + option id` 协议）；new 路径按 `payload.confidence` 分流：high 可静默写入，medium/low 须 ask-questions。删除与替换须用户确认。
+- **治理策略**：语义近邻 TopK（dedupe/merge/replace/veto/new）；合并/替换时更新 Supersedes，与 INDEX 同步。`merge` 对外单语义，内部可用 `merge_kind`（subject_expansion/scope_expansion）做审计与自我迭代分析。
+- **生命周期**：Status 为 active / local / archive（约定见 lingxi-memory-write 映射规则）。
 
 ## 记忆提取（Retrieve + Inject）
 
-**触发方式**：通过 sessionStart hook 在会话开始时注入约定，要求每轮在回答前执行一次检索与最小注入。**仅注入记忆提取约定**，不注入记忆沉淀约定；**主动记忆捕获**由用户通过 /remember 触发；**会话提炼**由心跳自动触发；/init 在初始化时可选写入，为初始化额外产物。
+**触发方式**：通过 sessionStart hook 在会话开始时注入约定，要求每轮在步骤 C 执行一次 pre 检索；若步骤 C 发生文件写入，再在步骤 D 执行一次 post 检索与履约。**仅注入记忆提取约定**，不注入记忆沉淀约定；**主动记忆捕获**由用户通过 /remember 触发；**会话提炼**由心跳自动触发；/init 在初始化时可选写入，为初始化额外产物。
 注入约定要求：命中后主 Agent 必须完成一轮 `adopt/reject/ask` 决策，不允许命中后无决策直接继续。
 
-- Hook：`.cursor/hooks/session-init.mjs`（sessionStart，注入「每轮先执行 /memory-retrieve <当前用户消息>」的约定及 conversation_id 传入约定）
+- Hook：`.cursor/hooks/session-init.mjs`（sessionStart，注入执行顺序约定：步骤 C pre 检索 + 条件触发的步骤 D post 检索，并注入 conversation_id 传入约定）
 - 执行 Skill：`memory-retrieve`
 
 **检索机制**：memory-retrieve 执行流程为**理解判断 → 提炼（语义摘要 + 关键词）→ 检索必要性判断 → 双路径检索**。当用户输入**无法独立理解、需结合上文理解**时，先结合最近对话推断完整含义再提炼；提炼后若无实质可检索（语义仅社交/元表达且关键词为空），则跳过检索以节省成本。双路径检索采用**语义 + 关键词**混合（语义路径对 memory/project/、memory/share/ 做概念匹配，关键词路径对 project/、share/ 及 INDEX 的 Title、When to load 做文本匹配），**并集加权合并**（0.7×语义 + 0.3×关键词）、**召回优先**（取并集不做交集），每路取若干候选后合并排序取 top 0–2。**嗅探场景**：拟做品味嗅探提问前，可传入 Agent 构建的决策点描述；若检索到相关记忆且能覆盖当前选择，则不再问、直接按该记忆行为。**双路径可验证性**：仅关键词路径（Grep）可通过同轮 pre_tool_use 做执行证据验证；语义路径在当前 Cursor 实现下不以独立工具形式经过 preToolUse，仅以 performed 的 semantic_called 自报为准，不做工具链校验。
@@ -68,12 +68,14 @@
 
 ## 审计事件集（默认最小集）
 
-- 默认保留核心事件：`memory_note_*`、`memory_index_updated`、`memory.retrieve.*`、`heartbeat.*`、`memory.merge.*`、`memory.improvement.*`。
+- 默认保留核心事件：`memory_note_*`、`memory_index_updated`、`memory.retrieve.*`、`heartbeat.*`、`memory.merge.*`、`memory.dedupe.*`、`memory.improvement.*`。
 - 高频 Hook 轨迹事件默认不写入；设置 `LINGXI_AUDIT_DEBUG=1` 时开启详细审计。
 - 诊断与执行闭环事件：
-  - `memory.merge.diagnosed` / `memory.merge.invalid`
+  - `memory.merge.diagnosed` / `memory.merge.invalid` / `memory.dedupe.applied` / `memory.dedupe.suggested` / `memory.new.created_but_related_exists`
   - `memory.improvement.proposed|approved|rejected|applied|failed`
-- 24h 诊断触发后，由 `lingxi-self-iterate` 后台子代理执行“诊断 + 自动改进（仅 low risk）”，主会话不等待、不插入确认交互。
+- 审计事件机器契约（JSON Schema）：`.cursor/hooks/schemas/memory-audit-events.schema.json`
+- `append-memory-audit` 先按该 schema 做事件枚举/必填字段校验，再执行事件级业务约束校验（如 merge 诊断一致性）。
+- 24h 诊断触发后，由 `lingxi-self-iterate` 后台子代理执行“诊断 + 自动改进（仅 low risk）”，主会话不等待、不插入确认交互。**同一 conversation_id 会话内仅触发一次**（会话级幂等门控）；诊断提案应包含回放评测指标（如 duplicate_creation_rate、merge_conversion_rate、fragmentation_index、post_injection_correction_rate）并包含 INDEX 漂移信号（index_rows vs note_files）以驱动后续优化。
 - 当前推荐实现为“**lingxi-self-iterate 单子代理**”架构：提案生成与自动应用统一在后台执行，主会话只消费简报。
 
 ## 统一索引（INDEX.md）
@@ -140,7 +142,7 @@ CreatedAt、UpdatedAt 为 ISO 8601 时间；Source 为来源（remember/extract/
 
 ## 参考
 
-- **记忆沉淀与写入（实现逻辑）**：taste-recognition（`.cursor/skills/taste-recognition/SKILL.md`）完成识别、模式靠拢与升维判定；仅当 payloads 非空时主 Agent 调用 Subagent `lingxi-memory`（`.cursor/agents/lingxi-memory.md`）传入 payloads 数组；lingxi-memory 调用 **memory-write** skill 执行写入。**主动记忆捕获**由用户通过 /remember 触发；**会话提炼**由心跳自动触发（lingxi-session-distill 后台子代理，source=heartbeat）；**工作流品味嗅探**由 task/plan/build/review 等 **skill** 环节在情境驱动时经 ask-questions 收集用户选择，经 taste-recognition 产出 payload（source=choice）后以 payloads 数组调用 lingxi-memory；/init 在初始化时可将确认草稿可选写入。详见 taste-recognition 的 `references/execution-and-triggers.md`、`references/elevation-rules.md`、`references/pattern-catalog.md` 与各环节 `references/taste-sniff-rules.md`。**内容类型定义及与 Kind 对应**见 taste-recognition 的 `references/content-types.md`。
-- **记忆治理与写入**：完整步骤、治理逻辑（merge/replace/veto/new）、门控格式与映射规则见 `.cursor/skills/memory-write/references/write-protocol.md` 与 `.cursor/agents/lingxi-memory.md`。
+- **记忆沉淀与写入（实现逻辑）**：taste-recognition（`.cursor/skills/taste-recognition/SKILL.md`）完成识别、模式靠拢与升维判定；仅当 payloads 非空时主 Agent 调用 Subagent `lingxi-memory-write`（`.cursor/agents/lingxi-memory-write.md`）传入 payloads 数组；lingxi-memory-write 调用 **memory-write** skill 执行写入。**主动记忆捕获**由用户通过 /remember 触发；**会话提炼**由心跳自动触发（lingxi-session-distill 后台子代理，source=heartbeat）；**工作流品味嗅探**由 task/plan/build/review 等 **skill** 环节在情境驱动时经 ask-questions 收集用户选择，经 taste-recognition 产出 payload（source=choice）后以 payloads 数组调用 lingxi-memory-write；/init 在初始化时可将确认草稿可选写入。详见 taste-recognition 的 `references/execution-and-triggers.md`、`references/elevation-rules.md`、`references/pattern-catalog.md` 与各环节 `references/taste-sniff-rules.md`。**内容类型定义及与 Kind 对应**见 taste-recognition 的 `references/content-types.md`。
+- **记忆治理与写入**：完整步骤、治理逻辑（dedupe/merge/replace/veto/new）、门控格式与映射规则见 `.cursor/skills/memory-write/references/write-protocol.md` 与 `.cursor/agents/lingxi-memory-write.md`；`governance_context` 字段契约见 `.cursor/skills/memory-write/references/governance-context-schema.md`，机器校验 SSoT 见 `.cursor/skills/memory-write/references/governance-context.schema.json`。
 - **记忆提取**：`memory-retrieve`（`.cursor/skills/memory-retrieve/SKILL.md`）
 - **注入约定**：sessionStart hook（`.cursor/hooks/session-init.mjs`）——仅注入记忆检索约定及 conversation_id 传入约定

@@ -396,6 +396,9 @@ export const githubExtendedDatas = sqliteTable("github_extended_datas", {
   // Time Stats 增量同步状态（JSON格式存储）
   timeStatsSyncState: text("time_stats_sync_state"), // Time Stats 增量同步状态
 
+  /** 时间统计数据最后一次获取时间（毫秒时间戳，仅写入 timeStatsData 时更新） */
+  timeStatsFetchedAt: integer("time_stats_fetched_at"),
+
   // 时间戳
   createdAt: integer("created_at")
     .notNull()

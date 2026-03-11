@@ -18,10 +18,10 @@
 
 | 命令        | 职责                                                                                            | 委托/说明                                                                                       |
 | ----------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `/remember` | 写入记忆（随时可用，无需依赖任务编号）                                                          | **lingxi-memory**（Subagent）                                                                    |
-| 会话提炼（心跳） | 新会话时若距上次提炼 >30 分钟，按 transcript 增量自动入队最多 3 个未提炼候选会话，由 **lingxi-session-distill**（Background 子代理）异步提炼并写入记忆 | taste-recognition + **lingxi-memory**（Subagent，payloads 的 source=heartbeat）                   |
+| `/remember` | 写入记忆（随时可用，无需依赖任务编号）                                                          | **lingxi-memory-write**（Subagent）                                                                    |
+| 会话提炼（心跳） | 新会话时若距上次提炼 >30 分钟，按 transcript 增量自动入队最多 3 个未提炼候选会话，由 **lingxi-session-distill**（Background 子代理）异步提炼并写入记忆 | taste-recognition + **lingxi-memory-write**（Subagent，payloads 的 source=heartbeat）                   |
 | 自我迭代（心跳） | 新会话时若距上次 24h 诊断 >24 小时，由 sessionStart 注入约定，主 Agent 在步骤 A 发起 **lingxi-self-iterate**（Background 子代理）执行诊断与仅 low risk 的自动改进，主会话不等待 | **lingxi-self-iterate**（Subagent，后台）                                                        |
-| `/init`     | 初始化项目上下文（首次使用：引导式理解现有项目并生成可选记忆候选）                               | `workspace-bootstrap`（Step 0 预检）；init command（Step 1–7）；写入时委派 **lingxi-memory**（Subagent） |
+| `/init`     | 初始化项目上下文（首次使用：引导式理解现有项目并生成可选记忆候选）                               | `workspace-bootstrap`（Step 0 预检）；init command（Step 1–7）；写入时委派 **lingxi-memory-write**（Subagent） |
 
 **特性**：
 
@@ -43,14 +43,14 @@ Skills 承载详细的工作流指导，按职责分为：
 
 #### 记忆系统（实现"心有灵犀"的核心能力）
 
-记忆系统分为四部分：**记忆沉淀**（用户通过 Command 触发）、**记忆写入**、**记忆提取**。沉淀经 taste-recognition 产出 payload 后交由 lingxi-memory 写入。
+记忆系统分为四部分：**记忆沉淀**（用户通过 Command 触发）、**记忆写入**、**记忆提取**。沉淀经 taste-recognition 产出 payload 后交由 lingxi-memory-write 写入。
 
 - **记忆沉淀**（用户触发 + 记忆写入）
   - **触发**：用户通过 `/remember` 主动发起记忆捕获；**会话提炼**由**心跳**自动触发（新会话时若距上次提炼超过 30 分钟，按 transcript 增量入队最多 3 个候选会话，由 lingxi-session-distill 后台子代理提炼，source=heartbeat）；**工作流内置品味嗅探**（task/plan/build/review 等 **skill** 环节在情境驱动时经 ask-questions 收集用户选择，payload source=choice）同样产生沉淀；`/init` 在初始化流程中可将确认草稿可选写入，为初始化额外产物，非惯常捕获入口。
   - **准入口径**：由 taste-recognition 在识别与升维流程内统一执行（Exclusions 前置拦截，Inclusion 语义综合判定）。
-  - **手动记忆**：用户主动发起，经 taste-recognition 转为 payload 后以 **payloads 数组**交由 lingxi-memory。
-  - **记忆写入**：由 **Subagent lingxi-memory**（`.cursor/agents/lingxi-memory.md`）在独立上下文中执行；**仅接受** taste-recognition skill 产出的扩展品味 **payloads 数组**（必填 7 字段 + layer；可选 l0OneLiner、l1OneLiner、patternHint、patternConfidence），不产候选；完成校验后调用 **memory-write** skill（`.cursor/skills/memory-write/SKILL.md`）执行映射 → 治理 → 门控 → **直接文件写入**（memory/project/、memory/share/ + INDEX），主对话收简报。升维（价值判定与模式靠拢）在 taste-recognition 完成，判定不写时不产出 payload、不调用 lingxi-memory。
-- **记忆提取**：由 `memory-retrieve`（Skill）承担，每轮回答前对 `memory/project/`、`memory/share/` 做**语义+关键词双路径**混合检索、并集加权合并，取 top 0–2 最小注入（由 sessionStart hook 注入的约定触发）；命中后主 Agent 需完成 `adopt/reject/ask` 决策，并遵循“仅对 adopt 一行极简提示、reject 不展示”的低打扰输出约束，且在采用时自然引用记忆来源。
+  - **手动记忆**：用户主动发起，经 taste-recognition 转为 payload 后以 **payloads 数组**交由 lingxi-memory-write。
+  - **记忆写入**：由 **Subagent lingxi-memory-write**（`.cursor/agents/lingxi-memory-write.md`）在独立上下文中执行；**仅接受** taste-recognition skill 产出的扩展品味 **payloads 数组**（必填 7 字段 + layer；可选 l0OneLiner、l1OneLiner、patternHint、patternConfidence），不产候选；完成校验后调用 **memory-write** skill（`.cursor/skills/memory-write/SKILL.md`）执行映射 → 治理 → 门控 → **直接文件写入**（memory/project/、memory/share/ + INDEX），主对话收简报。升维（价值判定与模式靠拢）在 taste-recognition 完成，判定不写时不产出 payload、不调用 lingxi-memory-write。
+- **记忆提取**：由 `memory-retrieve`（Skill）承担，采用**双时机检索**：步骤 C 在回答/实施前执行 `pre` 检索（对 `memory/project/`、`memory/share/` 做语义+关键词双路径混合检索，并集加权合并，取 top 0–2 最小注入）；若步骤 C 发生文件写入，则步骤 D 以“本轮实际变更摘要”执行 `post` 检索，并对 `TriggerTiming=post|both` 的记忆立即履约。命中后主 Agent 需完成 `adopt/reject/ask` 决策，并遵循“仅对 adopt 一行极简提示、reject 不展示”的低打扰输出约束，且在采用时自然引用记忆来源。
 
 #### 工具类 Skills（提供辅助能力）
 
@@ -71,20 +71,20 @@ Skills 承载详细的工作流指导，按职责分为：
 灵犀的核心能力是捕获与治理记忆，并在每一轮对话前进行最小注入。**沉淀内容类型**（偏好、决策经验、领域知识、产品/业务知识、行业/组织经验、启发式、模式、反例与约束、排障与根因等）见 memory-system 与 taste-recognition 的 `references/content-types.md`。记忆系统分为四部分：**记忆沉淀**（用户触发）、**记忆写入**、**记忆提取**。
 
 1. **记忆沉淀**（用户触发 + 记忆写入）
-   - **数据流**：taste-recognition（识别 → 模式靠拢 → 升维判定）→ 仅对判定为写的条目标产扩展 payload；**主 Agent 仅当 payloads 非空时**调用 lingxi-memory；lingxi-memory 校验后调用 **memory-write** skill 执行：按 payload 映射生成 note → 治理（TopK）→ 门控 → 直接读写 `memory/project/`、`memory/share/` 与 `memory/INDEX.md`，主对话收简报。判定不写时不产出 payload、不调用 lingxi-memory。
+   - **数据流**：taste-recognition（识别 → 模式靠拢 → 升维判定）→ 仅对判定为写的条目标产扩展 payload；**主 Agent 仅当 payloads 非空时**调用 lingxi-memory-write；lingxi-memory-write 校验后调用 **memory-write** skill 执行：按 payload 映射生成 note → 治理（TopK）→ 门控 → 直接读写 `memory/project/`、`memory/share/` 与 `memory/INDEX.md`，主对话收简报。判定不写时不产出 payload、不调用 lingxi-memory-write。
    - **触发**：用户通过 `/remember` 主动发起记忆捕获；**会话提炼**由**心跳**自动触发（新会话时若距上次提炼超过 30 分钟，按 transcript 增量入队最多 3 个候选会话，由 lingxi-session-distill 后台子代理提炼）；**工作流内置品味嗅探**（task/plan/build/review 等 **skill** 环节在情境驱动时经 ask-questions 收集用户选择，payload source=choice）同样产生沉淀；`/init` 在初始化时可将确认草稿可选写入，为初始化额外产物。sessionStart hook 仅注入记忆提取约定及 conversation_id 传入约定。
    - **门控**：半静默仅限 new 且 confidence=high；merge/replace/删除须用户确认。
-2. **记忆提取**：每轮在回答前执行 `memory-retrieve`（由 sessionStart 约定触发），对 `memory/project/`、`memory/share/` 做语义+关键词双路径检索与最小注入。
+2. **记忆提取**：采用“步骤 C 的 pre 检索 + 步骤 D 的 post 检索（条件触发）”。步骤 D 仅在本轮发生文件写入时触发，并结合 `TriggerTiming` 执行执行后义务（如补测试、版本递增）。
 3. **记忆共享机制**（跨项目复用）：
    - **共享目录**：`.cursor/.lingxi/memory/share/`（推荐作为 git submodule）
    - **识别**：Audience 为 project（项目级）或 team（团队级）；**团队级=写入 memory/share/**，**项目级=写入 memory/project/**；Portability 为 project-only / cross-project。
-   - **写入**：lingxi-memory 调用的 memory-write skill 根据 **payload.apply** 决定路径：`apply === "team"` 时写入 `memory/share/`，否则写入 `memory/project/`；门控可提示「项目级 / 团队级」选择。
+   - **写入**：lingxi-memory-write 调用的 memory-write skill 根据 **payload.apply** 决定路径：`apply === "team"` 时写入 `memory/share/`，否则写入 `memory/project/`；门控可提示「项目级 / 团队级」选择。
    - **读取**：`memory-retrieve` 检索 `memory/project/` 与 `memory/share/` 目录，语义+关键词混合检索会自动包含共享记忆；仍无匹配则静默
    - **索引同步**：使用 **memory-govern** Skill（在 Cursor 中输入 `/memory-govern`）做索引同步与治理；由该 Skill 调用脚本删除孤儿行并将未索引 note 交模型补全 INDEX，支持 project 覆盖 share 的冲突优先级规则
 
 ### Hooks（sessionStart 记忆注入 + 心跳检查 + 可选审计/门控）
 
-- **sessionStart**（`session-init.mjs`）：在会话开始时注入「每轮先执行 /memory-retrieve <当前用户消息>」的约定及 conversation_id 传入约定；并执行**心跳检查**（读 `heartbeat-control.json` 与 transcript 增量索引）。若距上次会话提炼超过 30 分钟且锁可用，则入队待提炼会话并注入「会话提炼心跳」约定，主 Agent 在步骤 A 调用 **lingxi-session-distill** 后台子代理；若距上次 24h 诊断超过 24 小时，则注入「自我迭代心跳」约定，主 Agent 在步骤 A 调用 **lingxi-self-iterate** 后台子代理。两种心跳均在后台执行，主会话无需等待。
+- **sessionStart**（`session-init.mjs`）：在会话开始时注入执行顺序约定（步骤 A/B/C，及“发生文件写入时触发步骤 D post 检索”）与 conversation_id 传入约定；并执行**心跳检查**（读 `heartbeat-control.json` 与 transcript 增量索引）。若距上次会话提炼超过 30 分钟且锁可用，则入队待提炼会话并注入「会话提炼心跳」约定，主 Agent 在步骤 A 调用 **lingxi-session-distill** 后台子代理；若距上次 24h 诊断超过 24 小时，则注入「自我迭代心跳」约定，主 Agent 在步骤 A 调用 **lingxi-self-iterate** 后台子代理。两种心跳均在后台执行，主会话无需等待。
 - **不使用 stop hook 的 followup_message 触发沉淀**：该方式会在模型每次响应后显式追加一条 prompt，严重干扰对话；灵犀追求尽可能「静默」执行，沉淀由用户通过 Command（/remember）或**心跳自动会话提炼**触发，而非在每次 stop 时追加系统提示
 
 ## 目录结构
@@ -108,7 +108,7 @@ Skills 承载详细的工作流指导，按职责分为：
 │   ├── memory-retrieve/
 │   └── ...
 ├── agents/                # Subagents（独立上下文）
-│   ├── lingxi-memory.md   # 记忆写入
+│   ├── lingxi-memory-write.md   # 记忆写入
 │   ├── lingxi-session-distill.md  # 会话提炼（后台，30min 心跳触发）
 │   └── lingxi-self-iterate.md     # 自我迭代（后台，24h 心跳触发）
 ├── hooks/                 # sessionStart 记忆注入约定 + 心跳检查 + 可选审计/门控
