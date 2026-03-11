@@ -639,9 +639,14 @@ export function Settings() {
                   </p>
                 </div>
 
-                {/* Update Status */}
-                {settings?.updateStatus && settings.updateStatus !== "completed" && (
-                  <div className="flex items-center gap-2">
+                {/* Update Status - 仅在实际更新中时显示，failed 不显示「数据更新中」 */}
+                {settings?.updateStatus &&
+                  (settings.updateStatus === "updating" ||
+                    settings.updateStatus === "pending") && (
+                  <div
+                    className="flex items-center gap-2"
+                    data-settings-update-status={settings.updateStatus}
+                  >
                     <span className="loading loading-spinner loading-xs"></span>
                     <span className="text-sm text-base-content/70">
                       {t("settings.data.updating")}
