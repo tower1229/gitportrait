@@ -199,7 +199,7 @@ export function DynamicCoverManager() {
 
             {/* Expiry (when active and shareLink has expiresAt) */}
             {isActive && status?.shareLink?.expiresAt && (
-              <p className="text-sm text-base-content/70">
+              <p className="text-xs text-base-content/70 text-center">
                 {t("dynamicCover.manage.expiresAtLabel")}:{" "}
                 {new Date(status.shareLink.expiresAt).toLocaleString()}
               </p>
