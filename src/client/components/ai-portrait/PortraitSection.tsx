@@ -49,13 +49,17 @@ export function PortraitSection({
   const { t } = useTranslation();
 
   return (
-    <div className="card bg-base-100 shadow-sm">
-      <h3 className="card-title text-2xl flex items-center justify-center gap-2">
-        <ImageIcon />
-        {t("portrait.title", "AI Portrait Draw")}
-      </h3>
+    <div className="space-y-6 mt-12 border-t border-base-content/10 pt-8">
+      <div className="flex items-center gap-3 pb-2">
+        <div className="bg-primary/10 p-2 rounded-full text-primary">
+          <ImageIcon />
+        </div>
+        <h2 className="text-xl font-semibold tracking-tight">
+          {t("portrait.title", "AI Portrait Draw")}
+        </h2>
+      </div>
 
-      <div className="card-body">
+      <div className="px-1 md:px-2">
         <AIDrawSection
           isBriefReady={isBriefReady}
           isPro={isPro}

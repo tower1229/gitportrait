@@ -212,20 +212,29 @@ export default function GitInsightsPage() {
   const hasAnalysisResult = aiAnalysis.status?.status === "done" && !!aiAnalysis.status?.analysisId;
 
   return (
-    <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
+    <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content font-sans">
       <Navbar />
-      <div className="container mx-auto pt-10 pb-8 px-4">
-        <div className="flex flex-col items-center justify-center">
+      <div className="max-w-3xl mx-auto pt-24 pb-20 px-4 md:px-8">
+        <div className="mb-12 text-center font-serif">
+          <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 text-base-content" style={{ fontFamily: "var(--font-display)" }}>
+            {t("nav.insights", "Git Insights")}
+          </h1>
+          <p className="text-base-content/60 text-lg max-w-xl mx-auto font-sans">
+            {t("analysis.subtitle", "Understand your developer persona and turn it into art.")}
+          </p>
+        </div>
+
+        <div className="flex flex-col space-y-16">
           {/* Banner: Extended data is updating */}
           {!extendedData.data &&
             validityData?.extendedData?.updateStatus === "updating" && (
-              <div className="w-full max-w-4xl mb-4 alert alert-warning shadow-sm">
-                <span>
+              <div className="w-full bg-warning/10 border border-warning/20 text-warning px-4 py-3 rounded-lg flex items-center justify-between shadow-sm">
+                <span className="text-sm font-medium">
                   {t("analysis.extendedDataUpdating", "Extended data is updating. Please try again in 1–2 minutes.")}
                 </span>
                 <button
                   type="button"
-                  className="btn btn-sm btn-ghost"
+                  className="btn btn-sm btn-ghost text-warning hover:bg-warning/20"
                   onClick={async () => {
                     await Promise.all([extendedData.refresh(), mutateValidity()]);
                   }}
@@ -236,7 +245,7 @@ export default function GitInsightsPage() {
               </div>
             )}
           {/* AI Analysis Section (Four-stage Pipeline) */}
-          <div className="w-full max-w-4xl">
+          <div className="w-full">
             <AnalysisSection
               status={aiAnalysis.status?.status ?? "idle"}
               stage={aiAnalysis.status?.stage}
@@ -255,7 +264,10 @@ export default function GitInsightsPage() {
 
           {/* AI Portrait Draw Section (Image Generation) - Only show when analysis result is available */}
           {hasAnalysisResult && (
-            <div className="w-full max-w-4xl mt-8">
+            <div className="w-full relative">
+              {/* Optional connector line to emphasize flow */}
+              <div className="hidden md:block absolute -top-12 left-1/2 -translate-x-1/2 h-8 w-px bg-base-content/10"></div>
+              
               <PortraitSection
                 isBriefReady={isAnalysisReady}
                 portraitQuota={portrait.quota}

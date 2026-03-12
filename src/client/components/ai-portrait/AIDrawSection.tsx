@@ -424,9 +424,9 @@ function DoneState({
       </div>
 
       {/* Action Buttons */}
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="flex flex-wrap justify-center gap-2 items-center mt-2">
         <button
-          className="btn btn-sm btn-outline btn-primary"
+          className="btn btn-ghost"
           onClick={onRegenerate}
           disabled={!canGenerate || isActionLoading}
         >
@@ -453,19 +453,22 @@ function DoneState({
           {canGoToCard ? (
             <Link
               to="/git-card?template=ai-portrait"
-              className="btn btn-sm btn-primary relative overflow-hidden transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-primary/50 active:scale-95 group"
+              className="btn btn-primary ml-2"
             >
-              <Sparkles className="w-4 h-4 animate-sparkle-rotate group-hover:animate-[sparkle-rotate_1s_ease-in-out_infinite]" />
-              <span className="relative z-10">{t("aidraw.goToCard", "去生成卡片")}</span>
-              <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer-slide"></span>
+              <span>{t("aidraw.goToCard", "Create Card")}</span>
+              <svg className="w-4 h-4 ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+              </svg>
             </Link>
           ) : (
             <button
-              className="btn btn-sm btn-primary relative overflow-hidden opacity-60 cursor-not-allowed"
+              className="btn btn-primary ml-2 opacity-50 cursor-not-allowed"
               disabled
             >
-              <Sparkles className="w-4 h-4" />
-              <span className="relative z-10">{t("aidraw.goToCard", "去生成卡片")}</span>
+              <span>{t("aidraw.goToCard", "Create Card")}</span>
+              <svg className="w-4 h-4 ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+              </svg>
             </button>
           )}
 

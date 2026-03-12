@@ -387,7 +387,7 @@
       "title": "生成失败",
       "description": "出了点问题，请重试。"
     },
-    "goToCard": "去生成卡片",
+    "goToCard": "生成卡片",
     "goToCardTooltip": {
       "missingBoth": "请先生成 AI 分析和 AI 画像",
       "missingAnalysis": "请先生成 AI 分析",
