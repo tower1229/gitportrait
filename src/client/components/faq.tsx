@@ -81,26 +81,26 @@ export function FAQ() {
         <div className="max-w-3xl mx-auto space-y-4">
           {faqs.map((faq, index) => (
             <BlurFade key={index} delay={300 + index * 100}>
-              <div className="card bg-base-200/50 backdrop-blur-sm border border-base-300">
+              <div className="border-b border-base-300 last:border-b-0">
                 <button
                   onClick={() => toggleItem(index)}
-                  className="w-full p-6 text-left flex items-center justify-between group"
+                  className="w-full py-6 text-left flex items-center justify-between group"
                 >
-                  <h3 className="title-card text-white group-hover:text-orange-400 transition-colors">
+                  <h3 className={`text-lg font-medium transition-colors ${openItems.includes(index) ? 'text-primary' : 'text-base-content group-hover:text-primary'}`}>
                     {faq.question}
                   </h3>
-                  <div className="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-gray-700 to-gray-800 rounded-lg group-hover:scale-105 transition-transform">
+                  <div className="flex items-center justify-center w-8 h-8 bg-base-200 rounded-lg group-hover:bg-base-300 transition-colors">
                     {openItems.includes(index) ? (
-                      <ChevronUp className="w-4 h-4 text-gray-400" />
+                      <ChevronUp className="w-4 h-4 text-base-content" />
                     ) : (
-                      <ChevronDown className="w-4 h-4 text-gray-400" />
+                      <ChevronDown className="w-4 h-4 text-base-content" />
                     )}
                   </div>
                 </button>
 
                 {openItems.includes(index) && (
-                  <div className="px-6 pb-6 animate-slide-up">
-                    <p className="text-neutral-content leading-relaxed">
+                  <div className="pb-6 animate-slide-up">
+                    <p className="text-base-content/70 leading-relaxed pr-12">
                       {faq.answer}
                     </p>
                   </div>
@@ -112,21 +112,19 @@ export function FAQ() {
 
         {/* Contact info */}
         <BlurFade delay={900}>
-          <div className="text-center mt-16">
-            <div className="card bg-base-200/50 backdrop-blur-sm border border-base-300">
-              <div className="card-body p-8 max-w-2xl mx-auto">
-                <h3 className="title-card text-white mb-4">
-                  Still have questions?
-                </h3>
-                <p className="text-neutral-content mb-6">
-                  Can&apos;t find the answer you&apos;re looking for? Please
-                  chat to our friendly team.
-                </p>
-                <button className="btn btn-primary group">
-                  Contact Support
-                  <ChevronDown className="w-4 h-4 ml-2 group-hover:translate-y-1 transition-transform" />
-                </button>
-              </div>
+          <div className="text-center mt-16 pt-16 border-t border-base-300">
+            <div className="max-w-2xl mx-auto">
+              <h3 className="text-2xl font-bold text-base-content mb-4">
+                Still have questions?
+              </h3>
+              <p className="text-base-content/70 mb-8">
+                Can&apos;t find the answer you&apos;re looking for? Please
+                chat to our friendly team.
+              </p>
+              <button className="btn btn-primary btn-lg group">
+                Contact Support
+                <ChevronDown className="w-4 h-4 ml-2 group-hover:translate-y-1 transition-transform" />
+              </button>
             </div>
           </div>
         </BlurFade>
