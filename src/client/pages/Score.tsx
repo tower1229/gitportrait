@@ -12,8 +12,9 @@ import {
   DimensionBreakdownSection,
   LiquidGlassBlock,
 } from "../components/MultiDimension";
-import Loading from "../components/loading";
 import type { CompleteUserResponse } from "@/types";
+import { PageStateLoading, PageStateError, PageStateEmpty } from "../components/admin/PageState";
+import { PageHeader } from "../components/admin/PageHeader";
 
 export default function ScorePage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
@@ -53,91 +54,64 @@ export default function ScorePage() {
 
   // Loading state
   if (authLoading || !isAuthenticated || isLoading) {
-    return (
-      <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
-        <div className="container mx-auto py-16 px-4">
-          <div className="flex flex-col items-center justify-center min-h-[60vh]">
-            <Loading />
-          </div>
-        </div>
-      </div>
-    );
+    return <PageStateLoading />;
   }
 
   // Error state
   if (error) {
-    return (
-      <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
-        <div className="container mx-auto py-16 px-4">
-          <div className="flex flex-col items-center justify-center min-h-[60vh]">
-            <div className="text-center">
-              <h1 className="text-3xl font-bold mb-4 text-error">Load Failed</h1>
-              <p className="text-lg text-base-content/70 mb-8">
-                Unable to load your GitHub data: {error}
-              </p>
-              <button
-                onClick={() => window.location.reload()}
-                className="btn btn-primary"
-              >
-                Reload
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+    return <PageStateError error={error} />;
   }
 
   // No data state
   if (!data) {
     return (
-      <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
-        <div className="container mx-auto py-16 px-4">
-          <div className="flex flex-col items-center justify-center min-h-[60vh]">
-            <div className="text-center">
-              <h1 className="text-3xl font-bold mb-4">No Data</h1>
-              <p className="text-lg text-base-content/70 mb-8">
-                Your GitHub data is being processed, please try again later
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+      <PageStateEmpty 
+        title="No Data" 
+        message="Your GitHub data is being processed, please try again later" 
+      />
     );
   }
 
   return (
-    <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
+    <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content font-sans">
       <Navbar />
-      <div className="container mx-auto pt-10 pb-8 px-4">
-        <div className="flex flex-col items-center justify-center">
+      <div className="max-w-4xl mx-auto pt-24 pb-20 px-4">
+        <PageHeader 
+          title="Developer Score" 
+          subtitle="A comprehensive evaluation of your GitHub impact and coding habits."
+          align="center"
+        />
+
+        <div className="flex flex-col items-center justify-center space-y-12">
           {/* Dimension Template Score Display (from git-card?template=dimension) */}
-          <GradeSection
-            multiDimensionScore={data.multiDimensionScore}
-            className="mb-4"
-          />
-          {/* Leaderboard Entry Button */}
-          <div className="mb-12">
-            <Link to="/leaderboard" className="btn btn-sm btn-outline btn-primary">
-              {t("cta.viewRankings", "View Rankings")}
-            </Link>
-          </div>
-          {/* Data Version Annotation - PRD: GitHub数据版本管理与配额体系 */}
-          <div className="text-center mb-4">
-            <p className="text-xs text-base-content/50">
-              Analysis based on: <span className="font-mono text-primary/70">{settings?.dataVersionLabel || "Initial Data"}</span>
-            </p>
+          <div className="w-full">
+            <GradeSection
+              multiDimensionScore={data.multiDimensionScore}
+              className="mb-8"
+            />
+            {/* Leaderboard Entry Button */}
+            <div className="flex justify-center mb-12">
+              <Link to="/leaderboard" className="btn btn-outline">
+                {t("cta.viewRankings", "View Rankings")}
+              </Link>
+            </div>
+            {/* Data Version Annotation - PRD: GitHub数据版本管理与配额体系 */}
+            <div className="text-center mb-4">
+              <p className="text-xs text-base-content/50">
+                Analysis based on: <span className="font-mono text-primary/70">{settings?.dataVersionLabel || "Initial Data"}</span>
+              </p>
+            </div>
           </div>
 
           {/* 移动端显示表格，桌面端显示桑基图 */}
           {/* 多维评分模块 (已整合桑基图、评分表和基础数据) */}
-          <MultiDimensionScore
-            userData={data.userData}
-            scores={data.multiDimensionScore}
-            className="w-full mb-8"
-          />
-
-
+          <div className="w-full">
+            <MultiDimensionScore
+              userData={data.userData}
+              scores={data.multiDimensionScore}
+              className="w-full"
+            />
+          </div>
         </div>
       </div>
     </div>

@@ -11,6 +11,7 @@ import {
   redirectToSubscriptionCheckout,
 } from "@/lib/stripe-client";
 import { normalizePlanId } from "@/constants/subscription";
+import { PageHeader } from "../components/admin/PageHeader";
 
 export function Subscription() {
   const { t } = useTranslation();
@@ -99,22 +100,25 @@ export function Subscription() {
   };
 
   return (
-    <div className="container mx-auto px-4 py-8">
-      <div className="text-center mb-12">
-        <h1 className="text-4xl font-bold mb-4">{t("subscription.pageTitle")}</h1>
-        <p className="text-base-content/70 max-w-2xl mx-auto">
-          {t("subscription.pageDescription")}
-        </p>
-      </div>
+    <div data-theme="admin" className="min-h-screen bg-base-100 font-sans">
+      <div className="max-w-5xl mx-auto px-4 pt-24 pb-20">
+        <PageHeader 
+          title={t("subscription.pageTitle")} 
+          subtitle={t("subscription.pageDescription")}
+          align="center"
+        />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-        {/* Free Plan */}
-        <div className="card bg-base-200 border border-base-300">
-          <div className="card-body">
-            <h2 className="card-title text-2xl">{t("subscription.freePlan")}</h2>
-            <p className="text-4xl font-bold mt-4">$0<span className="text-base font-normal text-base-content/70">{t("subscription.perMonth")}</span></p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto mt-12">
+          {/* Free Plan */}
+          <div className="bg-base-200/50 rounded-2xl p-8 border border-base-content/10 flex flex-col">
+            <div>
+              <h2 className="text-xl font-medium">{t("subscription.freePlan")}</h2>
+              <p className="text-4xl font-bold mt-4 font-serif" style={{ fontFamily: "var(--font-display)" }}>
+                $0<span className="text-base font-normal text-base-content/70 font-sans ml-1">{t("subscription.perMonth")}</span>
+              </p>
+            </div>
 
-            <ul className="mt-6 space-y-3">
+            <ul className="mt-8 space-y-6 flex-grow">
               {/* Core Features */}
               <li className="list-none">
                 <h3 className="text-sm font-semibold mt-4 mb-2 text-base-content/80">{t("subscription.groups.coreFeatures")}</h3>
@@ -181,39 +185,42 @@ export function Subscription() {
               </li>
             </ul>
 
-            <div className="card-actions justify-center mt-8">
-              <Link to="/git-card" className="btn btn-outline btn-block">
+            <div className="mt-8 pt-6 border-t border-base-content/10">
+              <Link to="/git-card" className="btn btn-outline btn-block rounded-xl">
                 {isPaid ? t("subscription.included") : t("subscription.currentPlan")}
               </Link>
             </div>
           </div>
-        </div>
 
-        {/* Pro Plan */}
-        <div className="card bg-primary text-primary-content border-2 border-primary">
-          <div className="card-body">
-            <div className="flex justify-between items-center">
-              <h2 className="card-title text-2xl">{t("subscription.proPlan")}</h2>
-              <span className="badge badge-secondary">{t("subscription.popular")}</span>
+          {/* Pro Plan */}
+          <div className="bg-primary/5 rounded-2xl p-8 border border-primary/30 relative flex flex-col shadow-lg shadow-primary/5">
+            <div className="absolute top-0 right-8 -translate-y-1/2">
+              <span className="bg-primary text-primary-content text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
+                {t("subscription.popular")}
+              </span>
             </div>
-            <p className="text-4xl font-bold mt-4">
+            
+            <div className="flex justify-between items-center">
+              <h2 className="text-xl font-medium text-primary">{t("subscription.proPlan")}</h2>
+            </div>
+            <p className="text-4xl font-bold mt-4 font-serif text-primary" style={{ fontFamily: "var(--font-display)" }}>
               ${formattedProPrice}
-              <span className="text-base font-normal opacity-70">
+              <span className="text-base font-normal opacity-70 font-sans ml-1">
                 /{billingInterval === "month" ? t("subscription.monthly").toLowerCase() : t("subscription.yearly").toLowerCase()}
               </span>
             </p>
 
-            <div className="mt-4 flex justify-center">
-              <div className="join">
+            <div className="mt-6 flex justify-start">
+              <div className="bg-base-200/50 p-1 rounded-lg inline-flex">
                 <button
-                  className={`btn btn-sm join-item ${billingInterval === "month" ? "btn-secondary" : "btn-ghost"}`}
+                  className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${billingInterval === "month" ? "bg-base-100 shadow-sm" : "text-base-content/60 hover:text-base-content"}`}
                   onClick={() => setBillingInterval("month")}
                   disabled={isSubmitting}
                 >
                   {t("subscription.monthly")}
                 </button>
                 <button
-                  className={`btn btn-sm join-item ${billingInterval === "year" ? "btn-secondary" : "btn-ghost"}`}
+                  className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${billingInterval === "year" ? "bg-base-100 shadow-sm" : "text-base-content/60 hover:text-base-content"}`}
                   onClick={() => setBillingInterval("year")}
                   disabled={isSubmitting}
                 >
@@ -222,7 +229,7 @@ export function Subscription() {
               </div>
             </div>
 
-            <ul className="mt-6 space-y-3">
+            <ul className="mt-8 space-y-6 flex-grow">
               {/* Core Features */}
               <li className="list-none">
                 <h3 className="text-sm font-semibold mt-4 mb-2 opacity-80">{t("subscription.groups.coreFeatures")}</h3>
@@ -289,10 +296,10 @@ export function Subscription() {
               </li>
             </ul>
 
-            <div className="card-actions justify-center mt-8">
+            <div className="mt-8 pt-6 border-t border-primary/20">
               {isPaid ? (
                 <button
-                  className="btn btn-secondary btn-block"
+                  className="btn btn-primary btn-block rounded-xl"
                   onClick={handleManage}
                   disabled={isSubmitting}
                 >
@@ -302,7 +309,7 @@ export function Subscription() {
                 </button>
               ) : (
                 <button
-                  className="btn btn-secondary btn-block"
+                  className="btn btn-primary btn-block rounded-xl"
                   onClick={handleUpgrade}
                   disabled={isSubmitting}
                 >
@@ -314,7 +321,6 @@ export function Subscription() {
             </div>
           </div>
         </div>
-      </div>
 
       {/* FAQ Section */}
       <div className="mt-16 max-w-2xl mx-auto">
@@ -371,6 +377,7 @@ export function Subscription() {
             </div>
           </div>
         </div>
+      </div>
       </div>
 
       {/* Payment Not Ready Modal */}

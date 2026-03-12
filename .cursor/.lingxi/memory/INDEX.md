@@ -9,3 +9,4 @@
 
 | Id  | Kind | Title | When to load | Status | Strength | Scope | Supersedes | CreatedAt | UpdatedAt | Source | Session | File |
 | --- | ---- | ----- | ------------ | ------ | -------- | ----- | ---------- | --------- | --------- | ------ | ------- | ---- |
+| MEM-001 | principle | 多页面 UI 升级与重构时提取统一设计系统并严格保持逻辑不变 | 在进行多页面 UI 升级与重构时。 | active | hypothesis | medium |  | 2026-03-12T02:24:49Z | 2026-03-12T02:24:49Z | heartbeat | d1692077-ad8f-440e-a504-174841943ab5 | memory/project/MEM-001.md |

@@ -29,6 +29,9 @@ import {
   CheckCircle2,
   Check,
 } from "lucide-react";
+import { PageHeader } from "../components/admin/PageHeader";
+import { AdminSection } from "../components/admin/AdminSection";
+import { PageStateLoading } from "../components/admin/PageState";
 
 export function Settings() {
   const { user } = useAuth();
@@ -276,41 +279,21 @@ export function Settings() {
 
   // Loading state
   if (isLoading) {
-    return (
-      <div data-theme="admin" className="min-h-screen bg-base-100">
-        <div className="container mx-auto px-4 py-8 max-w-4xl">
-          <h1 className="text-3xl font-bold mb-6">{t("settings.title")}</h1>
-          <div className="space-y-6">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="card bg-base-200 border-dashed-neutral">
-                <div className="card-body">
-                  <div className="skeleton h-6 w-32 mb-4"></div>
-                  <div className="skeleton h-4 w-full mb-2"></div>
-                  <div className="skeleton h-4 w-3/4"></div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
+    return <PageStateLoading />;
   }
 
   return (
-    <div data-theme="admin" className="min-h-screen bg-base-100">
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
-        <h1 className="text-3xl font-bold mb-6">{t("settings.title")}</h1>
+    <div data-theme="admin" className="min-h-screen bg-base-100 font-sans">
+      <div className="max-w-3xl mx-auto px-4 pt-24 pb-16">
+        <PageHeader 
+          title={t("settings.title")} 
+          align="left"
+        />
 
-        <div className="space-y-6">
+        <div className="space-y-12">
           {/* Account Section */}
-          <div className="card bg-base-200 border-dashed-neutral">
-            <div className="card-body">
-              <div className="flex items-center gap-2 mb-4">
-                <User className="w-5 h-5 text-primary" />
-                <h2 className="card-title">{t("settings.account.title")}</h2>
-              </div>
-
-              <div className="space-y-4">
+          <AdminSection title={t("settings.account.title")} icon={<User className="w-5 h-5" />}>
+            <div className="space-y-4">
                 {/* Profile Info */}
                 <div className="flex items-center gap-4">
                   {user?.image && (
@@ -362,15 +345,9 @@ export function Settings() {
                   )}
                 </div>
               </div>
-            </div>
-          </div>
+          </AdminSection>
           {/* Usage & Quota Section - PRD: GitHub数据版本管理与配额体系 */}
-          <div className="card bg-base-200 border-dashed-neutral">
-            <div className="card-body">
-              <div className="flex items-center gap-2 mb-4">
-                <Database className="w-5 h-5 text-primary" />
-                <h2 className="card-title">{t("settings.quota.title")}</h2>
-              </div>
+          <AdminSection title={t("settings.quota.title")} icon={<Database className="w-5 h-5" />}>
 
               <div className="space-y-4">
                 {/* GitHub Data Refresh Quota */}
@@ -471,16 +448,10 @@ export function Settings() {
                   </>
                 )}
               </div>
-            </div>
-          </div>
+          </AdminSection>
 
           {/* Data Section */}
-          <div className="card bg-base-200 border-dashed-neutral">
-            <div className="card-body">
-              <div className="flex items-center gap-2 mb-4">
-                <Database className="w-5 h-5 text-primary" />
-                <h2 className="card-title">{t("settings.data.title")}</h2>
-              </div>
+          <AdminSection title={t("settings.data.title")} icon={<Database className="w-5 h-5" />}>
 
 
               <div className="space-y-4">
@@ -798,16 +769,10 @@ export function Settings() {
                   );
                 })()}
               </div>
-            </div>
-          </div>
+          </AdminSection>
 
           {/* Privacy Section */}
-          <div className="card bg-base-200 border-dashed-neutral">
-            <div className="card-body">
-              <div className="flex items-center gap-2 mb-4">
-                <Shield className="w-5 h-5 text-primary" />
-                <h2 className="card-title">{t("settings.privacy.title")}</h2>
-              </div>
+          <AdminSection title={t("settings.privacy.title")} icon={<Shield className="w-5 h-5" />}>
 
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex-1">
@@ -840,8 +805,7 @@ export function Settings() {
                   />
                 </label>
               </div>
-            </div>
-          </div>
+          </AdminSection>
         </div>
       </div>
 
