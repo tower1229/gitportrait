@@ -13,6 +13,7 @@ Welcome to the GitPortrait v2 technical documentation. This documentation covers
 | [Database Schema](./architecture/database-schema.md)    | Database structure reference |
 | [API Reference](./api/api-reference.md)                | API endpoints            |
 | [PRD Index](./prd/README.md)                           | Product requirements index |
+| [v3 Handoff (zero-cost + linear flow)](./handoffs/2026-05-22-v3-zero-cost-linear-flow-handoff.md) | Active v3 initiative — session handoff & merged plan |
 | [Migration Checklist](./guides/migration-checklist.md) | 复用旧代码必查清单       |
 
 ## Documentation Structure
@@ -38,6 +39,8 @@ docs/
 │   ├── prd-plan-review.md    # PRD plan review history
 │   ├── refactoring-statistics.md # Refactoring statistics
 │   └── share-link-background-fix.md # Share link background fix
+├── handoffs/                 # Session handoffs & in-flight initiative plans
+│   └── 2026-05-22-v3-zero-cost-linear-flow-handoff.md
 ├── guides/                   # Developer guides
 │   ├── getting-started.md    # Quick start guide
 │   ├── development.md        # Local development

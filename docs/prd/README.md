@@ -106,6 +106,7 @@ GitPortrait v2 产品需求文档（PRD）索引，按创建日期排序。
 
 ## 相关文档
 
+- [GitPortrait v3 Handoff — 零成本运营与主流程线性化](../handoffs/2026-05-22-v3-zero-cost-linear-flow-handoff.md) — 进行中（`v3-composer25`）
 - [文档完善度优化 PRD](./2025-12-30-documentation-improvement-prd.md) - 文档优化需求
 - [开发计划](../.cursor/plans/文档完善度优化_88a2d1e6.plan.md) - 实施计划
 
