@@ -54,7 +54,9 @@ export function PortraitSummaryRow({
                 )}
               </>
             ) : (
-              <span className="text-primary font-medium">{quota.lifetimeRemaining}</span>
+              <span className="text-base-content/50">
+                {t("portrait.mySpace.proOnly", "Pro only")}
+              </span>
             )}
           </span>
         ) : (

@@ -7,9 +7,7 @@
  */
 
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
-import { useQuota } from "@/hooks/use-quota";
 
 interface AnalysisHeaderProps {
   analysisDataVersion?: string | null;
@@ -29,7 +27,6 @@ export function AnalysisHeader({
   onRegenerate,
 }: AnalysisHeaderProps) {
   const { t } = useTranslation();
-  const { quota, isLoading: quotaLoading } = useQuota();
 
   // Check if data version is outdated
   const isOutdated =
@@ -37,9 +34,10 @@ export function AnalysisHeader({
     currentDataVersion &&
     analysisDataVersion !== currentDataVersion;
 
-  // Get analysis quota info
-  const analysisQuota = quota?.aiAnalysis;
-  const showUpgrade = analysisQuota && !analysisQuota.canAnalyze && !isPro;
+  // Tooltip when regenerate is disabled
+  const quotaBlockedTooltip = !isPro
+    ? t("analysis.proOnlyTooltip", "AI Analysis is a Pro feature. Upgrade to unlock.")
+    : t("analysis.quotaExhaustedTooltip", "Analysis quota exhausted. Resets with your next billing period.");
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -67,12 +65,7 @@ export function AnalysisHeader({
             !canRegenerate && !isTriggering ? "tooltip tooltip-left" : ""
           }
           data-tip={
-            !canRegenerate && !isTriggering
-              ? t(
-                "analysis.quotaExhaustedTooltip",
-                "Free analysis quota exhausted. Upgrade to Pro for more!"
-              )
-              : ""
+            !canRegenerate && !isTriggering ? quotaBlockedTooltip : ""
           }
         >
           <button

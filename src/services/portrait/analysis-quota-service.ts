@@ -64,7 +64,7 @@ export interface AnalysisQuotaDisplayInfo {
 // Constants
 // =================================================================
 
-/** Maximum lifetime free analysis */
+/** Maximum lifetime Pro analysis credits */
 export const ANALYSIS_LIFETIME_QUOTA_MAX = 3;
 
 /** Maximum monthly Pro analysis */
@@ -109,16 +109,11 @@ export class AnalysisQuotaService {
     }
 
     const quota = await this.getOrCreateQuota(userId);
+    const subscriptionInfo = await this.getSubscriptionPeriod(userId);
 
-    let subscriptionInfo: { periodStart: number; periodEnd: number } | null =
-      null;
-    if (isPro) {
-      subscriptionInfo = await this.getSubscriptionPeriod(userId);
-    }
-
-    // Check if monthly quota needs reset (Pro users)
+    // Check if monthly quota needs reset for the current subscription period
     let monthlyUsed = quota.aiAnalysisMonthlyUsed;
-    if (isPro && subscriptionInfo && quota.aiAnalysisPeriodStart) {
+    if (subscriptionInfo && quota.aiAnalysisPeriodStart) {
       if (quota.aiAnalysisPeriodStart < subscriptionInfo.periodStart) {
         monthlyUsed = 0;
         await this.resetMonthlyQuota(userId, subscriptionInfo.periodStart);
@@ -130,9 +125,10 @@ export class AnalysisQuotaService {
       0,
       ANALYSIS_LIFETIME_QUOTA_MAX - lifetimeUsed
     );
-    const monthlyRemaining = isPro
-      ? Math.max(0, ANALYSIS_MONTHLY_QUOTA_MAX - monthlyUsed)
-      : 0;
+    const monthlyRemaining = Math.max(
+      0,
+      ANALYSIS_MONTHLY_QUOTA_MAX - monthlyUsed
+    );
 
     // Priority: lifetime quota first, then monthly
     if (lifetimeRemaining > 0) {
@@ -143,14 +139,14 @@ export class AnalysisQuotaService {
         lifetimeUsed,
         lifetimeTotal: ANALYSIS_LIFETIME_QUOTA_MAX,
         monthlyRemaining,
-        monthlyUsed: isPro ? monthlyUsed : 0,
-        monthlyTotal: isPro ? ANALYSIS_MONTHLY_QUOTA_MAX : 0,
-        isPro,
+        monthlyUsed,
+        monthlyTotal: ANALYSIS_MONTHLY_QUOTA_MAX,
+        isPro: true,
         monthlyResetAt: subscriptionInfo?.periodEnd,
       };
     }
 
-    if (isPro && monthlyRemaining > 0) {
+    if (monthlyRemaining > 0) {
       return {
         canAnalyze: true,
         quotaType: "monthly",
@@ -160,7 +156,7 @@ export class AnalysisQuotaService {
         monthlyRemaining,
         monthlyUsed,
         monthlyTotal: ANALYSIS_MONTHLY_QUOTA_MAX,
-        isPro,
+        isPro: true,
         monthlyResetAt: subscriptionInfo?.periodEnd,
       };
     }
@@ -172,13 +168,11 @@ export class AnalysisQuotaService {
       lifetimeUsed: ANALYSIS_LIFETIME_QUOTA_MAX,
       lifetimeTotal: ANALYSIS_LIFETIME_QUOTA_MAX,
       monthlyRemaining: 0,
-      monthlyUsed: isPro ? ANALYSIS_MONTHLY_QUOTA_MAX : 0,
-      monthlyTotal: isPro ? ANALYSIS_MONTHLY_QUOTA_MAX : 0,
-      isPro,
+      monthlyUsed: ANALYSIS_MONTHLY_QUOTA_MAX,
+      monthlyTotal: ANALYSIS_MONTHLY_QUOTA_MAX,
+      isPro: true,
       monthlyResetAt: subscriptionInfo?.periodEnd,
-      error: isPro
-        ? "Monthly analysis quota exceeded"
-        : "Free analysis quota exhausted. Upgrade to Pro for more!",
+      error: "Monthly analysis quota exceeded",
     };
   }
 

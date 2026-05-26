@@ -60,7 +60,9 @@ export function AnalysisSummaryRow({
                 )}
               </>
             ) : (
-              <span className="text-primary font-medium">{quota.lifetimeRemaining}</span>
+              <span className="text-base-content/50">
+                {t("analysis.mySpace.proOnly", "Pro only")}
+              </span>
             )}
           </span>
         ) : (

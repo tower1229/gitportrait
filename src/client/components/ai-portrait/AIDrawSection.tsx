@@ -578,8 +578,8 @@ function QuotaDisplay({
             )}
           </>
         ) : (
-          <span className="text-primary font-medium">
-            {quota.lifetimeRemaining}
+          <span className="text-base-content/50">
+            {t("aidraw.proOnly", "Pro only")}
           </span>
         )}
       </span>

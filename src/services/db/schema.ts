@@ -674,8 +674,8 @@ export const userQuotas = sqliteTable("user_quotas", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   // AI Portrait Draw quota fields (PRD-06)
-  imageGenLifetimeUsed: integer("image_gen_lifetime_used").notNull().default(0), // Free tier: 3 times lifetime
-  imageGenMonthlyUsed: integer("image_gen_monthly_used").notNull().default(0), // Pro tier: 30 times per month
+  imageGenLifetimeUsed: integer("image_gen_lifetime_used").notNull().default(0), // Pro lifetime credits used
+  imageGenMonthlyUsed: integer("image_gen_monthly_used").notNull().default(0), // Pro monthly credits used
   imageGenPeriodStart: integer("image_gen_period_start"), // Unix timestamp (ms) - subscription period start for monthly quota reset
   briefGenLastAt: integer("brief_gen_last_at"), // Unix timestamp (ms) - Pro用户上次手动触发AI Brief的时间
   // GitHub Data Versioning - 数据刷新配额
@@ -683,10 +683,10 @@ export const userQuotas = sqliteTable("user_quotas", {
   // AI Analysis quota fields (PRD: GitHub数据版本管理与配额体系)
   aiAnalysisLifetimeUsed: integer("ai_analysis_lifetime_used")
     .notNull()
-    .default(0), // Free tier: 3 times lifetime
+    .default(0), // Pro lifetime credits used
   aiAnalysisMonthlyUsed: integer("ai_analysis_monthly_used")
     .notNull()
-    .default(0), // Pro tier: 30 times per month
+    .default(0), // Pro monthly credits used
   aiAnalysisPeriodStart: integer("ai_analysis_period_start"), // Unix timestamp (ms) - subscription period start for monthly quota reset
   updatedAt: integer("updated_at")
     .notNull()

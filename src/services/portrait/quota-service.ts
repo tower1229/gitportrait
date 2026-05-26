@@ -64,7 +64,7 @@ export interface QuotaDisplayInfo {
 // Constants
 // =================================================================
 
-/** Maximum lifetime free generations */
+/** Maximum lifetime Pro portrait credits */
 export const LIFETIME_QUOTA_MAX = 3;
 
 /** Maximum monthly Pro generations */
@@ -132,30 +132,20 @@ export class QuotaService {
 
     // Get or create quota record
     const quota = await this.getOrCreateQuota(userId);
+    const subscriptionInfo = await this.getSubscriptionPeriod(userId);
 
-    // Get subscription info for Pro users
-    let subscriptionInfo: { periodStart: number; periodEnd: number } | null =
-      null;
-    if (isPro) {
-      subscriptionInfo = await this.getSubscriptionPeriod(userId);
-    }
-
-    // Check if monthly quota needs reset (Pro users)
+    // Check if monthly quota needs reset for the current subscription period
     let monthlyUsed = quota.imageGenMonthlyUsed;
-    if (isPro && subscriptionInfo && quota.imageGenPeriodStart) {
-      // If period start in DB is before current subscription period, reset monthly quota
+    if (subscriptionInfo && quota.imageGenPeriodStart) {
       if (quota.imageGenPeriodStart < subscriptionInfo.periodStart) {
         monthlyUsed = 0;
-        // Update DB with new period
         await this.resetMonthlyQuota(userId, subscriptionInfo.periodStart);
       }
     }
 
     const lifetimeUsed = quota.imageGenLifetimeUsed;
     const lifetimeRemaining = Math.max(0, LIFETIME_QUOTA_MAX - lifetimeUsed);
-    const monthlyRemaining = isPro
-      ? Math.max(0, MONTHLY_QUOTA_MAX - monthlyUsed)
-      : 0;
+    const monthlyRemaining = Math.max(0, MONTHLY_QUOTA_MAX - monthlyUsed);
 
     // Determine if user can generate
     // Priority: lifetime quota first, then monthly
@@ -167,14 +157,14 @@ export class QuotaService {
         lifetimeUsed,
         lifetimeTotal: LIFETIME_QUOTA_MAX,
         monthlyRemaining,
-        monthlyUsed: isPro ? monthlyUsed : 0,
-        monthlyTotal: isPro ? MONTHLY_QUOTA_MAX : 0,
-        isPro,
+        monthlyUsed,
+        monthlyTotal: MONTHLY_QUOTA_MAX,
+        isPro: true,
         monthlyResetAt: subscriptionInfo?.periodEnd,
       };
     }
 
-    if (isPro && monthlyRemaining > 0) {
+    if (monthlyRemaining > 0) {
       return {
         canGenerate: true,
         quotaType: "monthly",
@@ -184,26 +174,23 @@ export class QuotaService {
         monthlyRemaining,
         monthlyUsed,
         monthlyTotal: MONTHLY_QUOTA_MAX,
-        isPro,
+        isPro: true,
         monthlyResetAt: subscriptionInfo?.periodEnd,
       };
     }
 
-    // Cannot generate
     return {
       canGenerate: false,
       lifetimeUsed: LIFETIME_QUOTA_MAX,
       lifetimeTotal: LIFETIME_QUOTA_MAX,
-      monthlyUsed: isPro ? MONTHLY_QUOTA_MAX : 0,
-      monthlyTotal: isPro ? MONTHLY_QUOTA_MAX : 0,
+      monthlyUsed: MONTHLY_QUOTA_MAX,
+      monthlyTotal: MONTHLY_QUOTA_MAX,
       quotaType: "none",
       lifetimeRemaining: 0,
       monthlyRemaining: 0,
-      isPro,
+      isPro: true,
       monthlyResetAt: subscriptionInfo?.periodEnd,
-      error: isPro
-        ? "Monthly quota exceeded"
-        : "Free quota exhausted. Upgrade to Pro for more!",
+      error: "Monthly quota exceeded",
     };
   }
 
@@ -284,7 +271,7 @@ export class QuotaService {
       return {
         displayText: `${
           LIFETIME_QUOTA_MAX - check.lifetimeRemaining
-        }/${LIFETIME_QUOTA_MAX} free`,
+        }/${LIFETIME_QUOTA_MAX} lifetime used`,
         isExhausted: false,
         showUpgrade: false,
       };
@@ -292,7 +279,7 @@ export class QuotaService {
       return {
         displayText: `${
           MONTHLY_QUOTA_MAX - check.monthlyRemaining
-        }/${MONTHLY_QUOTA_MAX} monthly (free exhausted)`,
+        }/${MONTHLY_QUOTA_MAX} monthly (lifetime exhausted)`,
         isExhausted: false,
         showUpgrade: false,
       };

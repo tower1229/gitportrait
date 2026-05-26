@@ -33,6 +33,15 @@ import { PageHeader } from "../components/admin/PageHeader";
 import { AdminSection } from "../components/admin/AdminSection";
 import { PageStateLoading } from "../components/admin/PageState";
 
+function formatProAiQuota(quota: {
+  lifetimeUsed: number;
+  lifetimeTotal: number;
+  monthlyUsed: number;
+  monthlyTotal: number;
+}): string {
+  return `${quota.lifetimeUsed}/${quota.lifetimeTotal} lifetime, ${quota.monthlyUsed}/${quota.monthlyTotal}/mo`;
+}
+
 export function Settings() {
   const { user } = useAuth();
   const { isPro } = useSubscription();
@@ -378,8 +387,8 @@ export function Settings() {
                       <>
                         <span className="font-mono text-sm">
                           {isPro
-                            ? `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} for Free, ${quotaData.aiAnalysis.monthlyUsed}/${quotaData.aiAnalysis.monthlyTotal}/mo for Pro`
-                            : `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} for Free`}
+                            ? formatProAiQuota(quotaData.aiAnalysis)
+                            : t("settings.quota.proOnly", "Pro only")}
                         </span>
                         {!isPro && (
                           <Link
@@ -392,7 +401,9 @@ export function Settings() {
                       </>
                     ) : (
                       <span className="font-mono text-sm">
-                        {isPro ? "3/3 for Free, 30/mo for Pro" : "3/3 for Free"}
+                        {isPro
+                          ? `0/${3} lifetime, 0/${30}/mo`
+                          : t("settings.quota.proOnly", "Pro only")}
                       </span>
                     )}
                   </div>
@@ -412,8 +423,8 @@ export function Settings() {
                       <>
                         <span className="font-mono text-sm">
                           {isPro
-                            ? `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} for Free, ${quotaData.aiPortrait.monthlyUsed}/${quotaData.aiPortrait.monthlyTotal}/mo for Pro`
-                            : `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} for Free`}
+                            ? formatProAiQuota(quotaData.aiPortrait)
+                            : t("settings.quota.proOnly", "Pro only")}
                         </span>
                         {!isPro && (
                           <Link
@@ -426,7 +437,9 @@ export function Settings() {
                       </>
                     ) : (
                       <span className="font-mono text-sm">
-                        {isPro ? "3/3 for Free, 30/mo for Pro" : "3/3 for Free"}
+                        {isPro
+                          ? `0/${3} lifetime, 0/${30}/mo`
+                          : t("settings.quota.proOnly", "Pro only")}
                       </span>
                     )}
                   </div>
