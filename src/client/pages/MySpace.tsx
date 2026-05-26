@@ -8,7 +8,6 @@
  */
 
 import { useCallback, useState, useEffect } from "react";
-import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../hooks/use-auth";
 import { useShareLinks } from "../hooks/use-share-links";
@@ -196,12 +195,6 @@ export function MySpace() {
           avatar={user?.image || undefined}
           align="left"
         />
-
-        <div className="mt-6">
-          <Link to="/git-card" className="btn btn-primary btn-lg">
-            {t("cta.createCard", "Create Your Card")}
-          </Link>
-        </div>
 
         {/* Main Content - Vertical Stack */}
         <div className="space-y-12">
