@@ -41,6 +41,11 @@ const LOGGED_IN_NAV_LINKS: NavLink[] = [
     fallback: "Git Card",
   },
   {
+    href: "/score",
+    labelKey: "nav.score",
+    fallback: "Score",
+  },
+  {
     href: "/my-space",
     labelKey: "nav.mySpace",
     fallback: "My Space",
