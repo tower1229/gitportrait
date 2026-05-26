@@ -7,13 +7,13 @@
 import type {
   RuleEngineResult,
   ArchitectureSignal,
-} from "@shared/types/core/github";
+} from "@/shared/types/core/github";
 import { DataVersionService } from "../../data-version-service";
 import { RepositoryArchitectureService } from "./repository-analysis-service";
 import { AnalysisCacheService } from "./analysis-cache-service";
 import { loadSignalProjectTypeMap, loadSignalAliasMap } from "./config-loader";
 import { loadRulesConfig } from "./rule-loader";
-import type { ProjectType } from "@shared/types/core/github";
+import type { ProjectType } from "@/shared/types/core/github";
 
 /**
  * 项目类型计算结果

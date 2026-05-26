@@ -2,7 +2,7 @@
 
 GitPortrait v2 - GitHub profile visualization and AI-powered insights.
 
-> **完整技术栈列表：** 查看 [文档技术栈](../docs/README.md#technology-stack)
+> **完整技术栈列表：** 查看 [文档技术栈](./docs/README.md#technology-stack)
 
 **核心技术：**
 
@@ -52,30 +52,10 @@ gitportrait-v2/
 
 ## Environment Variables
 
-Set these secrets in Cloudflare dashboard:
+Core secrets (auth, GitHub, Stripe, AI, image services) are required for production and most local workflows.
 
-```bash
-# Authentication
-BETTER_AUTH_SECRET=<your-secret-key>
-
-# GitHub OAuth
-GITHUB_ID=<your-github-oauth-app-id>
-GITHUB_SECRET=<your-github-oauth-app-secret>
-GITHUB_TOKENS=<github-pat-for-api-access>
-
-# Stripe (for subscriptions)
-STRIPE_SECRET_KEY=<stripe-secret-key>
-STRIPE_WEBHOOK_SECRET=<stripe-webhook-secret>
-
-# AI Services
-OPENROUTER_API_KEY=<openrouter-api-key>
-AI_GATEWAY_API_KEY=<cloudflare-ai-gateway-key>
-
-# Image Services
-PEXELS_API_KEY=<pexels-api-key>
-PIXABAY_API_KEY=<pixabay-api-key>
-UNSPLASH_ACCESS_KEY=<unsplash-access-key>
-```
+Full variable list, descriptions, and setup examples:
+- [docs/guides/environment-variables.md](./docs/guides/environment-variables.md)
 
 ## Scripts
 

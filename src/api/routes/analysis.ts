@@ -2,7 +2,8 @@
  * AI Analysis API Routes
  *
  * Handles AI Analysis endpoints:
- * - POST /api/ai/analysis/trigger - Trigger analysis
+ * - POST /api/ai/analysis/trigger - Trigger analysis (stage 1: Analyzer)
+ * - POST /api/ai/analysis/continue - Continue analysis (stages 2-4)
  * - GET /api/ai/analysis/status - Get analysis status
  * - GET /api/ai/analysis/detail - Get analysis detail
  * - GET /api/ai/analysis/history - Get analysis history
@@ -13,11 +14,11 @@ import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { AnalysisService } from "../../services/ai-analysis";
-import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
-import { SubscriptionService } from "../../services/stripe/subscription";
+import { AnalysisQuotaService } from "../../services/ai-analysis/analysis-quota-service";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
+import { checkProStatus } from "../utils/pro-status";
 import type { AnalysisPipelineInput } from "@/shared/types/ai/analysis";
 import type { UserData, GitHubExtendedData } from "@/shared/types";
 import { userSettings } from "@/services/db/schema";
@@ -70,27 +71,6 @@ async function getUserLocale(
   return "en"; // Default locale
 }
 
-/**
- * Check if user has active Pro subscription
- */
-async function checkProStatus(
-  db: D1Database,
-  userId: string
-): Promise<boolean> {
-  const subscriptionService = new SubscriptionService(db);
-  const subscription = await subscriptionService.getUserSubscription(userId);
-
-  if (!subscription) {
-    return false;
-  }
-
-  // Check if subscription is active and not expired
-  const isActive = subscription.status === "active";
-  const isNotExpired = subscription.currentPeriodEnd > Date.now();
-
-  return isActive && isNotExpired;
-}
-
 // =================================================================
 // Route Definitions
 // =================================================================
@@ -131,8 +111,17 @@ analysis.post("/trigger", authMiddleware, async (c) => {
       );
     }
 
-    // Check AI analysis quota
     const isPro = await checkProStatus(c.env.DB, user.id);
+
+    if (!isPro) {
+      return errorResponse(
+        c,
+        HttpStatus.FORBIDDEN,
+        "AI Analysis is a Pro feature. Upgrade to Pro to unlock!"
+      );
+    }
+
+    // Check AI analysis quota
     const quotaService = new AnalysisQuotaService(c.env.DB);
     const quotaCheck = await quotaService.checkQuota(user.id, isPro);
 
@@ -169,14 +158,14 @@ analysis.post("/trigger", authMiddleware, async (c) => {
       input,
       body.reason || "data_refresh",
       false, // syncMode - do NOT block the request
-      c.executionCtx.waitUntil.bind(c.executionCtx)
+      c.executionCtx.waitUntil.bind(c.executionCtx),
+      isPro
     );
     console.log(
       `[Analysis Route] Trigger result: status=${result.status}, analysisId=${result.analysisId}`
     );
 
-    // Consume quota on successful trigger
-    if (result.status !== "failed") {
+    if (result.status !== "failed" && !result.resumed) {
       try {
         await quotaService.consumeQuota(user.id, isPro);
         console.log(`[Analysis Route] Quota consumed for user ${user.id}`);
@@ -207,6 +196,70 @@ analysis.post("/trigger", authMiddleware, async (c) => {
       c,
       HttpStatus.INTERNAL_SERVER_ERROR,
       error instanceof Error ? error.message : "Failed to trigger analysis"
+    );
+  }
+});
+
+/**
+ * POST /api/ai/analysis/continue - Continue analysis from ready_* status
+ */
+analysis.post("/continue", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const body = await c.req.json<{ analysisId: string }>();
+
+    if (!body.analysisId) {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Missing analysisId"
+      );
+    }
+
+    const isPro = await checkProStatus(c.env.DB, user.id);
+    if (!isPro) {
+      return errorResponse(
+        c,
+        HttpStatus.FORBIDDEN,
+        "AI Analysis is a Pro feature. Upgrade to Pro to unlock!"
+      );
+    }
+
+    const locale = await getUserLocale(c.env.DB, user.id);
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+
+    const result = await analysisService.continueAnalysis(
+      user.id,
+      body.analysisId,
+      locale,
+      false,
+      c.executionCtx.waitUntil.bind(c.executionCtx),
+      isPro
+    );
+
+    return c.json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Continue failed:", error);
+
+    if (error instanceof Error) {
+      if (error.message === "Analysis already running") {
+        return errorResponse(c, HttpStatus.TOO_MANY_REQUESTS, error.message);
+      }
+      if (error.message === "Analysis not found") {
+        return errorResponse(c, HttpStatus.NOT_FOUND, error.message);
+      }
+      if (error.message.includes("Cannot continue")) {
+        return errorResponse(c, HttpStatus.BAD_REQUEST, error.message);
+      }
+    }
+
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to continue analysis"
     );
   }
 });

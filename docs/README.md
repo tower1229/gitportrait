@@ -13,6 +13,10 @@ Welcome to the GitPortrait v2 technical documentation. This documentation covers
 | [Database Schema](./architecture/database-schema.md)    | Database structure reference |
 | [API Reference](./api/api-reference.md)                | API endpoints            |
 | [PRD Index](./prd/README.md)                           | Product requirements index |
+| [Test Cases Index](./test-cases/README.md)             | PRD to test coverage mapping |
+| [Refactoring Statistics (Archive)](./archive/refactoring-statistics.md) | Historical refactor report |
+| [Background CPU Report (Archive)](./archive/background-image-cpu-optimization-report.md) | Legacy optimization investigation |
+| [v3 Handoff (zero-cost + linear flow)](./handoffs/2026-05-22-v3-zero-cost-linear-flow-handoff.md) | Active v3 initiative — session handoff & merged plan |
 | [Migration Checklist](./guides/migration-checklist.md) | 复用旧代码必查清单       |
 
 ## Documentation Structure
@@ -34,10 +38,14 @@ docs/
 │   ├── subscription-system.md # Subscription system
 │   ├── state-management.md   # Zustand state management
 │   └── extended-data-time-stats-split.md # Extended data time stats split
-├── changelog/                # Historical change records (NEW)
+├── changelog/                # Historical change records
 │   ├── prd-plan-review.md    # PRD plan review history
-│   ├── refactoring-statistics.md # Refactoring statistics
 │   └── share-link-background-fix.md # Share link background fix
+├── archive/                  # Archived reports and legacy docs
+│   ├── refactoring-statistics.md # Historical refactoring statistics
+│   └── background-image-cpu-optimization-report.md # Legacy investigation report
+├── handoffs/                 # Session handoffs & in-flight initiative plans
+│   └── 2026-05-22-v3-zero-cost-linear-flow-handoff.md
 ├── guides/                   # Developer guides
 │   ├── getting-started.md    # Quick start guide
 │   ├── development.md        # Local development
@@ -51,9 +59,12 @@ docs/
 │   └── dependencies.md       # Dependency management
 ├── api/                      # API documentation
 │   └── api-reference.md      # Complete API reference (updated with error codes)
-└── prd/                      # Product Requirements Documents
-    ├── README.md             # PRD index (NEW)
-    └── *.md                  # Individual PRD documents
+├── prd/                      # Product Requirements Documents
+│   ├── README.md             # PRD index
+│   └── *.md                  # Individual PRD documents
+└── test-cases/               # Test-case documentation
+    ├── README.md             # Test-case index
+    └── *.md                  # Individual test-case specs/checklists
 ```
 
 ## Technology Stack
@@ -70,7 +81,7 @@ docs/
 | Database         | Cloudflare D1              | SQLite on Edge      |
 | Cache            | Cloudflare KV              | Key-value store     |
 | Storage          | Cloudflare R2              | Object storage      |
-| Build            | Vite 6                     | Fast bundling       |
+| Build            | Vite 7                     | Fast bundling       |
 | Deploy           | Wrangler                   | Cloudflare CLI      |
 
 ## Getting Help
@@ -104,8 +115,10 @@ Before making changes:
    - `architecture/` - System design and structure
    - `implementation/` - Current implementation details
    - `changelog/` - Historical change records
+   - `archive/` - Archived reports and superseded docs
    - `guides/` - How-to guides and references
    - `prd/` - Product requirements documents
+   - `test-cases/` - Test-case specs and coverage mapping
 
 ## Version History
 

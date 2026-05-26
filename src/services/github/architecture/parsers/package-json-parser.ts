@@ -4,7 +4,7 @@
  * 解析 package.json 文件，提取 dependencies、devDependencies、scripts
  */
 
-import type { TechStackFileData } from "@shared/types/core/github";
+import type { TechStackFileData } from "@/shared/types/core/github";
 import type { TechStackParser, ParsedTechStackFile } from "../tech-stack-parser";
 
 export class PackageJsonParser implements TechStackParser {

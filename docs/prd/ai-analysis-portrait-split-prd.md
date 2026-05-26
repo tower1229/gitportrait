@@ -1267,7 +1267,7 @@ export interface PortraitDetailResponse {
   - `src/api/routes/ai.ts` - 需要拆分为两个路由文件
   - `src/api/routes/portrait.ts` - 需要重构
   - `src/client/components/ai-portrait/` - 需要拆分
-  - `src/services/portrait/analysis-quota-service.ts` - 需要独立化
+  - `src/services/ai-analysis/analysis-quota-service.ts` - 需要独立化
   - `src/services/portrait/quota-service.ts` - 需要独立化
 
 - **可复用组件：**

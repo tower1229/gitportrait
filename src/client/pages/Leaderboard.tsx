@@ -7,6 +7,7 @@ import { Suspense, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "@/lib/api-client";
 import { LeaderboardSkeleton } from "../components/leaderboard/LeaderboardSkeleton";
+import { PageHeader } from "../components/admin/PageHeader";
 
 // Leaderboard data types
 interface LeaderboardEntry {
@@ -163,86 +164,59 @@ export default function LeaderboardPage() {
   const { t } = useTranslation();
 
   return (
-    <div className="min-h-screen bg-base-100">
-      {/* Hero Section */}
-      <section className="relative pt-24 pb-12 overflow-hidden">
-        {/* Tech Grid Background */}
-        <div
-          className="absolute inset-0 opacity-30"
-          style={{
-            backgroundImage: `radial-gradient(circle at 1px 1px, rgba(255, 107, 53, 0.1) 1px, transparent 0)`,
-            backgroundSize: "24px 24px",
-          }}
+    <div data-theme="admin" className="min-h-screen bg-base-100 font-sans">
+      <div className="max-w-4xl mx-auto pt-24 pb-20 px-4">
+        {/* Header */}
+        <PageHeader 
+          title={t("leaderboard.hero.title2", "Rankings")} 
+          subtitle={t(
+            "leaderboard.hero.subtitle",
+            "Discover top developers and see how your contributions stack up against the community."
+          )}
+          align="center"
         />
 
-        {/* Geometric Accent */}
-        <div className="absolute top-32 left-1/2 transform -translate-x-1/2 w-16 h-1 bg-gradient-to-r from-primary to-accent rounded-full opacity-60" />
-
-        <div className="container mx-auto px-6 text-center relative z-10">
-          {/* Main Title */}
-          <h1 className="title-hero mb-4">
-            <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
-              {t("leaderboard.hero.title1", "Developer")}
-            </span>{" "}
-            <span className="text-primary">
-              {t("leaderboard.hero.title2", "Rankings")}
-            </span>
-          </h1>
-
-          {/* Subtitle */}
-          <p className="text-neutral-content max-w-2xl mx-auto mb-8">
-            {t(
-              "leaderboard.hero.subtitle",
-              "Discover top developers and see how your contributions stack up against the community."
-            )}
-          </p>
-
-
-          {/* Stats Preview */}
-          <div className="flex justify-center items-center gap-8 text-sm text-base-content/70">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-              <span>{t("leaderboard.stats.live", "Live Rankings")}</span>
-            </div>
-            <div className="w-px h-4 bg-base-300" />
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 bg-blue-500 rounded-full" />
-              <span>{t("leaderboard.stats.updated", "Updated Hourly")}</span>
-            </div>
+        {/* Stats Preview */}
+        <div className="flex justify-center items-center gap-8 text-sm text-base-content/70 mb-12">
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 bg-success rounded-full animate-pulse" />
+            <span>{t("leaderboard.stats.live", "Live Rankings")}</span>
+          </div>
+          <div className="w-px h-4 bg-base-content/10" />
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 bg-primary rounded-full" />
+            <span>{t("leaderboard.stats.updated", "Updated Hourly")}</span>
           </div>
         </div>
-      </section>
 
-      {/* Main Content */}
-      <main className="container mx-auto px-6 pb-16">
-        <div className="max-w-5xl mx-auto">
-          {/* Leaderboard Card */}
-          <div className="border border-base-300 rounded-xl shadow-2xl overflow-hidden relative bg-base-100">
-            {/* Subtle top accent */}
-            <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary to-transparent opacity-50" />
+        {/* Main Content */}
+        <main className="pb-16">
+          <div className="w-full">
+            {/* Leaderboard List */}
+            <div className="border-t border-base-content/10 pt-4">
+              <Suspense fallback={<LeaderboardSkeleton />}>
+                <LeaderboardList />
+              </Suspense>
+            </div>
 
-            <Suspense fallback={<LeaderboardSkeleton />}>
-              <LeaderboardList />
-            </Suspense>
-          </div>
-
-          {/* Footer Info */}
-          <div className="mt-8 text-center">
-            <p className="text-sm text-base-content/70">
-              {t(
-                "leaderboard.footer.info",
-                "Rankings are calculated using our multi-dimensional scoring algorithm, considering contribution quality, consistency, and community impact."
-              )}
-            </p>
-            <div className="mt-4 text-xs text-base-content/60">
-              {t(
-                "leaderboard.optOutInfo",
-                "Rankings are public by default (opt-out available in Settings)."
-              )}
+            {/* Footer Info */}
+            <div className="mt-12 text-center">
+              <p className="text-sm text-base-content/60 max-w-xl mx-auto">
+                {t(
+                  "leaderboard.footer.info",
+                  "Rankings are calculated using our multi-dimensional scoring algorithm, considering contribution quality, consistency, and community impact."
+                )}
+              </p>
+              <div className="mt-4 text-xs text-base-content/40">
+                {t(
+                  "leaderboard.optOutInfo",
+                  "Rankings are public by default (opt-out available in Settings)."
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

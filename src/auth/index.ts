@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../services/db/schema";
-import type { Bindings } from "../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { createUserDataService } from "../services/user-data-service";
 import { createGitHubExtendedService } from "../services/github";
 

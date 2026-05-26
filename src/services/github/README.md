@@ -6,14 +6,33 @@ This module provides all GitHub-related functionality for GitPortrait V2, built 
 
 ```
 src/services/github/
-├── index.ts              # Unified exports
-├── token-manager.ts      # GitHub token management with rotation
-├── fetch.ts              # Basic GitHub API fetching (user, contributions)
-├── score.ts              # Multi-dimension score calculation
-├── extended-fetch.ts     # Extended data fetching (repos, commits, tech stack)
-├── extended-service.ts   # Extended data service with caching
-└── README.md             # This documentation
+├── index.ts                      # Unified exports
+├── token-manager.ts              # GitHub token management with rotation
+├── fetch.ts                      # Basic GitHub API fetching (user, contributions)
+├── score.ts                      # Multi-dimension score calculation
+├── extended-fetch.ts             # Extended data fetching (repos, commits, tech stack)
+├── extended-service.ts           # Extended data service with caching
+├── smart-repository-filtering.ts # Candidate repository filtering for analysis
+├── architecture/                 # Repository architecture analysis pipeline
+│   ├── repository-analysis-service.ts
+│   ├── analysis-computation-service.ts
+│   ├── analysis-cache-service.ts
+│   ├── tech-stack-parser.ts
+│   ├── config-loader.ts
+│   ├── rule-loader.ts
+│   ├── rule-engine.ts
+│   └── parsers/                  # Language/framework specific parsers
+└── README.md                     # This documentation
 ```
+
+## 🧩 Architecture Subtree Responsibilities
+
+- `architecture/repository-analysis-service.ts`: Orchestrates repository architecture analysis lifecycle.
+- `architecture/analysis-computation-service.ts`: Computes architecture insights/signals from repository metadata.
+- `architecture/analysis-cache-service.ts`: Handles cached analysis reads/writes.
+- `architecture/tech-stack-parser.ts`: Parses tech stack descriptors from repository files.
+- `architecture/rule-loader.ts` + `architecture/rule-engine.ts`: Loads and applies analysis rules.
+- `architecture/parsers/*`: File-format specific parsing (`package.json`, `pyproject.toml`, `go.mod`, etc.).
 
 ## 🔧 Usage with Hono
 

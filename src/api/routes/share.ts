@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, desc, sql } from "drizzle-orm";
 import {
@@ -325,7 +325,7 @@ share.get("/links", authMiddleware, async (c) => {
     const isPro =
       subscription?.status === "active" &&
       subscription?.currentPeriodEnd > now &&
-      (planId === "pro" || planId === "premium");
+      planId === "pro";
 
     if (isPro) {
       // Find links expiring within 7 days and renew them

@@ -4,7 +4,7 @@
  * 解析 pyproject.toml 文件（Python Poetry）
  */
 
-import type { TechStackFileData } from "@shared/types/core/github";
+import type { TechStackFileData } from "@/shared/types/core/github";
 import type { TechStackParser, ParsedTechStackFile } from "../tech-stack-parser";
 
 export class PyprojectTomlParser implements TechStackParser {

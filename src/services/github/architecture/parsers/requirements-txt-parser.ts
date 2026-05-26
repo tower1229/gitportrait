@@ -4,7 +4,7 @@
  * 解析 requirements.txt 文件（Python pip）
  */
 
-import type { TechStackFileData } from "@shared/types/core/github";
+import type { TechStackFileData } from "@/shared/types/core/github";
 import type { TechStackParser, ParsedTechStackFile } from "../tech-stack-parser";
 
 export class RequirementsTxtParser implements TechStackParser {

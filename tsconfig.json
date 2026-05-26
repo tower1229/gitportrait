@@ -56,12 +56,6 @@
       "@/shared/*": [
         "./src/shared/*"
       ],
-      "@shared": [
-        "./src/shared"
-      ],
-      "@shared/*": [
-        "./src/shared/*"
-      ],
       "@/client/*": [
         "./src/client/*"
       ],

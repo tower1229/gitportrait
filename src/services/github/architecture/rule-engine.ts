@@ -4,7 +4,7 @@
  * 规则引擎核心实现，根据规则配置匹配技术栈文件并生成架构信号
  */
 
-import type { ArchitectureSignal, RuleEngineResult } from "@shared/types/core/github";
+import type { ArchitectureSignal, RuleEngineResult } from "@/shared/types/core/github";
 import type { ParsedTechStackFile } from "./tech-stack-parser";
 import { loadRulesConfig, validateRulesConfig, type RuleDefinition } from "./rule-loader";
 
@@ -139,12 +139,7 @@ export class ArchitectureRuleEngine {
     // files_exist: 文件存在判断
     if (conditions.files_exist && conditions.files_exist.length > 0) {
       const matched = conditions.files_exist.some(fileName => {
-        // 检查文件名或路径
-        return context.filePaths.some(path => {
-          const pathLower = path.toLowerCase();
-          const fileNameLower = fileName.toLowerCase();
-          return pathLower.includes(fileNameLower) || pathLower.endsWith(fileNameLower);
-        });
+        return context.filePaths.some(path => this.matchesFilePath(path, fileName));
       });
       if (!matched) return false;
     }
@@ -287,11 +282,7 @@ export class ArchitectureRuleEngine {
 
     if (conditions.files_exist) {
       const matchedFiles = conditions.files_exist.filter(fileName =>
-        context.filePaths.some(path => {
-          const pathLower = path.toLowerCase();
-          const fileNameLower = fileName.toLowerCase();
-          return pathLower.includes(fileNameLower) || pathLower.endsWith(fileNameLower);
-        })
+        context.filePaths.some(path => this.matchesFilePath(path, fileName))
       );
       if (matchedFiles.length > 0) {
         matched.push(`files_exist: ${matchedFiles.join(", ")}`);
@@ -299,7 +290,7 @@ export class ArchitectureRuleEngine {
     }
 
     if (conditions.scripts_any) {
-      const matchedScripts = conditions.scripts_any.filter(script =>
+      const matchedScripts = conditions.scripts_any.filter((script: string) =>
         context.scripts.some(s => s.toLowerCase() === script.toLowerCase())
       );
       if (matchedScripts.length > 0) {
@@ -308,6 +299,40 @@ export class ArchitectureRuleEngine {
     }
 
     return matched;
+  }
+
+  /**
+   * files_exist 精确匹配策略：
+   * - 支持完整相对路径匹配（如 src/main.ts）
+   * - 支持路径后缀匹配（如 nested/src/main.ts）
+   * - 当规则仅给出文件名时，仅匹配 basename（避免 broad includes 误判）
+   */
+  private matchesFilePath(actualPath: string, expectedFile: string): boolean {
+    const normalizedPath = actualPath.toLowerCase().replace(/\\/g, "/");
+    const normalizedExpected = expectedFile
+      .toLowerCase()
+      .replace(/\\/g, "/")
+      .replace(/^\.\//, "")
+      .replace(/^\/+/, "");
+
+    if (!normalizedExpected) {
+      return false;
+    }
+
+    if (normalizedPath === normalizedExpected) {
+      return true;
+    }
+
+    if (normalizedPath.endsWith(`/${normalizedExpected}`)) {
+      return true;
+    }
+
+    if (!normalizedExpected.includes("/")) {
+      const baseName = normalizedPath.split("/").pop();
+      return baseName === normalizedExpected;
+    }
+
+    return false;
   }
 }
 

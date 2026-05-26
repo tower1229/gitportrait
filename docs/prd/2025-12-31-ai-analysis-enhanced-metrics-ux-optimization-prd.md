@@ -252,7 +252,7 @@
 - **当前状态：** 包含 commit_density, commit_consistency, max_consecutive_days, longest_break, top_repositories（过多）
 - **目标状态：** 只包含 commit_density, commit_consistency, max_consecutive_days（3 项）
 - **移除内容：** longest_break, top_repositories 移至 Tier2
-- **实现位置：** `src/client/components/ai-portrait/Tier1Info.tsx` 的 `DevelopmentActivity` 组件
+- **实现位置：** `src/client/components/ai-analysis/Tier1Info.tsx` 的 `DevelopmentActivity` 组件
 
 ---
 
@@ -262,7 +262,7 @@
 - **当前状态：** 包含 active_hours, weekend_dev, total_lines_of_code, weekly_code_trend, monthly_code_stats, busiest_day（过多）
 - **目标状态：** 只包含 active_hours, weekend_dev, busiest_day（3 项）
 - **移除内容：** total_lines_of_code, weekly_code_trend, monthly_code_stats 移至 Tier2 或新卡片
-- **实现位置：** `src/client/components/ai-portrait/Tier1Info.tsx` 的 `TimeHabits` 组件
+- **实现位置：** `src/client/components/ai-analysis/Tier1Info.tsx` 的 `TimeHabits` 组件
 
 ---
 
@@ -276,7 +276,7 @@
 - **交互：**
   - 卡片可点击或显示"查看详情"提示，引导用户展开 Tier2
   - 如果数据为 "requires_time_stats"，显示友好提示
-- **实现位置：** `src/client/components/ai-portrait/Tier1Info.tsx`，新增 `CodeOutputOverview` 组件
+- **实现位置：** `src/client/components/ai-analysis/Tier1Info.tsx`，新增 `CodeOutputOverview` 组件
 
 ---
 
@@ -290,7 +290,7 @@
 - **交互：**
   - hover 显示完整的前 3 个仓库列表（tooltip）
   - 卡片可点击或显示"查看详情"提示，引导用户展开 Tier2
-- **实现位置：** `src/client/components/ai-portrait/Tier1Info.tsx`，新增 `RepositoryContributionOverview` 组件
+- **实现位置：** `src/client/components/ai-analysis/Tier1Info.tsx`，新增 `RepositoryContributionOverview` 组件
 
 ---
 
@@ -307,7 +307,7 @@
   - 默认折叠状态
   - 使用 daisyUI collapse 组件实现折叠/展开
   - 展开/折叠动画流畅
-- **实现位置：** 新建 `src/client/components/ai-portrait/Tier2Info.tsx`，创建 `CodeOutputDetails` 组件
+- **实现位置：** 新建 `src/client/components/ai-analysis/Tier2Info.tsx`，创建 `CodeOutputDetails` 组件
 
 ---
 
@@ -334,7 +334,7 @@
   - 使用 recharts 库（项目已集成）
   - 参考 `src/client/components/my-space/PVAnalysisPanel.tsx` 的 LineChart 实现
   - 图表高度：200-250px
-- **实现位置：** `src/client/components/ai-portrait/Tier2Info.tsx`，创建 `CodeTrendAnalysis` 组件
+- **实现位置：** `src/client/components/ai-analysis/Tier2Info.tsx`，创建 `CodeTrendAnalysis` 组件
 
 ---
 
@@ -346,7 +346,7 @@
   - 人格分析（独立卡片）：保持现有展示
   - **Tier2（新增，默认折叠）**：代码产出详情 + 代码趋势分析
   - Tier3（默认折叠）：行为细节分析（保持不变）
-- **实现位置：** `src/client/components/ai-portrait/AnalyzerResults.tsx`
+- **实现位置：** `src/client/components/ai-analysis/AnalyzerResults.tsx`
 
 ---
 
@@ -435,9 +435,9 @@
 
 - **相关现有模块：**
 
-  - `src/client/components/ai-portrait/Tier1Info.tsx` - Tier1 卡片组件（需要重构）
-  - `src/client/components/ai-portrait/Tier3Info.tsx` - Tier3 组件（保持不变）
-  - `src/client/components/ai-portrait/AnalyzerResults.tsx` - 主展示组件（需要添加 Tier2）
+  - `src/client/components/ai-analysis/Tier1Info.tsx` - Tier1 卡片组件（需要重构）
+  - `src/client/components/ai-analysis/Tier3Info.tsx` - Tier3 组件（保持不变）
+  - `src/client/components/ai-analysis/AnalyzerResults.tsx` - 主展示组件（需要添加 Tier2）
   - `src/client/lib/utils/analyzer-formatter.ts` - 数据格式化工具（需要扩展）
 
 - **可复用组件：**
@@ -873,8 +873,8 @@ if (name === "top_repositories" && mode === "overview") {
 
 ### 14.3 设计参考
 
-- **现有 Tier1 实现：** `src/client/components/ai-portrait/Tier1Info.tsx` - 需要重构，新增两个卡片组件
-- **现有 Tier3 实现：** `src/client/components/ai-portrait/Tier3Info.tsx` - 可作为 Tier2 实现的参考
+- **现有 Tier1 实现：** `src/client/components/ai-analysis/Tier1Info.tsx` - 需要重构，新增两个卡片组件
+- **现有 Tier3 实现：** `src/client/components/ai-analysis/Tier3Info.tsx` - 可作为 Tier2 实现的参考
 - **现有图表实现：** `src/client/components/my-space/PVAnalysisPanel.tsx` - LineChart 实现参考
 - **现有 Formatter：** `src/client/lib/utils/analyzer-formatter.ts` - 需要扩展 getDisplayText 函数
 - **daisyUI Collapse：** https://daisyui.com/components/collapse/ - 折叠组件文档

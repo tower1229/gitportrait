@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, gt, desc } from "drizzle-orm";
 import { optionalAuthMiddleware, authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { createLeaderboardService } from "../../services/leaderboard";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 import { shareLinks, contributeDatas } from "../../services/db/schema";

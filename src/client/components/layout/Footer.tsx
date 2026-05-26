@@ -13,6 +13,7 @@ export function Footer({ showQrcode = false, showStyle = 1 }: FooterProps) {
   const footerLinks = [
     { name: "Generate", href: "#themes" },
     { name: "About", href: "/about" },
+    { name: "Terms", href: "/terms" },
     { name: "GitHub", href: "https://github.com/tower1229/gitportrait" },
     {
       name: "Support",

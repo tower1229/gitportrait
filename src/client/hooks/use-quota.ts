@@ -8,38 +8,9 @@
 import useSWR from "swr";
 import { useAuth } from "./use-auth";
 import { fetcher, swrConfigs } from "@/lib/swr-config";
+import type { SettingsQuotaResponse } from "@/shared/types/quota-api";
 
-/**
- * Quota data structure from API
- */
-export interface QuotaData {
-  plan: string;
-  isPro: boolean;
-  dataRefresh: {
-    canRefresh: boolean;
-    nextRefreshAt: number | null;
-  };
-  aiAnalysis: {
-    canAnalyze: boolean;
-    lifetimeRemaining: number;
-    lifetimeUsed: number; // PRD: AI分析配额优化
-    lifetimeTotal: number; // PRD: AI分析配额优化
-    monthlyRemaining: number;
-    monthlyUsed: number; // PRD: AI分析配额优化
-    monthlyTotal: number; // PRD: AI分析配额优化
-    monthlyResetAt?: number;
-  };
-  aiPortrait: {
-    canGenerate: boolean;
-    lifetimeRemaining: number;
-    lifetimeUsed: number; // PRD: AI分析配额优化
-    lifetimeTotal: number; // PRD: AI分析配额优化
-    monthlyRemaining: number;
-    monthlyUsed: number; // PRD: AI分析配额优化
-    monthlyTotal: number; // PRD: AI分析配额优化
-    monthlyResetAt?: number;
-  };
-}
+export type QuotaData = SettingsQuotaResponse;
 
 /**
  * Hook return type

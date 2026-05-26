@@ -11,14 +11,15 @@
 
 import { Hono } from "hono";
 import { authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import {
   PortraitImageService,
   PortraitServiceError,
   QuotaService,
 } from "../../services/portrait";
-import { SubscriptionService } from "../../services/stripe/subscription";
+import { AIConfigFactory } from "../../services/llm-clients";
 import { errorResponse, HttpStatus, handleError } from "../utils/response";
+import { checkProStatus } from "../utils/pro-status";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { aiPortraits } from "../../services/db/schema";
@@ -34,27 +35,6 @@ import {
 // =================================================================
 // Helper Functions
 // =================================================================
-
-/**
- * Check if user has active Pro subscription
- */
-async function checkProStatus(
-  db: D1Database,
-  userId: string
-): Promise<boolean> {
-  const subscriptionService = new SubscriptionService(db);
-  const subscription = await subscriptionService.getUserSubscription(userId);
-
-  if (!subscription) {
-    return false;
-  }
-
-  // Check if subscription is active and not expired
-  const isActive = subscription.status === "active";
-  const isNotExpired = subscription.currentPeriodEnd > Date.now();
-
-  return isActive && isNotExpired;
-}
 
 /**
  * Check timeout for all stages and add timeout detection fields to response
@@ -322,6 +302,10 @@ function createPortraitService(env: Bindings): PortraitImageService {
     R2_PUBLIC_URL: env.R2_PUBLIC_URL,
     OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
     AI_GATEWAY_API_KEY: env.AI_GATEWAY_API_KEY,
+    DEEPSEEK_API_KEY: env.DEEPSEEK_API_KEY,
+    AI_BRIEF_PROVIDER: env.AI_BRIEF_PROVIDER,
+    AI_MODEL_PRO: env.AI_MODEL_PRO,
+    AI_MODEL_FLASH: env.AI_MODEL_FLASH,
     IMAGE_MODEL: env.IMAGE_MODEL,
     IMAGE_GENERATION_TIMEOUT: env.IMAGE_GENERATION_TIMEOUT,
   });
@@ -369,8 +353,15 @@ portrait.post("/generate-image", authMiddleware, async (c) => {
       );
     }
 
-    // Check Pro status
     const isPro = await checkProStatus(c.env.DB, user.id);
+
+    if (!isPro) {
+      return errorResponse(
+        c,
+        HttpStatus.FORBIDDEN,
+        "AI Portrait is a Pro feature. Upgrade to Pro to unlock!"
+      );
+    }
 
     // Create service and generate image
     // Note: locale is fetched from user_settings table by the service (single source of truth)
@@ -734,6 +725,8 @@ portrait.get("/quota", authMiddleware, async (c) => {
       quotaService.getQuotaDisplay(user.id, isPro),
     ]);
 
+    const providerStatus = AIConfigFactory.getProviderStatus(c.env);
+
     return c.json({
       success: true,
       data: {
@@ -747,6 +740,7 @@ portrait.get("/quota", authMiddleware, async (c) => {
         isExhausted: displayInfo.isExhausted,
         showUpgrade: displayInfo.showUpgrade,
         nextAvailableAt: displayInfo.nextAvailableAt,
+        imageGenerationAvailable: providerStatus.imageGenerationAvailable,
       },
     });
   } catch (error) {

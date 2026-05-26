@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { RepositoryArchitectureService } from "@/services/github/architecture/repository-analysis-service";
-import type { TechStackFileData, RuleEngineResult } from "@shared/types/core/github";
+import type { TechStackFileData, RuleEngineResult } from "@/shared/types/core/github";
 
 describe("RepositoryArchitectureService", () => {
   let service: RepositoryArchitectureService;

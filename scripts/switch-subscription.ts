@@ -2,11 +2,10 @@
 /**
  * Switch User Subscription Script
  *
- * Quickly switch between free/pro/premium subscription status in development or production.
+ * Quickly switch between free/pro subscription status in development or production.
  *
  * Usage (Local):
  *   yarn sub:pro       # Switch to Pro subscription
- *   yarn sub:premium   # Switch to Premium subscription
  *   yarn sub:free      # Switch to Free (remove subscription)
  *   yarn sub:status    # Check current subscription status
  *
@@ -19,7 +18,7 @@ import { execSync } from "child_process";
 
 const DB_NAME = "github-card-db";
 
-type Plan = "pro" | "premium" | "free" | "status";
+type Plan = "pro" | "free" | "status";
 
 function log(
   message: string,
@@ -109,36 +108,22 @@ function getSubscription(userId: string, remote: boolean = false): Subscription 
   return subscriptions.length > 0 ? subscriptions[0] : null;
 }
 
-function ensurePlanExists(planId: "pro" | "premium", remote: boolean = false): void {
-  const planConfig = {
-    pro: {
-      name: "Pro",
-      description: "Enhanced features for developers",
-      price: 999,
-    },
-    premium: {
-      name: "Premium",
-      description: "Everything for power users",
-      price: 1999,
-    },
-  };
-
-  const config = planConfig[planId];
+function ensurePlanExists(remote: boolean = false): void {
   const now = Date.now();
 
   // Use simple features array to avoid shell escaping issues
   execD1(
-    `INSERT OR IGNORE INTO subscription_plans (id, name, description, price, currency, interval, features, is_active, created_at, updated_at) VALUES ('${planId}', '${config.name}', '${config.description}', ${config.price}, 'USD', 'month', '[]', 1, ${now}, ${now});`,
+    `INSERT OR IGNORE INTO subscription_plans (id, name, description, price, currency, interval, features, is_active, created_at, updated_at) VALUES ('pro', 'Pro', 'Enhanced features for developers', 999, 'USD', 'month', '[]', 1, ${now}, ${now});`,
     remote
   );
 }
 
-function setSubscription(userId: string, planId: "pro" | "premium", remote: boolean = false): void {
+function setSubscription(userId: string, remote: boolean = false): void {
   const now = Date.now();
   const oneYearLater = now + 365 * 24 * 60 * 60 * 1000;
 
   // Ensure the plan exists in subscription_plans table (for foreign key constraint)
-  ensurePlanExists(planId, remote);
+  ensurePlanExists(remote);
 
   // Check if subscription exists
   const existing = getSubscription(userId, remote);
@@ -146,17 +131,17 @@ function setSubscription(userId: string, planId: "pro" | "premium", remote: bool
   if (existing) {
     // Update existing subscription
     execD1(
-      `UPDATE user_subscriptions SET plan_id = '${planId}', status = 'active', current_period_end = ${oneYearLater}, updated_at = ${now} WHERE user_id = '${userId}';`,
+      `UPDATE user_subscriptions SET plan_id = 'pro', status = 'active', current_period_end = ${oneYearLater}, updated_at = ${now} WHERE user_id = '${userId}';`,
       remote
     );
-    log(`Updated subscription to ${planId.toUpperCase()}`, "success");
+    log("Updated subscription to PRO", "success");
   } else {
     // Insert new subscription
     execD1(
-      `INSERT INTO user_subscriptions (id, user_id, plan_id, status, price_id, current_period_start, current_period_end, cancel_at_period_end, created_at, updated_at) VALUES ('dev-sub-${Date.now()}', '${userId}', '${planId}', 'active', 'dev_price', ${now}, ${oneYearLater}, 0, ${now}, ${now});`,
+      `INSERT INTO user_subscriptions (id, user_id, plan_id, status, price_id, current_period_start, current_period_end, cancel_at_period_end, created_at, updated_at) VALUES ('dev-sub-${Date.now()}', '${userId}', 'pro', 'active', 'dev_price', ${now}, ${oneYearLater}, 0, ${now}, ${now});`,
       remote
     );
-    log(`Created ${planId.toUpperCase()} subscription`, "success");
+    log("Created PRO subscription", "success");
   }
 }
 
@@ -249,13 +234,7 @@ function main(): void {
 
   switch (plan) {
     case "pro":
-      setSubscription(user.id, "pro", remote);
-      showStatus(user, remote);
-      log("Refresh your browser to see the changes!", "info");
-      break;
-
-    case "premium":
-      setSubscription(user.id, "premium", remote);
+      setSubscription(user.id, remote);
       showStatus(user, remote);
       log("Refresh your browser to see the changes!", "info");
       break;
@@ -272,7 +251,6 @@ function main(): void {
       console.log("Usage:");
       console.log("  Local:");
       console.log("    yarn sub:pro       # Switch to Pro");
-      console.log("    yarn sub:premium   # Switch to Premium");
       console.log("    yarn sub:free      # Switch to Free");
       console.log("    yarn sub:status    # Show current status");
       console.log("  Production:");

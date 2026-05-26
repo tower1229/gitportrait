@@ -54,10 +54,6 @@ export default defineConfig(({ mode }) => {
             find: "@/shared",
             replacement: path.resolve(__dirname, "./src/shared"),
           },
-          {
-            find: "@shared",
-            replacement: path.resolve(__dirname, "./src/shared"),
-          },
           { find: "@", replacement: path.resolve(__dirname, "./src") },
         ],
       },
@@ -108,10 +104,6 @@ export default defineConfig(({ mode }) => {
         },
         {
           find: "@/shared",
-          replacement: path.resolve(__dirname, "./src/shared"),
-        },
-        {
-          find: "@shared",
           replacement: path.resolve(__dirname, "./src/shared"),
         },
         // Generic @ alias must come last

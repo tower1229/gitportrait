@@ -1,0 +1,10 @@
+{
+  "analysisId": "6949f989-30e0-4266-9256-aa2cca24d147",
+  "locale": "zh",
+  "source": "local dev D1 export after Gaze stage failure (2026-05-26)",
+  "insightTextFile": "gaze-dev-insight-zh.txt",
+  "failedStage": "gaze",
+  "productionReasoningEffort": null,
+  "productionThinking": "disabled",
+  "waitUntilStageTimeoutMs": 28000
+}

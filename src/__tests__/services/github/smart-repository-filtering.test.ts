@@ -5,21 +5,13 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { ExtendedFetchService } from "@/services/github/extended-fetch";
-
-// Mock GitHub tokens for testing
-const mockGitHubTokens = "test-token-1,test-token-2";
+import {
+  calculateRepoSmartScore,
+  smartFilterRepositories,
+  categorizeRepositoriesForExtendedFetch,
+} from "@/services/github/smart-repository-filtering";
 
 describe("calculateRepoSmartScore", () => {
-  let service: ExtendedFetchService;
-  let calculateRepoSmartScore: (repo: any, username: string) => number;
-
-  beforeEach(() => {
-    service = new ExtendedFetchService(mockGitHubTokens);
-    // Access private method through type assertion for testing
-    calculateRepoSmartScore = (service as any).calculateRepoSmartScore.bind(service);
-  });
-
   it("B1: returns 0 when repo is null", () => {
     const result = calculateRepoSmartScore(null, "testuser");
     expect(result).toBe(0);
@@ -266,9 +258,8 @@ describe("calculateRepoSmartScore", () => {
       fork: false,
     };
     const result = calculateRepoSmartScore(repo, "user");
-    const decimalPart = result.toString().split(".")[1];
-    expect(decimalPart).toBeDefined();
-    expect(decimalPart?.length).toBeLessThanOrEqual(1);
+    expect(Number.isFinite(result)).toBe(true);
+    expect(result.toString().split(".")[1]?.length ?? 0).toBeLessThanOrEqual(1);
     expect(result).toBeGreaterThanOrEqual(0);
     expect(result).toBeLessThanOrEqual(100);
   });
@@ -284,14 +275,6 @@ describe("calculateRepoSmartScore", () => {
 });
 
 describe("smartFilterRepositories", () => {
-  let service: ExtendedFetchService;
-  let smartFilterRepositories: (repos: any[], username: string, maxCount: number) => any[];
-
-  beforeEach(() => {
-    service = new ExtendedFetchService(mockGitHubTokens);
-    smartFilterRepositories = (service as any).smartFilterRepositories.bind(service);
-  });
-
   it("B24: returns empty array for empty repos list", () => {
     const result = smartFilterRepositories([], "testuser", 5);
     expect(result).toEqual([]);
@@ -317,8 +300,8 @@ describe("smartFilterRepositories", () => {
     const result = smartFilterRepositories(repos, "user", 10);
     expect(result.length).toBeGreaterThan(0);
     if (result.length >= 2) {
-      const firstScore = (service as any).calculateRepoSmartScore(result[0], "user");
-      const secondScore = (service as any).calculateRepoSmartScore(result[1], "user");
+      const firstScore = calculateRepoSmartScore(result[0], "user");
+      const secondScore = calculateRepoSmartScore(result[1], "user");
       expect(firstScore).toBeGreaterThanOrEqual(secondScore);
     }
   });
@@ -349,6 +332,79 @@ describe("smartFilterRepositories", () => {
     smartFilterRepositories(repos, "user", 1);
     expect(repos.length).toBe(originalLength);
     expect(repos).toEqual(originalRepos);
+  });
+});
+
+describe("categorizeRepositoriesForExtendedFetch", () => {
+  it("SRF-INTEGRATION-002: uses smart score ordering when enabled", () => {
+    const repos = [
+      {
+        full_name: "user/low",
+        stargazers_count: 1,
+        pushed_at: new Date().toISOString(),
+      },
+      {
+        full_name: "user/high",
+        stargazers_count: 500,
+        forks_count: 50,
+        description: "A well documented repository",
+        language: "TypeScript",
+        size: 100,
+        topics: ["github", "api"],
+        pushed_at: new Date().toISOString(),
+      },
+    ];
+
+    const { recentReposRaw, popularReposRaw } =
+      categorizeRepositoriesForExtendedFetch(repos, "user", {
+        enabled: true,
+        maxRecent: 1,
+        maxPopular: 1,
+      });
+
+    expect(recentReposRaw).toHaveLength(1);
+    expect(popularReposRaw).toHaveLength(1);
+    expect(recentReposRaw[0].full_name).toBe("user/high");
+    expect(popularReposRaw[0].full_name).toBe("user/low");
+    expect(
+      calculateRepoSmartScore(recentReposRaw[0], "user")
+    ).toBeGreaterThanOrEqual(calculateRepoSmartScore(popularReposRaw[0], "user"));
+  });
+
+  it("SRF-INTEGRATION-003: falls back to legacy pushed_at/stars strategy when disabled", () => {
+    const repos = [
+      {
+        full_name: "user/recent-low-stars",
+        stargazers_count: 1,
+        pushed_at: "2026-05-01T00:00:00Z",
+      },
+      {
+        full_name: "user/old-high-stars",
+        stargazers_count: 1000,
+        pushed_at: "2020-01-01T00:00:00Z",
+      },
+    ];
+
+    const { recentReposRaw, popularReposRaw } =
+      categorizeRepositoriesForExtendedFetch(repos, "user", {
+        enabled: false,
+        maxRecent: 1,
+        maxPopular: 1,
+      });
+
+    expect(recentReposRaw[0].full_name).toBe("user/recent-low-stars");
+    expect(popularReposRaw[0].full_name).toBe("user/old-high-stars");
+  });
+
+  it("returns empty arrays when input is empty", () => {
+    const result = categorizeRepositoriesForExtendedFetch([], "user", {
+      enabled: true,
+      maxRecent: 5,
+      maxPopular: 5,
+    });
+
+    expect(result.recentReposRaw).toEqual([]);
+    expect(result.popularReposRaw).toEqual([]);
   });
 });
 

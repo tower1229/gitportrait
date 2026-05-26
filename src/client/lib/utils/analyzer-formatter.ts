@@ -4,7 +4,7 @@
  * Format field names and values for display, with fallback handling.
  */
 
-import { getMappedText, hasMapping, extractPeakTime } from "@/components/ai-portrait/field-mappings";
+import { getMappedText, hasMapping, extractPeakTime } from "@/components/ai-analysis/field-mappings";
 import type { AnalysisItem } from "@/shared/types/ai/core";
 
 /**

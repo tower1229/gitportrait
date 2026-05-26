@@ -1,34 +1,13 @@
 import { Hono } from "hono";
-import { authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import { optionalAuthMiddleware } from "../middleware/auth";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { AIConfigFactory, LLMClientFactory } from "../../services/llm-clients";
-import { SubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, HttpStatus } from "../utils/response";
+import { checkProStatus } from "../utils/pro-status";
 
 // =================================================================
 // Helper Functions
 // =================================================================
-
-/**
- * Check if user has active Pro subscription
- */
-async function checkProStatus(
-  db: D1Database,
-  userId: string
-): Promise<boolean> {
-  const subscriptionService = new SubscriptionService(db);
-  const subscription = await subscriptionService.getUserSubscription(userId);
-
-  if (!subscription) {
-    return false;
-  }
-
-  // Check if subscription is active and not expired
-  const isActive = subscription.status === "active";
-  const isNotExpired = subscription.currentPeriodEnd > Date.now();
-
-  return isActive && isNotExpired;
-}
 
 const ai = new Hono<{ Bindings: Bindings }>();
 
@@ -41,16 +20,41 @@ const ai = new Hono<{ Bindings: Bindings }>();
  *
  * Public endpoint to verify AI provider availability.
  */
-ai.get("/health", async (c) => {
+ai.get("/health", optionalAuthMiddleware, async (c) => {
   try {
-    const config = AIConfigFactory.createConfig(c.env);
-    const client = LLMClientFactory.createPrimary(config);
+    const providerStatus = AIConfigFactory.getProviderStatus(c.env);
+    const textConfigured = providerStatus.deepseek.configured;
+    let textHealthy = textConfigured;
 
-    // Simple health check - try to create client
-    const isHealthy = client !== null;
+    if (textConfigured) {
+      try {
+        const config = AIConfigFactory.createConfig(c.env);
+        const client = LLMClientFactory.createPrimary(config);
+        textHealthy = client !== null;
+      } catch {
+        textHealthy = false;
+      }
+    }
+
+    const isHealthy = textHealthy;
+
+    const auth = c.get("auth");
+    const isPro = auth?.user?.id
+      ? await checkProStatus(c.env.DB, auth.user.id)
+      : undefined;
 
     return c.json({
       status: isHealthy ? "healthy" : "unhealthy",
+      provider: providerStatus.primary,
+      textProvider: providerStatus.primary,
+      deepseekConfigured: providerStatus.deepseek.configured,
+      imageGenerationAvailable: providerStatus.imageGenerationAvailable,
+      message: !textConfigured
+        ? "DEEPSEEK_API_KEY is not configured"
+        : !providerStatus.imageGenerationAvailable
+          ? "Image generation keys not configured (Analysis still works)"
+          : undefined,
+      isPro,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
@@ -58,6 +62,9 @@ ai.get("/health", async (c) => {
       {
         status: "unhealthy",
         error: error instanceof Error ? error.message : "Unknown error",
+        deepseekConfigured: !!c.env.DEEPSEEK_API_KEY,
+        imageGenerationAvailable:
+          !!c.env.OPENROUTER_API_KEY || !!c.env.AI_GATEWAY_API_KEY,
         timestamp: new Date().toISOString(),
       },
       500

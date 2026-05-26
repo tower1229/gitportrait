@@ -23,6 +23,7 @@ import { useNavigate } from "react-router-dom";
 import { toCanvas } from "html-to-image";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/use-auth";
+import { useSubscription } from "@/hooks/use-subscription";
 import { useBackgroundStore, useShareLinksStore, generateShareLink } from "@/stores";
 import { useState, useEffect } from "react";
 import { TEMPLATES } from "@/constants/templates";
@@ -59,6 +60,7 @@ export function ShareButton({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { isPro } = useSubscription();
 
   // Use Zustand stores - per template
   const getShareLink = useShareLinksStore((state) => state.getShareLink);
@@ -313,7 +315,8 @@ export function ShareButton({
                       </button>
                     </DrawerClose>
 
-                    {/* Set as Dynamic Cover button */}
+                    {/* Set as Dynamic Cover button (Pro only) */}
+                    {isPro && (
                     <DrawerClose asChild>
                       <button
                         onClick={handleSetAsDynamicCover}
@@ -357,22 +360,13 @@ export function ShareButton({
                         </div>
                       </button>
                     </DrawerClose>
+                    )}
                   </div>
                 </div>
 
                 {/* Theme 功能组 */}
                 <div className="space-y-4 relative z-10">
                   <div className="divider text-primary font-medium">Theme</div>
-
-                  <button
-                    onClick={() => setIsThemePanelOpen(true)}
-                    className="btn btn-block btn-neutral text-base-content/80"
-                  >
-                    <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
-                      <Palette size={16} />
-                    </div>
-                    <div className="w-36 text-left">{t("share.changeTheme", "Change Theme")}</div>
-                  </button>
 
                   {/* AI Portrait template specific buttons */}
                   {templateType === "ai-portrait" && (
@@ -476,6 +470,16 @@ export function ShareButton({
                       )}
                     </>
                   )}
+
+                  <button
+                    onClick={() => setIsThemePanelOpen(true)}
+                    className="btn btn-block btn-neutral text-base-content/80"
+                  >
+                    <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
+                      <Palette size={16} />
+                    </div>
+                    <div className="w-36 text-left">{t("share.changeTheme", "Change Theme")}</div>
+                  </button>
                 </div>
               </div>
             </div>

@@ -38,7 +38,11 @@ export function useAuth() {
     isLoading: isPending,
     error,
     // Simple signIn function that triggers GitHub OAuth
-    signIn: () => authClient.signIn.social({ provider: "github" }),
+    signIn: () =>
+      authClient.signIn.social({
+        provider: "github",
+        callbackURL: "/git-card",
+      }),
     // Simple signOut function
     signOut: () => authClient.signOut(),
   };

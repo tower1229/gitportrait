@@ -7,11 +7,10 @@
  */
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
-import { PortraitBaseModule } from "./base-module";
+import { AnalysisBaseModule } from "./base-module";
 import type {
-  PortraitPipelineInput,
-  PortraitAnalyzerOutput,
-  PortraitAnalyzerMetadata,
+  AnalysisPipelineInput,
+  AnalysisAnalyzerOutput,
   AnalysisItem,
   AnalysisItemName,
 } from "./types";
@@ -28,11 +27,12 @@ import {
   analyzePersonality,
 } from "../analyzers/llm-analyzers";
 import type { AnalysisComputationService } from "../../github/architecture/analysis-computation-service";
+import type { AiStageModels } from "@/shared/constants/ai-models";
 import { RepositoryArchitectureService } from "../../github/architecture/repository-analysis-service";
 import type {
   RuleEngineResult,
   TechStackFileData,
-} from "@shared/types/core/github";
+} from "@/shared/types/core/github";
 
 /**
  * Analysis Analyzer Module
@@ -41,26 +41,29 @@ import type {
  * - 11 项算法分析（不需要 LLM）
  * - 1 项 LLM 分析（personality_analysis）
  */
-export class PortraitAnalyzerModule extends PortraitBaseModule<
-  PortraitPipelineInput,
-  PortraitAnalyzerOutput
+export class AnalysisAnalyzerModule extends AnalysisBaseModule<
+  AnalysisPipelineInput,
+  AnalysisAnalyzerOutput
 > {
   private computationService?: AnalysisComputationService;
+  private readonly stageModels: AiStageModels;
   private repositoryService: RepositoryArchitectureService;
 
   constructor(
     client: ILLMClient,
+    stageModels: AiStageModels,
     computationService?: AnalysisComputationService
   ) {
-    super("Portrait Analyzer", "analyzer", client);
+    super("Analysis Analyzer", "analyzer", client);
+    this.stageModels = stageModels;
     this.computationService = computationService;
     this.repositoryService = new RepositoryArchitectureService();
   }
 
   protected async process(
-    input: PortraitPipelineInput,
+    input: AnalysisPipelineInput,
     signal?: AbortSignal
-  ): Promise<PortraitAnalyzerOutput> {
+  ): Promise<AnalysisAnalyzerOutput> {
     const startTime = Date.now();
     const { userData, extendedData, config } = input;
     const analyzerConfig = config?.analyzer;
@@ -280,7 +283,8 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
               userData,
               extendedData,
               this.client,
-              locale
+              locale,
+              this.stageModels
             );
 
             // 如果 README 数据不足，返回 insufficient_data
@@ -399,7 +403,7 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
     ).length;
     const dataQuality = this.calculateDataQuality(successCount, results.length);
 
-    const metadata: PortraitAnalyzerMetadata = {
+    const metadata: AnalysisAnalyzerOutput["metadata"] = {
       totalProcessingTime: Date.now() - startTime,
       dataVersion: "portrait_v1",
       llmCallCount,

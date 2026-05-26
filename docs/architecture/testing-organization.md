@@ -265,18 +265,24 @@ src/__tests__/
 ```typescript
 coverage: {
   include: [
-    "src/services/github/score.ts",      // 核心业务逻辑
-    "src/api/utils/response.ts",          // API 工具
-    "src/services/ai-brief/pipeline/**/*.ts",  // AI 管道
+    "src/services/github/score.ts",
+    "src/api/utils/response.ts",
+    "src/services/ai-analysis/**/*.ts",
+    "src/services/portrait/**/*.ts",
   ],
-  thresholds: {
-    statements: 75,
-    branches: 60,
-    functions: 80,
-    lines: 75,
-  },
 }
 ```
+
+Coverage thresholds are not enforced in CI; use the report to track high-value modules over time.
+
+### Test scripts
+
+| Command | Description |
+| ------- | ----------- |
+| `yarn test` | Run all tests once (CI-friendly) |
+| `yarn test:watch` | Run tests in watch mode during development |
+| `yarn test:ci` | Run all tests with coverage report |
+| `yarn test:gaze-timing` | Opt-in Gaze stage timing integration test |
 
 **原则**：
 - 优先覆盖核心业务逻辑

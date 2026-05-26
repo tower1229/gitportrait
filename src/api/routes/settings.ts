@@ -9,14 +9,18 @@ import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, sql } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { userSettings, contributeDatas } from "../../services/db/schema";
 import { createSubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 import { normalizePlanId } from "../../shared/constants/subscription";
 import { DataVersionService } from "../../services/data-version-service";
-import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
+import { AnalysisQuotaService } from "../../services/ai-analysis/analysis-quota-service";
 import { QuotaService } from "../../services/portrait/quota-service";
+import {
+  serializeAnalysisQuotaForSettings,
+  serializePortraitQuotaForSettings,
+} from "../../shared/types/quota-api";
 
 const settings = new Hono<{ Bindings: Bindings }>();
 
@@ -32,7 +36,7 @@ function isValidLocale(locale: string): locale is ValidLocale {
 interface SettingsResponse {
   leaderboardVisible: boolean;
   locale: ValidLocale;
-  plan: "free" | "pro" | "premium";
+  plan: "free" | "pro";
   // Data version info (PRD: GitHub数据版本管理)
   dataVersionLabel: string | null;
   // Data refresh info
@@ -69,10 +73,7 @@ settings.get("/", authMiddleware, async (c) => {
 
     const plan =
       userSubscription?.status === "active"
-        ? (normalizePlanId(userSubscription.planId) as
-            | "free"
-            | "pro"
-            | "premium")
+        ? normalizePlanId(userSubscription.planId)
         : "free";
 
     // Get contribution data for lastUpdated, updateStatus, and dataVersionLabel
@@ -89,7 +90,7 @@ settings.get("/", authMiddleware, async (c) => {
     // Calculate refresh quota (Pro users: once per day)
     // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
     // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
-    const isPro = plan === "pro" || plan === "premium";
+    const isPro = plan === "pro";
     const dataVersionService = new DataVersionService(c.env.DB);
     const refreshQuota = await dataVersionService.checkRefreshQuota(
       user.id,
@@ -216,10 +217,7 @@ settings.put("/", authMiddleware, async (c) => {
 
     const plan =
       userSubscription?.status === "active"
-        ? (normalizePlanId(userSubscription.planId) as
-            | "free"
-            | "pro"
-            | "premium")
+        ? normalizePlanId(userSubscription.planId)
         : "free";
 
     // Get contribution data for lastUpdated, updateStatus, and dataVersionLabel
@@ -236,7 +234,7 @@ settings.put("/", authMiddleware, async (c) => {
     // Calculate refresh quota (Pro users: once per day)
     // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
     // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
-    const isPro = plan === "pro" || plan === "premium";
+    const isPro = plan === "pro";
     const dataVersionService = new DataVersionService(c.env.DB);
     const refreshQuota = await dataVersionService.checkRefreshQuota(
       user.id,
@@ -306,7 +304,7 @@ settings.get("/quota", authMiddleware, async (c) => {
       userSubscription?.status === "active"
         ? normalizePlanId(userSubscription.planId)
         : "free";
-    const isPro = plan === "pro" || plan === "premium";
+    const isPro = plan === "pro";
 
     // Get all quota information
     const [analysisQuota, imageQuota, refreshQuota] = await Promise.all([
@@ -324,26 +322,8 @@ settings.get("/quota", authMiddleware, async (c) => {
           canRefresh: refreshQuota.canRefresh,
           nextRefreshAt: refreshQuota.nextRefreshAt,
         },
-        aiAnalysis: {
-          canAnalyze: analysisQuota.canAnalyze,
-          lifetimeRemaining: analysisQuota.lifetimeRemaining,
-          lifetimeUsed: analysisQuota.lifetimeUsed,
-          lifetimeTotal: analysisQuota.lifetimeTotal,
-          monthlyRemaining: analysisQuota.monthlyRemaining,
-          monthlyUsed: analysisQuota.monthlyUsed,
-          monthlyTotal: analysisQuota.monthlyTotal,
-          monthlyResetAt: analysisQuota.monthlyResetAt,
-        },
-        aiPortrait: {
-          canGenerate: imageQuota.canGenerate,
-          lifetimeRemaining: imageQuota.lifetimeRemaining,
-          lifetimeUsed: imageQuota.lifetimeUsed,
-          lifetimeTotal: imageQuota.lifetimeTotal,
-          monthlyRemaining: imageQuota.monthlyRemaining,
-          monthlyUsed: imageQuota.monthlyUsed,
-          monthlyTotal: imageQuota.monthlyTotal,
-          monthlyResetAt: imageQuota.monthlyResetAt,
-        },
+        aiAnalysis: serializeAnalysisQuotaForSettings(analysisQuota, isPro),
+        aiPortrait: serializePortraitQuotaForSettings(imageQuota, isPro),
       },
     });
   } catch (error) {

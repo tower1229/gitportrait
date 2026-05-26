@@ -154,6 +154,7 @@ export namespace APIContracts {
           coreDataValid?: boolean; // 核心数据是否有效
           timeStatsValid?: boolean; // 时间统计数据是否有效
           timeStatsExists?: boolean; // 时间统计数据是否存在
+          timeStatsFetchedAt?: number; // 时间统计数据最后一次获取时间（毫秒时间戳）
           errorMessage?: string; // 错误信息（如果更新失败）
         };
         isComplete: boolean;
@@ -410,54 +411,6 @@ export namespace APIContracts {
     }
   }
 
-  // ==================== 分析统计 API ====================
-
-  /**
-   * 分析统计 API 契约
-   * 端点：GET /api/dashboard/analytics, GET /api/profile/stats
-   */
-  export namespace Analytics {
-    /**
-     * 用户统计信息
-     */
-    export interface UserStats {
-      totalUsers: number;
-      activeUsers: number;
-      premiumUsers: number;
-      totalGenerations: number;
-    }
-
-    /**
-     * AI 使用统计
-     */
-    export interface AIUsageStats {
-      totalRequests: number;
-      successfulRequests: number;
-      failedRequests: number;
-      averageProcessingTime: number;
-    }
-
-    /**
-     * 仪表板分析响应
-     */
-    export interface DashboardResponse {
-      userStats: UserStats;
-      aiStats: AIUsageStats;
-      generatedAt: string;
-    }
-
-    /**
-     * 用户档案统计响应
-     */
-    export interface ProfileStatsResponse {
-      userId: string;
-      totalGenerations: number;
-      lastGenerated?: string;
-      subscriptionStatus: string;
-      generatedAt: string;
-    }
-  }
-
   // ==================== AI 模块调试 API ====================
 
   /**
@@ -699,8 +652,6 @@ export type APIEndpoint =
   | "/api/leaderboard"
   | "/api/subscription"
   | "/api/ai/stream"
-  | "/api/dashboard/analytics"
-  | "/api/profile/stats"
   | "/api/debug/ai-modules"
   | "/api/stripe/create-checkout"
   | "/api/stripe/webhook"

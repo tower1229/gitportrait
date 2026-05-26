@@ -23,6 +23,26 @@
     "signIn": "登录",
     "signOut": "退出登录"
   },
+  "dataSync": {
+    "title": "正在同步 GitHub 数据",
+    "subtitle": "正在获取你的资料，完成后即可创建和分享卡片。",
+    "stepBasic": "基础资料",
+    "stepExtended": "扩展分析（Pro AI）",
+    "stepExtendedHint": "进入应用后会在后台继续同步",
+    "retry": "重试同步",
+    "retrying": "重试中...",
+    "retrySuccess": "数据同步完成",
+    "retryFailed": "数据同步失败，请重试。"
+  },
+  "extendedDataGate": {
+    "title": "正在准备 AI 数据",
+    "updating": "扩展 GitHub 数据同步中，通常需要 1–2 分钟。",
+    "pending": "扩展数据尚未就绪，请稍候或在设置中重试。"
+  },
+  "proFeature": {
+    "readOnly": "免费版仅可查看。升级 Pro 后可创建新内容。",
+    "proOnly": "此功能为 Pro 专属"
+  },
   "cta": {
     "getStarted": "开始使用",
     "createCard": "创建卡片",
@@ -61,10 +81,11 @@
       "highQualityPngExport": "高质量 PNG 导出",
       "multiDimensionScoring": "多维评分系统（四维度评分 + 综合等级）",
       "leaderboardRanking": "贡献排行榜和个人排名",
-      "aiAnalysisFree": "AI 分析简报（3 次终生配额）",
-      "aiPortraitFree": "AI 画像生成（3 次终生配额）",
-      "aiAnalysisPro": "AI 分析简报（3 次终生 + 30 次/月）",
-      "aiPortraitPro": "AI 画像生成（3 次终生 + 30 次/月）",
+      "aiAnalysisProOnly": "AI 分析（Pro 专属）",
+      "aiPortraitProOnly": "AI 画像（Pro 专属）",
+      "dynamicCoverProOnly": "动态封面（Pro 专属）",
+      "aiAnalysisPro": "AI 分析简报（30 次/月）",
+      "aiPortraitPro": "AI 画像生成（30 次/月）",
       "shareLinkGeneration": "分享链接生成（30 天有效期）",
       "autoDataRefresh": "自动数据刷新（每 10 天）",
       "mySpace": "我的空间（PV 统计、链接管理、AI 内容管理）",
@@ -89,7 +110,7 @@
       },
       "creditsAfterSubscription": {
         "question": "我的专业版订阅结束后，我的配额会怎样？",
-        "answer": "您的终生配额将永久保留。月度配额在每个计费周期结束时过期，不会累积到下一个月。"
+        "answer": "Pro 订阅结束后，免费版仍可查看历史 AI 结果，但新的 AI 生成需要有效的 Pro 订阅。"
       },
       "accumulateCredits": {
         "question": "我可以累积未使用的月度配额吗？",
@@ -132,11 +153,11 @@
     "shareOn": "分享到 {{platform}}",
     "expiresIn": "{{days}} 天后过期",
     "saveAsImage": "保存为图片",
-    "changeBackground": "切换背景",
+    "changeBackground": "更换背景",
     "changingBackground": "切换中...",
     "backgroundChanged": "背景已切换！",
     "applyBackground": "应用背景",
-    "changeTheme": "更换主题",
+    "changeTheme": "切换主题",
     "openShareLink": "打开分享链接",
     "selectTheme": "选择主题",
     "error": {
@@ -146,6 +167,7 @@
     }
   },
   "gitCard": {
+    "aiPortraitProOnly": "AI 画像卡片模板为 Pro 专属。",
     "updateAnalysis": "更新分析结果",
     "applyToLink": "应用到分享链接",
     "analysisUpdated": "分析结果已更新",
@@ -199,6 +221,7 @@
       "currentVersion": "当前版本",
       "noVersion": "暂无版本信息",
       "integrityStatus": "数据完整性状态",
+      "statusUpdating": "更新中",
       "basicData": "基础数据",
       "extendedData": "扩展数据",
       "statusValid": "正常",
@@ -213,14 +236,16 @@
         "fetchFailed": "无法获取仓库数据，请稍后再试"
       },
       "alreadyComplete": "数据已完整，无需重试。",
+      "extendedDataRequiredHint": "AI 分析依赖扩展数据，扩展数据更新中时请稍后再试。",
       "timeStats": {
         "title": "时间统计数据（可选）",
         "description": "获取后可提升 AI 分析的准确性，特别是活跃时间、周末开发等分析项",
+        "fetchedAt": "获取日期",
         "statusObtained": "已获取",
         "statusNotObtained": "未获取",
         "statusFetching": "获取中...",
         "fetchButton": "获取时间统计数据",
-        "refetchButton": "重新获取时间统计数据",
+        "refetchButton": "更新数据",
         "fetchingButton": "获取中...",
         "fetchSuccess": "时间统计数据获取成功",
         "fetchError": "获取时间统计数据失败",
@@ -243,9 +268,10 @@
       "aiAnalysis": "AI 分析",
       "aiPortrait": "AI 画像生成",
       "dataRefresh": "GitHub 数据刷新",
-      "freeQuotaDesc": "终生 3 次",
-      "proQuotaDesc": "终生 3 次 + 每月 30 次",
-      "upgradeHint": "升级 Pro 获取更多额度和每月刷新",
+      "freeQuotaDesc": "仅 Git Card 与分享（AI 为 Pro 专属）",
+      "proQuotaDesc": "每月 30 次 AI 额度（Pro 专属）",
+      "proOnly": "Pro 专属",
+      "upgradeHint": "升级 Pro 解锁 AI 功能与手动数据刷新",
       "githubDataRefresh": "GitHub 数据刷新",
       "getMore": "获取更多",
       "updateHistory": "更新历史",
@@ -370,7 +396,9 @@
     "copied": "已复制到剪贴板",
     "copyFailed": "复制失败",
     "upgrade": "升级",
+    "proOnly": "Pro 专属",
     "quota": "配额",
+    "quotaRemaining": "剩余/月",
     "quotaExceeded": "配额已用完",
     "notReady": "请先完成 AI 简报才能生成图片",
     "pleaseWait": "这可能需要最多 30 秒",
@@ -384,7 +412,7 @@
       "title": "生成失败",
       "description": "出了点问题，请重试。"
     },
-    "goToCard": "去生成卡片",
+    "goToCard": "生成卡片",
     "goToCardTooltip": {
       "missingBoth": "请先生成 AI 分析和 AI 画像",
       "missingAnalysis": "请先生成 AI 分析",
@@ -411,7 +439,8 @@
       "contributedRepos": "贡献仓库"
     },
     "quotaExhausted": "配额已用尽",
-    "quotaExhaustedTooltip": "免费分析额度已用尽。升级 Pro 获取更多！",
+    "quotaExhaustedTooltip": "分析配额已用尽，将在下个计费周期重置。",
+    "proOnlyTooltip": "AI 分析为 Pro 专属功能，升级后解锁。",
     "regenerate": "重新生成画像",
     "regenerating": "正在重新生成...",
     "regenerateAnalysis": "重新分析",
@@ -549,6 +578,8 @@
       "all": "全部",
       "reset": "重置",
       "noPortraits": "还没有 AI 画像",
+      "proOnly": "Pro 专属",
+      "quotaRemaining": "剩余/月",
       "goToInsights": "前往 Insights",
       "goToInsightsDesc": "前往 Git Insights 页面，分析你的 GitHub 数据并生成专属画像",
       "noMatching": "没有匹配的画像",
@@ -614,6 +645,10 @@
     "generate": "生成分析",
     "regenerating": "正在重新生成...",
     "regenerateAnalysis": "重新分析",
+    "noDataForRegeneration": "暂无可用数据，无法进行分析",
+    "extendedDataUpdating": "扩展数据正在更新，请稍后再试（约 1–2 分钟）",
+    "regenerateStarted": "AI 分析已开始生成",
+    "regenerateFailed": "重新分析失败",
     "dataVersion": "分析基于",
     "outdated": "已过期",
     "tabEmpty": "此标签页暂无数据",
@@ -624,7 +659,8 @@
       "summary": "AI 简报"
     },
     "quota": "配额",
-    "quotaExhaustedTooltip": "免费分析配额已用尽。升级到 Pro 获取更多！",
+    "quotaExhaustedTooltip": "分析配额已用尽，将在下个计费周期重置。",
+    "proOnlyTooltip": "AI 分析为 Pro 专属功能，升级后解锁。",
     "mySpace": {
       "title": "AI 分析管理",
       "quota": "配额",
@@ -636,6 +672,8 @@
       "noAnalysis": "还没有 AI 分析",
       "goToInsights": "前往 Insights",
       "goToInsightsDesc": "前往 Git Insights 页面，分析你的 GitHub 数据",
+      "proOnly": "Pro 专属",
+      "quotaRemaining": "剩余/月",
       "noMatching": "没有匹配的分析",
       "view": "查看",
       "delete": "删除",
@@ -808,6 +846,7 @@
     }
   },
   "dynamicCover": {
+    "proOnly": "动态封面为 Pro 专属功能，升级后可设置 README 动态封面。",
     "setButton": "设为动态封面",
     "setButton.noShareLink": "请先创建分享链接",
     "setButton.loading": "设置中...",
@@ -823,6 +862,7 @@
         "active": "已设置",
         "notSet": "未设置"
       },
+      "expiresAtLabel": "有效期至",
       "copyUrl": "复制 URL",
       "preview": "预览",
       "revoke": "撤销",
@@ -838,6 +878,89 @@
       "rendering": "渲染中",
       "done": "已完成",
       "failed": "失败"
+    }
+  },
+  "terms": {
+    "title": "服务条款",
+    "lastUpdated": "最后更新",
+    "lastUpdatedDate": "2025年1月15日",
+    "termsOfService": {
+      "title": "服务条款",
+      "acceptance": {
+        "title": "1. 接受条款",
+        "content": "通过访问和使用 GitPortrait，您接受并同意受本服务条款的约束。如果您不同意这些条款，请不要使用我们的服务。"
+      },
+      "description": {
+        "title": "2. 服务描述",
+        "content": "GitPortrait 是一个 SaaS 平台，将 GitHub 开发者活动数据转化为美观、可分享的可视化卡片和 AI 驱动的洞察。我们的服务包括 GitHub 数据可视化、AI 分析、画像生成、排行榜排名和基于订阅的高级功能。"
+      },
+      "account": {
+        "title": "3. 用户账户和责任",
+        "content": "您有责任维护账户凭据的机密性。您同意在创建账户时提供准确信息，并在发现任何未经授权使用时立即通知我们。您对账户下发生的所有活动负责。"
+      },
+      "use": {
+        "title": "4. 可接受使用",
+        "content": "您同意仅将 GitPortrait 用于合法目的并符合本条款。您不得：(a) 使用服务违反任何法律法规；(b) 试图未经授权访问我们的系统；(c) 干扰或破坏服务；(d) 未经许可使用自动化系统访问服务；(e) 分享或分发非法、有害或侵犯他人权利的内容。"
+      },
+      "intellectualProperty": {
+        "title": "5. 知识产权",
+        "content": "GitPortrait 的所有内容、功能和特性，包括但不限于文本、图形、徽标和软件，均归 GitPortrait 所有，并受国际版权、商标和其他知识产权法律保护。未经我们书面许可，您不得复制、分发或创建衍生作品。"
+      },
+      "changes": {
+        "title": "6. 服务修改和终止",
+        "content": "我们保留随时修改、暂停或停止服务的任何方面的权利。如果我们认为您的行为违反本条款或对其他用户、我们或第三方有害，我们可以在不事先通知的情况下立即终止或暂停您的账户。"
+      }
+    },
+    "privacyPolicy": {
+      "title": "隐私政策",
+      "dataCollection": {
+        "title": "1. 我们收集的数据",
+        "content": "当您使用 GitHub OAuth 登录时，我们会收集您的 GitHub 个人资料信息，包括用户名、电子邮件、头像和仓库数据。我们还会收集使用数据，例如您使用的功能和访问服务的时间。"
+      },
+      "dataStorage": {
+        "title": "2. 数据存储",
+        "content": "您的数据使用 Cloudflare D1（SQLite 数据库）安全存储。我们实施行业标准的安全措施，以保护您的信息免受未经授权的访问、披露或破坏。"
+      },
+      "dataUsage": {
+        "title": "3. 我们如何使用您的数据",
+        "content": "我们使用您的 GitHub 数据来：(a) 生成个性化个人资料卡片和可视化；(b) 执行 AI 分析以提供关于您开发活动的洞察；(c) 创建 AI 生成的画像图片；(d) 计算排行榜功能的排名；(e) 改进我们的服务和用户体验。"
+      },
+      "dataSharing": {
+        "title": "4. 数据分享",
+        "content": "如果您未在设置中选择退出，您的个人资料数据可能会显示在公开排行榜上。您创建的分享链接是公开可访问的。我们不会将您的个人数据出售给第三方。我们可能会分享汇总的匿名数据用于分析目的。"
+      },
+      "cookies": {
+        "title": "5. Cookie 和跟踪",
+        "content": "我们使用会话 Cookie 来维护您的登录状态并提供无缝的用户体验。这些 Cookie 对服务的正常运行至关重要，不会用于身份验证之外的跟踪目的。"
+      },
+      "userRights": {
+        "title": "6. 您的权利",
+        "content": "您有权：(a) 访问您的个人数据；(b) 请求删除您的账户和相关数据；(c) 在设置中选择退出排行榜可见性；(d) 请求您的数据副本。要行使这些权利，请通过 tower1229@gmail.com 联系我们。"
+      }
+    },
+    "refundPolicy": {
+      "title": "退款政策",
+      "guarantee": {
+        "title": "1. 7 天退款保证",
+        "content": "我们为所有 Pro 订阅购买提供 7 天退款保证。如果您因任何原因对我们的服务不满意，您可以在首次购买后 7 天内申请全额退款。"
+      },
+      "process": {
+        "title": "2. 退款流程",
+        "content": "要申请退款，请通过 tower1229@gmail.com 联系我们，并提供您的账户电子邮件和订阅详情。退款将在批准后 5-10 个工作日内处理到原始付款方式。"
+      },
+      "conditions": {
+        "title": "3. 退款条件",
+        "content": "退款仅适用于首次购买。初始 7 天期限后的订阅续费不提供退款。如果您已大量使用高级功能，我们可能会根据具体情况审查您的请求。"
+      },
+      "contact": {
+        "title": "4. 退款联系",
+        "content": "对于退款请求或有关我们退款政策的问题，请通过 tower1229@gmail.com 发送电子邮件。我们力求在 48 小时内回复所有退款请求。"
+      }
+    },
+    "contact": {
+      "title": "联系我们",
+      "content": "如果您对这些服务条款、隐私政策或退款政策有任何疑问，请联系我们：",
+      "email": "电子邮件"
     }
   }
 }

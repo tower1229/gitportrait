@@ -78,15 +78,15 @@
   name: "admin";
   color-scheme: dark;
 
-  /* 背景层级 - 纯黑灰色调（无蓝调） */
-  --color-base-100: hsl(0 0% 5%);       /* #0d0d0d - 页面背景 */
-  --color-base-200: hsl(0 0% 8%);       /* #141414 - 卡片背景 */
-  --color-base-300: hsl(0 0% 10%);      /* #1a1a1a - 悬浮/高亮 */
-  --color-base-content: hsl(0 0% 100%); /* #ffffff - 主文字 */
+  /* 背景层级 - 带极其微弱的暖色调，呼应品牌橙色 */
+  --color-base-100: hsl(25 8% 6%);       /* #11100f - 页面背景 */
+  --color-base-200: hsl(25 8% 9%);       /* #181716 - 卡片背景 */
+  --color-base-300: hsl(25 8% 13%);      /* #22201e - 悬浮/高亮 */
+  --color-base-content: hsl(0 0% 95%);   /* 主文字稍降亮度，避免刺眼 */
 
   /* 中性色 - 用于边框和次要文字 */
-  --color-neutral: hsl(0 0% 16%);       /* #2a2a2a - 边框 */
-  --color-neutral-content: hsl(0 0% 53%); /* #888888 - 次要文字 */
+  --color-neutral: hsl(25 8% 20%);       /* 边框融入环境色 */
+  --color-neutral-content: hsl(25 5% 60%); /* 次要文字 */
 
   /* 主色调 - 橙色（与前台保持一致） */
   --color-primary: hsl(25 85% 55%);     /* 与 gitportrait 主题一致 */

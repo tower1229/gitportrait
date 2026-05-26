@@ -19,6 +19,7 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
+nul
 
 # Logs
 *.log
@@ -28,3 +29,10 @@ yarn-error.log*
 
 # Test
 coverage/
+
+# LíngXī
+# Local workspace for temp code clones, generated artifacts, etc.
+.cursor/.lingxi/workspace/
+
+# Session-level context (ephemeral, not a knowledge base)
+.cursor/.lingxi/context/session/

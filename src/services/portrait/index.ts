@@ -7,7 +7,6 @@
 // Quota Service
 export {
   QuotaService,
-  LIFETIME_QUOTA_MAX,
   MONTHLY_QUOTA_MAX,
   type QuotaCheckResult,
   type QuotaDisplayInfo,
@@ -26,7 +25,6 @@ export {
   // PRD-08 新增类型
   type AnalysisStatus,
   type AnalysisStage,
-  type ImageStatus,
   type PortraitDetailItem,
 } from "./image-service";
 

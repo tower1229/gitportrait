@@ -5,7 +5,7 @@
  *
  * Flow:
  * 1. 输入 AI 分析数据（portraitText, analyzerOutput）
- * 2. 调用 openai/gpt-4o 模型构造结构化生图 prompt
+ * 2. 调用 DeepSeek Flash 模型构造结构化生图 prompt（JSON）
  * 3. 输出符合 Gemini 生图模型要求的 prompt
  */
 
@@ -16,6 +16,8 @@ import type {
   TokenUsage,
 } from "../llm-clients/clients";
 import { LLMClientFactory, LLMClientError } from "../llm-clients/clients";
+import { DEFAULT_CONFIG } from "../llm-clients/clients/types";
+import { resolveThinkingForStage } from "@/shared/constants/ai-models";
 
 // =================================================================
 // Types
@@ -63,7 +65,7 @@ export interface PromptGenerationResult {
 export interface PromptGeneratorConfig {
   /** LLM 配置 */
   llmConfig: AIBriefConfig;
-  /** 模型（已强制使用 openai/gpt-4o，此参数将被忽略） */
+  /** Flash model for JSON prompt extraction */
   model?: string;
   /** Temperature（默认 0.7） */
   temperature?: number;
@@ -75,7 +77,7 @@ export interface PromptGeneratorConfig {
 // Constants
 // =================================================================
 
-const DEFAULT_MODEL = "openai/gpt-4o";
+const DEFAULT_MODEL = DEFAULT_CONFIG.DEEPSEEK_MODEL_FLASH;
 const DEFAULT_TEMPERATURE = 0.7;
 const DEFAULT_MAX_TOKENS = 512; // 优化：只需要返回 JSON，减少 token 数量以加快响应速度
 const PROMPT_GENERATION_TIMEOUT_MS = 25000; // 25秒超时，确保在 IoContext 30秒超时之前完成或失败
@@ -100,9 +102,9 @@ export class PortraitPromptGenerator {
 
   constructor(config: PromptGeneratorConfig) {
     this.config = config;
-    this.model = DEFAULT_MODEL;
-    this.temperature = DEFAULT_TEMPERATURE;
-    this.maxTokens = DEFAULT_MAX_TOKENS;
+    this.model = config.model || DEFAULT_MODEL;
+    this.temperature = config.temperature ?? DEFAULT_TEMPERATURE;
+    this.maxTokens = config.maxTokens ?? DEFAULT_MAX_TOKENS;
   }
 
   /**
@@ -167,7 +169,9 @@ export class PortraitPromptGenerator {
             model: this.model,
             temperature: this.temperature,
             max_tokens: this.maxTokens,
-            timeout: PROMPT_GENERATION_TIMEOUT_MS, // 传递超时参数给 LLM 客户端
+            timeout: PROMPT_GENERATION_TIMEOUT_MS,
+            thinking: resolveThinkingForStage("promptJson"),
+            response_format: { type: "json_object" },
           })) {
             // 检查超时
             if (timeoutController.signal.aborted) {

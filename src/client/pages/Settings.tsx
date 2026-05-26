@@ -29,12 +29,20 @@ import {
   CheckCircle2,
   Check,
 } from "lucide-react";
+import { PageHeader } from "../components/admin/PageHeader";
+import { AdminSection } from "../components/admin/AdminSection";
+import { PageStateLoading } from "../components/admin/PageState";
+import {
+  formatProAiQuotaSummary,
+  shouldShowAiQuotaAsProOnly,
+} from "@/lib/format-ai-quota";
 
 export function Settings() {
   const { user } = useAuth();
   const { isPro } = useSubscription();
   const { settings, isLoading, updateSettings, isSaving, refresh } = useSettings();
   const { quota: quotaData, isLoading: quotaLoading } = useQuota();
+  const quotaIsPro = quotaData?.isPro ?? isPro;
   const { data: validityData, mutate: mutateValidity } = useDataValidity();
   const { t, i18n } = useTranslation();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -276,41 +284,21 @@ export function Settings() {
 
   // Loading state
   if (isLoading) {
-    return (
-      <div data-theme="admin" className="min-h-screen bg-base-100">
-        <div className="container mx-auto px-4 py-8 max-w-4xl">
-          <h1 className="text-3xl font-bold mb-6">{t("settings.title")}</h1>
-          <div className="space-y-6">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="card bg-base-200 border-dashed-neutral">
-                <div className="card-body">
-                  <div className="skeleton h-6 w-32 mb-4"></div>
-                  <div className="skeleton h-4 w-full mb-2"></div>
-                  <div className="skeleton h-4 w-3/4"></div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
+    return <PageStateLoading />;
   }
 
   return (
-    <div data-theme="admin" className="min-h-screen bg-base-100">
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
-        <h1 className="text-3xl font-bold mb-6">{t("settings.title")}</h1>
+    <div data-theme="admin" className="min-h-screen bg-base-100 font-sans">
+      <div className="max-w-3xl mx-auto px-4 pt-24 pb-16">
+        <PageHeader 
+          title={t("settings.title")} 
+          align="left"
+        />
 
-        <div className="space-y-6">
+        <div className="space-y-12">
           {/* Account Section */}
-          <div className="card bg-base-200 border-dashed-neutral">
-            <div className="card-body">
-              <div className="flex items-center gap-2 mb-4">
-                <User className="w-5 h-5 text-primary" />
-                <h2 className="card-title">{t("settings.account.title")}</h2>
-              </div>
-
-              <div className="space-y-4">
+          <AdminSection title={t("settings.account.title")} icon={<User className="w-5 h-5" />}>
+            <div className="space-y-4">
                 {/* Profile Info */}
                 <div className="flex items-center gap-4">
                   {user?.image && (
@@ -362,15 +350,9 @@ export function Settings() {
                   )}
                 </div>
               </div>
-            </div>
-          </div>
+          </AdminSection>
           {/* Usage & Quota Section - PRD: GitHub数据版本管理与配额体系 */}
-          <div className="card bg-base-200 border-dashed-neutral">
-            <div className="card-body">
-              <div className="flex items-center gap-2 mb-4">
-                <Database className="w-5 h-5 text-primary" />
-                <h2 className="card-title">{t("settings.quota.title")}</h2>
-              </div>
+          <AdminSection title={t("settings.quota.title")} icon={<Database className="w-5 h-5" />}>
 
               <div className="space-y-4">
                 {/* GitHub Data Refresh Quota */}
@@ -382,7 +364,7 @@ export function Settings() {
                   </div>
                   <div className="text-left sm:text-right">
                     <span className="font-mono text-sm">
-                      {isPro ? "1/day for Pro" : "Auto"}
+                      {quotaIsPro ? "1/day for Pro" : "Auto"}
                     </span>
                   </div>
                 </div>
@@ -400,11 +382,14 @@ export function Settings() {
                     ) : quotaData?.aiAnalysis ? (
                       <>
                         <span className="font-mono text-sm">
-                          {isPro
-                            ? `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} for Free, ${quotaData.aiAnalysis.monthlyUsed}/${quotaData.aiAnalysis.monthlyTotal}/mo for Pro`
-                            : `${quotaData.aiAnalysis.lifetimeUsed}/${quotaData.aiAnalysis.lifetimeTotal} for Free`}
+                          {shouldShowAiQuotaAsProOnly(
+                            quotaData.aiAnalysis,
+                            quotaIsPro
+                          )
+                            ? t("settings.quota.proOnly", "Pro only")
+                            : formatProAiQuotaSummary(quotaData.aiAnalysis)}
                         </span>
-                        {!isPro && (
+                        {!quotaIsPro && (
                           <Link
                             to="/subscription"
                             className="btn btn-primary btn-xs gap-1"
@@ -415,7 +400,9 @@ export function Settings() {
                       </>
                     ) : (
                       <span className="font-mono text-sm">
-                        {isPro ? "3/3 for Free, 30/mo for Pro" : "3/3 for Free"}
+                        {quotaIsPro
+                          ? "0/30/mo"
+                          : t("settings.quota.proOnly", "Pro only")}
                       </span>
                     )}
                   </div>
@@ -434,11 +421,14 @@ export function Settings() {
                     ) : quotaData?.aiPortrait ? (
                       <>
                         <span className="font-mono text-sm">
-                          {isPro
-                            ? `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} for Free, ${quotaData.aiPortrait.monthlyUsed}/${quotaData.aiPortrait.monthlyTotal}/mo for Pro`
-                            : `${quotaData.aiPortrait.lifetimeUsed}/${quotaData.aiPortrait.lifetimeTotal} for Free`}
+                          {shouldShowAiQuotaAsProOnly(
+                            quotaData.aiPortrait,
+                            quotaIsPro
+                          )
+                            ? t("settings.quota.proOnly", "Pro only")
+                            : formatProAiQuotaSummary(quotaData.aiPortrait)}
                         </span>
-                        {!isPro && (
+                        {!quotaIsPro && (
                           <Link
                             to="/subscription"
                             className="btn btn-primary btn-xs gap-1"
@@ -449,14 +439,16 @@ export function Settings() {
                       </>
                     ) : (
                       <span className="font-mono text-sm">
-                        {isPro ? "3/3 for Free, 30/mo for Pro" : "3/3 for Free"}
+                        {quotaIsPro
+                          ? "0/30/mo"
+                          : t("settings.quota.proOnly", "Pro only")}
                       </span>
                     )}
                   </div>
                 </div>
 
                 {/* Upgrade CTA for Free users */}
-                {!isPro && (
+                {!quotaIsPro && (
                   <>
                     <div className="divider my-2"></div>
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -471,16 +463,10 @@ export function Settings() {
                   </>
                 )}
               </div>
-            </div>
-          </div>
+          </AdminSection>
 
           {/* Data Section */}
-          <div className="card bg-base-200 border-dashed-neutral">
-            <div className="card-body">
-              <div className="flex items-center gap-2 mb-4">
-                <Database className="w-5 h-5 text-primary" />
-                <h2 className="card-title">{t("settings.data.title")}</h2>
-              </div>
+          <AdminSection title={t("settings.data.title")} icon={<Database className="w-5 h-5" />}>
 
 
               <div className="space-y-4">
@@ -615,6 +601,77 @@ export function Settings() {
                   </div>
                 </div>
 
+                {/* Data integrity status - always visible when loaded */}
+                {validityData && (
+                  <>
+                    <div className="divider my-2"></div>
+                    <div className="p-4 bg-base-100 rounded-lg border border-base-content/10 space-y-3">
+                      <p className="text-sm font-medium text-base-content/70">
+                        {t("settings.data.integrityStatus")}
+                      </p>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          {validityData.basicData.valid ? (
+                            <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 text-warning shrink-0" />
+                          )}
+                          <span className="text-sm">
+                            {t("settings.data.basicData")}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-xs ${
+                            validityData.basicData.updateStatus === "updating"
+                              ? "text-warning"
+                              : validityData.basicData.valid
+                                ? "text-success"
+                                : "text-warning"
+                          }`}
+                        >
+                          {validityData.basicData.updateStatus === "updating"
+                            ? t("settings.data.statusUpdating")
+                            : validityData.basicData.valid
+                              ? t("settings.data.statusValid")
+                              : t("settings.data.statusInvalid")}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          {validityData.extendedData.valid ? (
+                            <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 text-warning shrink-0" />
+                          )}
+                          <span className="text-sm">
+                            {t("settings.data.extendedData")}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-xs ${
+                            validityData.extendedData.updateStatus === "updating"
+                              ? "text-warning"
+                              : validityData.extendedData.valid
+                                ? "text-success"
+                                : "text-warning"
+                          }`}
+                        >
+                          {validityData.extendedData.updateStatus === "updating"
+                            ? t("settings.data.statusUpdating")
+                            : validityData.extendedData.valid
+                              ? t("settings.data.statusValid")
+                              : t("settings.data.statusInvalid")}
+                        </span>
+                      </div>
+                      {validityData.extendedData.updateStatus === "updating" && (
+                        <p className="text-xs text-warning mt-1">
+                          {t("settings.data.extendedDataRequiredHint")}
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
+
                 {/* Last Updated */}
                 <div className="divider my-2"></div>
 
@@ -639,9 +696,14 @@ export function Settings() {
                   </p>
                 </div>
 
-                {/* Update Status */}
-                {settings?.updateStatus && settings.updateStatus !== "completed" && (
-                  <div className="flex items-center gap-2">
+                {/* Update Status - 仅在实际更新中时显示，failed 不显示「数据更新中」 */}
+                {settings?.updateStatus &&
+                  (settings.updateStatus === "updating" ||
+                    settings.updateStatus === "pending") && (
+                  <div
+                    className="flex items-center gap-2"
+                    data-settings-update-status={settings.updateStatus}
+                  >
                     <span className="loading loading-spinner loading-xs"></span>
                     <span className="text-sm text-base-content/70">
                       {t("settings.data.updating")}
@@ -653,6 +715,9 @@ export function Settings() {
                 {(() => {
                   const canShowButton = coreDataValid || validityData?.extendedData.coreDataValid;
                   const isTimeStatsValid = validityData?.extendedData.timeStatsValid;
+                  const timeStatsFetchedAt = validityData?.extendedData.timeStatsFetchedAt;
+                  const showFetchedAt =
+                    isTimeStatsValid && timeStatsFetchedAt != null && timeStatsFetchedAt !== 0;
 
                   // Button state logic
                   const buttonClass = isFetchingTimeStats
@@ -697,21 +762,32 @@ export function Settings() {
                             </button>
                           )}
                         </div>
+                        {/* 获取日期：与数据管理「最后更新」同款展示 */}
+                        {showFetchedAt && (
+                          <>
+                            <div className="divider my-2"></div>
+                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                              <p className="text-sm text-base-content/70">
+                                {t("settings.data.timeStats.fetchedAt")}
+                              </p>
+                              <p
+                                className="text-sm font-medium text-base-content/70"
+                                aria-label={t("settings.data.timeStats.fetchedAt")}
+                              >
+                                {formatLastUpdated(timeStatsFetchedAt ?? null)}
+                              </p>
+                            </div>
+                          </>
+                        )}
                       </div>
                     </>
                   );
                 })()}
               </div>
-            </div>
-          </div>
+          </AdminSection>
 
           {/* Privacy Section */}
-          <div className="card bg-base-200 border-dashed-neutral">
-            <div className="card-body">
-              <div className="flex items-center gap-2 mb-4">
-                <Shield className="w-5 h-5 text-primary" />
-                <h2 className="card-title">{t("settings.privacy.title")}</h2>
-              </div>
+          <AdminSection title={t("settings.privacy.title")} icon={<Shield className="w-5 h-5" />}>
 
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex-1">
@@ -744,8 +820,7 @@ export function Settings() {
                   />
                 </label>
               </div>
-            </div>
-          </div>
+          </AdminSection>
         </div>
       </div>
 

@@ -26,6 +26,7 @@ import {
 import { useAnalysisManagerStore } from "../../stores/analysis-manager-store";
 import { apiGet } from "../../lib/api-client";
 import type { AnalysisDetailResponse, AnalysisResult } from "@/shared/types/ai/analysis";
+import { isAnalysisInProgress } from "@/shared/types/ai/analysis";
 
 export function AnalysisDetailDrawer() {
   const { t } = useTranslation();
@@ -141,7 +142,7 @@ function OverviewSection({ data }: OverviewSectionProps) {
   const locale = i18n.language === "zh" ? "zh-CN" : "en-US";
 
   const getStatusBadge = () => {
-    if (data.status === "generating" || data.status === "analyzer" || data.status === "insight" || data.status === "gaze" || data.status === "writer") {
+    if (isAnalysisInProgress(data.status)) {
       return (
         <span className="badge badge-info badge-sm gap-1">
           <Loader2 className="w-3 h-3 animate-spin" />

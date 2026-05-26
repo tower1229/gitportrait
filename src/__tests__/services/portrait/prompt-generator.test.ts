@@ -58,7 +58,8 @@ describe("PortraitPromptGenerator - buildUserPrompt", () => {
       // 验证 prompt 包含中文语言指令
       expect(prompt).toContain("中文");
       expect(prompt).not.toContain("英文");
-      expect(prompt).toContain("输出中文名称");
+      expect(prompt).toContain('"work": "中文作品名称"');
+      expect(prompt).toContain('"role": "中文角色名称"');
     });
 
     it("应该为英文 locale (en) 生成包含'英文'的 prompt", () => {
@@ -74,7 +75,8 @@ describe("PortraitPromptGenerator - buildUserPrompt", () => {
       // 验证 prompt 包含英文语言指令
       expect(prompt).toContain("英文");
       expect(prompt).not.toContain("中文");
-      expect(prompt).toContain("输出英文名称");
+      expect(prompt).toContain('"work": "英文作品名称"');
+      expect(prompt).toContain('"role": "英文角色名称"');
     });
 
     it("默认应该使用中文 (zh) locale", () => {
@@ -89,7 +91,7 @@ describe("PortraitPromptGenerator - buildUserPrompt", () => {
       const prompt = buildUserPrompt(testData, "zh");
 
       expect(prompt).toContain("中文");
-      expect(prompt).toContain("输出中文名称");
+      expect(prompt).toContain('"work": "中文作品名称"');
     });
   });
 
@@ -214,8 +216,8 @@ describe("PortraitPromptGenerator - buildUserPrompt", () => {
       expect(promptEn).toContain("JSON");
 
       // 但语言指令应该不同
-      expect(promptZh).toContain("输出中文名称");
-      expect(promptEn).toContain("输出英文名称");
+      expect(promptZh).toContain('"work": "中文作品名称"');
+      expect(promptEn).toContain('"work": "英文作品名称"');
     });
   });
 });

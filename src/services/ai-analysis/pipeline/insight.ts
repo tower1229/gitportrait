@@ -6,7 +6,11 @@
  */
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
-import { PortraitBaseModule } from "./base-module";
+import {
+  type AiStageModels,
+  resolveMaxTokensForStage,
+} from "@/shared/constants/ai-models";
+import { AnalysisBaseModule } from "./base-module";
 import type {
   InsightInput,
   AnalysisItem,
@@ -22,12 +26,15 @@ import {
  * 执行洞见分析，从 12 项分析数据中发现模式和特征
  * 返回 insightText 字符串
  */
-export class PortraitInsightModule extends PortraitBaseModule<
+export class AnalysisInsightModule extends AnalysisBaseModule<
   InsightInput,
   string
 > {
-  constructor(client: ILLMClient) {
-    super("Portrait Insight", "insight", client);
+  constructor(
+    client: ILLMClient,
+    private readonly stageModels: AiStageModels
+  ) {
+    super("Analysis Insight", "insight", client);
   }
 
   protected async process(input: InsightInput, signal?: AbortSignal): Promise<string> {
@@ -49,17 +56,18 @@ export class PortraitInsightModule extends PortraitBaseModule<
     );
     const systemPrompt = getInsightSystemPrompt(locale);
 
-    const response = await this.callLLMForTextWithModel(
+    const response = await this.callLLMForStage(
       {
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
         temperature: 0.5,
-        max_tokens: 1024,
+        max_tokens: resolveMaxTokensForStage("insight"),
         signal: signal,
       },
-      "openai/gpt-4o"
+      "insight",
+      this.stageModels.insight
     );
 
     // 验证输出
@@ -71,4 +79,3 @@ export class PortraitInsightModule extends PortraitBaseModule<
     return response;
   }
 }
-

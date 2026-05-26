@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { createUserDataService } from "../../services/user-data-service";
 import { createSubscriptionService } from "../../services/stripe/subscription";
 import { drizzle } from "drizzle-orm/d1";
@@ -34,7 +34,7 @@ async function assertManualRefreshAllowed(
     subscription.status === "active" &&
     subscription.currentPeriodEnd > Date.now();
   const planId = normalizePlanId(subscription?.planId);
-  const isPro = isActive && (planId === "pro" || planId === "premium");
+  const isPro = isActive && planId === "pro";
 
   if (!isPro) {
     return errorWithSuccess(
@@ -287,6 +287,7 @@ github.get("/data/validity", authMiddleware, async (c) => {
           coreDataValid: extendedDataStatus.coreDataValid,
           timeStatsValid: extendedDataStatus.timeStatsValid,
           timeStatsExists: extendedDataStatus.timeStatsExists,
+          timeStatsFetchedAt: extendedDataStatus.timeStatsFetchedAt,
           // 错误信息（如果更新失败）
           errorMessage: extendedDataStatus.errorMessage,
         },
@@ -361,13 +362,16 @@ github.post("/data/retry", authMiddleware, async (c) => {
     }
 
     // 分别修复数据（只修复有问题的数据，节省资源）
+    // 显式模式：当请求体提供 fixBasicData/fixExtendedData 任一字段时，
+    // 仅执行被明确设置为 true 的修复项，不再自动修复其它异常项。
+    const explicitFixMode =
+      fixBasicData !== undefined || fixExtendedData !== undefined;
     let basicDataFixed = false;
     let extendedDataFixed = false;
 
     // 修复基础数据
     if (
-      (fixBasicData === true ||
-        (fixBasicData === undefined && !beforeFix.basicDataValid)) &&
+      (explicitFixMode ? fixBasicData === true : !beforeFix.basicDataValid) &&
       !beforeFix.basicDataValid
     ) {
       // 不调用 assertManualRefreshAllowed，不消耗配额
@@ -382,8 +386,9 @@ github.post("/data/retry", authMiddleware, async (c) => {
 
     // 修复 Extended 数据
     if (
-      (fixExtendedData === true ||
-        (fixExtendedData === undefined && !beforeFix.extendedDataValid)) &&
+      (explicitFixMode
+        ? fixExtendedData === true
+        : !beforeFix.extendedDataValid) &&
       !beforeFix.extendedDataValid
     ) {
       // 不调用 assertManualRefreshAllowed，不消耗配额

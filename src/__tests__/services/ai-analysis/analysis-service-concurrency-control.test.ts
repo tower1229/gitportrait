@@ -13,7 +13,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq, and, desc, sql } from "drizzle-orm";
 
 // Mock dependencies
-vi.mock("@/services/portrait/analysis-quota-service");
+vi.mock("@/services/ai-analysis/analysis-quota-service");
 vi.mock("@/services/data-version-service");
 vi.mock("@/services/github/architecture/repository-analysis-service");
 vi.mock("@/services/github/architecture/analysis-cache-service");
@@ -87,9 +87,10 @@ describe("AnalysisService - Concurrency Control", () => {
 
     mockBindings = {
       KV: mockKv,
-      OPENROUTER_API_KEY: "test-key",
-      AI_BRIEF_MODEL: "openai/gpt-4.1-mini",
-      AI_BRIEF_PROVIDER: "openrouter",
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      AI_BRIEF_PROVIDER: "deepseek",
+      AI_MODEL_PRO: "deepseek-v4-pro",
+      AI_MODEL_FLASH: "deepseek-v4-flash",
     };
 
     vi.mocked(drizzle).mockReturnValue(mockDb as any);
@@ -111,7 +112,7 @@ describe("AnalysisService - Concurrency Control", () => {
       checkQuota: vi.fn().mockResolvedValue({ canAnalyze: true }),
       consumeQuota: vi.fn().mockResolvedValue(undefined),
     };
-    vi.doMock("@/services/portrait/analysis-quota-service", () => ({
+    vi.doMock("@/services/ai-analysis/analysis-quota-service", () => ({
       AnalysisQuotaService: vi.fn().mockImplementation(() => mockQuotaService),
     }));
 
@@ -146,9 +147,8 @@ describe("AnalysisService - Concurrency Control", () => {
       const mockUUID = "test-analysis-id";
       vi.spyOn(crypto, "randomUUID").mockReturnValue(mockUUID);
 
-      // Mock runPipeline to avoid actual execution
-      const runPipelineSpy = vi.spyOn(service as any, "runPipeline");
-      runPipelineSpy.mockResolvedValue(undefined);
+      const runStageSpy = vi.spyOn(service as any, "runSingleStage");
+      runStageSpy.mockResolvedValue(undefined);
 
       try {
         await (service as any).trigger(userId, mockInput, "manual", true);
@@ -280,9 +280,9 @@ describe("AnalysisService - Concurrency Control", () => {
       mockSelectChain.limit.mockResolvedValueOnce([]); // No in-progress
       mockSelectChain.limit.mockResolvedValueOnce([]); // No failed
 
-      // Mock runPipeline
-      const runPipelineSpy = vi.spyOn(service as any, "runPipeline");
-      runPipelineSpy.mockResolvedValue(undefined);
+      // Mock runSingleStage
+      const runStageSpy = vi.spyOn(service as any, "runSingleStage");
+      runStageSpy.mockResolvedValue(undefined);
 
       vi.spyOn(crypto, "randomUUID").mockReturnValue("test-id");
 

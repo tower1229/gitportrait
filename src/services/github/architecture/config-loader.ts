@@ -4,8 +4,8 @@
  * 加载配置文件（signal-project-type-map.json, signal-alias-map.json）
  */
 
-import signalProjectTypeMap from "@shared/config/signal-project-type-map.json";
-import signalAliasMap from "@shared/config/signal-alias-map.json";
+import signalProjectTypeMap from "@/shared/config/signal-project-type-map.json";
+import signalAliasMap from "@/shared/config/signal-alias-map.json";
 
 /**
  * 信号到项目类型映射配置

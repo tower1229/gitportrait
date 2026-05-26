@@ -34,8 +34,7 @@ type SubscriptionStatusResponse =
 interface UseSubscriptionResult {
   isSubscribed: boolean;
   isPro: boolean;
-  isPremium: boolean;
-  planId: "free" | "pro" | "premium" | (string & {});
+  planId: "free" | "pro";
   isLoading: boolean;
   error: Error | null;
   canUseFeature: (feature: string) => boolean;
@@ -66,20 +65,15 @@ export function useSubscription(): UseSubscriptionResult {
     subscription?.success === true ? String(subscription.plan || "free") : "free";
   const planId = normalizePlanId(rawPlanId);
   const isPro = isSubscribed && planId === "pro";
-  const isPremium = isSubscribed && planId === "premium";
 
   const canUseFeature = (feature: string): boolean => {
     if (subscription?.success !== true || subscription.status !== "active") return false;
 
     switch (feature) {
       case "advanced_analytics":
-        return isPro || isPremium;
-      case "premium_support":
-        return isPremium;
       case "ai_description":
-        return isPro || isPremium;
       case "unlimited_share_links":
-        return isPro || isPremium;
+        return isPro;
       default:
         return true;
     }
@@ -88,7 +82,6 @@ export function useSubscription(): UseSubscriptionResult {
   return {
     isSubscribed,
     isPro,
-    isPremium,
     planId,
     isLoading: isLoading || authLoading,
     error: error ?? null,

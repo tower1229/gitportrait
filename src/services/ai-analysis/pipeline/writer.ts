@@ -6,10 +6,13 @@
  */
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
-import { PortraitBaseModule } from "./base-module";
+import {
+  type AiStageModels,
+  resolveMaxTokensForStage,
+} from "@/shared/constants/ai-models";
+import { AnalysisBaseModule } from "./base-module";
 import type {
-  PortraitWriterOutput,
-  PortraitWriterMetadata,
+  AnalysisWriterOutput,
   WriterInput,
 } from "./types";
 import { getWriterSystemPrompt, buildWriterUserPrompt } from "../prompts";
@@ -20,15 +23,18 @@ import { getWriterSystemPrompt, buildWriterUserPrompt } from "../prompts";
  * 基于凝视画像生成吸引人的开发者描述文案
  * 使用机灵鬼角色，输出无主语的复杂长句
  */
-export class PortraitWriterModule extends PortraitBaseModule<
+export class AnalysisWriterModule extends AnalysisBaseModule<
   WriterInput,
-  PortraitWriterOutput
+  AnalysisWriterOutput
 > {
-  constructor(client: ILLMClient) {
-    super("Portrait Writer", "writer", client);
+  constructor(
+    client: ILLMClient,
+    private readonly stageModels: AiStageModels
+  ) {
+    super("Analysis Writer", "writer", client);
   }
 
-  protected async process(input: WriterInput, signal?: AbortSignal): Promise<PortraitWriterOutput> {
+  protected async process(input: WriterInput, signal?: AbortSignal): Promise<AnalysisWriterOutput> {
     const startTime = Date.now();
     const { deepAnalysisOutput } = input;
 
@@ -48,17 +54,18 @@ export class PortraitWriterModule extends PortraitBaseModule<
     const userPrompt = buildWriterUserPrompt(portraitText, locale);
     const systemPrompt = getWriterSystemPrompt(locale);
 
-    const generatedText = await this.callLLMForTextWithModel(
+    const generatedText = await this.callLLMForStage(
       {
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
         temperature: 0.5,
-        max_tokens: 1024,
+        max_tokens: resolveMaxTokensForStage("writer"),
         signal: signal,
       },
-      "anthropic/claude-3.5-sonnet"
+      "writer",
+      this.stageModels.writer
     );
 
     // 调试日志：打印 LLM 返回的原始内容
@@ -75,13 +82,15 @@ export class PortraitWriterModule extends PortraitBaseModule<
     // 验证输出
     this.validateOutput(generatedText);
 
-    const metadata: PortraitWriterMetadata = {
-      processingTime: Date.now() - startTime,
+    const metadata: AnalysisWriterOutput["metadata"] = {
+      totalProcessingTime: Date.now() - startTime,
+      dataVersion: "analysis_v1",
+      llmCallCount: 1,
       timestamp: Date.now(),
       usedTemplate: "lisp_perspective",
       templateBased: true,
       templatePath: "prompts/writer.ts",
-      llmModel: "anthropic/claude-3.5-sonnet",
+      llmModel: this.stageModels.writer,
     };
 
     return {

@@ -6,9 +6,15 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { drizzle } from "drizzle-orm/d1";
 import { GitHubExtendedService } from "@/services/github/extended-service";
 import { eq } from "drizzle-orm";
 import { githubExtendedDatas } from "@/services/db/schema";
+
+// Mock drizzle so the service's this.db is our mockDb (service calls drizzle(d1Binding) in constructor)
+vi.mock("drizzle-orm/d1", () => ({
+  drizzle: vi.fn(),
+}));
 
 // Mock dependencies
 const mockDb = {
@@ -27,6 +33,7 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(drizzle).mockReturnValue(mockDb as any);
     service = new GitHubExtendedService(mockDb as any, mockKv as any, mockGithubTokens);
     mockSelectQuery = {
       from: vi.fn().mockReturnThis(),
@@ -78,6 +85,34 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
       expect(result.valid).toBe(true);
       expect(result.issues).toBeUndefined();
       expect(result.updateStatus).toBe("completed");
+    });
+
+    it("should return timeStatsFetchedAt when record has timeStats valid and timeStatsFetchedAt set", async () => {
+      // Arrange: timeStats 有效且有获取时间戳
+      const ts = Date.now() - 5000;
+      const validRecord = {
+        userId: "user-123",
+        recentRepositoriesData: '{"repos": []}',
+        popularRepositoriesData: '{"repos": []}',
+        commitsData: '{"commits": []}',
+        readmeData: '{"readmes": []}',
+        techStackFilesData: '{"files": []}',
+        timeStatsData: '[{"repository":"a/b","punchCard":[],"commitActivity":[],"contributors":[]}]',
+        updateStatus: "completed",
+        fetchedAt: Date.now() - 1000,
+        expiresAt: Date.now() + 86400000,
+        timeStatsFetchedAt: ts,
+      };
+      mockSelectQuery.get.mockResolvedValue(validRecord);
+
+      // Act
+      const result = await service.checkExtendedDataStatus("user-123");
+
+      // Assert
+      expect(result.exists).toBe(true);
+      expect(result.timeStatsValid).toBe(true);
+      expect(result.timeStatsExists).toBe(true);
+      expect(result.timeStatsFetchedAt).toBe(ts);
     });
   });
 
@@ -180,7 +215,7 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
 
       // Assert
       expect(result.valid).toBe(false);
-      expect(result.issues).toContain("recentRepositoriesData 字段为 null");
+      expect(result.issues).toContain("recentRepositoriesData 字段无效");
     });
 
     it("should return issue when popularRepositoriesData is null", async () => {
@@ -204,7 +239,7 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
 
       // Assert
       expect(result.valid).toBe(false);
-      expect(result.issues).toContain("popularRepositoriesData 字段为 null");
+      expect(result.issues).toContain("popularRepositoriesData 字段无效");
     });
 
     it("should return issue when commitsData is null", async () => {
@@ -228,7 +263,7 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
 
       // Assert
       expect(result.valid).toBe(false);
-      expect(result.issues).toContain("commitsData 字段为 null");
+      expect(result.issues).toContain("commitsData 字段无效");
     });
 
     it("should return issue when readmeData is null", async () => {
@@ -252,7 +287,7 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
 
       // Assert
       expect(result.valid).toBe(false);
-      expect(result.issues).toContain("readmeData 字段为 null");
+      expect(result.issues).toContain("readmeData 字段无效");
     });
 
     it("should return issue when techStackFilesData is null", async () => {
@@ -276,7 +311,7 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
 
       // Assert
       expect(result.valid).toBe(false);
-      expect(result.issues).toContain("techStackFilesData 字段为 null");
+      expect(result.issues).toContain("techStackFilesData 字段无效");
     });
 
     it("should return issue when timeStatsData is null", async () => {
@@ -298,9 +333,11 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
       // Act
       const result = await service.checkExtendedDataStatus("user-123");
 
-      // Assert
-      expect(result.valid).toBe(false);
-      expect(result.issues).toContain("timeStatsData 字段为 null");
+      // Assert: time stats are optional; core stays valid, timeStats reported as missing
+      expect(result.valid).toBe(true);
+      expect(result.coreDataValid).toBe(true);
+      expect(result.timeStatsExists).toBe(false);
+      expect(result.timeStatsValid).toBe(false);
     });
 
     it("should accumulate multiple field issues", async () => {
@@ -324,8 +361,8 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
 
       // Assert
       expect(result.valid).toBe(false);
-      expect(result.issues).toContain("recentRepositoriesData 字段为 null");
-      expect(result.issues).toContain("popularRepositoriesData 字段为 null");
+      expect(result.issues).toContain("recentRepositoriesData 字段无效");
+      expect(result.issues).toContain("popularRepositoriesData 字段无效");
       expect(result.issues?.length).toBe(2);
     });
   });

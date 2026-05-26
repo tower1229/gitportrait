@@ -416,7 +416,7 @@ export function useTriggerAnalysis() {
 
 ### 7.2 配额服务
 
-**服务**：`AnalysisQuotaService` (`src/services/portrait/analysis-quota-service.ts`)
+**服务**：`AnalysisQuotaService` (`src/services/ai-analysis/analysis-quota-service.ts`)
 
 **方法**：
 

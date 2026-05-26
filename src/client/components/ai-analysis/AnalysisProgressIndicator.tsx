@@ -1,50 +1,74 @@
 /**
  * AnalysisProgressIndicator Component
  *
- * Progress indicator for 4-stage analysis pipeline using DaisyUI steps:
- * - Analyzer (0-25%)
- * - Insight (25-50%)
- * - Gaze (50-75%)
- * - Slogan (75-100%)
+ * Progress indicator for 4-stage analysis pipeline using DaisyUI steps.
  */
 
 import { useTranslation } from "react-i18next";
-import type { AnalysisStage } from "@/shared/types/ai/analysis";
+import type { AnalysisStage, AnalysisStatus } from "@/shared/types/ai/analysis";
+import { getAnalysisStageFromStatus } from "@/shared/types/ai/analysis";
 
 interface AnalysisProgressIndicatorProps {
+  status: AnalysisStatus;
   stage?: AnalysisStage;
   progress?: number;
 }
 
 const STAGES: {
-  id: AnalysisStage | "idle";
+  id: AnalysisStage;
   label: string;
-  progress: number;
 }[] = [
-  { id: "analyzer", label: "Analyzer", progress: 25 },
-  { id: "insight", label: "Insight", progress: 50 },
-  { id: "gaze", label: "Gaze", progress: 75 },
-  { id: "writer", label: "Slogan", progress: 100 },
+  { id: "analyzer", label: "Analyzer" },
+  { id: "insight", label: "Insight" },
+  { id: "gaze", label: "Gaze" },
+  { id: "writer", label: "Slogan" },
 ];
 
+function getStageIndex(stage?: AnalysisStage): number {
+  if (!stage) return -1;
+  return STAGES.findIndex((s) => s.id === stage);
+}
+
+function isStageCompleted(
+  status: AnalysisStatus,
+  stageId: AnalysisStage,
+  currentIndex: number
+): boolean {
+  const stageIndex = STAGES.findIndex((s) => s.id === stageId);
+  if (stageIndex < 0 || currentIndex < 0) return false;
+
+  if (stageIndex < currentIndex) return true;
+
+  switch (status) {
+    case "ready_insight":
+      return stageId === "analyzer";
+    case "ready_gaze":
+      return stageId === "analyzer" || stageId === "insight";
+    case "ready_writer":
+      return stageId !== "writer";
+    default:
+      return false;
+  }
+}
+
 export function AnalysisProgressIndicator({
+  status,
   stage,
-  progress,
 }: AnalysisProgressIndicatorProps) {
   const { t } = useTranslation();
-
-  // Determine current stage index
-  const currentStageIndex = stage
-    ? STAGES.findIndex((s) => s.id === stage)
-    : -1;
+  const activeStage = getAnalysisStageFromStatus(status, stage);
+  const currentStageIndex = getStageIndex(activeStage);
 
   return (
     <div className="w-full py-6">
-      {/* DaisyUI Steps */}
       <ul className="steps steps-horizontal w-full">
         {STAGES.map((stageItem, index) => {
           const isActive = currentStageIndex === index;
-          const isCompleted = currentStageIndex > index;
+          const isCompleted = isStageCompleted(
+            status,
+            stageItem.id,
+            currentStageIndex
+          );
 
           let stepClass = "step";
           if (isCompleted) {
@@ -71,4 +95,3 @@ export function AnalysisProgressIndicator({
     </div>
   );
 }
-

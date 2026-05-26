@@ -21,7 +21,7 @@ import { execSync } from "child_process";
 import { readFileSync, existsSync } from "fs";
 import { resolve } from "path";
 
-type PlanId = "pro" | "premium";
+type PlanId = "pro";
 type Interval = "month" | "year";
 
 const FALLBACK_DB_NAME = "github-card-db";
@@ -188,8 +188,8 @@ async function main(): Promise<void> {
   const dbName =
     parseArgs(process.argv.slice(2)).dbName || getDefaultDbNameFromWranglerJsonc();
 
-  if (plan !== "pro" && plan !== "premium") {
-    log(`Invalid --plan: ${plan}. Use pro|premium`, "error");
+  if (plan !== "pro") {
+    log(`Invalid --plan: ${plan}. Use pro`, "error");
     process.exit(1);
   }
   if (interval !== "month" && interval !== "year") {
@@ -274,11 +274,8 @@ async function main(): Promise<void> {
 
   const planKey = `${plan}_${interval}`;
   const now = Date.now();
-  const safeName = plan === "pro" ? "Pro" : "Premium";
-  const description =
-    plan === "pro"
-      ? "Enhanced features for developers"
-      : "Everything for power users";
+  const safeName = "Pro";
+  const description = "Enhanced features for developers";
 
   // Keep features as empty array by default; you can manage it elsewhere.
   const upsertSql =

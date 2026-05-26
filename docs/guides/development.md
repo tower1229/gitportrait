@@ -56,6 +56,17 @@ Complete guide for local development of GitPortrait v2.
 | `yarn typecheck`   | Run TypeScript type checking         |
 | `yarn lint`        | Run ESLint                           |
 
+### Testing
+
+| Command               | Description                                      |
+| --------------------- | ------------------------------------------------ |
+| `yarn test`           | Run all unit tests once                          |
+| `yarn test:watch`     | Run tests in watch mode                          |
+| `yarn test:ci`        | Run all tests with coverage (non-interactive)    |
+| `yarn test:gaze-timing` | Opt-in Gaze LLM timing integration test        |
+
+See [Testing Organization](../architecture/testing-organization.md) for file layout and conventions.
+
 ## Hot Reload
 
 Both frontend and backend support hot reload:

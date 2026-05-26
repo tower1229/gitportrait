@@ -11,8 +11,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Sun } from "lucide-react";
 import { PortraitSummary } from "../ai-portrait/PortraitSummary";
-import { AnalyzerResults } from "../ai-portrait/AnalyzerResults";
-import { InsightDisplay } from "../ai-portrait/InsightDisplay";
+import { AnalyzerResults } from "./AnalyzerResults";
+import { InsightDisplay } from "./InsightDisplay";
 import { PortraitDisplay } from "../ai-portrait/PortraitDisplay";
 import { AnalysisHeader } from "./AnalysisHeader";
 import { AnalysisProgressIndicator } from "./AnalysisProgressIndicator";
@@ -20,6 +20,10 @@ import type {
   AnalysisStatus,
   AnalysisStage,
   AnalysisResult,
+} from "@/shared/types/ai/analysis";
+import {
+  getAnalysisStageFromStatus,
+  isAnalysisInProgress,
 } from "@/shared/types/ai/analysis";
 
 /**
@@ -46,44 +50,45 @@ interface AnalysisSectionProps {
  * Generating state component
  */
 function GeneratingState({
+  status,
   stage,
   progress,
 }: {
+  status: AnalysisStatus;
   stage?: AnalysisStage;
   progress?: number;
 }) {
   const { t } = useTranslation();
+  const displayStage =
+    getAnalysisStageFromStatus(status, stage) ?? stage;
 
   return (
-    <div className="card-body">
-      <AnalysisProgressIndicator stage={stage} progress={progress} />
+    <div className="py-2">
+      <AnalysisProgressIndicator
+        status={status}
+        stage={displayStage}
+        progress={progress}
+      />
 
-      {/* Skeleton screen below progress indicator using DaisyUI skeleton */}
+      {/* Skeleton screen below progress indicator */}
       <div className="flex justify-center mt-8">
-        <div className="w-full max-w-2xl space-y-6">
+        <div className="w-full max-w-2xl space-y-8 opacity-60">
           {/* Title skeleton */}
-          <div className="skeleton h-6 rounded-lg w-48 mx-auto" />
+          <div className="skeleton h-6 w-48 mx-auto" />
 
-          {/* Content skeleton - paragraph lines */}
-          <div className="space-y-3 px-4">
+          {/* Content skeleton */}
+          <div className="space-y-4">
             <div className="skeleton h-4 w-full" />
             <div className="skeleton h-4 w-5/6 mx-auto" />
             <div className="skeleton h-4 w-4/6 mx-auto" />
           </div>
 
-          {/* Card-like skeleton using DaisyUI card */}
-          <div className="card bg-base-200 shadow-sm mt-6">
-            <div className="card-body space-y-4">
-              {/* Card title skeleton */}
-              <div className="skeleton h-5 w-32" />
-
-              {/* Card content skeleton */}
-              <div className="space-y-2">
-                <div className="skeleton h-3 w-full" />
-                <div className="skeleton h-3 w-11/12" />
-                <div className="skeleton h-3 w-10/12" />
-                <div className="skeleton h-3 w-9/12" />
-              </div>
+          <div className="border border-base-content/5 rounded-xl p-6 space-y-4">
+            <div className="skeleton h-5 w-32" />
+            <div className="space-y-3">
+              <div className="skeleton h-3 w-full" />
+              <div className="skeleton h-3 w-11/12" />
+              <div className="skeleton h-3 w-10/12" />
             </div>
           </div>
         </div>
@@ -107,11 +112,11 @@ function FailedState({
   const { t } = useTranslation();
 
   return (
-    <div className="card-body">
-      <div className="bg-error/10 border border-error/20 rounded-lg p-6 text-center">
-        <div className="text-error mb-2">
+    <div className="py-6">
+      <div className="bg-error/5 border border-error/10 rounded-xl p-8 text-center max-w-md mx-auto">
+        <div className="text-error/80 mb-3">
           <svg
-            className="w-8 h-8 mx-auto"
+            className="w-10 h-10 mx-auto"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -119,20 +124,20 @@ function FailedState({
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              strokeWidth={2}
+              strokeWidth={1.5}
               d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
             />
           </svg>
         </div>
-        <p className="text-sm font-medium text-error mb-1">
+        <h4 className="text-base font-medium text-error mb-2">
           {t("analysis.failed", "Analysis failed")}
-        </p>
+        </h4>
         {error && (
-          <p className="text-xs text-base-content/60 mt-2 mb-4">{error}</p>
+          <p className="text-sm text-base-content/60 mb-6">{error}</p>
         )}
         {onRegenerate && (
           <button
-            className="btn btn-outline btn-error btn-sm mt-2"
+            className="btn btn-outline btn-error btn-sm px-6"
             onClick={onRegenerate}
             disabled={isTriggering}
           >
@@ -142,22 +147,7 @@ function FailedState({
                 {t("analysis.retrying", "Retrying...")}
               </>
             ) : (
-              <>
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                  />
-                </svg>
-                {t("analysis.retry", "Retry")}
-              </>
+              t("analysis.retry", "Retry")
             )}
           </button>
         )}
@@ -179,39 +169,24 @@ function EmptyState({
   const { t } = useTranslation();
 
   return (
-    <div className="card-body min-h-[400px] flex items-center justify-center">
-      <div className="bg-base-200 rounded-lg p-6 text-center w-full max-w-md">
-        <p className="text-sm text-base-content/50 mb-4">
+    <div className="min-h-[300px] flex items-center justify-center">
+      <div className="text-center max-w-md">
+        <p className="text-base-content/60 mb-6">
           {t("analysis.empty", "No analysis available. Start your first analysis!")}
         </p>
         {onRegenerate && (
           <button
-            className="btn btn-primary btn-sm"
+            className="btn btn-primary"
             onClick={onRegenerate}
             disabled={isTriggering}
           >
             {isTriggering ? (
               <>
-                <span className="loading loading-spinner loading-xs"></span>
+                <span className="loading loading-spinner loading-sm"></span>
                 {t("analysis.generating", "Generating...")}
               </>
             ) : (
-              <>
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-                  />
-                </svg>
-                {t("analysis.generate", "Generate Analysis")}
-              </>
+              t("analysis.generate", "Generate Analysis")
             )}
           </button>
         )}
@@ -359,7 +334,7 @@ function ReadyState({
   const availableTabs = tabs.filter((tab) => tab.available);
 
   return (
-    <div className="card-body space-y-4">
+    <div className="space-y-6 pt-4">
       {/* Header with data version and regenerate button */}
       <AnalysisHeader
         analysisDataVersion={analysisDataVersion}
@@ -373,35 +348,30 @@ function ReadyState({
       {/* Tabs navigation */}
       <div
         role="tablist"
-        className="tabs tabs-boxed bg-base-200/50 justify-center md:justify-center border border-base-content/20 md:border-0 rounded-lg w-full overflow-hidden *:m-0 gap-0"
+        className="tabs tabs-boxed bg-base-200/50 justify-start border-b border-base-content/10 rounded-none bg-transparent p-0 gap-6 w-full overflow-x-auto overflow-y-hidden no-scrollbar"
       >
         {availableTabs.map((tab, index) => (
           <button
             key={tab.id}
             role="tab"
-            className={`tab tab-sm flex items-center justify-center md:justify-start gap-1.5 transition-all flex-1 md:flex-none m-0 px-2 md:px-4 py-2 ${index === 0 ? "ml-0" : ""
-              } ${index === availableTabs.length - 1 ? "mr-0" : ""} ${activeTab === tab.id
-                ? "tab-active bg-primary text-primary-content font-semibold shadow-sm scale-105"
-                : "hover:bg-base-300/50"
-              } ${index < availableTabs.length - 1
-                ? "border-r border-base-content/10"
-                : ""
-              }`}
+            className={`tab flex items-center justify-start gap-2 h-10 px-1 py-0 m-0 border-b-2 transition-all ${
+              activeTab === tab.id
+                ? "tab-active border-primary text-primary font-medium"
+                : "border-transparent text-base-content/60 hover:text-base-content hover:border-base-content/30"
+            }`}
             onClick={() => setActiveTab(tab.id)}
             title={tab.label}
           >
-            <span
-              className={`shrink-0 ${activeTab === tab.id ? "scale-110" : ""}`}
-            >
+            <span className="shrink-0">
               {tab.icon}
             </span>
-            <span className="hidden md:inline">{tab.label}</span>
+            <span className="whitespace-nowrap">{tab.label}</span>
           </button>
         ))}
       </div>
 
       {/* Tab content */}
-      <div className="min-h-[200px] animate-in fade-in duration-200">
+      <div className="min-h-[200px] animate-in fade-in duration-200 mt-6">
         {activeTab === "summary" && (
           <PortraitSummary
             finalText={result.finalText}
@@ -455,24 +425,25 @@ export function AnalysisSection({
   const { t } = useTranslation();
 
   // Determine effective status
-  const effectiveStatus: AnalysisStatus =
-    status === "generating" || status === "analyzer" || status === "insight" || status === "gaze" || status === "writer"
-      ? "generating"
-      : status;
+  const showGenerating = isAnalysisInProgress(status);
 
   // Render based on status
   return (
-    <div className="card bg-base-100 shadow-sm">
-      <h3 className="card-title text-2xl flex items-center justify-center gap-2">
-        <Sun className="h-5 w-5 text-inherit" />
-        {t("analysis.title", "AI Analysis")}
-      </h3>
+    <div className="space-y-6">
+      <div className="flex items-center gap-3 border-b border-base-content/10 pb-4">
+        <div className="bg-primary/10 p-2 rounded-full text-primary">
+          <Sun className="h-5 w-5" />
+        </div>
+        <h2 className="text-xl font-semibold tracking-tight">
+          {t("analysis.title", "AI Analysis")}
+        </h2>
+      </div>
 
-      {effectiveStatus === "generating" && (
-        <GeneratingState stage={stage} progress={progress} />
+      {showGenerating && (
+        <GeneratingState status={status} stage={stage} progress={progress} />
       )}
 
-      {effectiveStatus === "failed" && (
+      {status === "failed" && (
         <FailedState
           error={error}
           onRegenerate={onRegenerate}
@@ -480,7 +451,7 @@ export function AnalysisSection({
         />
       )}
 
-      {effectiveStatus === "done" && result && (
+      {status === "done" && result && (
         <ReadyState
           result={result}
           canRegenerate={canRegenerate}
@@ -492,7 +463,7 @@ export function AnalysisSection({
         />
       )}
 
-      {(effectiveStatus === "idle" || (effectiveStatus === "done" && !result)) && (
+      {(status === "idle" || (status === "done" && !result)) && (
         <EmptyState isTriggering={isTriggering} onRegenerate={onRegenerate} />
       )}
     </div>

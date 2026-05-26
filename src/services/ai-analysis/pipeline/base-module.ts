@@ -18,9 +18,16 @@ import type {
 } from "../../llm-clients/clients/types";
 import { LLMClientError } from "../../llm-clients/clients/types";
 import type {
-  PortraitPipelineStage,
-  PortraitProgressCallback,
-  PortraitStageProgress,
+  AiPipelineStageKey,
+} from "@/shared/constants/ai-models";
+import {
+  resolveThinkingForStage,
+  resolveReasoningEffortForStage,
+} from "@/shared/constants/ai-models";
+import type {
+  AnalysisStage,
+  AnalysisProgressCallback,
+  AnalysisStageProgress,
   ModuleResult,
 } from "./types";
 
@@ -33,13 +40,13 @@ import type {
  * - Error handling
  * - Timing tracking
  */
-export abstract class PortraitBaseModule<TInput, TOutput> {
+export abstract class AnalysisBaseModule<TInput, TOutput> {
   protected readonly name: string;
-  protected readonly stage: PortraitPipelineStage;
+  protected readonly stage: AnalysisStage;
   protected readonly client: ILLMClient;
-  protected onProgress?: PortraitProgressCallback;
+  protected onProgress?: AnalysisProgressCallback;
 
-  constructor(name: string, stage: PortraitPipelineStage, client: ILLMClient) {
+  constructor(name: string, stage: AnalysisStage, client: ILLMClient) {
     this.name = name;
     this.stage = stage;
     this.client = client;
@@ -48,7 +55,7 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
   /**
    * Set progress callback
    */
-  setProgressCallback(callback: PortraitProgressCallback): void {
+  setProgressCallback(callback: AnalysisProgressCallback): void {
     this.onProgress = callback;
   }
 
@@ -176,15 +183,40 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
   ): Promise<string> {
     const response = await this.callLLM({
       ...options,
-      model, // 覆盖默认模型
+      model,
     });
 
-    const content = response.choices[0]?.message?.content;
+    const choice = response.choices[0];
+    const content = choice?.message?.content;
     if (!content) {
+      const finishReason = choice?.finish_reason;
+      if (finishReason === "length") {
+        throw new Error(
+          "Empty response from LLM: token limit reached during reasoning (increase max_tokens)"
+        );
+      }
       throw new Error("Empty response from LLM");
     }
 
     return content.trim();
+  }
+
+  /**
+   * Call LLM with stage-specific model, thinking, and reasoning effort
+   */
+  protected async callLLMForStage(
+    options: ChatOptions,
+    stage: AiPipelineStageKey,
+    model: string
+  ): Promise<string> {
+    return this.callLLMForTextWithModel(
+      {
+        ...options,
+        thinking: resolveThinkingForStage(stage),
+        reasoning_effort: resolveReasoningEffortForStage(stage),
+      },
+      model
+    );
   }
 
   /**
@@ -233,7 +265,7 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
    * Allows submodules to report progress for different stages (e.g., DeepAnalysis reporting insight and gaze separately)
    */
   protected reportProgressWithStage(
-    stage: PortraitPipelineStage,
+    stage: AnalysisStage,
     progress: number,
     message?: string,
     data?: unknown
@@ -258,7 +290,7 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
   /**
    * Get module stage
    */
-  getStage(): PortraitPipelineStage {
+  getStage(): AnalysisStage {
     return this.stage;
   }
 }

@@ -11,6 +11,7 @@ import { useBackgroundStore, useShareLinksStore, generateShareLink, loadShareLin
 import type { CompleteUserResponse } from "@/types";
 import { useAIAnalysis } from "@/hooks/use-ai-analysis";
 import { useAIPortrait } from "@/hooks/use-ai-portrait";
+import { useSubscription } from "@/hooks/use-subscription";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 
@@ -114,6 +115,7 @@ function GitCardContent() {
   const getShareLink = useShareLinksStore((state) => state.getShareLink);
   const shareLinkLoading = useShareLinksStore((state) => state.isLoading);
   const { t } = useTranslation();
+  const { isPro, isLoading: subscriptionLoading } = useSubscription();
 
   // Get share link for current template
   const shareLink = getShareLink(templateType);
@@ -125,6 +127,33 @@ function GitCardContent() {
 
   // AI Portrait template: Get AI Analysis and Portrait status
   const isAIPortraitTemplate = templateType === "ai-portrait";
+
+  useEffect(() => {
+    if (
+      isAIPortraitTemplate &&
+      isAuthenticated &&
+      !authLoading &&
+      !subscriptionLoading &&
+      !isPro
+    ) {
+      toast.error(
+        t(
+          "gitCard.aiPortraitProOnly",
+          "AI Portrait card template is available on Pro."
+        )
+      );
+      navigate("/git-card?template=linktree", { replace: true });
+    }
+  }, [
+    isAIPortraitTemplate,
+    isAuthenticated,
+    authLoading,
+    subscriptionLoading,
+    isPro,
+    navigate,
+    t,
+  ]);
+
   const {
     status: analysisStatus,
     isLoading: analysisLoading,
