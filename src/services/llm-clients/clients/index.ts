@@ -28,6 +28,7 @@ export { LLMClientError, DEFAULT_CONFIG } from "./types";
 // LLM Clients
 // =================================================================
 
+export { DeepSeekClient } from "./deepseek";
 export { OpenRouterClient } from "./openrouter";
 export { AIGatewayClient } from "./aigateway";
 

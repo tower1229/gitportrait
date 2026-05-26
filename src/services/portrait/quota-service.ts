@@ -123,6 +123,27 @@ export class QuotaService {
     return "monthly";
   }
 
+  async refundQuota(userId: string, isPro: boolean): Promise<boolean> {
+    if (!isPro) {
+      return false;
+    }
+
+    const quota = await this.getOrCreateQuota(userId);
+    if (quota.imageGenMonthlyUsed <= 0) {
+      return false;
+    }
+
+    await this.db
+      .update(userQuotas)
+      .set({
+        imageGenMonthlyUsed: Math.max(0, quota.imageGenMonthlyUsed - 1),
+        updatedAt: Date.now(),
+      })
+      .where(eq(userQuotas.userId, userId));
+
+    return true;
+  }
+
   async getQuotaDisplay(
     userId: string,
     isPro: boolean

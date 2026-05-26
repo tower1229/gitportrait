@@ -37,6 +37,7 @@ import {
   type AIBriefConfig,
 } from "../llm-clients/clients";
 import { AIConfigFactory } from "../llm-clients/config";
+import { resolveAiStageModelsFromBindings } from "@shared/constants/ai-models";
 import type {
   D1DatabaseLike,
   KVNamespaceLike,
@@ -202,6 +203,18 @@ export interface PortraitServiceConfig {
   /** Vercel AI Gateway API Key (优先级 2，备选) */
   AI_GATEWAY_API_KEY?: string;
 
+  /** DeepSeek API Key (text LLM for prompt generation) */
+  DEEPSEEK_API_KEY?: string;
+
+  /** Text LLM provider override */
+  AI_BRIEF_PROVIDER?: string;
+
+  /** DeepSeek Pro model override */
+  AI_MODEL_PRO?: string;
+
+  /** DeepSeek Flash model override */
+  AI_MODEL_FLASH?: string;
+
   /** 图像生成模型（可选，各提供商有默认值） */
   IMAGE_MODEL?: string;
 
@@ -276,19 +289,67 @@ export class PortraitImageService {
       IMAGE_GENERATION_TIMEOUT: config.IMAGE_GENERATION_TIMEOUT,
     });
 
-    // LLM config for Prompt Generator
-    this.llmConfig = AIConfigFactory.createConfig({
+    // LLM config for Prompt Generator (DeepSeek text)
+    const llmBindings = {
+      DEEPSEEK_API_KEY: config.DEEPSEEK_API_KEY,
+      AI_BRIEF_PROVIDER: config.AI_BRIEF_PROVIDER,
+      AI_MODEL_PRO: config.AI_MODEL_PRO,
+      AI_MODEL_FLASH: config.AI_MODEL_FLASH,
       OPENROUTER_API_KEY: config.OPENROUTER_API_KEY,
       AI_GATEWAY_API_KEY: config.AI_GATEWAY_API_KEY,
-    });
+    };
+    this.llmConfig = AIConfigFactory.createConfig(llmBindings);
+    const stageModels = resolveAiStageModelsFromBindings(llmBindings);
 
     // Initialize Prompt Generator
     this.promptGenerator = new PortraitPromptGenerator({
       llmConfig: this.llmConfig,
-      model: "openai/gpt-4.1-mini", // 会被强制覆盖为 openai/gpt-4.1-mini
+      model: stageModels.promptJson,
       temperature: 0.7,
-      maxTokens: 8192, // 使用流式响应，支持更大的输出（默认值，可被覆盖）
+      maxTokens: 512,
     });
+  }
+
+  private quotaChargedKey(portraitId: string): string {
+    return `portrait-quota-charged:${portraitId}`;
+  }
+
+  private async markQuotaCharged(portraitId: string): Promise<void> {
+    await this.kv.put(this.quotaChargedKey(portraitId), "1", {
+      expirationTtl: 60 * 60 * 24 * 7,
+    });
+  }
+
+  private async clearQuotaChargedMark(portraitId: string): Promise<void> {
+    await this.kv.delete(this.quotaChargedKey(portraitId));
+  }
+
+  private async refundPortraitQuotaIfCharged(
+    userId: string,
+    isPro: boolean,
+    portraitId: string
+  ): Promise<void> {
+    const charged = await this.kv.get(this.quotaChargedKey(portraitId));
+    if (!charged) {
+      return;
+    }
+
+    const refunded = await this.quotaService.refundQuota(userId, isPro);
+    if (refunded) {
+      console.log(
+        `[PortraitImageService] Refunded portrait quota for user ${userId}, portraitId=${portraitId}`
+      );
+    }
+    await this.clearQuotaChargedMark(portraitId);
+  }
+
+  private async consumePortraitQuota(
+    userId: string,
+    isPro: boolean,
+    portraitId: string
+  ): Promise<void> {
+    await this.quotaService.consumeQuota(userId, isPro);
+    await this.markQuotaCharged(portraitId);
   }
 
   /**
@@ -522,7 +583,7 @@ export class PortraitImageService {
         }
 
         // Consume quota for new task
-        await this.quotaService.consumeQuota(userId, isPro);
+        await this.consumePortraitQuota(userId, isPro, portrait.id);
 
         // Start prompt generation
         const promptStartTime = Date.now();
@@ -536,7 +597,7 @@ export class PortraitImageService {
           .where(eq(aiPortraits.id, portrait.id));
 
         const runPromptGen = async () => {
-          await this.runPromptGeneration(userId, portrait.id, portrait);
+          await this.runPromptGeneration(userId, portrait.id, portrait, isPro);
         };
 
         if (syncMode) {
@@ -612,7 +673,7 @@ export class PortraitImageService {
         // If prompt stage failed and no prompt data, need to regenerate (consume quota)
         if (failedStage === "prompt" && !portrait.movieWork) {
           // Consume quota for regeneration
-          await this.quotaService.consumeQuota(userId, isPro);
+          await this.consumePortraitQuota(userId, isPro, portrait.id);
 
           const promptStartTime = Date.now();
           await this.db
@@ -625,7 +686,7 @@ export class PortraitImageService {
             .where(eq(aiPortraits.id, latestPortrait.id));
 
           const runPromptGen = async () => {
-            await this.runPromptGeneration(userId, latestPortrait.id, portrait);
+            await this.runPromptGeneration(userId, latestPortrait.id, portrait, isPro);
           };
 
           if (syncMode) {
@@ -680,7 +741,7 @@ export class PortraitImageService {
         }
 
         // Otherwise, need to regenerate (consume quota)
-        await this.quotaService.consumeQuota(userId, isPro);
+        await this.consumePortraitQuota(userId, isPro, portrait.id);
 
         const promptStartTime = Date.now();
         await this.db
@@ -693,7 +754,7 @@ export class PortraitImageService {
           .where(eq(aiPortraits.id, latestPortrait.id));
 
         const runPromptGen = async () => {
-          await this.runPromptGeneration(userId, latestPortrait.id, portrait);
+          await this.runPromptGeneration(userId, latestPortrait.id, portrait, isPro);
         };
 
         if (syncMode) {
@@ -899,7 +960,8 @@ export class PortraitImageService {
   private async runPromptGeneration(
     userId: string,
     portraitId: string,
-    portrait: PortraitDataForGeneration
+    portrait: PortraitDataForGeneration,
+    isPro: boolean
   ): Promise<void> {
     try {
       // Get user language preference (use unified method)
@@ -1003,6 +1065,8 @@ export class PortraitImageService {
             }`
         );
       }
+
+      await this.refundPortraitQuotaIfCharged(userId, isPro, portrait.id);
 
       // Don't throw - let the error be logged, status is already set to failed
       // The frontend will detect the failed status via polling
@@ -1131,6 +1195,7 @@ export class PortraitImageService {
           errorMessage,
           "image"
         );
+        await this.refundPortraitQuotaIfCharged(userId, isPro, portrait.id);
         throw new PortraitServiceError(errorMessage, "upstream_error", 502);
       }
 
@@ -1224,6 +1289,7 @@ export class PortraitImageService {
             errorMessage,
             failedStage
           );
+          await this.refundPortraitQuotaIfCharged(userId, isPro, portraitId);
           console.log(
             `[PortraitImageService] Status updated to failed for portrait: ${portraitId}, failedStage: ${failedStage}`
           );
@@ -1364,15 +1430,8 @@ export class PortraitImageService {
               );
             }
 
-            // Note: Quota should be consumed when the task is created (new task or prompt stage failure),
-            // NOT when upload completes. This ensures:
-            // 1. Quota is checked before starting expensive operations (prompt/image generation)
-            // 2. Resume operations don't consume additional quota
-            // 3. Users can't bypass quota by having upload fail after generation completes
-            // Quota consumption happens in:
-            // - Case 1: New task creation (line ~525)
-            // - Case 2: Prompt stage failure retry (line ~615, ~683)
-            // We don't consume quota here in upload stage.
+            // Quota is pre-deducted at task entry; refund on failure, keep on R2 success.
+            await this.clearQuotaChargedMark(portraitId);
 
             // Update status to done with imageUrl
             const imageUrl = finalR2Key; // Store R2 key, not full URL
@@ -1488,6 +1547,7 @@ export class PortraitImageService {
         errorMessage,
         "image" // Mark as image stage failure so retry will regenerate
       );
+      await this.refundPortraitQuotaIfCharged(userId, isPro, portraitId);
       throw new PortraitServiceError(errorMessage, "temp_image_not_found", 500);
     } catch (error) {
       const errorMessage =
@@ -1535,6 +1595,8 @@ export class PortraitImageService {
           updateError
         );
       }
+
+      await this.refundPortraitQuotaIfCharged(userId, isPro, portraitId);
     } finally {
       // Always release lock
       await this.releaseLock(userId);

@@ -89,9 +89,12 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       checkQuota: vi.fn().mockResolvedValue({ canGenerate: true }),
       getRemainingQuota: vi.fn().mockResolvedValue(10),
       consumeQuota: vi.fn().mockResolvedValue(undefined),
+      refundQuota: vi.fn().mockResolvedValue(true),
     };
 
-    vi.mocked(QuotaService).mockImplementation(() => mockQuotaService);
+    vi.mocked(QuotaService).mockImplementation(function () {
+      return mockQuotaService;
+    } as unknown as typeof QuotaService);
     vi.mocked(drizzle).mockReturnValue(mockDb as any);
     vi.mocked(eq).mockImplementation(
       (col: any, val: any) => ({ col, val } as any)
@@ -110,6 +113,8 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       R2_PUBLIC_URL: "https://example.com",
       OPENROUTER_API_KEY: "test-key",
       AI_GATEWAY_API_KEY: "test-key",
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      AI_BRIEF_PROVIDER: "deepseek",
       IMAGE_MODEL: "test-model",
       IMAGE_GENERATION_TIMEOUT: "30000",
     });

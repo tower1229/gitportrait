@@ -130,6 +130,27 @@ export class AnalysisQuotaService {
     return "monthly";
   }
 
+  async refundQuota(userId: string, isPro: boolean): Promise<boolean> {
+    if (!isPro) {
+      return false;
+    }
+
+    const quota = await this.getOrCreateQuota(userId);
+    if (quota.aiAnalysisMonthlyUsed <= 0) {
+      return false;
+    }
+
+    await this.db
+      .update(userQuotas)
+      .set({
+        aiAnalysisMonthlyUsed: Math.max(0, quota.aiAnalysisMonthlyUsed - 1),
+        updatedAt: Date.now(),
+      })
+      .where(eq(userQuotas.userId, userId));
+
+    return true;
+  }
+
   async getQuotaDisplay(
     userId: string,
     isPro: boolean

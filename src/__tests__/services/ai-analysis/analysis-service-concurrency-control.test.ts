@@ -87,9 +87,10 @@ describe("AnalysisService - Concurrency Control", () => {
 
     mockBindings = {
       KV: mockKv,
-      OPENROUTER_API_KEY: "test-key",
-      AI_BRIEF_MODEL: "openai/gpt-4.1-mini",
-      AI_BRIEF_PROVIDER: "openrouter",
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      AI_BRIEF_PROVIDER: "deepseek",
+      AI_MODEL_PRO: "deepseek-v4-pro",
+      AI_MODEL_FLASH: "deepseek-v4-flash",
     };
 
     vi.mocked(drizzle).mockReturnValue(mockDb as any);

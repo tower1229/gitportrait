@@ -43,14 +43,33 @@ const ai = new Hono<{ Bindings: Bindings }>();
  */
 ai.get("/health", async (c) => {
   try {
-    const config = AIConfigFactory.createConfig(c.env);
-    const client = LLMClientFactory.createPrimary(config);
+    const providerStatus = AIConfigFactory.getProviderStatus(c.env);
+    const textConfigured = providerStatus.deepseek.configured;
+    let textHealthy = textConfigured;
 
-    // Simple health check - try to create client
-    const isHealthy = client !== null;
+    if (textConfigured) {
+      try {
+        const config = AIConfigFactory.createConfig(c.env);
+        const client = LLMClientFactory.createPrimary(config);
+        textHealthy = client !== null;
+      } catch {
+        textHealthy = false;
+      }
+    }
+
+    const isHealthy = textHealthy;
 
     return c.json({
       status: isHealthy ? "healthy" : "unhealthy",
+      provider: providerStatus.primary,
+      textProvider: providerStatus.primary,
+      deepseekConfigured: providerStatus.deepseek.configured,
+      imageGenerationAvailable: providerStatus.imageGenerationAvailable,
+      message: !textConfigured
+        ? "DEEPSEEK_API_KEY is not configured"
+        : !providerStatus.imageGenerationAvailable
+          ? "Image generation keys not configured (Analysis still works)"
+          : undefined,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
@@ -58,6 +77,9 @@ ai.get("/health", async (c) => {
       {
         status: "unhealthy",
         error: error instanceof Error ? error.message : "Unknown error",
+        deepseekConfigured: !!c.env.DEEPSEEK_API_KEY,
+        imageGenerationAvailable:
+          !!c.env.OPENROUTER_API_KEY || !!c.env.AI_GATEWAY_API_KEY,
         timestamp: new Date().toISOString(),
       },
       500

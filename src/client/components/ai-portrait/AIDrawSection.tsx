@@ -126,7 +126,8 @@ export function AIDrawSection({
   }, [currentPortraitId, onRetry, onGenerate]);
 
 
-  const canGenerate = quota?.canGenerate ?? false;
+  const canGenerate = (quota?.canGenerate ?? false) && (quota?.imageGenerationAvailable !== false);
+  const imageGenerationUnavailable = quota?.imageGenerationAvailable === false;
 
   return (
     <div className="w-full">
@@ -178,6 +179,7 @@ export function AIDrawSection({
       {isBriefReady && !isInProgress && !hasImage && !isFailed && (
         <ReadyState
           canGenerate={canGenerate}
+          imageGenerationUnavailable={imageGenerationUnavailable}
           isActionLoading={isActionLoading}
           quota={quota}
           isPro={isPro}
@@ -499,12 +501,14 @@ function DoneState({
  */
 function ReadyState({
   canGenerate,
+  imageGenerationUnavailable,
   isActionLoading,
   quota,
   isPro,
   onGenerate,
 }: {
   canGenerate: boolean;
+  imageGenerationUnavailable: boolean;
   isActionLoading: boolean;
   quota: QuotaInfo | null;
   isPro?: boolean;
@@ -514,6 +518,14 @@ function ReadyState({
 
   return (
     <div className="flex flex-col items-center gap-3 py-4">
+      {imageGenerationUnavailable && (
+        <p className="text-sm text-warning text-center max-w-md">
+          {t(
+            "aidraw.imageUnavailable",
+            "Image generation is temporarily unavailable. Configure OPENROUTER_API_KEY or AI_GATEWAY_API_KEY on the server."
+          )}
+        </p>
+      )}
       <button
         className="btn btn-primary btn-wide"
         onClick={onGenerate}
@@ -528,6 +540,11 @@ function ReadyState({
           <>
             <ImageIcon />
             {t("aidraw.generateImage")}
+          </>
+        ) : imageGenerationUnavailable ? (
+          <>
+            <LockIcon />
+            {t("aidraw.imageUnavailableShort", "Image Unavailable")}
           </>
         ) : (
           <>

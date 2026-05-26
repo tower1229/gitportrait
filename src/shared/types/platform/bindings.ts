@@ -171,14 +171,20 @@ export interface Bindings {
   UNSPLASH_ACCESS_KEY: string;
 
   // -------------------- AI Services - Text Generation --------------------
-  /** OpenRouter API Key (recommended - 300+ models, smart routing) */
+  /** DeepSeek API Key (default text LLM provider) */
+  DEEPSEEK_API_KEY?: string;
+  /** OpenRouter API Key (image generation only in production) */
   OPENROUTER_API_KEY?: string;
-  /** Vercel AI Gateway API Key (OpenAI compatible) */
+  /** Vercel AI Gateway API Key (OpenAI compatible, image fallback) */
   AI_GATEWAY_API_KEY?: string;
-  /** AI Brief Model (default: openai/gpt-4.1-mini) */
+  /** AI Brief default model override */
   AI_BRIEF_MODEL?: string;
-  /** AI Brief Provider (default: openrouter | aigateway) */
+  /** AI Brief Provider (default: deepseek) */
   AI_BRIEF_PROVIDER?: string;
+  /** Pro-tier model id (default: deepseek-v4-pro) */
+  AI_MODEL_PRO?: string;
+  /** Flash-tier model id (default: deepseek-v4-flash) */
+  AI_MODEL_FLASH?: string;
 
   // -------------------- Admin & Cache --------------------
   /** Token for cache refresh/admin operations */

@@ -12,6 +12,7 @@
 
 import type { ILLMClient, LLMConfig, AIBriefConfig } from "./types";
 import { LLMClientError } from "./types";
+import { DeepSeekClient } from "./deepseek";
 import { OpenRouterClient } from "./openrouter";
 import { AIGatewayClient } from "./aigateway";
 
@@ -37,6 +38,9 @@ export class LLMClientFactory {
    */
   static create(config: LLMConfig): ILLMClient {
     switch (config.provider) {
+      case "deepseek":
+        return new DeepSeekClient(config);
+
       case "openrouter":
         return new OpenRouterClient(config);
 

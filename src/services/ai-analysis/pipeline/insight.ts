@@ -6,6 +6,10 @@
  */
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
+import {
+  type AiStageModels,
+  resolveMaxTokensForStage,
+} from "@shared/constants/ai-models";
 import { PortraitBaseModule } from "./base-module";
 import type {
   InsightInput,
@@ -26,7 +30,10 @@ export class PortraitInsightModule extends PortraitBaseModule<
   InsightInput,
   string
 > {
-  constructor(client: ILLMClient) {
+  constructor(
+    client: ILLMClient,
+    private readonly stageModels: AiStageModels
+  ) {
     super("Portrait Insight", "insight", client);
   }
 
@@ -49,17 +56,18 @@ export class PortraitInsightModule extends PortraitBaseModule<
     );
     const systemPrompt = getInsightSystemPrompt(locale);
 
-    const response = await this.callLLMForTextWithModel(
+    const response = await this.callLLMForStage(
       {
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
         temperature: 0.5,
-        max_tokens: 1024,
+        max_tokens: resolveMaxTokensForStage("insight"),
         signal: signal,
       },
-      "openai/gpt-4o"
+      "insight",
+      this.stageModels.insight
     );
 
     // 验证输出
@@ -71,4 +79,3 @@ export class PortraitInsightModule extends PortraitBaseModule<
     return response;
   }
 }
-

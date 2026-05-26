@@ -178,14 +178,15 @@ analysis.post("/trigger", authMiddleware, async (c) => {
       input,
       body.reason || "data_refresh",
       false, // syncMode - do NOT block the request
-      c.executionCtx.waitUntil.bind(c.executionCtx)
+      c.executionCtx.waitUntil.bind(c.executionCtx),
+      isPro
     );
     console.log(
       `[Analysis Route] Trigger result: status=${result.status}, analysisId=${result.analysisId}`
     );
 
-    // Consume quota on successful trigger
-    if (result.status !== "failed") {
+    // Consume quota on new analysis only (not resume)
+    if (result.status !== "failed" && !result.resumed) {
       try {
         await quotaService.consumeQuota(user.id, isPro);
         console.log(`[Analysis Route] Quota consumed for user ${user.id}`);

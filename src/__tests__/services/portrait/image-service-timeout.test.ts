@@ -107,7 +107,9 @@ describe("PortraitImageService - Timeout Handling", () => {
       consumeQuota: vi.fn().mockResolvedValue(undefined),
     };
 
-    vi.mocked(QuotaService).mockImplementation(() => mockQuotaService);
+    vi.mocked(QuotaService).mockImplementation(function () {
+      return mockQuotaService;
+    } as unknown as typeof QuotaService);
     vi.mocked(drizzle).mockReturnValue(mockDb as any);
     vi.mocked(eq).mockImplementation((col: any, val: any) => ({ col, val } as any));
     vi.mocked(and).mockImplementation((...args: any[]) => ({ type: "and", args } as any));
@@ -120,6 +122,8 @@ describe("PortraitImageService - Timeout Handling", () => {
       R2_PUBLIC_URL: "https://example.com",
       OPENROUTER_API_KEY: "test-key",
       AI_GATEWAY_API_KEY: "test-key",
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      AI_BRIEF_PROVIDER: "deepseek",
       IMAGE_MODEL: "test-model",
       IMAGE_GENERATION_TIMEOUT: "28000",
     });

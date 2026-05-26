@@ -101,6 +101,7 @@ export interface QuotaInfo {
   isExhausted: boolean;
   showUpgrade: boolean;
   nextAvailableAt?: number;
+  imageGenerationAvailable?: boolean;
 }
 
 /**

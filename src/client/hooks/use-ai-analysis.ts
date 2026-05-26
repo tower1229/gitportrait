@@ -232,7 +232,7 @@ export function useAIAnalysis(
   return {
     status: statusData ?? null,
     isLoading,
-    error: statusError?.message ?? null,
+    error: statusData?.error ?? statusError?.message ?? null,
     isGenerating,
     isTriggering,
     result,

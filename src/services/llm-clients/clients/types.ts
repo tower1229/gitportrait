@@ -14,10 +14,17 @@
 
 /**
  * Supported LLM providers
- * - openrouter: Primary (300+ models, smart routing)
+ * - deepseek: DeepSeek API (default for text LLM)
+ * - openrouter: Legacy / dev comparison (image uses separate client)
  * - aigateway: Vercel AI Gateway (OpenAI compatible)
  */
-export type LLMProviderType = "openrouter" | "aigateway";
+export type LLMProviderType = "deepseek" | "openrouter" | "aigateway";
+
+export type DeepSeekThinkingType = "enabled" | "disabled";
+
+export interface DeepSeekThinkingOptions {
+  type: DeepSeekThinkingType;
+}
 
 /**
  * Chat message format (OpenAI compatible)
@@ -41,6 +48,10 @@ export interface ChatOptions {
   timeout?: number;
   stream?: boolean;
   response_format?: ResponseFormat;
+  /** DeepSeek thinking mode */
+  thinking?: DeepSeekThinkingOptions;
+  /** DeepSeek reasoning effort (when thinking enabled) */
+  reasoning_effort?: string;
   /** AbortSignal for cancelling the request (optional, for timeout control) */
   signal?: AbortSignal;
 }
@@ -167,10 +178,13 @@ export interface AIBriefConfig {
  * Cloudflare Worker bindings subset for AI
  */
 export interface AIBindings {
+  DEEPSEEK_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   AI_GATEWAY_API_KEY?: string;
   AI_BRIEF_MODEL?: string;
   AI_BRIEF_PROVIDER?: string;
+  AI_MODEL_PRO?: string;
+  AI_MODEL_FLASH?: string;
   GEMINI_API_KEY?: string;
 }
 
@@ -185,6 +199,7 @@ export interface RawChoice {
   message: {
     content: string;
     role: string;
+    reasoning_content?: string;
   };
   finish_reason: string;
 }
@@ -196,6 +211,7 @@ export interface RawStreamChoice {
   delta?: {
     content?: string;
     role?: string;
+    reasoning_content?: string;
   };
   finish_reason?: string;
 }
@@ -250,6 +266,9 @@ export const DEFAULT_CONFIG = {
   TIMEOUT: 60000,
   MAX_TOKENS: 2048,
   TEMPERATURE: 0.7,
+  DEEPSEEK_MODEL_PRO: "deepseek-v4-pro",
+  DEEPSEEK_MODEL_FLASH: "deepseek-v4-flash",
+  DEEPSEEK_BASE_URL: "https://api.deepseek.com",
   OPENROUTER_MODEL: "openai/gpt-4.1-mini",
   AIGATEWAY_MODEL: "openai/gpt-4.1-mini",
   OPENROUTER_BASE_URL: "https://openrouter.ai/api/v1",
