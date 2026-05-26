@@ -7,7 +7,7 @@ import { AnalysisService } from "@/services/ai-analysis/analysis-service";
 import type { AnalysisPipelineInput } from "@/shared/types/ai/analysis";
 import type { UserData, GitHubExtendedData } from "@/shared/types";
 
-vi.mock("@/services/portrait/analysis-quota-service", () => ({
+vi.mock("@/services/ai-analysis/analysis-quota-service", () => ({
   AnalysisQuotaService: class {
     checkQuota = vi.fn().mockResolvedValue({ canAnalyze: true });
     refundQuota = vi.fn().mockResolvedValue(true);

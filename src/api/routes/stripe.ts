@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { createSubscriptionService } from "../../services/stripe/subscription";
 import { createStripeClient } from "../../services/stripe/client";
 import { createAuth } from "../../auth";

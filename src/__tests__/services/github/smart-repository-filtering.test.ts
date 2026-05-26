@@ -5,21 +5,12 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { ExtendedFetchService } from "@/services/github/extended-fetch";
-
-// Mock GitHub tokens for testing
-const mockGitHubTokens = "test-token-1,test-token-2";
+import {
+  calculateRepoSmartScore,
+  smartFilterRepositories,
+} from "@/services/github/smart-repository-filtering";
 
 describe("calculateRepoSmartScore", () => {
-  let service: ExtendedFetchService;
-  let calculateRepoSmartScore: (repo: any, username: string) => number;
-
-  beforeEach(() => {
-    service = new ExtendedFetchService(mockGitHubTokens);
-    // Access private method through type assertion for testing
-    calculateRepoSmartScore = (service as any).calculateRepoSmartScore.bind(service);
-  });
-
   it("B1: returns 0 when repo is null", () => {
     const result = calculateRepoSmartScore(null, "testuser");
     expect(result).toBe(0);
@@ -266,9 +257,8 @@ describe("calculateRepoSmartScore", () => {
       fork: false,
     };
     const result = calculateRepoSmartScore(repo, "user");
-    const decimalPart = result.toString().split(".")[1];
-    expect(decimalPart).toBeDefined();
-    expect(decimalPart?.length).toBeLessThanOrEqual(1);
+    expect(Number.isFinite(result)).toBe(true);
+    expect(result.toString().split(".")[1]?.length ?? 0).toBeLessThanOrEqual(1);
     expect(result).toBeGreaterThanOrEqual(0);
     expect(result).toBeLessThanOrEqual(100);
   });
@@ -284,14 +274,6 @@ describe("calculateRepoSmartScore", () => {
 });
 
 describe("smartFilterRepositories", () => {
-  let service: ExtendedFetchService;
-  let smartFilterRepositories: (repos: any[], username: string, maxCount: number) => any[];
-
-  beforeEach(() => {
-    service = new ExtendedFetchService(mockGitHubTokens);
-    smartFilterRepositories = (service as any).smartFilterRepositories.bind(service);
-  });
-
   it("B24: returns empty array for empty repos list", () => {
     const result = smartFilterRepositories([], "testuser", 5);
     expect(result).toEqual([]);
@@ -317,8 +299,8 @@ describe("smartFilterRepositories", () => {
     const result = smartFilterRepositories(repos, "user", 10);
     expect(result.length).toBeGreaterThan(0);
     if (result.length >= 2) {
-      const firstScore = (service as any).calculateRepoSmartScore(result[0], "user");
-      const secondScore = (service as any).calculateRepoSmartScore(result[1], "user");
+      const firstScore = calculateRepoSmartScore(result[0], "user");
+      const secondScore = calculateRepoSmartScore(result[1], "user");
       expect(firstScore).toBeGreaterThanOrEqual(secondScore);
     }
   });

@@ -907,23 +907,22 @@ export interface ExtendedDataStatusInfo {
  * 分析错误类型
  * 用于分类不同类型的分析错误
  */
-export type AnalysisErrorType =
+export type GitHubAnalysisErrorType =
   | "data_insufficient"
   | "llm_error"
   | "parsing_error";
 
 /**
- * 分析错误类
- * 扩展标准Error类，添加错误类型和上下文信息
+ * GitHub 分析错误类
  */
-export class AnalysisError extends Error {
+export class GitHubAnalysisError extends Error {
   constructor(
     message: string,
-    public readonly type: AnalysisErrorType,
-    public readonly context: any
+    public readonly type: GitHubAnalysisErrorType,
+    public readonly context: unknown
   ) {
     super(message);
-    this.name = "AnalysisError";
+    this.name = "GitHubAnalysisError";
   }
 }
 

@@ -45,15 +45,18 @@ async function retryDataLogic(
   }
 
   // Determine what to fix
+  // Explicit mode: when either flag is provided, only fix fields explicitly set to true.
+  const explicitFixMode =
+    options?.fixBasicData !== undefined || options?.fixExtendedData !== undefined;
+
   const shouldFixBasic =
-    (options?.fixBasicData === true ||
-      (options?.fixBasicData === undefined && !beforeFix.basicDataValid)) &&
+    (explicitFixMode ? options?.fixBasicData === true : !beforeFix.basicDataValid) &&
     !beforeFix.basicDataValid;
 
   const shouldFixExtended =
-    (options?.fixExtendedData === true ||
-      (options?.fixExtendedData === undefined && !beforeFix.extendedDataValid)) &&
-    !beforeFix.extendedDataValid;
+    (explicitFixMode
+      ? options?.fixExtendedData === true
+      : !beforeFix.extendedDataValid) && !beforeFix.extendedDataValid;
 
   // Fix data
   let basicDataFixed = false;

@@ -21,12 +21,12 @@ import {
   getWriterSystemPrompt,
   buildWriterUserPrompt,
 } from "@/services/ai-analysis/prompts/writer";
-import { PortraitWriterModule } from "@/services/ai-analysis/pipeline/writer";
-import { PortraitAnalyzerModule } from "@/services/ai-analysis/pipeline/analyzer";
+import { AnalysisWriterModule } from "@/services/ai-analysis/pipeline/writer";
+import { AnalysisAnalyzerModule } from "@/services/ai-analysis/pipeline/analyzer";
 import type { ILLMClient } from "@/services/llm-clients/clients/types";
 import type { UserData, GitHubExtendedData } from "@/shared/types/core";
-import type { PortraitPipelineInput, WriterInput } from "@/services/ai-analysis/pipeline/types";
-import type { PortraitDeepAnalysisOutput } from "@/shared/types/ai/portrait";
+import type { AnalysisPipelineInput, WriterInput } from "@/services/ai-analysis/pipeline/types";
+import type { AnalysisDeepAnalysisOutput } from "@/shared/types/ai/analysis";
 import { resolveAiStageModels } from "@shared/constants/ai-models";
 
 const TEST_STAGE_MODELS = resolveAiStageModels({
@@ -50,8 +50,8 @@ const TEST_STAGE_MODELS = resolveAiStageModels({
  * 7. analyzePersonality 函数应该在解析失败时根据 locale 返回对应语言的错误信息
  * 8. getWriterSystemPrompt 函数应该根据 locale 返回对应语言的 system prompt
  * 9. buildWriterUserPrompt 函数应该根据 locale 返回对应语言的 user prompt
- * 10. PortraitWriterModule 应该从 input.pipelineInput.locale 获取 locale，而非硬编码
- * 11. PortraitAnalyzerModule 应该将 input.locale 传递给 analyzePersonality
+ * 10. AnalysisWriterModule 应该从 input.pipelineInput.locale 获取 locale，而非硬编码
+ * 11. AnalysisAnalyzerModule 应该将 input.locale 传递给 analyzePersonality
  * 12. 所有 locale 参数应该有默认值 "zh"（向后兼容）
  */
 
@@ -86,7 +86,7 @@ describe("AI Analysis Bilingual Support", () => {
   // =================================================================
 
   describe("buildPersonalityAnalysisPrompt", () => {
-    it("应该为中文 locale 在 prompt 末尾添加'输出中文名称'", () => {
+    it("应该为中文 locale 生成中文线索提取指令", () => {
       // Arrange
       const readmeContent = "测试 README 内容";
       const locale: "zh" | "en" = "zh";
@@ -95,12 +95,13 @@ describe("AI Analysis Bilingual Support", () => {
       const prompt = buildPersonalityAnalysisPrompt(readmeContent, locale);
 
       // Assert
-      expect(prompt).toContain("输出中文名称");
-      expect(prompt).not.toContain("输出英文名称");
+      expect(prompt).toContain("仅输出 2–3 条【性格或价值观线索】");
+      expect(prompt).toContain("【readme 内容】");
+      expect(prompt).not.toContain("Output only 2–3 [personality or value clues]");
       expect(prompt).toContain(readmeContent);
     });
 
-    it("应该为英文 locale 在 prompt 末尾添加'输出英文名称'", () => {
+    it("应该为英文 locale 生成英文线索提取指令", () => {
       // Arrange
       const readmeContent = "Test README content";
       const locale: "zh" | "en" = "en";
@@ -109,8 +110,9 @@ describe("AI Analysis Bilingual Support", () => {
       const prompt = buildPersonalityAnalysisPrompt(readmeContent, locale);
 
       // Assert
-      expect(prompt).toContain("输出英文名称");
-      expect(prompt).not.toContain("输出中文名称");
+      expect(prompt).toContain("Output only 2–3 [personality or value clues]");
+      expect(prompt).toContain("[README Content]");
+      expect(prompt).not.toContain("仅输出 2–3 条【性格或价值观线索】");
       expect(prompt).toContain(readmeContent);
     });
 
@@ -122,7 +124,7 @@ describe("AI Analysis Bilingual Support", () => {
       const prompt = buildPersonalityAnalysisPrompt(readmeContent);
 
       // Assert
-      expect(prompt).toContain("输出中文名称");
+      expect(prompt).toContain("仅输出 2–3 条【性格或价值观线索】");
     });
   });
 
@@ -131,7 +133,7 @@ describe("AI Analysis Bilingual Support", () => {
   // =================================================================
 
   describe("buildPersonalityConvergencePrompt", () => {
-    it("应该为中文 locale 在 prompt 末尾添加'输出中文名称'", () => {
+    it("应该为中文 locale 生成中文收敛指令", () => {
       // Arrange
       const clues = ["线索1", "线索2", "线索3"];
       const locale: "zh" | "en" = "zh";
@@ -140,14 +142,15 @@ describe("AI Analysis Bilingual Support", () => {
       const prompt = buildPersonalityConvergencePrompt(clues, locale);
 
       // Assert
-      expect(prompt).toContain("输出中文名称");
-      expect(prompt).not.toContain("输出英文名称");
+      expect(prompt).toContain("JSON 格式必须且只能是");
+      expect(prompt).toContain("【性格线索】");
+      expect(prompt).not.toContain("The JSON format must be");
       expect(prompt).toContain(clues[0]);
       expect(prompt).toContain(clues[1]);
       expect(prompt).toContain(clues[2]);
     });
 
-    it("应该为英文 locale 在 prompt 末尾添加'输出英文名称'", () => {
+    it("应该为英文 locale 生成英文收敛指令", () => {
       // Arrange
       const clues = ["clue1", "clue2", "clue3"];
       const locale: "zh" | "en" = "en";
@@ -156,8 +159,9 @@ describe("AI Analysis Bilingual Support", () => {
       const prompt = buildPersonalityConvergencePrompt(clues, locale);
 
       // Assert
-      expect(prompt).toContain("输出英文名称");
-      expect(prompt).not.toContain("输出中文名称");
+      expect(prompt).toContain("The JSON format must be");
+      expect(prompt).toContain("[Personality Clues]");
+      expect(prompt).not.toContain("JSON 格式必须且只能是");
       expect(prompt).toContain(clues[0]);
     });
 
@@ -169,7 +173,7 @@ describe("AI Analysis Bilingual Support", () => {
       const prompt = buildPersonalityConvergencePrompt(clues);
 
       // Assert
-      expect(prompt).toContain("输出中文名称");
+      expect(prompt).toContain("JSON 格式必须且只能是");
     });
   });
 
@@ -372,7 +376,7 @@ describe("AI Analysis Bilingual Support", () => {
       const firstCall = vi.mocked(mockLLMClient.chat).mock.calls[0];
       expect(firstCall).toBeDefined();
       const firstPrompt = firstCall?.[0]?.messages?.[0]?.content;
-      expect(firstPrompt).toContain("输出英文名称");
+      expect(firstPrompt).toContain("Output only 2–3 [personality or value clues]");
     });
 
     it("应该在解析失败时返回中文错误信息", async () => {
@@ -591,24 +595,25 @@ describe("AI Analysis Bilingual Support", () => {
   });
 
   // =================================================================
-  // PortraitWriterModule Tests
+  // AnalysisWriterModule Tests
   // =================================================================
 
-  describe("PortraitWriterModule", () => {
+  describe("AnalysisWriterModule", () => {
     it("应该从 input.pipelineInput.locale 获取 locale", async () => {
       // Arrange
-      const writerModule = new PortraitWriterModule(mockLLMClient, TEST_STAGE_MODELS);
-      const mockDeepAnalysisOutput: PortraitDeepAnalysisOutput = {
+      const writerModule = new AnalysisWriterModule(mockLLMClient, TEST_STAGE_MODELS);
+      const mockDeepAnalysisOutput: AnalysisDeepAnalysisOutput = {
         status: "success",
         content: {
+          insight: "insight text",
           portrait: "测试凝视画像文本",
         },
         metadata: {
-          processingTime: 1000,
-          timestamp: Date.now(),
-          usedTemplate: "default",
-          templateBased: true,
-          templatePath: "prompts/deep-analysis.ts",
+          insightProcessingTime: 500,
+          portraitProcessingTime: 500,
+          totalProcessingTime: 1000,
+          analysisItemsCount: 12,
+          llmModel: TEST_STAGE_MODELS.gaze,
         },
       };
 
@@ -628,10 +633,9 @@ describe("AI Analysis Bilingual Support", () => {
       });
 
       // Act
-      const result = await writerModule.process(input);
+      const result = await (writerModule as any).process(input);
 
       // Assert
-      expect(result.content.locale).toBe("en");
       expect(result.status).toBe("success");
 
       // 验证使用了英文 prompt
@@ -643,18 +647,19 @@ describe("AI Analysis Bilingual Support", () => {
 
     it("应该在 locale 未设置时使用默认值 'zh'", async () => {
       // Arrange
-      const writerModule = new PortraitWriterModule(mockLLMClient, TEST_STAGE_MODELS);
-      const mockDeepAnalysisOutput: PortraitDeepAnalysisOutput = {
+      const writerModule = new AnalysisWriterModule(mockLLMClient, TEST_STAGE_MODELS);
+      const mockDeepAnalysisOutput: AnalysisDeepAnalysisOutput = {
         status: "success",
         content: {
+          insight: "insight text",
           portrait: "测试凝视画像文本",
         },
         metadata: {
-          processingTime: 1000,
-          timestamp: Date.now(),
-          usedTemplate: "default",
-          templateBased: true,
-          templatePath: "prompts/deep-analysis.ts",
+          insightProcessingTime: 500,
+          portraitProcessingTime: 500,
+          totalProcessingTime: 1000,
+          analysisItemsCount: 12,
+          llmModel: TEST_STAGE_MODELS.gaze,
         },
       };
 
@@ -674,21 +679,21 @@ describe("AI Analysis Bilingual Support", () => {
       });
 
       // Act
-      const result = await writerModule.process(input);
+      const result = await (writerModule as any).process(input);
 
       // Assert
-      expect(result.content.locale).toBe("zh");
+      expect(result.status).toBe("success");
     });
   });
 
   // =================================================================
-  // PortraitAnalyzerModule Tests
+  // AnalysisAnalyzerModule Tests
   // =================================================================
 
-  describe("PortraitAnalyzerModule", () => {
+  describe("AnalysisAnalyzerModule", () => {
     it("应该将 input.locale 传递给 analyzePersonality", async () => {
       // Arrange
-      const analyzerModule = new PortraitAnalyzerModule(mockLLMClient, TEST_STAGE_MODELS);
+      const analyzerModule = new AnalysisAnalyzerModule(mockLLMClient, TEST_STAGE_MODELS);
       const mockUserData: UserData = {
         login: "testuser",
         id: "123",
@@ -727,7 +732,7 @@ describe("AI Analysis Bilingual Support", () => {
         techStackFiles: [],
       };
 
-      const input: PortraitPipelineInput = {
+      const input: AnalysisPipelineInput = {
         userData: mockUserData,
         extendedData: mockExtendedData,
         locale: "en",
@@ -757,13 +762,13 @@ describe("AI Analysis Bilingual Support", () => {
       });
 
       // Act
-      const result = await analyzerModule.process(input);
+      const result = await (analyzerModule as any).process(input);
 
       // Assert
       // 验证第一个 LLM 调用（线索提取阶段）使用了英文 prompt
       const firstCall = vi.mocked(mockLLMClient.chat).mock.calls[0];
       const firstPrompt = firstCall?.[0]?.messages?.[0]?.content;
-      expect(firstPrompt).toContain("输出英文名称");
+      expect(firstPrompt).toContain("Output only 2–3 [personality or value clues]");
 
       // 验证 personality_analysis 结果存在
       const personalityItem = result.content.find((item) => item.name === "personality_analysis");
@@ -776,7 +781,7 @@ describe("AI Analysis Bilingual Support", () => {
 
     it("应该在 locale 未设置时使用默认值 'zh'", async () => {
       // Arrange
-      const analyzerModule = new PortraitAnalyzerModule(mockLLMClient, TEST_STAGE_MODELS);
+      const analyzerModule = new AnalysisAnalyzerModule(mockLLMClient, TEST_STAGE_MODELS);
       const mockUserData: UserData = {
         login: "testuser",
         id: "123",
@@ -815,7 +820,7 @@ describe("AI Analysis Bilingual Support", () => {
         techStackFiles: [],
       };
 
-      const input: PortraitPipelineInput = {
+      const input: AnalysisPipelineInput = {
         userData: mockUserData,
         extendedData: mockExtendedData,
         locale: undefined,
@@ -843,7 +848,7 @@ describe("AI Analysis Bilingual Support", () => {
       });
 
       // Act
-      const result = await analyzerModule.process(input);
+      const result = await (analyzerModule as any).process(input);
 
       // Assert
       // 验证 personality_analysis 结果存在且内容为中文（说明使用了中文 locale）

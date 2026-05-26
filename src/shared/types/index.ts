@@ -44,7 +44,7 @@ export * from "./ai";
 
 // ============================================================================
 // Debug and Development Types
-// 注意：debug 模块中的 AnalysisItemName 和 AnalysisItemConfig 与 ai/portrait 重复
+// 注意：debug 模块中的 AnalysisItemName 和 AnalysisItemConfig 与 ai/analysis 重复
 // AI 类型优先，debug 模块的重复类型重命名后导出
 // ============================================================================
 export {

@@ -1,14 +1,14 @@
 /**
- * AnalysisOrchestrator executeStage unit tests
+ * AnalysisPipelineOrchestrator executeStage unit tests
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
-  AnalysisOrchestrator,
+  AnalysisPipelineOrchestrator,
   WAITUNTIL_STAGE_TIMEOUT_MS,
   ANALYZER_STAGE_TIMEOUT_MS,
 } from "@/services/ai-analysis/pipeline/orchestrator";
-import type { PortraitPipelineInput } from "@/services/ai-analysis/pipeline/types";
+import type { AnalysisPipelineInput } from "@/services/ai-analysis/pipeline/types";
 import type { ILLMClient } from "@/services/llm-clients/clients/types";
 
 const mockAnalyzerExecute = vi.fn();
@@ -17,28 +17,28 @@ const mockGazeExecute = vi.fn();
 const mockWriterExecute = vi.fn();
 
 vi.mock("@/services/ai-analysis/pipeline/analyzer", () => ({
-  PortraitAnalyzerModule: class MockPortraitAnalyzerModule {
+  AnalysisAnalyzerModule: class MockAnalysisAnalyzerModule {
     setProgressCallback = vi.fn();
     execute = mockAnalyzerExecute;
   },
 }));
 
 vi.mock("@/services/ai-analysis/pipeline/insight", () => ({
-  PortraitInsightModule: class MockPortraitInsightModule {
+  AnalysisInsightModule: class MockAnalysisInsightModule {
     setProgressCallback = vi.fn();
     execute = mockInsightExecute;
   },
 }));
 
 vi.mock("@/services/ai-analysis/pipeline/gaze", () => ({
-  PortraitGazeModule: class MockPortraitGazeModule {
+  AnalysisGazeModule: class MockAnalysisGazeModule {
     setProgressCallback = vi.fn();
     execute = mockGazeExecute;
   },
 }));
 
 vi.mock("@/services/ai-analysis/pipeline/writer", () => ({
-  PortraitWriterModule: class MockPortraitWriterModule {
+  AnalysisWriterModule: class MockAnalysisWriterModule {
     setProgressCallback = vi.fn();
     execute = mockWriterExecute;
   },
@@ -51,10 +51,10 @@ const stageModels = {
   writer: "deepseek-v4-pro",
 };
 
-const mockInput: PortraitPipelineInput = {
+const mockInput: AnalysisPipelineInput = {
   userId: "user-1",
-  userData: {} as PortraitPipelineInput["userData"],
-  extendedData: {} as PortraitPipelineInput["extendedData"],
+  userData: {} as AnalysisPipelineInput["userData"],
+  extendedData: {} as AnalysisPipelineInput["extendedData"],
   locale: "en",
 };
 
@@ -86,13 +86,13 @@ const writerResult = {
   },
 };
 
-describe("AnalysisOrchestrator.executeStage", () => {
-  let orchestrator: AnalysisOrchestrator;
+describe("AnalysisPipelineOrchestrator.executeStage", () => {
+  let orchestrator: AnalysisPipelineOrchestrator;
   const mockClient = { chat: vi.fn() } as unknown as ILLMClient;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    orchestrator = new AnalysisOrchestrator(mockClient, stageModels);
+    orchestrator = new AnalysisPipelineOrchestrator(mockClient, stageModels);
 
     mockAnalyzerExecute.mockResolvedValue({
       success: true,

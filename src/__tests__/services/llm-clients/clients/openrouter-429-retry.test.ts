@@ -300,19 +300,13 @@ describe("OpenRouterClient - 429 Error Handling", () => {
       const promise = client.chat({
         messages: [{ role: "user", content: "test" }],
       });
+      const assertion = expect(promise).rejects.toMatchObject({
+        errorCode: "rate_limited",
+      });
 
-      // Advance timer for all retries (1s + 2s + 4s = 7s total, but cap at 60s)
       await vi.advanceTimersByTimeAsync(10000);
-
-      // Assert - catch the error to avoid unhandled rejection
-      try {
-        await promise;
-        expect.fail("Should have thrown");
-      } catch (error) {
-        expect(error).toBeInstanceOf(LLMClientError);
-        expect((error as LLMClientError).errorCode).toBe("rate_limited");
-      }
-      expect(mockFetch).toHaveBeenCalledTimes(4); // Initial + 3 retries
+      await assertion;
+      expect(mockFetch).toHaveBeenCalledTimes(4);
     });
 
     it("should throw LLMClientError with retryable=true for 429 errors", async () => {
@@ -333,18 +327,13 @@ describe("OpenRouterClient - 429 Error Handling", () => {
       const promise = client.chat({
         messages: [{ role: "user", content: "test" }],
       });
+      const assertion = expect(promise).rejects.toMatchObject({
+        retryable: true,
+        statusCode: 429,
+      });
 
       await vi.advanceTimersByTimeAsync(10000);
-
-      // Assert
-      try {
-        await promise;
-        expect.fail("Should have thrown");
-      } catch (error) {
-        expect(error).toBeInstanceOf(LLMClientError);
-        expect((error as LLMClientError).retryable).toBe(true);
-        expect((error as LLMClientError).statusCode).toBe(429);
-      }
+      await assertion;
     });
   });
 

@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Hono } from "hono";
-import type { Bindings } from "@/worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { analysis } from "@/api/routes/analysis";
 
 const mockTrigger = vi.fn();
@@ -27,7 +27,7 @@ vi.mock("@/services/stripe/subscription", () => ({
   },
 }));
 
-vi.mock("@/services/portrait/analysis-quota-service", () => ({
+vi.mock("@/services/ai-analysis/analysis-quota-service", () => ({
   AnalysisQuotaService: class {
     checkQuota = mockCheckQuota;
     consumeQuota = mockConsumeQuota;

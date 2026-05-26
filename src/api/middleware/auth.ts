@@ -1,6 +1,6 @@
 import { Context, Next } from "hono";
 import { createAuth } from "../../auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 
 export interface AuthUser {
   id: string;

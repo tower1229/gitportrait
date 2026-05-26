@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   AnalysisQuotaService,
   ANALYSIS_MONTHLY_QUOTA_MAX,
-} from "@/services/portrait/analysis-quota-service";
+} from "@/services/ai-analysis/analysis-quota-service";
 import {
   QuotaService,
   MONTHLY_QUOTA_MAX,

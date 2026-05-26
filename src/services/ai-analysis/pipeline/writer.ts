@@ -10,10 +10,9 @@ import {
   type AiStageModels,
   resolveMaxTokensForStage,
 } from "@shared/constants/ai-models";
-import { PortraitBaseModule } from "./base-module";
+import { AnalysisBaseModule } from "./base-module";
 import type {
-  PortraitWriterOutput,
-  PortraitWriterMetadata,
+  AnalysisWriterOutput,
   WriterInput,
 } from "./types";
 import { getWriterSystemPrompt, buildWriterUserPrompt } from "../prompts";
@@ -24,18 +23,18 @@ import { getWriterSystemPrompt, buildWriterUserPrompt } from "../prompts";
  * 基于凝视画像生成吸引人的开发者描述文案
  * 使用机灵鬼角色，输出无主语的复杂长句
  */
-export class PortraitWriterModule extends PortraitBaseModule<
+export class AnalysisWriterModule extends AnalysisBaseModule<
   WriterInput,
-  PortraitWriterOutput
+  AnalysisWriterOutput
 > {
   constructor(
     client: ILLMClient,
     private readonly stageModels: AiStageModels
   ) {
-    super("Portrait Writer", "writer", client);
+    super("Analysis Writer", "writer", client);
   }
 
-  protected async process(input: WriterInput, signal?: AbortSignal): Promise<PortraitWriterOutput> {
+  protected async process(input: WriterInput, signal?: AbortSignal): Promise<AnalysisWriterOutput> {
     const startTime = Date.now();
     const { deepAnalysisOutput } = input;
 
@@ -83,8 +82,10 @@ export class PortraitWriterModule extends PortraitBaseModule<
     // 验证输出
     this.validateOutput(generatedText);
 
-    const metadata: PortraitWriterMetadata = {
-      processingTime: Date.now() - startTime,
+    const metadata: AnalysisWriterOutput["metadata"] = {
+      totalProcessingTime: Date.now() - startTime,
+      dataVersion: "analysis_v1",
+      llmCallCount: 1,
       timestamp: Date.now(),
       usedTemplate: "lisp_perspective",
       templateBased: true,

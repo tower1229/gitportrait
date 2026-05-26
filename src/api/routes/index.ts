@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 
 // Import all route modules
 import { auth } from "./auth";
@@ -39,21 +39,5 @@ api.route("/pv", pv); // PRD-01: PV Tracking
 api.route("/settings", settings); // PRD-02: Settings
 api.route("/dynamic-cover", dynamicCover); // Dynamic Cover routes
 api.route("/git-card", gitCard); // Public git-card route for dynamic covers
-
-// Dashboard analytics (placeholder)
-api.get("/dashboard/analytics", async (c) => {
-  return c.json({
-    totalUsers: 0,
-    totalCards: 0,
-    message: "Dashboard analytics - Implementation pending",
-  });
-});
-
-// Profile stats (placeholder)
-api.get("/profile/stats", async (c) => {
-  return c.json({
-    message: "Profile stats - Implementation pending",
-  });
-});
 
 export { api };

@@ -8,7 +8,7 @@ import {
   hasMapping,
   extractPeakTime,
   FIELD_MAPPINGS,
-} from "@/components/ai-portrait/field-mappings";
+} from "@/components/ai-analysis/field-mappings";
 
 describe("field-mappings", () => {
   describe("hasMapping", () => {

@@ -1,34 +1,13 @@
 import { Hono } from "hono";
-import { authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import { optionalAuthMiddleware } from "../middleware/auth";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { AIConfigFactory, LLMClientFactory } from "../../services/llm-clients";
-import { SubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, HttpStatus } from "../utils/response";
+import { checkProStatus } from "../utils/pro-status";
 
 // =================================================================
 // Helper Functions
 // =================================================================
-
-/**
- * Check if user has active Pro subscription
- */
-async function checkProStatus(
-  db: D1Database,
-  userId: string
-): Promise<boolean> {
-  const subscriptionService = new SubscriptionService(db);
-  const subscription = await subscriptionService.getUserSubscription(userId);
-
-  if (!subscription) {
-    return false;
-  }
-
-  // Check if subscription is active and not expired
-  const isActive = subscription.status === "active";
-  const isNotExpired = subscription.currentPeriodEnd > Date.now();
-
-  return isActive && isNotExpired;
-}
 
 const ai = new Hono<{ Bindings: Bindings }>();
 
@@ -41,7 +20,7 @@ const ai = new Hono<{ Bindings: Bindings }>();
  *
  * Public endpoint to verify AI provider availability.
  */
-ai.get("/health", async (c) => {
+ai.get("/health", optionalAuthMiddleware, async (c) => {
   try {
     const providerStatus = AIConfigFactory.getProviderStatus(c.env);
     const textConfigured = providerStatus.deepseek.configured;
@@ -59,6 +38,11 @@ ai.get("/health", async (c) => {
 
     const isHealthy = textHealthy;
 
+    const auth = c.get("auth");
+    const isPro = auth?.user?.id
+      ? await checkProStatus(c.env.DB, auth.user.id)
+      : undefined;
+
     return c.json({
       status: isHealthy ? "healthy" : "unhealthy",
       provider: providerStatus.primary,
@@ -70,6 +54,7 @@ ai.get("/health", async (c) => {
         : !providerStatus.imageGenerationAvailable
           ? "Image generation keys not configured (Analysis still works)"
           : undefined,
+      isPro,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {

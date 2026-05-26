@@ -26,7 +26,7 @@
  * 12. analyzer-map.ts 中 tech_stack_list.requiresLLM 应该为 false
  * 13. getLLMItems() 函数不应该包含 tech_stack_list
  * 14. getAlgorithmItems() 函数应该包含 tech_stack_list
- * 15. PortraitAnalyzerModule 中 tech_stack_list 的 usedLLM 标记应该为 false
+ * 15. AnalysisAnalyzerModule 中 tech_stack_list 的 usedLLM 标记应该为 false
  */
 
 // =====================

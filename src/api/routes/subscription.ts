@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { createSubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 import { normalizePlanId, toPlanKey } from "../../shared/constants/subscription";

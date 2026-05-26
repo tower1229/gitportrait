@@ -10,7 +10,7 @@ import type {
   GitHubExtendedData,
   RuleEngineResult,
 } from "@/shared/types/core";
-import type { AnalysisItemName } from "@/shared/types/ai/portrait";
+import type { AnalysisItemName } from "@/shared/types/ai/analysis";
 import type {
   AnalysisComputationService,
   ProjectTypeResult,
@@ -703,33 +703,29 @@ export function analyzeTotalLinesOfCode(
 
   let totalAdded = 0;
   let totalDeleted = 0;
-  let hasValidData = false;
+  let hasContributorStructure = false;
 
   // 遍历所有仓库的timeStats数据
   for (const repoStats of timeStats) {
-    // 确保 contributors 是数组（处理向后兼容：可能是对象）
     const contributors = Array.isArray(repoStats.contributors)
       ? repoStats.contributors
       : [];
 
+    if (contributors.length > 0) {
+      hasContributorStructure = true;
+    }
+
     for (const contributor of contributors) {
       if (contributor.weeks && Array.isArray(contributor.weeks)) {
         for (const week of contributor.weeks) {
-          const added = week.a || 0;
-          const deleted = week.d || 0;
-          totalAdded += added;
-          totalDeleted += deleted;
-          // 如果至少有一个有效的周数据，标记为有有效数据
-          if (added > 0 || deleted > 0) {
-            hasValidData = true;
-          }
+          totalAdded += week.a || 0;
+          totalDeleted += week.d || 0;
         }
       }
     }
   }
 
-  // 如果 timeStats 存在但没有任何有效的 contributors 数据，返回 requires_time_stats
-  if (!hasValidData) {
+  if (!hasContributorStructure) {
     return "requires_time_stats";
   }
 
@@ -784,7 +780,7 @@ export function analyzeWeeklyCodeTrend(
   }
 
   // 转换为数组并按周时间戳升序排序
-  const allWeeks = Array.from(weekMap.entries())
+  const trend = Array.from(weekMap.entries())
     .map(([weekTimestamp, data]) => {
       const added = data.added;
       const deleted = data.deleted;
@@ -799,60 +795,11 @@ export function analyzeWeeklyCodeTrend(
     })
     .sort((a, b) => a.week.localeCompare(b.week));
 
-  // 如果数据不足52周，确保显示最近52周的所有周（包括0数据的周）
-  if (allWeeks.length > 0) {
-    // 获取最新周的时间戳
-    const latestWeek = allWeeks[allWeeks.length - 1];
-    const latestWeekTimestamp = latestWeek.weekTimestamp;
-    const latestDate = new Date(latestWeekTimestamp * 1000);
-
-    // 生成最近52周的所有周（从最早到最晚）
-    // GitHub API 的 week.w 是周日 00:00:00 UTC 的时间戳
-    const last52Weeks: Array<{ week: string; weekTimestamp: number }> = [];
-    for (let i = 51; i >= 0; i--) {
-      // 计算目标周：从最新周往前推 i 周
-      const targetDate = new Date(latestDate);
-      targetDate.setUTCDate(targetDate.getUTCDate() - i * 7);
-
-      // 获取该周的周日（GitHub API 使用周日作为周的开始）
-      const dayOfWeek = targetDate.getUTCDay();
-      const sundayOffset = -dayOfWeek; // 周日是0，所以偏移量是 -dayOfWeek
-      targetDate.setUTCDate(targetDate.getUTCDate() + sundayOffset);
-
-      // 设置为周日 00:00:00 UTC
-      targetDate.setUTCHours(0, 0, 0, 0);
-
-      const weekTimestamp = Math.floor(targetDate.getTime() / 1000);
-      const weekStr = targetDate.toISOString().split("T")[0];
-
-      last52Weeks.push({ week: weekStr, weekTimestamp });
-    }
-
-    // 创建周时间戳到数据的映射
-    const weekDataMap = new Map<number, { added: number; deleted: number; net: number }>();
-    for (const weekData of allWeeks) {
-      weekDataMap.set(weekData.weekTimestamp, {
-        added: weekData.added,
-        deleted: weekData.deleted,
-        net: weekData.net,
-      });
-    }
-
-    // 生成最近52周的数据，缺失的周填充为0
-    const trend = last52Weeks.map(({ week, weekTimestamp }) => {
-      const data = weekDataMap.get(weekTimestamp) || { added: 0, deleted: 0, net: 0 };
-      return {
-        week: week,
-        added: data.added,
-        deleted: data.deleted,
-        net: data.net,
-      };
-    });
-
-    return JSON.stringify(trend);
+  if (trend.length === 0) {
+    return "requires_time_stats";
   }
 
-  return "requires_time_stats";
+  return JSON.stringify(trend);
 }
 
 /**
@@ -953,7 +900,9 @@ export function analyzeMonthlyCodeStats(
     currentDate.setMonth(currentDate.getMonth() + 1);
   }
 
-  return JSON.stringify(stats);
+  const limitedStats = stats.length > 12 ? stats.slice(-12) : stats;
+
+  return JSON.stringify(limitedStats);
 }
 
 /**

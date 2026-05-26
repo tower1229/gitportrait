@@ -8,8 +8,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AnalysisComputationService } from "@/services/github/architecture/analysis-computation-service";
 import { AnalysisCacheService } from "@/services/github/architecture/analysis-cache-service";
 import { RepositoryArchitectureService } from "@/services/github/architecture/repository-analysis-service";
-import type { RuleEngineResult, ArchitectureSignal } from "@shared/types/core/github";
-import type { ILLMClient } from "@/services/llm-clients/clients/types";
+import type { RuleEngineResult } from "@shared/types/core/github";
 import { DataVersionService } from "@/services/data-version-service";
 
 // Mock config loader
@@ -46,7 +45,6 @@ describe("AnalysisComputationService", () => {
   let computationService: AnalysisComputationService;
   let mockCacheService: AnalysisCacheService;
   let mockRepositoryService: RepositoryArchitectureService;
-  let mockLLMClient: ILLMClient;
   let mockDataVersionService: DataVersionService;
 
   beforeEach(() => {
@@ -59,10 +57,6 @@ describe("AnalysisComputationService", () => {
 
     mockRepositoryService = {} as any;
 
-    mockLLMClient = {
-      chat: vi.fn(),
-    } as any;
-
     mockDataVersionService = {
       getCurrentVersionLabel: vi.fn(),
     } as any;
@@ -70,7 +64,6 @@ describe("AnalysisComputationService", () => {
     computationService = new AnalysisComputationService(
       mockCacheService,
       mockRepositoryService,
-      mockLLMClient,
       mockDataVersionService
     );
 
@@ -251,25 +244,11 @@ describe("AnalysisComputationService", () => {
       vi.mocked(mockCacheService.get).mockResolvedValue(null);
       vi.mocked(mockDataVersionService.getCurrentVersionLabel).mockResolvedValue("v1.0.0");
 
-      // Mock LLM 响应
-      vi.mocked(mockLLMClient.chat).mockResolvedValue({
-        choices: [
-          {
-            message: {
-              content: '["React", "TypeScript", "Node.js"]',
-            },
-          },
-        ],
-      } as any);
-
       const result = await computationService.getTechStack("user123", repositoryResults);
 
       expect(result).toBeDefined();
       expect(Array.isArray(result)).toBe(true);
       expect(result.length).toBeGreaterThan(0);
-
-      // 验证 LLM 被调用
-      expect(mockLLMClient.chat).toHaveBeenCalled();
 
       // 验证结果被缓存
       expect(mockCacheService.set).toHaveBeenCalled();
@@ -288,9 +267,6 @@ describe("AnalysisComputationService", () => {
       const result = await computationService.getTechStack("user123", repositoryResults);
 
       expect(result).toEqual(cachedTechStack);
-
-      // 验证 LLM 未被调用
-      expect(mockLLMClient.chat).not.toHaveBeenCalled();
 
       // 验证没有重新写入缓存
       expect(mockCacheService.set).not.toHaveBeenCalled();
@@ -330,24 +306,11 @@ describe("AnalysisComputationService", () => {
       vi.mocked(mockCacheService.get).mockResolvedValue(null);
       vi.mocked(mockDataVersionService.getCurrentVersionLabel).mockResolvedValue("v1.0.0");
 
-      // Mock LLM 响应
-      vi.mocked(mockLLMClient.chat).mockResolvedValue({
-        choices: [
-          {
-            message: {
-              content: '["React", "TypeScript"]',
-            },
-          },
-        ],
-      } as any);
-
       const result = await computationService.getTechStack("user123", repositoryResults);
 
       expect(result).toBeDefined();
       expect(Array.isArray(result)).toBe(true);
 
-      // 验证 LLM 被调用（去重逻辑在内部处理）
-      expect(mockLLMClient.chat).toHaveBeenCalled();
     });
   });
 
@@ -377,22 +340,11 @@ describe("AnalysisComputationService", () => {
       vi.mocked(mockCacheService.get).mockResolvedValue(null);
       vi.mocked(mockDataVersionService.getCurrentVersionLabel).mockResolvedValue("v1.0.0");
 
-      // Mock LLM 返回无效响应
-      vi.mocked(mockLLMClient.chat).mockResolvedValue({
-        choices: [
-          {
-            message: {
-              content: "invalid json response",
-            },
-          },
-        ],
-      } as any);
-
       const result = await computationService.getTechStack("user123", repositoryResults);
 
       expect(result).toBeDefined();
       expect(Array.isArray(result)).toBe(true);
-      // 降级时应该返回前 5 个信号名称
+      // 直接使用信号聚合（最多返回前 5 个）
       expect(result.length).toBeLessThanOrEqual(5);
     });
   });
@@ -417,23 +369,12 @@ describe("AnalysisComputationService", () => {
       vi.mocked(mockCacheService.get).mockResolvedValue(null);
       vi.mocked(mockDataVersionService.getCurrentVersionLabel).mockResolvedValue("v1.0.0");
 
-      // Mock LLM 返回包含 alias 的名称
-      vi.mocked(mockLLMClient.chat).mockResolvedValue({
-        choices: [
-          {
-            message: {
-              content: '["React.js", "TypeScript", "Node.js"]',
-            },
-          },
-        ],
-      } as any);
-
       const result = await computationService.getTechStack("user123", repositoryResults);
 
       expect(result).toBeDefined();
       expect(Array.isArray(result)).toBe(true);
-      // 验证 alias 映射（React.js -> React）
-      // 注意：实际映射逻辑取决于 alias map 配置
+      // 验证 alias 映射（react -> React）
+      expect(result).toContain("React");
     });
   });
 
@@ -457,17 +398,6 @@ describe("AnalysisComputationService", () => {
       // Mock 缓存未命中
       vi.mocked(mockCacheService.get).mockResolvedValue(null);
       vi.mocked(mockDataVersionService.getCurrentVersionLabel).mockResolvedValue("v1.0.0");
-
-      // Mock LLM 响应（可能不会被调用，因为信号为空）
-      vi.mocked(mockLLMClient.chat).mockResolvedValue({
-        choices: [
-          {
-            message: {
-              content: "[]",
-            },
-          },
-        ],
-      } as any);
 
       const result = await computationService.getTechStack("user123", repositoryResults);
 

@@ -116,14 +116,6 @@ describe("PortraitPromptGenerator - 语言设置集成测试", () => {
 
       // 验证 locale 被正确传递
       expect(LLMClientFactory.executeWithFallback).toHaveBeenCalled();
-
-      // 验证生成的 prompt 应该包含中文指令（通过检查 LLM 调用参数）
-      const callArgs = (LLMClientFactory.executeWithFallback as any).mock
-        .calls[0];
-      const messages = callArgs[1](); // 获取传递给 LLM 的 messages
-
-      // 由于是异步生成器，我们需要检查传递给 chatStream 的 messages
-      // 这里我们验证 locale 参数被正确传递给了 generate 方法
       expect(result.prompt).toBeTruthy();
       expect(result.model).toBe("gpt-4o");
     });

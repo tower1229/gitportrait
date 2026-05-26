@@ -13,6 +13,8 @@ import { aiAnalyses } from "../db/schema";
 import type { AIBriefConfig, ILLMClient } from "../llm-clients/clients/types";
 import type {
   AnalysisPipelineInput,
+  AnalysisPipelineOutput,
+  AnalysisAnalyzerOutput,
   AnalysisStatus,
   AnalysisStage,
   AnalysisResult,
@@ -30,17 +32,12 @@ import {
 } from "@/shared/types/ai/analysis";
 import { resolveAiStageModelsFromBindings } from "@shared/constants/ai-models";
 import type { AiStageModels } from "@shared/constants/ai-models";
-import { AnalysisOrchestrator } from "./pipeline/orchestrator";
+import { AnalysisPipelineOrchestrator } from "./pipeline/orchestrator";
 import { LLMClientFactory } from "../llm-clients/clients/factory";
 import { AIConfigFactory } from "../llm-clients/config";
 import type { AIBindings } from "../llm-clients/clients/types";
-import { AnalysisQuotaService } from "../portrait/analysis-quota-service";
+import { AnalysisQuotaService } from "./analysis-quota-service";
 import { DataVersionService } from "../data-version-service";
-import type {
-  PortraitPipelineInput,
-  PortraitPipelineOutput,
-  PortraitAnalyzerOutput,
-} from "@/shared/types/ai/portrait";
 import { RepositoryArchitectureService } from "../github/architecture/repository-analysis-service";
 import { AnalysisCacheService } from "../github/architecture/analysis-cache-service";
 import { AnalysisComputationService } from "../github/architecture/analysis-computation-service";
@@ -86,7 +83,7 @@ const LOCK_KEY_PREFIX = "analysis:generating:";
  */
 interface ResumeFrom {
   stage: "analyzer" | "insight" | "gaze" | "writer";
-  analyzerResult?: PortraitAnalyzerOutput;
+  analyzerResult?: AnalysisAnalyzerOutput;
   insightText?: string;
   portraitText?: string;
 }
@@ -192,7 +189,10 @@ export class AnalysisService {
         .limit(1);
 
       let analysisId: string;
-      const portraitInput = this.toPortraitPipelineInput(userId, input);
+      const analysisInput: AnalysisPipelineInput = {
+        ...input,
+        userId,
+      };
 
       if (failedAnalyses.length > 0) {
         const failedAnalysis = failedAnalyses[0];
@@ -262,7 +262,7 @@ export class AnalysisService {
           analysisId,
           userId,
           "analyzer",
-          portraitInput,
+          analysisInput,
           { isPro, shouldRefundOnFailure: true }
         );
       };
@@ -343,15 +343,15 @@ export class AnalysisService {
       throw new Error("Analysis already running");
     }
 
-    const portraitInput: PortraitPipelineInput = {
+    const analysisInput: AnalysisPipelineInput = {
       userId,
-      userData: {} as PortraitPipelineInput["userData"],
-      extendedData: {} as PortraitPipelineInput["extendedData"],
+      userData: {} as AnalysisPipelineInput["userData"],
+      extendedData: {} as AnalysisPipelineInput["extendedData"],
       locale,
     };
 
     const runStage = async () => {
-      await this.runSingleStage(analysisId, userId, stageToRun, portraitInput, {
+      await this.runSingleStage(analysisId, userId, stageToRun, analysisInput, {
         isPro,
         shouldRefundOnFailure: false,
       });
@@ -788,7 +788,7 @@ export class AnalysisService {
     analysisId: string,
     userId: string,
     stage: AnalysisStage,
-    input: PortraitPipelineInput,
+    input: AnalysisPipelineInput,
     quotaOptions: { isPro: boolean; shouldRefundOnFailure: boolean }
   ): Promise<void> {
     const markFailed = async (
@@ -852,7 +852,7 @@ export class AnalysisService {
         return;
       }
 
-      const orchestrator = new AnalysisOrchestrator(
+      const orchestrator = new AnalysisPipelineOrchestrator(
         client,
         this.stageModels,
         this.computationService
@@ -908,26 +908,6 @@ export class AnalysisService {
     } finally {
       await this.releaseLock(userId);
     }
-  }
-
-  private toPortraitPipelineInput(
-    userId: string,
-    input: AnalysisPipelineInput
-  ): PortraitPipelineInput {
-    return {
-      userId,
-      userData: input.userData,
-      extendedData: input.extendedData,
-      locale: input.locale,
-      config: input.config
-        ? {
-            analyzer: input.config.analyzer,
-            llmOverrides: input.config.llmOverrides,
-            timeout: input.config.timeout,
-            verbose: input.config.verbose,
-          }
-        : undefined,
-    };
   }
 
   private generatingStatusForStage(
@@ -1007,7 +987,7 @@ export class AnalysisService {
     analysisId: string,
     stage: AnalysisStage
   ): Promise<{
-    analyzerResult?: PortraitAnalyzerOutput;
+    analyzerResult?: AnalysisAnalyzerOutput;
     insightText?: string;
     portraitText?: string;
   }> {
@@ -1040,7 +1020,7 @@ export class AnalysisService {
 
   private parseAnalyzerOutput(
     raw: string | null
-  ): PortraitAnalyzerOutput | null {
+  ): AnalysisAnalyzerOutput | null {
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw);
@@ -1085,7 +1065,7 @@ export class AnalysisService {
   private async runPipeline(
     analysisId: string,
     userId: string,
-    input: PortraitPipelineInput,
+    input: AnalysisPipelineInput,
     resumeFrom?: ResumeFrom,
     quotaOptions: { isPro: boolean; shouldRefundOnFailure: boolean } = {
       isPro: true,
@@ -1137,7 +1117,7 @@ export class AnalysisService {
       // 运行 Pipeline
       console.log(`[AnalysisService] Starting pipeline execution...`);
       try {
-        const orchestrator = new AnalysisOrchestrator(
+        const orchestrator = new AnalysisPipelineOrchestrator(
           client,
           this.stageModels,
           this.computationService
@@ -1295,7 +1275,7 @@ export class AnalysisService {
   private async saveStageResult(
     analysisId: string,
     stage: "analyzer" | "insight" | "gaze" | "writer",
-    result: Partial<PortraitPipelineOutput>
+    result: Partial<AnalysisPipelineOutput>
   ): Promise<void> {
     const updateData: any = {
       updatedAt: Date.now(),
@@ -1474,7 +1454,7 @@ export class AnalysisService {
    */
   private async updateAnalysisWithResult(
     analysisId: string,
-    result: PortraitPipelineOutput
+    result: AnalysisPipelineOutput
   ): Promise<void> {
     const finalText = result.writer?.content?.generatedText || "";
     const analyzerOutput = result.analyzer

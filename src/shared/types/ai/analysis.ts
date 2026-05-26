@@ -273,6 +273,9 @@ export interface AnalysisWriterOutput extends ModuleOutput {
     generatedText: string;
     usedTemplate: string;
     iterations?: number;
+    tagline?: string;
+    why?: string[];
+    locale?: "en" | "zh";
   };
   /** 元数据 */
   metadata: {
@@ -284,7 +287,69 @@ export interface AnalysisWriterOutput extends ModuleOutput {
     templateBased: boolean;
     templatePath?: string;
     llmModel: string;
+    writerModuleVersion?: string;
   };
+}
+
+// =================================================================
+// Pipeline 配置类型
+// =================================================================
+
+/**
+ * 分析项名称
+ */
+export type AnalysisItemName = string;
+
+/**
+ * 分析项配置
+ */
+export interface AnalysisItemConfig {
+  name: AnalysisItemName;
+  enabled: boolean;
+  config?: Record<string, unknown>;
+}
+
+/**
+ * Analyzer 配置映射
+ */
+export type AnalyzerConfigMap = Record<AnalysisItemName, AnalysisItemConfig>;
+
+/**
+ * Analysis Analyzer 配置
+ */
+export interface AnalysisAnalyzerConfig {
+  includeItems?: AnalysisItemName[];
+  excludeItems?: AnalysisItemName[];
+  enableLLM?: boolean;
+  llmTimeout?: number;
+}
+
+/**
+ * Analysis LLM 配置
+ */
+export interface AnalysisLLMConfig {
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+}
+
+/**
+ * 默认 Analysis LLM 配置
+ */
+export const DEFAULT_ANALYSIS_LLM_CONFIG: AnalysisLLMConfig = {
+  model: "gpt-4o-mini",
+  temperature: 0.7,
+  maxTokens: 2000,
+};
+
+/**
+ * Analysis Pipeline 配置
+ */
+export interface AnalysisConfig {
+  analyzer?: AnalysisAnalyzerConfig;
+  llmOverrides?: AnalysisLLMConfig;
+  timeout?: number;
+  verbose?: boolean;
 }
 
 // =================================================================
@@ -295,6 +360,8 @@ export interface AnalysisWriterOutput extends ModuleOutput {
  * Analysis Pipeline 输入
  */
 export interface AnalysisPipelineInput {
+  /** 用户ID（用于缓存和版本检查） */
+  userId?: string;
   /** GitHub 用户基础数据 */
   userData: UserData;
   /** GitHub 扩展数据 */
@@ -302,21 +369,7 @@ export interface AnalysisPipelineInput {
   /** 用户语言偏好 */
   locale?: "en" | "zh";
   /** Pipeline 配置 */
-  config?: {
-    analyzer?: {
-      includeItems?: string[];
-      excludeItems?: string[];
-      enableLLM?: boolean;
-      llmTimeout?: number;
-    };
-    llmOverrides?: {
-      model?: string;
-      temperature?: number;
-      maxTokens?: number;
-    };
-    timeout?: number;
-    verbose?: boolean;
-  };
+  config?: AnalysisConfig;
 }
 
 /**

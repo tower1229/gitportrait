@@ -13,7 +13,7 @@ import { useAIPortraitState } from "@/hooks/use-ai-portrait-state";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { formatProjectTypeArray, formatTechStackList } from "@/lib/utils/analyzer-formatter";
-import { extractPeakTime } from "@/components/ai-portrait/field-mappings";
+import { extractPeakTime } from "@/components/ai-analysis/field-mappings";
 import type { AnalysisItem } from "@/shared/types/ai/core";
 
 interface ProfileAIPortraitPageProps {

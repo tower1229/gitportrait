@@ -1,5 +1,5 @@
 /**
- * AI Portrait Pipeline
+ * AI Analysis Pipeline
  *
  * Export all pipeline modules and types
  */
@@ -8,14 +8,14 @@
 export * from "./types";
 
 // Base Module
-export { PortraitBaseModule } from "./base-module";
+export { AnalysisBaseModule } from "./base-module";
 
 // Pipeline Modules
-export { PortraitAnalyzerModule } from "./analyzer";
-export { PortraitInsightModule } from "./insight";
-export { PortraitGazeModule } from "./gaze";
-export { PortraitWriterModule } from "./writer";
+export { AnalysisAnalyzerModule } from "./analyzer";
+export { AnalysisInsightModule } from "./insight";
+export { AnalysisGazeModule } from "./gaze";
+export { AnalysisWriterModule } from "./writer";
 
 // Orchestrator
-export { AnalysisOrchestrator } from "./orchestrator";
+export { AnalysisPipelineOrchestrator } from "./orchestrator";
 

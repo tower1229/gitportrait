@@ -1,25 +1,14 @@
-// Services index - Unified exports
+// Services index — partial barrel exports only.
+// Import domain modules directly when not listed here, e.g.:
+//   @/services/ai-analysis/analysis-service
+//   @/services/portrait/image-service
+//   @/services/llm-clients/clients
 
-// Cloudflare services (KV, R2)
 export * from "./cloudflare";
-
-// GitHub services
 export * from "./github";
-
-// User data service
 export * from "./user-data-service";
-
-// Leaderboard service
 export * from "./leaderboard";
-
-// Stripe services
 export * from "./stripe";
-
-// Database schema
 export * from "./db/schema";
-
-// Share meta service (OG injection)
 export * from "./share-meta";
-
-// Background image service
 export * from "./background";

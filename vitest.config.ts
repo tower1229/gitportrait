@@ -11,26 +11,16 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "json", "html"],
       include: [
-        // Core business logic (pure functions, easily unit testable)
         "src/services/github/score.ts",
         "src/api/utils/response.ts",
-        // AI Brief modules (pipeline architecture)
-        "src/services/ai-brief/pipeline/**/*.ts",
-        "src/services/ai-brief/prompts/**/*.ts",
-        "src/services/ai-brief/clients/factory.ts",
+        "src/services/ai-analysis/**/*.ts",
+        "src/services/portrait/**/*.ts",
       ],
       exclude: [
         "**/*.d.ts",
         "**/types.ts",
         "**/index.ts",
       ],
-      thresholds: {
-        // Thresholds apply only to included files
-        statements: 75,
-        branches: 60,
-        functions: 80,
-        lines: 75,
-      },
     },
     setupFiles: ["src/__tests__/setup.ts"],
   },

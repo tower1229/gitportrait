@@ -14,11 +14,11 @@ import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { AnalysisService } from "../../services/ai-analysis";
-import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
-import { SubscriptionService } from "../../services/stripe/subscription";
+import { AnalysisQuotaService } from "../../services/ai-analysis/analysis-quota-service";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
+import { checkProStatus } from "../utils/pro-status";
 import type { AnalysisPipelineInput } from "@/shared/types/ai/analysis";
 import type { UserData, GitHubExtendedData } from "@/shared/types";
 import { userSettings } from "@/services/db/schema";
@@ -69,27 +69,6 @@ async function getUserLocale(
     );
   }
   return "en"; // Default locale
-}
-
-/**
- * Check if user has active Pro subscription
- */
-async function checkProStatus(
-  db: D1Database,
-  userId: string
-): Promise<boolean> {
-  const subscriptionService = new SubscriptionService(db);
-  const subscription = await subscriptionService.getUserSubscription(userId);
-
-  if (!subscription) {
-    return false;
-  }
-
-  // Check if subscription is active and not expired
-  const isActive = subscription.status === "active";
-  const isNotExpired = subscription.currentPeriodEnd > Date.now();
-
-  return isActive && isNotExpired;
 }
 
 // =================================================================

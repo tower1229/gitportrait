@@ -13,7 +13,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq, and, desc, sql } from "drizzle-orm";
 
 // Mock dependencies
-vi.mock("@/services/portrait/analysis-quota-service");
+vi.mock("@/services/ai-analysis/analysis-quota-service");
 vi.mock("@/services/data-version-service");
 vi.mock("@/services/github/architecture/repository-analysis-service");
 vi.mock("@/services/github/architecture/analysis-cache-service");
@@ -112,7 +112,7 @@ describe("AnalysisService - Concurrency Control", () => {
       checkQuota: vi.fn().mockResolvedValue({ canAnalyze: true }),
       consumeQuota: vi.fn().mockResolvedValue(undefined),
     };
-    vi.doMock("@/services/portrait/analysis-quota-service", () => ({
+    vi.doMock("@/services/ai-analysis/analysis-quota-service", () => ({
       AnalysisQuotaService: vi.fn().mockImplementation(() => mockQuotaService),
     }));
 

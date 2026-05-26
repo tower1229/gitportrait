@@ -9,13 +9,13 @@ import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, sql } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { userSettings, contributeDatas } from "../../services/db/schema";
 import { createSubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 import { normalizePlanId } from "../../shared/constants/subscription";
 import { DataVersionService } from "../../services/data-version-service";
-import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
+import { AnalysisQuotaService } from "../../services/ai-analysis/analysis-quota-service";
 import { QuotaService } from "../../services/portrait/quota-service";
 import {
   serializeAnalysisQuotaForSettings,

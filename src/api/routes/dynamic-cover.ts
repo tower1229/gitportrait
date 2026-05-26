@@ -11,7 +11,7 @@
 
 import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, desc, lt, sql } from "drizzle-orm";
 import {
@@ -22,7 +22,7 @@ import {
 } from "../../services/db/schema";
 import { errorResponse, HttpStatus, handleError } from "../utils/response";
 import { createRenderingService } from "../../services/dynamic-cover";
-import { SubscriptionService } from "../../services/stripe/subscription";
+import { checkProStatus } from "../utils/pro-status";
 import type {
   DynamicCoverStatusResponse,
   SetDynamicCoverResponse,
@@ -34,23 +34,6 @@ import type {
 } from "@/shared/types/api/responses";
 
 const dynamicCover = new Hono<{ Bindings: Bindings }>();
-
-async function checkProStatus(
-  db: D1Database,
-  userId: string
-): Promise<boolean> {
-  const subscriptionService = new SubscriptionService(db);
-  const subscription = await subscriptionService.getUserSubscription(userId);
-
-  if (!subscription) {
-    return false;
-  }
-
-  const isActive = subscription.status === "active";
-  const isNotExpired = subscription.currentPeriodEnd > Date.now();
-
-  return isActive && isNotExpired;
-}
 
 // Create a separate router for the public git-card route
 const gitCard = new Hono<{ Bindings: Bindings }>();
