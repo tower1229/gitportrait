@@ -5,7 +5,6 @@ import toast from "react-hot-toast";
 import { apiGet } from "@/lib/api-client";
 import { useAuth } from "../hooks/use-auth";
 import { useSettings } from "../hooks/use-settings";
-import { Navbar } from "../components/layout/Navbar";
 import { MultiDimensionScore } from "../components/git-insights/MultiDimensionScore";
 import {
   GradeSection,
@@ -74,7 +73,6 @@ export default function ScorePage() {
 
   return (
     <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content font-sans">
-      <Navbar />
       <div className="max-w-4xl mx-auto pt-24 pb-20 px-4">
         <PageHeader 
           title="Developer Score" 

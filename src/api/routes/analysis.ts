@@ -131,8 +131,17 @@ analysis.post("/trigger", authMiddleware, async (c) => {
       );
     }
 
-    // Check AI analysis quota
     const isPro = await checkProStatus(c.env.DB, user.id);
+
+    if (!isPro) {
+      return errorResponse(
+        c,
+        HttpStatus.FORBIDDEN,
+        "AI Analysis is a Pro feature. Upgrade to Pro to unlock!"
+      );
+    }
+
+    // Check AI analysis quota
     const quotaService = new AnalysisQuotaService(c.env.DB);
     const quotaCheck = await quotaService.checkQuota(user.id, isPro);
 

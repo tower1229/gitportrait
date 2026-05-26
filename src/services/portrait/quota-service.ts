@@ -4,7 +4,7 @@
  * Manages image generation quota for AI Portrait Draw feature (PRD-06).
  *
  * Quota Rules:
- * - Free users: 3 lifetime generations
+ * - Free users: no AI portrait generation (Pro-only feature)
  * - Pro users: 3 lifetime + 30 monthly (resets with subscription period)
  * - Priority: Consume lifetime quota first, then monthly quota
  */
@@ -115,6 +115,21 @@ export class QuotaService {
    * @returns Quota check result
    */
   async checkQuota(userId: string, isPro: boolean): Promise<QuotaCheckResult> {
+    if (!isPro) {
+      return {
+        canGenerate: false,
+        quotaType: "none",
+        lifetimeRemaining: 0,
+        lifetimeUsed: 0,
+        lifetimeTotal: 0,
+        monthlyRemaining: 0,
+        monthlyUsed: 0,
+        monthlyTotal: 0,
+        isPro: false,
+        error: "AI Portrait is a Pro feature. Upgrade to Pro to unlock!",
+      };
+    }
+
     // Get or create quota record
     const quota = await this.getOrCreateQuota(userId);
 
@@ -257,22 +272,11 @@ export class QuotaService {
     const check = await this.checkQuota(userId, isPro);
 
     if (!isPro) {
-      // Free user
-      if (check.lifetimeRemaining > 0) {
-        return {
-          displayText: `${
-            LIFETIME_QUOTA_MAX - check.lifetimeRemaining
-          }/${LIFETIME_QUOTA_MAX} free`,
-          isExhausted: false,
-          showUpgrade: false,
-        };
-      } else {
-        return {
-          displayText: "Free quota exhausted. Upgrade to Pro for more!",
-          isExhausted: true,
-          showUpgrade: true,
-        };
-      }
+      return {
+        displayText: "Upgrade to Pro to unlock AI Portrait",
+        isExhausted: true,
+        showUpgrade: true,
+      };
     }
 
     // Pro user

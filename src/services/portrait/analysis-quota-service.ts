@@ -4,7 +4,7 @@
  * Manages AI analysis quota for GitHub Data Versioning feature.
  *
  * Quota Rules:
- * - Free users: 3 lifetime analysis
+ * - Free users: no AI analysis (Pro-only feature)
  * - Pro users: 3 lifetime + 30 monthly (resets with subscription period)
  * - Priority: Consume lifetime quota first, then monthly quota
  */
@@ -93,6 +93,21 @@ export class AnalysisQuotaService {
     userId: string,
     isPro: boolean
   ): Promise<AnalysisQuotaCheckResult> {
+    if (!isPro) {
+      return {
+        canAnalyze: false,
+        quotaType: "none",
+        lifetimeRemaining: 0,
+        lifetimeUsed: 0,
+        lifetimeTotal: 0,
+        monthlyRemaining: 0,
+        monthlyUsed: 0,
+        monthlyTotal: 0,
+        isPro: false,
+        error: "AI Analysis is a Pro feature. Upgrade to Pro to unlock!",
+      };
+    }
+
     const quota = await this.getOrCreateQuota(userId);
 
     let subscriptionInfo: { periodStart: number; periodEnd: number } | null =
@@ -220,21 +235,11 @@ export class AnalysisQuotaService {
     const check = await this.checkQuota(userId, isPro);
 
     if (!isPro) {
-      if (check.lifetimeRemaining > 0) {
-        return {
-          displayText: `${
-            ANALYSIS_LIFETIME_QUOTA_MAX - check.lifetimeRemaining
-          }/${ANALYSIS_LIFETIME_QUOTA_MAX} used`,
-          isExhausted: false,
-          showUpgrade: false,
-        };
-      } else {
-        return {
-          displayText: "Free analysis quota exhausted. Upgrade to Pro!",
-          isExhausted: true,
-          showUpgrade: true,
-        };
-      }
+      return {
+        displayText: "Upgrade to Pro to unlock AI Analysis",
+        isExhausted: true,
+        showUpgrade: true,
+      };
     }
 
     // Pro user

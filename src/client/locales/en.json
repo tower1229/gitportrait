@@ -23,6 +23,25 @@
     "signIn": "Sign In",
     "signOut": "Sign out"
   },
+  "dataSync": {
+    "title": "Syncing your GitHub data",
+    "subtitle": "We're fetching your profile so you can create and share your card.",
+    "stepBasic": "Basic profile data",
+    "stepExtended": "Extended analytics (Pro AI)",
+    "retry": "Retry sync",
+    "retrying": "Retrying...",
+    "retrySuccess": "Data sync completed",
+    "retryFailed": "Data sync failed. Please try again."
+  },
+  "extendedDataGate": {
+    "title": "Preparing AI data",
+    "updating": "Extended GitHub data is syncing. This usually takes 1–2 minutes.",
+    "pending": "Extended data is not ready yet. Please wait or retry from Settings."
+  },
+  "proFeature": {
+    "readOnly": "View-only on Free plan. Upgrade to create new content.",
+    "proOnly": "This feature is available on Pro"
+  },
   "cta": {
     "getStarted": "Get Started",
     "createCard": "Create Your Card",
@@ -144,6 +163,7 @@
     }
   },
   "gitCard": {
+    "aiPortraitProOnly": "AI Portrait card template is available on Pro.",
     "updateAnalysis": "Update Analysis",
     "applyToLink": "Apply to Link",
     "analysisUpdated": "Analysis updated successfully",
@@ -246,8 +266,8 @@
       "aiAnalysis": "AI Analysis",
       "aiPortrait": "AI Portrait Generation",
       "dataRefresh": "GitHub Data Refresh",
-      "freeQuotaDesc": "3 lifetime credits",
-      "proQuotaDesc": "3 lifetime + 30 monthly credits",
+      "freeQuotaDesc": "Git Card & sharing only (AI is Pro)",
+      "proQuotaDesc": "3 lifetime + 30 monthly AI credits",
       "upgradeHint": "Upgrade to Pro for more credits and monthly refresh",
       "githubDataRefresh": "GitHub Data Refresh",
       "getMore": "Get More",
@@ -819,6 +839,7 @@
     "dataLoadFailedDesc": "Unable to fetch user data. This may be a network connection issue or the service is temporarily unavailable"
   },
   "dynamicCover": {
+    "proOnly": "Dynamic Cover is a Pro feature. Upgrade to set a live README cover.",
     "setButton": "Set as Dynamic Cover",
     "setButton.noShareLink": "Please create share link first",
     "setButton.loading": "Setting...",

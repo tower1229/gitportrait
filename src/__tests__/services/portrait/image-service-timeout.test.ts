@@ -252,7 +252,7 @@ describe("PortraitImageService - Timeout Handling", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       expect(result.status).toBe("done");
@@ -279,7 +279,7 @@ describe("PortraitImageService - Timeout Handling", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       expect(result.status).toBe("failed");
@@ -367,7 +367,7 @@ describe("PortraitImageService - Timeout Handling", () => {
 
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       expect(result.status).toBe("generating_image");
@@ -429,7 +429,7 @@ describe("PortraitImageService - Timeout Handling", () => {
 
       // Act & Assert
       const error = await service
-        .generateImage(userId, false, request, true)
+        .generateImage(userId, true, request, true)
         .catch((e) => e);
       expect(error).toBeInstanceOf(PortraitServiceError);
       if (error instanceof PortraitServiceError) {
@@ -518,7 +518,7 @@ describe("PortraitImageService - Timeout Handling", () => {
 
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       expect(result.status).toBe("generating_image");

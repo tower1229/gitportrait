@@ -23,6 +23,7 @@ import { useNavigate } from "react-router-dom";
 import { toCanvas } from "html-to-image";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/use-auth";
+import { useSubscription } from "@/hooks/use-subscription";
 import { useBackgroundStore, useShareLinksStore, generateShareLink } from "@/stores";
 import { useState, useEffect } from "react";
 import { TEMPLATES } from "@/constants/templates";
@@ -59,6 +60,7 @@ export function ShareButton({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { isPro } = useSubscription();
 
   // Use Zustand stores - per template
   const getShareLink = useShareLinksStore((state) => state.getShareLink);
@@ -313,7 +315,8 @@ export function ShareButton({
                       </button>
                     </DrawerClose>
 
-                    {/* Set as Dynamic Cover button */}
+                    {/* Set as Dynamic Cover button (Pro only) */}
+                    {isPro && (
                     <DrawerClose asChild>
                       <button
                         onClick={handleSetAsDynamicCover}
@@ -357,6 +360,7 @@ export function ShareButton({
                         </div>
                       </button>
                     </DrawerClose>
+                    )}
                   </div>
                 </div>
 

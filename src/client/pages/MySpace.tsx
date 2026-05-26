@@ -8,10 +8,13 @@
  */
 
 import { useCallback, useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../hooks/use-auth";
 import { useShareLinks } from "../hooks/use-share-links";
 import { usePortrait } from "../hooks/use-portrait";
-import { useAIAnalysis } from "../hooks/use-ai-analysis";
+import { useSubscription } from "../hooks/use-subscription";
+import { useQuota } from "../hooks/use-quota";
 import { apiGet, apiDelete } from "../lib/api-client";
 import {
   ImpactSection,
@@ -30,6 +33,9 @@ import { PageStateLoading, PageStateAuthRequired } from "../components/admin/Pag
 
 export function MySpace() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isPro } = useSubscription();
+  const { quota: quotaData } = useQuota();
+  const { t } = useTranslation();
 
   const {
     links,
@@ -40,8 +46,7 @@ export function MySpace() {
     refresh: refreshLinks,
   } = useShareLinks();
 
-  // AI Analysis hook
-  const aiAnalysis = useAIAnalysis(isAuthenticated);
+  // AI Analysis history
   const [analysisHistory, setAnalysisHistory] = useState<AnalysisHistoryResponse | null>(null);
   const [analysisHistoryLoading, setAnalysisHistoryLoading] = useState(false);
   const [analysisHistoryError, setAnalysisHistoryError] = useState<string | null>(null);
@@ -192,6 +197,12 @@ export function MySpace() {
           align="left"
         />
 
+        <div className="mt-6">
+          <Link to="/git-card" className="btn btn-primary btn-lg">
+            {t("cta.createCard", "Create Your Card")}
+          </Link>
+        </div>
+
         {/* Main Content - Vertical Stack */}
         <div className="space-y-12">
           {/* Impact Section - Stats Grid */}
@@ -240,13 +251,16 @@ export function MySpace() {
                 }
               }}
               quota={{
-                canAnalyze: aiAnalysis.status?.canRegenerate ?? false,
-                lifetimeRemaining: 0, // TODO: Get from quota API
-                monthlyRemaining: 0, // TODO: Get from quota API
-                isPro: false, // TODO: Get from subscription
-                displayText: "Analysis quota info",
-                showUpgrade: false, // TODO: Get from quota API
+                canAnalyze: quotaData?.aiAnalysis.canAnalyze ?? false,
+                lifetimeRemaining: quotaData?.aiAnalysis.lifetimeRemaining ?? 0,
+                monthlyRemaining: quotaData?.aiAnalysis.monthlyRemaining ?? 0,
+                isPro,
+                displayText: isPro
+                  ? `${quotaData?.aiAnalysis.lifetimeRemaining ?? 0} remaining`
+                  : t("analysis.mySpace.proOnly", "Pro feature"),
+                showUpgrade: !isPro,
               }}
+              isPro={isPro}
               onViewDetail={handleOpenAnalysisDetail}
               onDelete={handleDeleteAnalysis}
             />
@@ -264,8 +278,9 @@ export function MySpace() {
               onDelete={deletePortrait}
               onGenerateImage={handleGenerateImage}
               onOpenDetail={handleOpenDetail}
-              canGenerate={canGenerate}
+              canGenerate={canGenerate && isPro}
               isGenerating={isGenerating}
+              isPro={isPro}
             />
           </div>
 

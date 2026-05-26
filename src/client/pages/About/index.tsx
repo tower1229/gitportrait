@@ -32,7 +32,7 @@ export default function AboutPage() {
                             Join thousands of developers who have discovered their unique strengths and hidden potential with GitPortrait.
                         </p>
                         <Link
-                            to="/#template"
+                            to="/#themes"
                             className="group relative inline-flex items-center justify-center overflow-hidden rounded-full bg-orange-600 px-8 py-4 font-bold text-white shadow-2xl transition-all hover:scale-105 hover:bg-orange-500 hover:shadow-orange-500/25"
                         >
                             <span className="relative z-10">Start Assessment</span>

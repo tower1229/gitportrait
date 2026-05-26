@@ -10,7 +10,6 @@ import { useDataValidity } from "../hooks/use-data-validity";
 import { usePortrait } from "../hooks/use-portrait";
 import { useSubscription } from "../hooks/use-subscription";
 import { useSettings } from "../hooks/use-settings";
-import { Navbar } from "../components/layout/Navbar";
 import { AnalysisSection } from "../components/ai-analysis";
 import { PortraitSection } from "../components/ai-portrait";
 import Loading from "../components/loading";
@@ -19,7 +18,7 @@ import type { CompleteUserResponse } from "@/types";
 export default function GitInsightsPage() {
   const { t } = useTranslation();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
-  const { isPro } = useSubscription();
+  const { isPro, isLoading: subscriptionLoading } = useSubscription();
   const { settings } = useSettings();
   const navigate = useNavigate();
   const [data, setData] = useState<CompleteUserResponse | null>(null);
@@ -146,10 +145,17 @@ export default function GitInsightsPage() {
     }
   }, [isAuthenticated, authLoading, navigate]);
 
+  // Pro-only route
+  useEffect(() => {
+    if (!authLoading && !subscriptionLoading && isAuthenticated && !isPro) {
+      navigate("/subscription", { replace: true });
+    }
+  }, [authLoading, subscriptionLoading, isAuthenticated, isPro, navigate]);
+
 
 
   // Loading state
-  if (authLoading || !isAuthenticated || isLoading) {
+  if (authLoading || !isAuthenticated || isLoading || subscriptionLoading || !isPro) {
     return (
       <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content">
         <div className="container mx-auto py-16 px-4">
@@ -213,7 +219,6 @@ export default function GitInsightsPage() {
 
   return (
     <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content font-sans">
-      <Navbar />
       <div className="max-w-3xl mx-auto pt-24 pb-20 px-4 md:px-8">
         <div className="mb-12 text-center font-serif">
           <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 text-base-content" style={{ fontFamily: "var(--font-display)" }}>

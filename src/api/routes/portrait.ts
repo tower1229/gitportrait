@@ -369,8 +369,15 @@ portrait.post("/generate-image", authMiddleware, async (c) => {
       );
     }
 
-    // Check Pro status
     const isPro = await checkProStatus(c.env.DB, user.id);
+
+    if (!isPro) {
+      return errorResponse(
+        c,
+        HttpStatus.FORBIDDEN,
+        "AI Portrait is a Pro feature. Upgrade to Pro to unlock!"
+      );
+    }
 
     // Create service and generate image
     // Note: locale is fetched from user_settings table by the service (single source of truth)

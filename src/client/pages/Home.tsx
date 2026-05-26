@@ -5,9 +5,24 @@ import { HowItWorks } from "../components/how-it-works";
 import { FAQ } from "../components/faq";
 import { LeaderboardPreview } from "../components/leaderboard/LeaderboardPreview";
 import { useTranslation } from "react-i18next";
+import { Navigate } from "react-router-dom";
+import { useAuth } from "../hooks/use-auth";
 
 export default function HomePage() {
   const { t } = useTranslation();
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-modern">
+        <span className="loading loading-spinner loading-lg text-primary" />
+      </div>
+    );
+  }
+
+  if (isAuthenticated) {
+    return <Navigate to="/git-card" replace />;
+  }
 
   return (
     <>

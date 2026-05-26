@@ -24,6 +24,8 @@ import {
 import { ModuleSkeleton, ModuleError } from "./ModuleCard";
 import { useDynamicCover } from "../../hooks/use-dynamic-cover";
 import { useAuth } from "../../hooks/use-auth";
+import { useSubscription } from "../../hooks/use-subscription";
+import { ProFeatureLock } from "./ProFeatureLock";
 
 /**
  * Get task status display
@@ -64,6 +66,7 @@ function getTaskStatusDisplay(
 export function DynamicCoverManager() {
   const { t } = useTranslation();
   const { isAuthenticated } = useAuth();
+  const { isPro } = useSubscription();
   const {
     status,
     isLoading,
@@ -171,6 +174,14 @@ export function DynamicCoverManager() {
   );
 
   return (
+    <ProFeatureLock
+      isPro={isPro}
+      fullLock
+      featureLabel={t(
+        "dynamicCover.proOnly",
+        "Dynamic Cover is a Pro feature. Upgrade to set a live README cover."
+      )}
+    >
     <>
       <div className="card bg-base-200 border-dashed-neutral">
         <div className="card-body">
@@ -424,6 +435,7 @@ export function DynamicCoverManager() {
         </form>
       </dialog>
     </>
+    </ProFeatureLock>
   );
 }
 

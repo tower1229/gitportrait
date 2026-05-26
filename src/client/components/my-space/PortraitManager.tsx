@@ -28,6 +28,7 @@ import { ModuleCard, ModuleSkeleton, ModuleError, ModuleEmpty } from "./ModuleCa
 import type { PortraitHistoryItem, QuotaInfo } from "../../hooks/use-portrait";
 import { PortraitFilters } from "./PortraitFilters";
 import { PortraitSummaryRow } from "./PortraitSummaryRow";
+import { ProFeatureLock } from "./ProFeatureLock";
 
 interface PortraitManagerProps {
   portraits: PortraitHistoryItem[];
@@ -41,6 +42,7 @@ interface PortraitManagerProps {
   onOpenDetail?: (portraitId: string) => void;
   canGenerate?: boolean;
   isGenerating?: boolean;
+  isPro?: boolean;
 }
 
 /**
@@ -88,6 +90,7 @@ export function PortraitManager({
   onOpenDetail,
   canGenerate = false,
   isGenerating = false,
+  isPro = false,
 }: PortraitManagerProps) {
   const { t } = useTranslation();
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -164,7 +167,14 @@ export function PortraitManager({
   const isDeleting = deletingId !== null;
 
   return (
-    <ModuleCard title={t("portrait.mySpace.title")} icon={icon}>
+    <ProFeatureLock
+      isPro={isPro}
+      featureLabel={t(
+        "portrait.mySpace.proOnly",
+        "AI Portrait is Pro-only. Upgrade to generate new portraits."
+      )}
+    >
+      <ModuleCard title={t("portrait.mySpace.title")} icon={icon}>
       {/* Summary Row */}
       <PortraitSummaryRow
         quota={quota ?? null}
@@ -190,10 +200,12 @@ export function PortraitManager({
               {t("portrait.mySpace.goToInsightsDesc")}
             </p>
             <Link
-              to="/git-insights"
-              className="btn btn-primary btn-sm"
+              to={isPro ? "/git-insights" : "/subscription"}
+              className={`btn btn-sm ${isPro ? "btn-primary" : "btn-warning"}`}
             >
-              {t("portrait.mySpace.goToInsights")}
+              {isPro
+                ? t("portrait.mySpace.goToInsights")
+                : t("cta.upgradePro", "Upgrade to Pro")}
             </Link>
           </div>
         ) : portraitList.length === 0 ? (
@@ -212,6 +224,7 @@ export function PortraitManager({
             const isDeletingThis = deletingId === portrait.portraitId;
             const isGeneratingThis = generatingId === portrait.portraitId;
             const canGenerateThis =
+              isPro &&
               portrait.hasAnalysis &&
               !portrait.hasImage &&
               canGenerate &&
@@ -362,5 +375,6 @@ export function PortraitManager({
         )}
       </div>
     </ModuleCard>
+    </ProFeatureLock>
   );
 }

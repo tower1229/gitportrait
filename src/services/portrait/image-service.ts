@@ -778,6 +778,14 @@ export class PortraitImageService {
     waitUntil: ((promise: Promise<void>) => void) | undefined,
     remainingQuota: number
   ): Promise<GenerateImageResult> {
+    if (!isPro) {
+      throw new PortraitServiceError(
+        "AI Portrait is a Pro feature. Upgrade to Pro to unlock!",
+        "forbidden",
+        403
+      );
+    }
+
     const portrait = await this.getPortraitDataForGeneration(userId, {
       source: "portraitId",
       portraitId,
@@ -837,6 +845,14 @@ export class PortraitImageService {
     waitUntil: ((promise: Promise<void>) => void) | undefined,
     remainingQuota: number
   ): Promise<GenerateImageResult> {
+    if (!isPro) {
+      throw new PortraitServiceError(
+        "AI Portrait is a Pro feature. Upgrade to Pro to unlock!",
+        "forbidden",
+        403
+      );
+    }
+
     // Update status to uploading and record start time
     const uploadStartTime = Date.now();
     await this.db

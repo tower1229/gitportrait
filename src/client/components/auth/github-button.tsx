@@ -7,13 +7,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Github, Crown, LayoutDashboard, Settings, LogOut } from "lucide-react";
+import {
+  Github,
+  Crown,
+  Settings,
+  LogOut,
+  CreditCard,
+  Trophy,
+  Sparkles,
+} from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useSubscription } from "@/hooks/use-subscription";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-
-// Note: My Space, Leaderboard, and Sign out are available via navbar or Settings page
 
 interface GithubButtonProps {
   className?: string;
@@ -70,11 +76,29 @@ export function GithubButton({ className = "" }: GithubButtonProps) {
             <DropdownMenuSeparator className="bg-base-content/20" />
             <DropdownMenuItem asChild>
               <Link
-                to="/my-space"
+                to="/git-card"
                 className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content [&>svg]:text-primary [&:hover>svg]:text-primary-content [&:focus>svg]:text-primary-content"
               >
-                <LayoutDashboard className="h-4 w-4" />
-                <span>{t("nav.mySpace", "My Space")}</span>
+                <Sparkles className="h-4 w-4" />
+                <span>{t("cta.createCard", "Create Card")}</span>
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link
+                to="/leaderboard"
+                className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content [&>svg]:text-primary [&:hover>svg]:text-primary-content [&:focus>svg]:text-primary-content"
+              >
+                <Trophy className="h-4 w-4" />
+                <span>{t("nav.leaderboard", "Leaderboard")}</span>
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link
+                to="/subscription"
+                className="flex items-center gap-2 cursor-pointer hover:bg-primary hover:text-primary-content focus:bg-primary focus:text-primary-content [&>svg]:text-primary [&:hover>svg]:text-primary-content [&:focus>svg]:text-primary-content"
+              >
+                <CreditCard className="h-4 w-4" />
+                <span>{t("cta.manageSubscription", "Manage subscription")}</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
@@ -103,7 +127,7 @@ export function GithubButton({ className = "" }: GithubButtonProps) {
           className="btn flex items-center px-4 py-2 bg-primary hover:bg-primary-focus text-primary-content transition transform hover:scale-105"
         >
           <Github className="h-4 w-4 mr-2" />
-          {isLoading ? "Loading..." : "Sign in"}
+          {isLoading ? "Loading..." : t("nav.signIn", "Sign In")}
         </button>
       )}
     </div>
