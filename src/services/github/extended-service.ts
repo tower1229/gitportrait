@@ -267,6 +267,7 @@ export class GitHubExtendedService {
         coreDataValid, // 新增：核心数据有效性
         timeStatsValid, // 新增：时间统计数据有效性
         timeStatsExists, // 新增：时间统计数据是否存在
+        timeStatsFetchedAt: record.timeStatsFetchedAt ?? undefined,
         issues: allIssues.length > 0 ? allIssues : undefined,
         errorMessage: record.errorMessage || undefined, // 错误信息（如果更新失败）
       };
@@ -1049,6 +1050,7 @@ export class GitHubExtendedService {
         .set({
           timeStatsData: serializedTimeStats,
           timeStatsCount: timeStatsData.length,
+          timeStatsFetchedAt: Date.now(),
           timeStatsSyncState: serializedSyncState,
           updatedAt: Date.now(),
           updateStatus: "completed",

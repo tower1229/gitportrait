@@ -325,7 +325,7 @@ share.get("/links", authMiddleware, async (c) => {
     const isPro =
       subscription?.status === "active" &&
       subscription?.currentPeriodEnd > now &&
-      (planId === "pro" || planId === "premium");
+      planId === "pro";
 
     if (isPro) {
       // Find links expiring within 7 days and renew them

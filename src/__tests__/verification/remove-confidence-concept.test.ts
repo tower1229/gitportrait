@@ -10,6 +10,12 @@ import { PortraitInsightModule } from "@/services/ai-analysis/pipeline/insight";
 import { PortraitGazeModule } from "@/services/ai-analysis/pipeline/gaze";
 import type { ILLMClient } from "@/services/llm-clients/clients/types";
 import type { InsightInput, GazeInput } from "@/services/ai-analysis/pipeline/types";
+import { resolveAiStageModels } from "@shared/constants/ai-models";
+
+const TEST_STAGE_MODELS = resolveAiStageModels({
+  pro: "deepseek-v4-pro",
+  flash: "deepseek-v4-flash",
+});
 
 describe("Remove Confidence Concept Verification", () => {
   let insightModule: PortraitInsightModule;
@@ -22,8 +28,8 @@ describe("Remove Confidence Concept Verification", () => {
       chatStream: vi.fn(),
     } as unknown as ILLMClient;
 
-    insightModule = new PortraitInsightModule(mockLLMClient);
-    gazeModule = new PortraitGazeModule(mockLLMClient);
+    insightModule = new PortraitInsightModule(mockLLMClient, TEST_STAGE_MODELS);
+    gazeModule = new PortraitGazeModule(mockLLMClient, TEST_STAGE_MODELS);
   });
 
   describe("AI Analysis Metadata Cleanliness", () => {

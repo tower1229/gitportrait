@@ -7,6 +7,8 @@
 
 import type { UserData, GitHubExtendedData } from "@/shared/types/core";
 import type { ILLMClient } from "../../llm-clients/clients/types";
+import type { AiStageModels } from "@shared/constants/ai-models";
+import { resolveThinkingForStage } from "@shared/constants/ai-models";
 import { extractTopReadmes } from "./personality-readme-extractor";
 
 /**
@@ -336,7 +338,8 @@ export async function analyzePersonality(
   userData: UserData,
   extendedData: GitHubExtendedData,
   client: ILLMClient,
-  locale: "en" | "zh" = "zh"
+  locale: "en" | "zh" = "zh",
+  stageModels: AiStageModels
 ): Promise<{
   result: PersonalityAnalysisResult;
   metadata: {
@@ -380,14 +383,14 @@ export async function analyzePersonality(
     };
   }
 
-  // 第一阶段：线索提取（使用 Claude 3.5 Sonnet）
-  // 并行处理所有 README，提高执行效率
+  // 第一阶段：线索提取（Flash，thinking disabled）
   const cluePromises = readmes.map(async (readme) => {
     try {
       const prompt = buildPersonalityAnalysisPrompt(readme, locale);
       const response = await client.chat({
         messages: [{ role: "user", content: prompt }],
-        model: "anthropic/claude-3.5-sonnet",
+        model: stageModels.personalityClue,
+        thinking: resolveThinkingForStage("personalityClue"),
         temperature: 0.7,
         max_tokens: 500,
       });
@@ -422,12 +425,13 @@ export async function analyzePersonality(
     };
   }
 
-  // 第二阶段：人格收敛（使用 GPT-4.1）
+  // 第二阶段：人格收敛（Flash，thinking disabled）
   try {
     const convergencePrompt = buildPersonalityConvergencePrompt(clues, locale);
     const convergenceResponse = await client.chat({
       messages: [{ role: "user", content: convergencePrompt }],
-      model: "openai/gpt-4.1",
+      model: stageModels.personalityMerge,
+      thinking: resolveThinkingForStage("personalityMerge"),
       temperature: 0.5,
       max_tokens: 500,
     });

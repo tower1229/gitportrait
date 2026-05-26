@@ -53,9 +53,9 @@ export function LeaderboardPreview() {
           </p>
         </div>
 
-        {/* Leaderboard Preview Card */}
-        <div className="card bg-base-200/40 backdrop-blur-sm border border-base-300">
-          <div className="card-body p-0">
+        {/* Leaderboard Preview List */}
+        <div className="border border-base-300 rounded-2xl overflow-hidden bg-base-100">
+          <div className="p-0">
             {isLoading ? (
               <div className="p-6">
                 <div className="flex items-center gap-3">

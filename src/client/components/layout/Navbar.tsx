@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Logo } from "@/components/logo";
 import { GithubButton } from "@/components/auth/github-button";
 import { LanguageSwitch } from "@/components/language-switch";
-import { Menu, X, Languages, Check, Sparkles } from "lucide-react";
+import { Menu, X, Languages, Check } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -21,11 +21,24 @@ interface NavLink {
   fallback: string;
 }
 
-const PUBLIC_NAV_LINKS: NavLink[] = [
+const LOGGED_OUT_NAV_LINKS: NavLink[] = [
   {
     href: "/",
     labelKey: "nav.home",
     fallback: "Home",
+  },
+  {
+    href: "/leaderboard",
+    labelKey: "nav.leaderboard",
+    fallback: "Leaderboard",
+  },
+];
+
+const LOGGED_IN_NAV_LINKS: NavLink[] = [
+  {
+    href: "/git-card",
+    labelKey: "nav.gitCard",
+    fallback: "Git Card",
   },
   {
     href: "/score",
@@ -33,14 +46,9 @@ const PUBLIC_NAV_LINKS: NavLink[] = [
     fallback: "Score",
   },
   {
-    href: "/git-card",
-    labelKey: "nav.gitCard",
-    fallback: "Git Card",
-  },
-  {
-    href: "/git-insights",
-    labelKey: "nav.insights",
-    fallback: "Git Insights",
+    href: "/my-space",
+    labelKey: "nav.mySpace",
+    fallback: "My Space",
   },
 ];
 
@@ -120,6 +128,8 @@ export function Navbar() {
     }
   };
 
+  const navLinks = isAuthenticated ? LOGGED_IN_NAV_LINKS : LOGGED_OUT_NAV_LINKS;
+
   return (
     <>
       {/* Main Navigation Bar - VoidZero Style */}
@@ -129,9 +139,8 @@ export function Navbar() {
 
         {/* Desktop Navigation Links */}
         <div className="hidden md:flex items-center gap-6 flex-1 justify-center">
-          {PUBLIC_NAV_LINKS.map((link) => {
+          {navLinks.map((link) => {
             const isActive = pathname === link.href;
-            const isInsights = link.href === "/git-insights";
 
             return (
               <Link
@@ -143,11 +152,6 @@ export function Navbar() {
                 )}
               >
                 {t(link.labelKey, link.fallback)}
-                {isInsights && (
-                  <span className="sparkle-sweep">
-                    <Sparkles className="h-4 w-4 text-primary" />
-                  </span>
-                )}
               </Link>
             );
           })}
@@ -199,9 +203,8 @@ export function Navbar() {
             {/* Mobile Menu Links */}
             <div className="flex-1 overflow-auto py-4">
               <nav className="space-y-2">
-                {PUBLIC_NAV_LINKS.map((link) => {
+                {navLinks.map((link) => {
                   const isActive = pathname === link.href;
-                  const isInsights = link.href === "/git-insights";
 
                   return (
                     <Link
@@ -218,11 +221,6 @@ export function Navbar() {
                         <span className="font-medium">
                           {t(link.labelKey, link.fallback)}
                         </span>
-                        {isInsights && (
-                          <span className="sparkle-sweep flex-shrink-0">
-                            <Sparkles className="h-4 w-4 text-primary" />
-                          </span>
-                        )}
                       </div>
                     </Link>
                   );

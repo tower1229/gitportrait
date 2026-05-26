@@ -42,6 +42,9 @@ const DEFAULT_QUEUE_CONFIG: QueueConfig = {
 // Preload threshold: trigger preload when queue is below this ratio
 const PRELOAD_THRESHOLD = 0.8;
 
+// Queue threshold for async vs sync filling
+const QUEUE_THRESHOLD = 15;
+
 export interface BackgroundServiceConfig {
   kv: KVClient;
   r2: R2ImageClient;
@@ -54,8 +57,14 @@ export interface BackgroundService {
    * Get background image (main entry point)
    * Returns existing image from queue or fetches new one
    * Optimized for fast response: prioritizes queue over fetching new images
+   *
+   * @param backgroundId - Optional specific image ID to retrieve
+   * @param waitUntil - Optional Cloudflare waitUntil function for async tasks
    */
-  getBackground(backgroundId?: string): Promise<BackgroundResult>;
+  getBackground(
+    backgroundId?: string,
+    waitUntil?: (promise: Promise<void>) => void
+  ): Promise<BackgroundResult>;
 
   /**
    * Get random image from queue
@@ -79,8 +88,14 @@ export interface BackgroundService {
 
   /**
    * Cleanup expired images
+   *
+   * Queue cleanup: Removes all expired images from queue (logic unchanged)
+   * R2 cleanup: Only deletes expired images that are not used by active share links
+   *
+   * @param protectedImageIds - Optional list of image IDs that should not be deleted from R2
+   *                            (e.g., images used by active share links)
    */
-  cleanup(): Promise<CleanupResult>;
+  cleanup(protectedImageIds?: string[]): Promise<CleanupResult>;
 
   /**
    * Get queue statistics
@@ -133,7 +148,10 @@ class BackgroundServiceImpl implements BackgroundService {
     );
   }
 
-  async getBackground(backgroundId?: string): Promise<BackgroundResult> {
+  async getBackground(
+    backgroundId?: string,
+    waitUntil?: (promise: Promise<void>) => void
+  ): Promise<BackgroundResult> {
     try {
       // 1. If specific backgroundId provided, try to find it
       if (backgroundId && !backgroundId.startsWith("refresh-")) {
@@ -164,7 +182,8 @@ class BackgroundServiceImpl implements BackgroundService {
 
       // 2. Check queue status
       const queue = await this.getQueue();
-      const isQueueFull = queue.images.length >= this.config.maxSize;
+      const queueLength = queue.images.length;
+      const isQueueFull = queueLength >= this.config.maxSize;
 
       if (isQueueFull) {
         // Queue is full: return random image from queue (fast path)
@@ -181,11 +200,36 @@ class BackgroundServiceImpl implements BackgroundService {
         }
       }
 
-      // 3. Queue not full: synchronously fetch new images until queue is full
-      // This ensures users always get fresh images when queue has capacity
+      // 3. Queue > 15: return random image + trigger async fill
+      if (queueLength > QUEUE_THRESHOLD) {
+        const randomImage = await this.getRandomImage();
+        if (randomImage) {
+          // Trigger async fill in background
+          if (waitUntil) {
+            waitUntil(this.fillQueueAsync());
+          } else {
+            // If waitUntil not available, still trigger async but don't wait
+            this.fillQueueAsync().catch((err) => {
+              console.error("[BackgroundService] Async fill failed:", err);
+            });
+          }
+          console.log(
+            `[BackgroundService] Queue > ${QUEUE_THRESHOLD} (${queueLength}/${this.config.maxSize}): returning cached image ${randomImage.id}, async fill triggered`
+          );
+          return {
+            success: true,
+            imageId: randomImage.id,
+            r2Url: randomImage.r2Url,
+            contentType: randomImage.contentType,
+            source: "queue",
+          };
+        }
+      }
+
+      // 4. Queue ≤ 15: synchronously fetch new images (ensure freshness)
       let currentQueue = queue;
       console.log(
-        `[BackgroundService] Queue not full (${currentQueue.images.length}/${this.config.maxSize}), fetching new images synchronously`
+        `[BackgroundService] Queue ≤ ${QUEUE_THRESHOLD} (${currentQueue.images.length}/${this.config.maxSize}), fetching new images synchronously`
       );
 
       let lastFetchedImage: QueuedImage | null = null;
@@ -231,7 +275,7 @@ class BackgroundServiceImpl implements BackgroundService {
         }
       }
 
-      // 4. Fallback: if we fetched at least one image, return it
+      // 5. Fallback: if we fetched at least one image, return it
       if (lastFetchedImage) {
         return {
           success: true,
@@ -242,7 +286,7 @@ class BackgroundServiceImpl implements BackgroundService {
         };
       }
 
-      // 5. Final fallback: try to get from queue if fetch failed
+      // 6. Final fallback: try to get from queue if fetch failed
       const randomImage = await this.getRandomImage();
       if (randomImage) {
         console.log(`[BackgroundService] Fallback: returning cached image ${randomImage.id}`);
@@ -425,7 +469,7 @@ class BackgroundServiceImpl implements BackgroundService {
     return queue.images.length >= this.config.maxSize;
   }
 
-  async cleanup(): Promise<CleanupResult> {
+  async cleanup(protectedImageIds?: string[]): Promise<CleanupResult> {
     const result: CleanupResult = {
       removedFromQueue: 0,
       removedFromR2: 0,
@@ -437,27 +481,36 @@ class BackgroundServiceImpl implements BackgroundService {
       const queue = await this.getQueue();
       const now = Date.now();
 
-      // Separate valid and expired images
+      // 1. 队列清理：移除所有过期图片（逻辑不变）
       const validImages = queue.images.filter((img) => img.expiry > now);
       const expiredImages = queue.images.filter((img) => img.expiry <= now);
 
       if (expiredImages.length > 0) {
-        // Update queue
         queue.images = validImages;
         queue.lastUpdated = now;
         await this.saveQueue(queue);
         result.removedFromQueue = expiredImages.length;
 
-        // Delete from R2 in parallel
-        const deletePromises = expiredImages.map((img) =>
-          this.r2.deleteImage(`images/${img.id}`).catch((err) => {
-            result.errors.push(`Failed to delete ${img.id}: ${err}`);
-            return false;
-          })
-        );
+        // 2. R2 清理：只删除未被使用的过期图片
+        let imagesToDeleteFromR2 = expiredImages;
+        if (protectedImageIds && protectedImageIds.length > 0) {
+          const protectedSet = new Set(protectedImageIds);
+          imagesToDeleteFromR2 = expiredImages.filter(
+            (img) => !protectedSet.has(img.id)
+          );
+        }
 
-        const deleteResults = await Promise.all(deletePromises);
-        result.removedFromR2 = deleteResults.filter(Boolean).length;
+        // 3. 从 R2 删除未被使用的过期图片
+        if (imagesToDeleteFromR2.length > 0) {
+          const deletePromises = imagesToDeleteFromR2.map((img) =>
+            this.r2.deleteImage(`images/${img.id}`).catch((err) => {
+              result.errors.push(`Failed to delete ${img.id}: ${err}`);
+              return false;
+            })
+          );
+          const deleteResults = await Promise.all(deletePromises);
+          result.removedFromR2 = deleteResults.filter(Boolean).length;
+        }
       }
 
       console.log(
@@ -494,6 +547,46 @@ class BackgroundServiceImpl implements BackgroundService {
     // No-op: queue is now filled synchronously in getBackground()
     // This ensures users always get fresh images when queue has capacity
     // The method is kept for backward compatibility with existing API routes
+  }
+
+  /**
+   * Asynchronously fill queue to maxSize
+   * Uses optimistic concurrency control: checks queue state before each fetch
+   * Relies on fetchAndAddNewImage() for idempotency checks (image ID deduplication)
+   */
+  private async fillQueueAsync(): Promise<void> {
+    try {
+      // Loop until queue is full
+      while (true) {
+        // Optimistic check: re-read queue state before each iteration
+        const currentQueue = await this.getQueue();
+        if (currentQueue.images.length >= this.config.maxSize) {
+          console.log(
+            `[BackgroundService] Async fill: queue is full (${currentQueue.images.length}/${this.config.maxSize}), stopping`
+          );
+          break;
+        }
+
+        // Fetch and add new image (has built-in idempotency check)
+        const result = await this.fetchAndAddNewImage();
+
+        if (!result.success) {
+          // If fetch failed, log and continue (don't break, allow retry on next iteration)
+          console.warn(
+            `[BackgroundService] Async fill: failed to fetch image: ${result.error}`
+          );
+          // Small delay before retry to avoid rapid failures
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        } else if (result.imageId) {
+          console.log(
+            `[BackgroundService] Async fill: added image ${result.imageId}, queue now at ${result.queueSize}/${this.config.maxSize}`
+          );
+        }
+      }
+    } catch (error) {
+      // Silently fail - don't affect main request
+      console.error("[BackgroundService] Async fill error:", error);
+    }
   }
 
   // Private methods

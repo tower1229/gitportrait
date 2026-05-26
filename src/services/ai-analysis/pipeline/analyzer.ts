@@ -28,6 +28,7 @@ import {
   analyzePersonality,
 } from "../analyzers/llm-analyzers";
 import type { AnalysisComputationService } from "../../github/architecture/analysis-computation-service";
+import type { AiStageModels } from "@shared/constants/ai-models";
 import { RepositoryArchitectureService } from "../../github/architecture/repository-analysis-service";
 import type {
   RuleEngineResult,
@@ -46,13 +47,16 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
   PortraitAnalyzerOutput
 > {
   private computationService?: AnalysisComputationService;
+  private readonly stageModels: AiStageModels;
   private repositoryService: RepositoryArchitectureService;
 
   constructor(
     client: ILLMClient,
+    stageModels: AiStageModels,
     computationService?: AnalysisComputationService
   ) {
     super("Portrait Analyzer", "analyzer", client);
+    this.stageModels = stageModels;
     this.computationService = computationService;
     this.repositoryService = new RepositoryArchitectureService();
   }
@@ -280,7 +284,8 @@ export class PortraitAnalyzerModule extends PortraitBaseModule<
               userData,
               extendedData,
               this.client,
-              locale
+              locale,
+              this.stageModels
             );
 
             // 如果 README 数据不足，返回 insufficient_data

@@ -1,12 +1,9 @@
 /**
  * AI Analysis Quota Service
  *
- * Manages AI analysis quota for GitHub Data Versioning feature.
- *
  * Quota Rules:
- * - Free users: 3 lifetime analysis
- * - Pro users: 3 lifetime + 30 monthly (resets with subscription period)
- * - Priority: Consume lifetime quota first, then monthly quota
+ * - Free users: no AI analysis (Pro-only feature)
+ * - Pro users: 30 monthly (resets with subscription period)
  */
 
 import { drizzle } from "drizzle-orm/d1";
@@ -14,71 +11,36 @@ import { eq } from "drizzle-orm";
 import { userQuotas, userSubscriptions } from "../db/schema";
 import type { D1DatabaseLike } from "../../shared/types/platform/bindings";
 
-// =================================================================
-// Types
-// =================================================================
-
-/**
- * Analysis quota check result
- */
 export interface AnalysisQuotaCheckResult {
-  /** Whether user can analyze (has available quota) */
   canAnalyze: boolean;
-  /** Type of quota that will be consumed */
-  quotaType: "lifetime" | "monthly" | "none";
-  /** Remaining lifetime quota */
+  quotaType: "monthly" | "none";
   lifetimeRemaining: number;
-  /** Used lifetime quota (PRD: AI分析配额优化) */
   lifetimeUsed: number;
-  /** Total lifetime quota (PRD: AI分析配额优化) */
   lifetimeTotal: number;
-  /** Remaining monthly quota (Pro only) */
   monthlyRemaining: number;
-  /** Used monthly quota (Pro only) (PRD: AI分析配额优化) */
   monthlyUsed: number;
-  /** Total monthly quota (Pro only) (PRD: AI分析配额优化) */
   monthlyTotal: number;
-  /** Whether user is Pro */
   isPro: boolean;
-  /** Next monthly quota reset date (Pro only) */
   monthlyResetAt?: number;
-  /** Error message if cannot analyze */
   error?: string;
 }
 
-/**
- * Analysis quota display info for frontend
- */
 export interface AnalysisQuotaDisplayInfo {
-  /** Display text for quota status */
   displayText: string;
-  /** Whether quota is exhausted */
   isExhausted: boolean;
-  /** Whether user should upgrade to Pro */
   showUpgrade: boolean;
-  /** Next available date (if exhausted) */
   nextAvailableAt?: number;
 }
-
-// =================================================================
-// Constants
-// =================================================================
-
-/** Maximum lifetime free analysis */
-export const ANALYSIS_LIFETIME_QUOTA_MAX = 3;
 
 /** Maximum monthly Pro analysis */
 export const ANALYSIS_MONTHLY_QUOTA_MAX = 30;
 
-// =================================================================
-// Service Implementation
-// =================================================================
+const NO_LIFETIME_QUOTA = {
+  lifetimeRemaining: 0,
+  lifetimeUsed: 0,
+  lifetimeTotal: 0,
+} as const;
 
-/**
- * AI Analysis Quota Service
- *
- * Handles all quota-related operations for AI Analysis feature.
- */
 export class AnalysisQuotaService {
   private readonly db: ReturnType<typeof drizzle>;
 
@@ -86,66 +48,48 @@ export class AnalysisQuotaService {
     this.db = drizzle(d1);
   }
 
-  /**
-   * Check if user has available analysis quota
-   */
   async checkQuota(
     userId: string,
     isPro: boolean
   ): Promise<AnalysisQuotaCheckResult> {
-    const quota = await this.getOrCreateQuota(userId);
-
-    let subscriptionInfo: { periodStart: number; periodEnd: number } | null =
-      null;
-    if (isPro) {
-      subscriptionInfo = await this.getSubscriptionPeriod(userId);
+    if (!isPro) {
+      return {
+        canAnalyze: false,
+        quotaType: "none",
+        ...NO_LIFETIME_QUOTA,
+        monthlyRemaining: 0,
+        monthlyUsed: 0,
+        monthlyTotal: 0,
+        isPro: false,
+        error: "AI Analysis is a Pro feature. Upgrade to Pro to unlock!",
+      };
     }
 
-    // Check if monthly quota needs reset (Pro users)
+    const quota = await this.getOrCreateQuota(userId);
+    const subscriptionInfo = await this.getSubscriptionPeriod(userId);
+
     let monthlyUsed = quota.aiAnalysisMonthlyUsed;
-    if (isPro && subscriptionInfo && quota.aiAnalysisPeriodStart) {
+    if (subscriptionInfo && quota.aiAnalysisPeriodStart) {
       if (quota.aiAnalysisPeriodStart < subscriptionInfo.periodStart) {
         monthlyUsed = 0;
         await this.resetMonthlyQuota(userId, subscriptionInfo.periodStart);
       }
     }
 
-    const lifetimeUsed = quota.aiAnalysisLifetimeUsed;
-    const lifetimeRemaining = Math.max(
+    const monthlyRemaining = Math.max(
       0,
-      ANALYSIS_LIFETIME_QUOTA_MAX - lifetimeUsed
+      ANALYSIS_MONTHLY_QUOTA_MAX - monthlyUsed
     );
-    const monthlyRemaining = isPro
-      ? Math.max(0, ANALYSIS_MONTHLY_QUOTA_MAX - monthlyUsed)
-      : 0;
 
-    // Priority: lifetime quota first, then monthly
-    if (lifetimeRemaining > 0) {
-      return {
-        canAnalyze: true,
-        quotaType: "lifetime",
-        lifetimeRemaining,
-        lifetimeUsed,
-        lifetimeTotal: ANALYSIS_LIFETIME_QUOTA_MAX,
-        monthlyRemaining,
-        monthlyUsed: isPro ? monthlyUsed : 0,
-        monthlyTotal: isPro ? ANALYSIS_MONTHLY_QUOTA_MAX : 0,
-        isPro,
-        monthlyResetAt: subscriptionInfo?.periodEnd,
-      };
-    }
-
-    if (isPro && monthlyRemaining > 0) {
+    if (monthlyRemaining > 0) {
       return {
         canAnalyze: true,
         quotaType: "monthly",
-        lifetimeRemaining: 0,
-        lifetimeUsed: ANALYSIS_LIFETIME_QUOTA_MAX,
-        lifetimeTotal: ANALYSIS_LIFETIME_QUOTA_MAX,
+        ...NO_LIFETIME_QUOTA,
         monthlyRemaining,
         monthlyUsed,
         monthlyTotal: ANALYSIS_MONTHLY_QUOTA_MAX,
-        isPro,
+        isPro: true,
         monthlyResetAt: subscriptionInfo?.periodEnd,
       };
     }
@@ -153,27 +97,17 @@ export class AnalysisQuotaService {
     return {
       canAnalyze: false,
       quotaType: "none",
-      lifetimeRemaining: 0,
-      lifetimeUsed: ANALYSIS_LIFETIME_QUOTA_MAX,
-      lifetimeTotal: ANALYSIS_LIFETIME_QUOTA_MAX,
+      ...NO_LIFETIME_QUOTA,
       monthlyRemaining: 0,
-      monthlyUsed: isPro ? ANALYSIS_MONTHLY_QUOTA_MAX : 0,
-      monthlyTotal: isPro ? ANALYSIS_MONTHLY_QUOTA_MAX : 0,
-      isPro,
+      monthlyUsed: ANALYSIS_MONTHLY_QUOTA_MAX,
+      monthlyTotal: ANALYSIS_MONTHLY_QUOTA_MAX,
+      isPro: true,
       monthlyResetAt: subscriptionInfo?.periodEnd,
-      error: isPro
-        ? "Monthly analysis quota exceeded"
-        : "Free analysis quota exhausted. Upgrade to Pro for more!",
+      error: "Monthly analysis quota exceeded",
     };
   }
 
-  /**
-   * Consume one unit of analysis quota
-   */
-  async consumeQuota(
-    userId: string,
-    isPro: boolean
-  ): Promise<"lifetime" | "monthly"> {
+  async consumeQuota(userId: string, isPro: boolean): Promise<"monthly"> {
     const check = await this.checkQuota(userId, isPro);
 
     if (!check.canAnalyze) {
@@ -181,38 +115,42 @@ export class AnalysisQuotaService {
     }
 
     const now = Date.now();
+    const subscriptionInfo = await this.getSubscriptionPeriod(userId);
 
-    if (check.quotaType === "lifetime") {
-      await this.db
-        .update(userQuotas)
-        .set({
-          aiAnalysisLifetimeUsed:
-            ANALYSIS_LIFETIME_QUOTA_MAX - check.lifetimeRemaining + 1,
-          updatedAt: now,
-        })
-        .where(eq(userQuotas.userId, userId));
+    await this.db
+      .update(userQuotas)
+      .set({
+        aiAnalysisMonthlyUsed:
+          ANALYSIS_MONTHLY_QUOTA_MAX - check.monthlyRemaining + 1,
+        aiAnalysisPeriodStart: subscriptionInfo?.periodStart || now,
+        updatedAt: now,
+      })
+      .where(eq(userQuotas.userId, userId));
 
-      return "lifetime";
-    } else {
-      const subscriptionInfo = await this.getSubscriptionPeriod(userId);
-
-      await this.db
-        .update(userQuotas)
-        .set({
-          aiAnalysisMonthlyUsed:
-            ANALYSIS_MONTHLY_QUOTA_MAX - check.monthlyRemaining + 1,
-          aiAnalysisPeriodStart: subscriptionInfo?.periodStart || now,
-          updatedAt: now,
-        })
-        .where(eq(userQuotas.userId, userId));
-
-      return "monthly";
-    }
+    return "monthly";
   }
 
-  /**
-   * Get display info for frontend quota display
-   */
+  async refundQuota(userId: string, isPro: boolean): Promise<boolean> {
+    if (!isPro) {
+      return false;
+    }
+
+    const quota = await this.getOrCreateQuota(userId);
+    if (quota.aiAnalysisMonthlyUsed <= 0) {
+      return false;
+    }
+
+    await this.db
+      .update(userQuotas)
+      .set({
+        aiAnalysisMonthlyUsed: Math.max(0, quota.aiAnalysisMonthlyUsed - 1),
+        updatedAt: Date.now(),
+      })
+      .where(eq(userQuotas.userId, userId));
+
+    return true;
+  }
+
   async getQuotaDisplay(
     userId: string,
     isPro: boolean
@@ -220,77 +158,49 @@ export class AnalysisQuotaService {
     const check = await this.checkQuota(userId, isPro);
 
     if (!isPro) {
-      if (check.lifetimeRemaining > 0) {
-        return {
-          displayText: `${
-            ANALYSIS_LIFETIME_QUOTA_MAX - check.lifetimeRemaining
-          }/${ANALYSIS_LIFETIME_QUOTA_MAX} used`,
-          isExhausted: false,
-          showUpgrade: false,
-        };
-      } else {
-        return {
-          displayText: "Free analysis quota exhausted. Upgrade to Pro!",
-          isExhausted: true,
-          showUpgrade: true,
-        };
-      }
+      return {
+        displayText: "Upgrade to Pro to unlock AI Analysis",
+        isExhausted: true,
+        showUpgrade: true,
+      };
     }
 
-    // Pro user
-    if (check.lifetimeRemaining > 0) {
-      return {
-        displayText: `${
-          ANALYSIS_LIFETIME_QUOTA_MAX - check.lifetimeRemaining
-        }/${ANALYSIS_LIFETIME_QUOTA_MAX} lifetime used`,
-        isExhausted: false,
-        showUpgrade: false,
-      };
-    } else if (check.monthlyRemaining > 0) {
+    if (check.monthlyRemaining > 0) {
       return {
         displayText: `${
           ANALYSIS_MONTHLY_QUOTA_MAX - check.monthlyRemaining
-        }/${ANALYSIS_MONTHLY_QUOTA_MAX} monthly (lifetime exhausted)`,
+        }/${ANALYSIS_MONTHLY_QUOTA_MAX} monthly used`,
         isExhausted: false,
         showUpgrade: false,
       };
-    } else {
-      const resetDate = check.monthlyResetAt
-        ? new Date(check.monthlyResetAt).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-          })
-        : "next period";
-
-      return {
-        displayText: `Monthly quota exceeded. Resets on ${resetDate}`,
-        isExhausted: true,
-        showUpgrade: false,
-        nextAvailableAt: check.monthlyResetAt,
-      };
     }
+
+    const resetDate = check.monthlyResetAt
+      ? new Date(check.monthlyResetAt).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+        })
+      : "next period";
+
+    return {
+      displayText: `Monthly quota exceeded. Resets on ${resetDate}`,
+      isExhausted: true,
+      showUpgrade: false,
+      nextAvailableAt: check.monthlyResetAt,
+    };
   }
 
-  /**
-   * Get remaining quota count
-   */
   async getRemainingQuota(userId: string, isPro: boolean): Promise<number> {
     const check = await this.checkQuota(userId, isPro);
-    return check.lifetimeRemaining + check.monthlyRemaining;
+    return check.monthlyRemaining;
   }
 
-  // =================================================================
-  // Private Methods
-  // =================================================================
-
   private async getOrCreateQuota(userId: string): Promise<{
-    aiAnalysisLifetimeUsed: number;
     aiAnalysisMonthlyUsed: number;
     aiAnalysisPeriodStart: number | null;
   }> {
     const existing = await this.db
       .select({
-        aiAnalysisLifetimeUsed: userQuotas.aiAnalysisLifetimeUsed,
         aiAnalysisMonthlyUsed: userQuotas.aiAnalysisMonthlyUsed,
         aiAnalysisPeriodStart: userQuotas.aiAnalysisPeriodStart,
       })
@@ -302,7 +212,6 @@ export class AnalysisQuotaService {
       return existing[0];
     }
 
-    // Create new quota record
     await this.db.insert(userQuotas).values({
       userId,
       imageGenLifetimeUsed: 0,
@@ -313,7 +222,6 @@ export class AnalysisQuotaService {
     });
 
     return {
-      aiAnalysisLifetimeUsed: 0,
       aiAnalysisMonthlyUsed: 0,
       aiAnalysisPeriodStart: null,
     };

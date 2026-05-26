@@ -44,8 +44,9 @@
     "APP_URL": "https://gitportrait.refined-x.workers.dev",
     "MAX_LANGUAGE_ANALYSIS_REPOS": "50",
     "R2_PUBLIC_URL": "https://pub-7fc4aeafd81144928c2b7700b70025da.r2.dev",
-    "AI_BRIEF_MODEL": "openai/gpt-4.1-mini",
-    "AI_BRIEF_PROVIDER": "openrouter"
+    "AI_BRIEF_PROVIDER": "deepseek",
+    "AI_MODEL_PRO": "deepseek-v4-pro",
+    "AI_MODEL_FLASH": "deepseek-v4-flash"
   },
   "triggers": {
     "crons": [

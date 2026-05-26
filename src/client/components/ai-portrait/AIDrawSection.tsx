@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Sparkles } from "lucide-react";
 import type { PortraitStatus, QuotaInfo } from "../../hooks/use-portrait";
+import { formatProAiQuotaRemaining } from "@/lib/format-ai-quota";
 
 /**
  * Component Props
@@ -125,7 +126,8 @@ export function AIDrawSection({
   }, [currentPortraitId, onRetry, onGenerate]);
 
 
-  const canGenerate = quota?.canGenerate ?? false;
+  const canGenerate = (quota?.canGenerate ?? false) && (quota?.imageGenerationAvailable !== false);
+  const imageGenerationUnavailable = quota?.imageGenerationAvailable === false;
 
   return (
     <div className="w-full">
@@ -177,6 +179,7 @@ export function AIDrawSection({
       {isBriefReady && !isInProgress && !hasImage && !isFailed && (
         <ReadyState
           canGenerate={canGenerate}
+          imageGenerationUnavailable={imageGenerationUnavailable}
           isActionLoading={isActionLoading}
           quota={quota}
           isPro={isPro}
@@ -424,9 +427,9 @@ function DoneState({
       </div>
 
       {/* Action Buttons */}
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="flex flex-wrap justify-center gap-2 items-center mt-2">
         <button
-          className="btn btn-sm btn-outline btn-primary"
+          className="btn btn-ghost"
           onClick={onRegenerate}
           disabled={!canGenerate || isActionLoading}
         >
@@ -453,19 +456,22 @@ function DoneState({
           {canGoToCard ? (
             <Link
               to="/git-card?template=ai-portrait"
-              className="btn btn-sm btn-primary relative overflow-hidden transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-primary/50 active:scale-95 group"
+              className="btn btn-primary ml-2"
             >
-              <Sparkles className="w-4 h-4 animate-sparkle-rotate group-hover:animate-[sparkle-rotate_1s_ease-in-out_infinite]" />
-              <span className="relative z-10">{t("aidraw.goToCard", "去生成卡片")}</span>
-              <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer-slide"></span>
+              <span>{t("aidraw.goToCard", "Create Card")}</span>
+              <svg className="w-4 h-4 ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+              </svg>
             </Link>
           ) : (
             <button
-              className="btn btn-sm btn-primary relative overflow-hidden opacity-60 cursor-not-allowed"
+              className="btn btn-primary ml-2 opacity-50 cursor-not-allowed"
               disabled
             >
-              <Sparkles className="w-4 h-4" />
-              <span className="relative z-10">{t("aidraw.goToCard", "去生成卡片")}</span>
+              <span>{t("aidraw.goToCard", "Create Card")}</span>
+              <svg className="w-4 h-4 ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+              </svg>
             </button>
           )}
 
@@ -495,12 +501,14 @@ function DoneState({
  */
 function ReadyState({
   canGenerate,
+  imageGenerationUnavailable,
   isActionLoading,
   quota,
   isPro,
   onGenerate,
 }: {
   canGenerate: boolean;
+  imageGenerationUnavailable: boolean;
   isActionLoading: boolean;
   quota: QuotaInfo | null;
   isPro?: boolean;
@@ -510,6 +518,14 @@ function ReadyState({
 
   return (
     <div className="flex flex-col items-center gap-3 py-4">
+      {imageGenerationUnavailable && (
+        <p className="text-sm text-warning text-center max-w-md">
+          {t(
+            "aidraw.imageUnavailable",
+            "Image generation is temporarily unavailable. Configure OPENROUTER_API_KEY or AI_GATEWAY_API_KEY on the server."
+          )}
+        </p>
+      )}
       <button
         className="btn btn-primary btn-wide"
         onClick={onGenerate}
@@ -524,6 +540,11 @@ function ReadyState({
           <>
             <ImageIcon />
             {t("aidraw.generateImage")}
+          </>
+        ) : imageGenerationUnavailable ? (
+          <>
+            <LockIcon />
+            {t("aidraw.imageUnavailableShort", "Image Unavailable")}
           </>
         ) : (
           <>
@@ -562,21 +583,15 @@ function QuotaDisplay({
         {isPro ? (
           <>
             <span className="text-primary font-medium">
-              {quota.monthlyRemaining}
+              {formatProAiQuotaRemaining(quota)}
             </span>
-            <span className="text-base-content/40">/mo</span>
-            {quota.lifetimeRemaining > 0 && (
-              <>
-                <span className="text-base-content/30"> + </span>
-                <span className="text-success font-medium">
-                  {quota.lifetimeRemaining}
-                </span>
-              </>
-            )}
+            <span className="text-base-content/40">
+              {t("aidraw.quotaRemaining", "left/mo")}
+            </span>
           </>
         ) : (
-          <span className="text-primary font-medium">
-            {quota.lifetimeRemaining}
+          <span className="text-base-content/50">
+            {t("aidraw.proOnly", "Pro only")}
           </span>
         )}
       </span>

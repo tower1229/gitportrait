@@ -18,6 +18,13 @@ import type {
 } from "../../llm-clients/clients/types";
 import { LLMClientError } from "../../llm-clients/clients/types";
 import type {
+  AiPipelineStageKey,
+} from "@shared/constants/ai-models";
+import {
+  resolveThinkingForStage,
+  resolveReasoningEffortForStage,
+} from "@shared/constants/ai-models";
+import type {
   PortraitPipelineStage,
   PortraitProgressCallback,
   PortraitStageProgress,
@@ -176,15 +183,40 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
   ): Promise<string> {
     const response = await this.callLLM({
       ...options,
-      model, // 覆盖默认模型
+      model,
     });
 
-    const content = response.choices[0]?.message?.content;
+    const choice = response.choices[0];
+    const content = choice?.message?.content;
     if (!content) {
+      const finishReason = choice?.finish_reason;
+      if (finishReason === "length") {
+        throw new Error(
+          "Empty response from LLM: token limit reached during reasoning (increase max_tokens)"
+        );
+      }
       throw new Error("Empty response from LLM");
     }
 
     return content.trim();
+  }
+
+  /**
+   * Call LLM with stage-specific model, thinking, and reasoning effort
+   */
+  protected async callLLMForStage(
+    options: ChatOptions,
+    stage: AiPipelineStageKey,
+    model: string
+  ): Promise<string> {
+    return this.callLLMForTextWithModel(
+      {
+        ...options,
+        thinking: resolveThinkingForStage(stage),
+        reasoning_effort: resolveReasoningEffortForStage(stage),
+      },
+      model
+    );
   }
 
   /**

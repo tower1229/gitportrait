@@ -8,6 +8,7 @@
 
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { formatProAiQuotaRemaining } from "@/lib/format-ai-quota";
 import { ArrowUpRight } from "lucide-react";
 import type { QuotaInfo, PortraitHistoryItem } from "../../hooks/use-portrait";
 
@@ -44,17 +45,17 @@ export function PortraitSummaryRow({
           <span>
             {quota.isPro ? (
               <>
-                <span className="text-primary font-medium">{quota.monthlyRemaining}</span>
-                <span className="text-base-content/40">/mo</span>
-                {quota.lifetimeRemaining > 0 && (
-                  <>
-                    <span className="text-base-content/30"> + </span>
-                    <span className="text-success font-medium">{quota.lifetimeRemaining}</span>
-                  </>
-                )}
+                <span className="text-primary font-medium">
+                  {formatProAiQuotaRemaining(quota)}
+                </span>
+                <span className="text-base-content/40">
+                  {t("portrait.mySpace.quotaRemaining", "left/mo")}
+                </span>
               </>
             ) : (
-              <span className="text-primary font-medium">{quota.lifetimeRemaining}</span>
+              <span className="text-base-content/50">
+                {t("portrait.mySpace.proOnly", "Pro only")}
+              </span>
             )}
           </span>
         ) : (

@@ -6,6 +6,10 @@
  */
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
+import {
+  type AiStageModels,
+  resolveMaxTokensForStage,
+} from "@shared/constants/ai-models";
 import { PortraitBaseModule } from "./base-module";
 import type {
   PortraitWriterOutput,
@@ -24,7 +28,10 @@ export class PortraitWriterModule extends PortraitBaseModule<
   WriterInput,
   PortraitWriterOutput
 > {
-  constructor(client: ILLMClient) {
+  constructor(
+    client: ILLMClient,
+    private readonly stageModels: AiStageModels
+  ) {
     super("Portrait Writer", "writer", client);
   }
 
@@ -48,17 +55,18 @@ export class PortraitWriterModule extends PortraitBaseModule<
     const userPrompt = buildWriterUserPrompt(portraitText, locale);
     const systemPrompt = getWriterSystemPrompt(locale);
 
-    const generatedText = await this.callLLMForTextWithModel(
+    const generatedText = await this.callLLMForStage(
       {
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
         temperature: 0.5,
-        max_tokens: 1024,
+        max_tokens: resolveMaxTokensForStage("writer"),
         signal: signal,
       },
-      "anthropic/claude-3.5-sonnet"
+      "writer",
+      this.stageModels.writer
     );
 
     // 调试日志：打印 LLM 返回的原始内容
@@ -81,7 +89,7 @@ export class PortraitWriterModule extends PortraitBaseModule<
       usedTemplate: "lisp_perspective",
       templateBased: true,
       templatePath: "prompts/writer.ts",
-      llmModel: "anthropic/claude-3.5-sonnet",
+      llmModel: this.stageModels.writer,
     };
 
     return {

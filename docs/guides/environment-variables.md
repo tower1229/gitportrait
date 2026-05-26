@@ -40,10 +40,13 @@ GitPortrait v2 的环境变量配置指南。所有环境变量在 `src/shared/t
 | `PEXELS_API_KEY` | string | - | Pexels API 密钥（背景图片） |
 | `PIXABAY_API_KEY` | string | - | Pixabay API 密钥（背景图片） |
 | `UNSPLASH_ACCESS_KEY` | string | - | Unsplash API 密钥（背景图片） |
-| `OPENROUTER_API_KEY` | string | - | OpenRouter API 密钥（AI 文本生成，推荐） |
-| `AI_GATEWAY_API_KEY` | string | - | Vercel AI Gateway API 密钥（AI 文本生成，备选） |
-| `AI_BRIEF_MODEL` | string | `openai/gpt-4.1-mini` | AI Brief 模型 |
-| `AI_BRIEF_PROVIDER` | string | `openrouter` | AI Brief 提供商（openrouter/aigateway） |
+| `OPENROUTER_API_KEY` | string | - | OpenRouter API 密钥（**仅生图**，可选） |
+| `AI_GATEWAY_API_KEY` | string | - | Vercel AI Gateway API 密钥（**仅生图**，备选） |
+| `DEEPSEEK_API_KEY` | string | - | DeepSeek API 密钥（**文本 LLM**，Analysis + Prompt 必填） |
+| `AI_BRIEF_PROVIDER` | string | `deepseek` | 文本 LLM 提供商（`deepseek` / 遗留 `openrouter` / `aigateway`） |
+| `AI_MODEL_PRO` | string | `deepseek-v4-pro` | Pro 阶段模型（Insight/Gaze/Writer） |
+| `AI_MODEL_FLASH` | string | `deepseek-v4-flash` | Flash 阶段模型（人格分析、Prompt JSON） |
+| `AI_BRIEF_MODEL` | string | - | 遗留默认模型（DeepSeek 迁移后优先用 `AI_MODEL_*`） |
 | `IMAGE_MODEL` | string | `google/gemini-2.5-flash-image` | 图片生成模型 |
 | `IMAGE_GENERATION_TIMEOUT` | string | - | 图片生成超时时间（毫秒） |
 | `REFRESH_CACHE_TOKEN` | string | - | 缓存刷新/管理员操作令牌 |
@@ -295,37 +298,40 @@ AI_GATEWAY_API_KEY=your_ai_gateway_api_key
 **优先级：**
 - 仅在未配置 `OPENROUTER_API_KEY` 时使用
 
+#### DEEPSEEK_API_KEY
+
+**类型：** string（Secret）
+**必需：** 是（生产环境文本 LLM）
+**说明：** DeepSeek 直连 API 密钥，用于 Analysis 全 pipeline 与 Portrait Prompt 生成
+
+**配置示例：**
+```bash
+DEEPSEEK_API_KEY=your_deepseek_api_key
+wrangler secret put DEEPSEEK_API_KEY
+```
+
+#### AI_MODEL_PRO / AI_MODEL_FLASH
+
+**类型：** string
+**默认值：** `deepseek-v4-pro` / `deepseek-v4-flash`
+**说明：** Pro 阶段（Insight/Gaze/Writer）与 Flash 阶段（人格分析、Prompt JSON）模型 ID
+
 #### AI_BRIEF_MODEL
 
 **类型：** string
 **必需：** 否
-**默认值：** `openai/gpt-4.1-mini`
-**说明：** AI Brief 生成使用的模型
-
-**配置示例：**
-```bash
-AI_BRIEF_MODEL=openai/gpt-4.1-mini
-```
-
-**支持的模型：**
-- OpenRouter 模型：`openai/gpt-4.1-mini`, `anthropic/claude-3.5-sonnet`, 等
-- AI Gateway 模型：`gpt-4`, `gpt-3.5-turbo`, 等
+**说明：** 遗留默认模型字段；DeepSeek 迁移后请使用 `AI_MODEL_PRO` / `AI_MODEL_FLASH`
 
 #### AI_BRIEF_PROVIDER
 
 **类型：** string
 **必需：** 否
-**默认值：** `openrouter`
-**说明：** AI Brief 提供商
+**默认值：** `deepseek`
+**说明：** 文本 LLM 提供商
 
 **可选值：**
-- `openrouter` - 使用 OpenRouter（推荐）
-- `aigateway` - 使用 AI Gateway
-
-**配置示例：**
-```bash
-AI_BRIEF_PROVIDER=openrouter
-```
+- `deepseek` - DeepSeek 直连（生产默认）
+- `openrouter` / `aigateway` - 遗留文本 provider（开发对比用，生产不使用）
 
 #### IMAGE_MODEL
 

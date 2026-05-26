@@ -24,6 +24,12 @@ import { PortraitInsightModule } from "./insight";
 import { PortraitGazeModule } from "./gaze";
 import { PortraitWriterModule } from "./writer";
 import type { AnalysisComputationService } from "../../github/architecture/analysis-computation-service";
+import type { AiStageModels } from "@shared/constants/ai-models";
+
+/** Analyzer is mostly algorithmic; 20s is sufficient. */
+const ANALYZER_STAGE_TIMEOUT_MS = 20_000;
+/** Pro + thinking stages need longer (observed ~30s+ per call). */
+const PRO_LLM_STAGE_TIMEOUT_MS = 120_000;
 
 /**
  * Stage completion callback type
@@ -41,12 +47,18 @@ export type StageCompleteCallback = (
  */
 export class AnalysisOrchestrator {
   private readonly client: ILLMClient;
+  private readonly stageModels: AiStageModels;
   private readonly computationService?: AnalysisComputationService;
   private onProgress?: PortraitProgressCallback;
   private onStageComplete?: StageCompleteCallback;
 
-  constructor(client: ILLMClient, computationService?: AnalysisComputationService) {
+  constructor(
+    client: ILLMClient,
+    stageModels: AiStageModels,
+    computationService?: AnalysisComputationService
+  ) {
     this.client = client;
+    this.stageModels = stageModels;
     this.computationService = computationService;
   }
 
@@ -179,7 +191,7 @@ export class AnalysisOrchestrator {
           portraitProcessingTime: 0,
           totalProcessingTime: 0,
           analysisItemsCount: analyzerResult.content?.length || 0,
-          llmModel: "openai/gpt-4o",
+          llmModel: this.stageModels.writer,
         },
       };
 
@@ -253,7 +265,11 @@ export class AnalysisOrchestrator {
   private async runAnalyzer(
     input: PortraitPipelineInput
   ): Promise<PortraitAnalyzerOutput | null> {
-    const analyzer = new PortraitAnalyzerModule(this.client, this.computationService);
+    const analyzer = new PortraitAnalyzerModule(
+      this.client,
+      this.stageModels,
+      this.computationService
+    );
 
     if (this.onProgress) {
       analyzer.setProgressCallback((progress) => {
@@ -270,7 +286,7 @@ export class AnalysisOrchestrator {
       async (signal) => {
         return await analyzer.execute(input, signal);
       },
-      20000, // 20 秒超时
+      ANALYZER_STAGE_TIMEOUT_MS,
       "Analyzer"
     );
 
@@ -298,7 +314,7 @@ export class AnalysisOrchestrator {
     input: PortraitPipelineInput,
     analyzerOutput: PortraitAnalyzerOutput
   ): Promise<string | null> {
-    const insight = new PortraitInsightModule(this.client);
+    const insight = new PortraitInsightModule(this.client, this.stageModels);
 
     if (this.onProgress) {
       insight.setProgressCallback((progress) => {
@@ -321,7 +337,7 @@ export class AnalysisOrchestrator {
           signal
         );
       },
-      20000, // 20 秒超时
+      PRO_LLM_STAGE_TIMEOUT_MS,
       "Insight"
     );
 
@@ -347,7 +363,7 @@ export class AnalysisOrchestrator {
             portraitProcessingTime: 0,
             totalProcessingTime: 0,
             analysisItemsCount: analyzerOutput.content?.length || 0,
-            llmModel: "openai/gpt-4o",
+            llmModel: this.stageModels.insight,
           },
         },
       });
@@ -364,7 +380,7 @@ export class AnalysisOrchestrator {
     analyzerOutput: PortraitAnalyzerOutput,
     insightText: string
   ): Promise<string | null> {
-    const gaze = new PortraitGazeModule(this.client);
+    const gaze = new PortraitGazeModule(this.client, this.stageModels);
 
     if (this.onProgress) {
       gaze.setProgressCallback((progress) => {
@@ -388,7 +404,7 @@ export class AnalysisOrchestrator {
           signal
         );
       },
-      20000, // 20 秒超时
+      PRO_LLM_STAGE_TIMEOUT_MS,
       "Gaze"
     );
 
@@ -414,7 +430,7 @@ export class AnalysisOrchestrator {
             portraitProcessingTime: 0,
             totalProcessingTime: 0,
             analysisItemsCount: analyzerOutput.content?.length || 0,
-            llmModel: "openai/gpt-4o",
+            llmModel: this.stageModels.gaze,
           },
         },
       });
@@ -432,7 +448,7 @@ export class AnalysisOrchestrator {
     deepAnalysisOutput: PortraitDeepAnalysisOutput,
     analyzerResult?: PortraitAnalyzerOutput
   ): Promise<PortraitWriterOutput | null> {
-    const writer = new PortraitWriterModule(this.client);
+    const writer = new PortraitWriterModule(this.client, this.stageModels);
 
     if (this.onProgress) {
       writer.setProgressCallback((progress) => {
@@ -455,7 +471,7 @@ export class AnalysisOrchestrator {
           signal
         );
       },
-      20000, // 20 秒超时
+      PRO_LLM_STAGE_TIMEOUT_MS,
       "Writer"
     );
 

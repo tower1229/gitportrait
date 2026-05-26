@@ -27,6 +27,7 @@ import { ModuleCard, ModuleSkeleton, ModuleError, ModuleEmpty } from "./ModuleCa
 import type { AnalysisHistoryResponse, AnalysisHistoryItem } from "@/shared/types/ai/analysis";
 import { AnalysisFilters } from "./AnalysisFilters";
 import { AnalysisSummaryRow } from "./AnalysisSummaryRow";
+import { ProFeatureLock } from "./ProFeatureLock";
 
 interface AnalysisManagerProps {
   // Analysis history
@@ -34,6 +35,7 @@ interface AnalysisManagerProps {
   historyLoading?: boolean;
   historyError?: string | null;
   onRefreshHistory?: () => void;
+  isPro?: boolean;
   // Quota
   quota?: {
     canAnalyze: boolean;
@@ -93,6 +95,7 @@ export function AnalysisManager({
   onRefreshHistory,
   quota,
   quotaLoading = false,
+  isPro = false,
   onViewDetail,
   onDelete,
 }: AnalysisManagerProps) {
@@ -137,7 +140,14 @@ export function AnalysisManager({
   };
 
   return (
-    <ModuleCard title={t("analysis.mySpace.title")} icon={icon}>
+    <ProFeatureLock
+      isPro={isPro}
+      featureLabel={t(
+        "analysis.mySpace.proOnly",
+        "AI Analysis is Pro-only. Upgrade to run new analysis."
+      )}
+    >
+      <ModuleCard title={t("analysis.mySpace.title")} icon={icon}>
       {/* Summary Row */}
       <AnalysisSummaryRow
         quota={quota ?? null}
@@ -162,12 +172,21 @@ export function AnalysisManager({
             <p className="text-sm text-base-content/40 mb-4">
               {t("analysis.mySpace.goToInsightsDesc")}
             </p>
-            <Link
-              to="/git-insights"
-              className="btn btn-primary btn-sm"
-            >
-              {t("analysis.mySpace.goToInsights")}
-            </Link>
+            {isPro ? (
+              <Link
+                to="/git-insights"
+                className="btn btn-primary btn-sm"
+              >
+                {t("analysis.mySpace.goToInsights")}
+              </Link>
+            ) : (
+              <Link
+                to="/subscription"
+                className="btn btn-warning btn-sm"
+              >
+                {t("cta.upgradePro", "Upgrade to Pro")}
+              </Link>
+            )}
           </div>
         ) : analyses.length === 0 ? (
           /* Has data but filtered out */
@@ -244,8 +263,8 @@ export function AnalysisManager({
                     <Eye className="w-3 h-3" />
                   </button>
 
-                  {/* Delete */}
-                  {onDelete && (
+                  {/* Delete (Pro only — free tier is read-only) */}
+                  {onDelete && isPro && (
                     <>
                       {confirmDeleteId === analysis.id ? (
                         <div className="flex items-center gap-1">
@@ -288,5 +307,6 @@ export function AnalysisManager({
         )}
       </div>
     </ModuleCard>
+    </ProFeatureLock>
   );
 }

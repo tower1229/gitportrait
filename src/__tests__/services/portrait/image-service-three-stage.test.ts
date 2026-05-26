@@ -89,9 +89,12 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       checkQuota: vi.fn().mockResolvedValue({ canGenerate: true }),
       getRemainingQuota: vi.fn().mockResolvedValue(10),
       consumeQuota: vi.fn().mockResolvedValue(undefined),
+      refundQuota: vi.fn().mockResolvedValue(true),
     };
 
-    vi.mocked(QuotaService).mockImplementation(() => mockQuotaService);
+    vi.mocked(QuotaService).mockImplementation(function () {
+      return mockQuotaService;
+    } as unknown as typeof QuotaService);
     vi.mocked(drizzle).mockReturnValue(mockDb as any);
     vi.mocked(eq).mockImplementation(
       (col: any, val: any) => ({ col, val } as any)
@@ -110,6 +113,8 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       R2_PUBLIC_URL: "https://example.com",
       OPENROUTER_API_KEY: "test-key",
       AI_GATEWAY_API_KEY: "test-key",
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      AI_BRIEF_PROVIDER: "deepseek",
       IMAGE_MODEL: "test-model",
       IMAGE_GENERATION_TIMEOUT: "30000",
     });
@@ -152,10 +157,10 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       // We mocked runPromptGeneration so we just need flow to reach it
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
-      expect(mockQuotaService.consumeQuota).toHaveBeenCalledWith(userId, false);
+      expect(mockQuotaService.consumeQuota).toHaveBeenCalledWith(userId, true);
       expect(result.actionTaken).toBe("new");
       expect(result.quotaConsumed).toBe(true);
     });
@@ -184,10 +189,10 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       });
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
-      expect(mockQuotaService.consumeQuota).toHaveBeenCalledWith(userId, false);
+      expect(mockQuotaService.consumeQuota).toHaveBeenCalledWith(userId, true);
       expect(result.actionTaken).toBe("new"); // Re-run as new/regen
       expect(result.quotaConsumed).toBe(true);
       expect(result.resumedFrom).toBe("prompt"); // Actually it's generating prompt again
@@ -210,7 +215,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       expect(mockQuotaService.consumeQuota).not.toHaveBeenCalled();
@@ -236,7 +241,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       expect(mockQuotaService.consumeQuota).not.toHaveBeenCalled();
@@ -270,7 +275,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       });
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       expect(mockQuotaService.consumeQuota).not.toHaveBeenCalled();
@@ -303,7 +308,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       });
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       expect(mockQuotaService.consumeQuota).not.toHaveBeenCalled();
@@ -330,7 +335,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       expect(result.status).toBe("done");
@@ -357,7 +362,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       expect(result.status).toBe("generating_prompt");
@@ -453,7 +458,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       // We expect `currentStatus` logic to handle the transition.
       // If there's a bug in code, this test will fail (or timeout/throw).
       // But let's write what SHOULD happen.
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       // Should mark failed
@@ -496,7 +501,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       });
 
       // Act
-      const result = await service.generateImage(userId, false, request, true);
+      const result = await service.generateImage(userId, true, request, true);
 
       // Assert
       // Should mark failed

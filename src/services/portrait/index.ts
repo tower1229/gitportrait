@@ -7,7 +7,6 @@
 // Quota Service
 export {
   QuotaService,
-  LIFETIME_QUOTA_MAX,
   MONTHLY_QUOTA_MAX,
   type QuotaCheckResult,
   type QuotaDisplayInfo,

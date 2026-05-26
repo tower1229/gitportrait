@@ -27,6 +27,12 @@ import type { ILLMClient } from "@/services/llm-clients/clients/types";
 import type { UserData, GitHubExtendedData } from "@/shared/types/core";
 import type { PortraitPipelineInput, WriterInput } from "@/services/ai-analysis/pipeline/types";
 import type { PortraitDeepAnalysisOutput } from "@/shared/types/ai/portrait";
+import { resolveAiStageModels } from "@shared/constants/ai-models";
+
+const TEST_STAGE_MODELS = resolveAiStageModels({
+  pro: "deepseek-v4-pro",
+  flash: "deepseek-v4-flash",
+});
 
 // =================================================================
 // PHASE 1: Behavior Extraction
@@ -278,7 +284,8 @@ describe("AI Analysis Bilingual Support", () => {
         mockUserData,
         extendedData,
         mockLLMClient,
-        locale
+        locale,
+        TEST_STAGE_MODELS
       );
 
       // Assert
@@ -301,7 +308,8 @@ describe("AI Analysis Bilingual Support", () => {
         mockUserData,
         extendedData,
         mockLLMClient,
-        locale
+        locale,
+        TEST_STAGE_MODELS
       );
 
       // Assert
@@ -338,7 +346,7 @@ describe("AI Analysis Bilingual Support", () => {
 
       vi.mocked(mockLLMClient.chat).mockResolvedValueOnce({
         choices: [{ message: { content: '["clue1", "clue2"]' } }],
-        model: "anthropic/claude-3.5-sonnet",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 
@@ -353,12 +361,12 @@ describe("AI Analysis Bilingual Support", () => {
             },
           },
         ],
-        model: "openai/gpt-4.1",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 
       // Act
-      await analyzePersonality(mockUserData, extendedData, mockLLMClient, locale);
+      await analyzePersonality(mockUserData, extendedData, mockLLMClient, locale, TEST_STAGE_MODELS);
 
       // Assert
       const firstCall = vi.mocked(mockLLMClient.chat).mock.calls[0];
@@ -396,13 +404,13 @@ describe("AI Analysis Bilingual Support", () => {
 
       vi.mocked(mockLLMClient.chat).mockResolvedValueOnce({
         choices: [{ message: { content: '["clue1"]' } }],
-        model: "anthropic/claude-3.5-sonnet",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 
       vi.mocked(mockLLMClient.chat).mockResolvedValueOnce({
         choices: [{ message: { content: "invalid json response" } }],
-        model: "openai/gpt-4.1",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 
@@ -411,7 +419,8 @@ describe("AI Analysis Bilingual Support", () => {
         mockUserData,
         extendedData,
         mockLLMClient,
-        locale
+        locale,
+        TEST_STAGE_MODELS
       );
 
       // Assert
@@ -448,13 +457,13 @@ describe("AI Analysis Bilingual Support", () => {
 
       vi.mocked(mockLLMClient.chat).mockResolvedValueOnce({
         choices: [{ message: { content: '["clue1"]' } }],
-        model: "anthropic/claude-3.5-sonnet",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 
       vi.mocked(mockLLMClient.chat).mockResolvedValueOnce({
         choices: [{ message: { content: "invalid json response" } }],
-        model: "openai/gpt-4.1",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 
@@ -463,7 +472,8 @@ describe("AI Analysis Bilingual Support", () => {
         mockUserData,
         extendedData,
         mockLLMClient,
-        locale
+        locale,
+        TEST_STAGE_MODELS
       );
 
       // Assert
@@ -587,7 +597,7 @@ describe("AI Analysis Bilingual Support", () => {
   describe("PortraitWriterModule", () => {
     it("应该从 input.pipelineInput.locale 获取 locale", async () => {
       // Arrange
-      const writerModule = new PortraitWriterModule(mockLLMClient);
+      const writerModule = new PortraitWriterModule(mockLLMClient, TEST_STAGE_MODELS);
       const mockDeepAnalysisOutput: PortraitDeepAnalysisOutput = {
         status: "success",
         content: {
@@ -613,7 +623,7 @@ describe("AI Analysis Bilingual Support", () => {
 
       vi.mocked(mockLLMClient.chat).mockResolvedValue({
         choices: [{ message: { content: "Generated developer slogan text" } }],
-        model: "anthropic/claude-3.5-sonnet",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 
@@ -633,7 +643,7 @@ describe("AI Analysis Bilingual Support", () => {
 
     it("应该在 locale 未设置时使用默认值 'zh'", async () => {
       // Arrange
-      const writerModule = new PortraitWriterModule(mockLLMClient);
+      const writerModule = new PortraitWriterModule(mockLLMClient, TEST_STAGE_MODELS);
       const mockDeepAnalysisOutput: PortraitDeepAnalysisOutput = {
         status: "success",
         content: {
@@ -659,7 +669,7 @@ describe("AI Analysis Bilingual Support", () => {
 
       vi.mocked(mockLLMClient.chat).mockResolvedValue({
         choices: [{ message: { content: "这是一个生成的开发者标语，长度足够满足验证要求" } }],
-        model: "anthropic/claude-3.5-sonnet",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 
@@ -678,7 +688,7 @@ describe("AI Analysis Bilingual Support", () => {
   describe("PortraitAnalyzerModule", () => {
     it("应该将 input.locale 传递给 analyzePersonality", async () => {
       // Arrange
-      const analyzerModule = new PortraitAnalyzerModule(mockLLMClient);
+      const analyzerModule = new PortraitAnalyzerModule(mockLLMClient, TEST_STAGE_MODELS);
       const mockUserData: UserData = {
         login: "testuser",
         id: "123",
@@ -727,7 +737,7 @@ describe("AI Analysis Bilingual Support", () => {
       // 由于 analyzePersonality 是直接导入的函数，我们通过检查 LLM 调用来验证
       vi.mocked(mockLLMClient.chat).mockResolvedValueOnce({
         choices: [{ message: { content: '["clue1", "clue2"]' } }],
-        model: "anthropic/claude-3.5-sonnet",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 
@@ -742,7 +752,7 @@ describe("AI Analysis Bilingual Support", () => {
             },
           },
         ],
-        model: "openai/gpt-4.1",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 
@@ -766,7 +776,7 @@ describe("AI Analysis Bilingual Support", () => {
 
     it("应该在 locale 未设置时使用默认值 'zh'", async () => {
       // Arrange
-      const analyzerModule = new PortraitAnalyzerModule(mockLLMClient);
+      const analyzerModule = new PortraitAnalyzerModule(mockLLMClient, TEST_STAGE_MODELS);
       const mockUserData: UserData = {
         login: "testuser",
         id: "123",
@@ -813,7 +823,7 @@ describe("AI Analysis Bilingual Support", () => {
 
       vi.mocked(mockLLMClient.chat).mockResolvedValueOnce({
         choices: [{ message: { content: '["线索1", "线索2"]' } }],
-        model: "anthropic/claude-3.5-sonnet",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 
@@ -828,7 +838,7 @@ describe("AI Analysis Bilingual Support", () => {
             },
           },
         ],
-        model: "openai/gpt-4.1",
+        model: "deepseek-v4-flash",
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       });
 

@@ -4,7 +4,7 @@
  * 测试 ExtendedFetchService 和 GitHubExtendedService 中与时间统计数据拆分相关的功能
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ExtendedFetchService } from "@/services/github/extended-fetch";
 import { GitHubExtendedService } from "@/services/github/extended-service";
 import type { GitHubExtendedData, TimeStatsData, RepositoryDetailData } from "@/shared/types";
@@ -299,18 +299,19 @@ describe("GitHubExtendedService.updateTimeStatsData", () => {
       ];
 
       selectCallCount = 0;
-      mockSelectQuery1.get.mockResolvedValue(mockUser);
+      mockSelectQuery1.get.mockResolvedValue(mockRecord);
       mockSelectQuery2.get.mockResolvedValue(mockRecord);
       mockFetchService.fetchTimeStats.mockResolvedValue(mockTimeStats);
 
       // Act
-      await service.updateTimeStatsData(userId, 30000);
+      await service.updateTimeStatsData(userId, { timeoutMs: 30000 });
 
       // Assert
       expect(mockUpdateQuery.set).toHaveBeenCalledWith(
         expect.objectContaining({
           timeStatsData: JSON.stringify(mockTimeStats),
           timeStatsCount: 1,
+          timeStatsFetchedAt: expect.any(Number),
           updatedAt: expect.any(Number),
           updateStatus: "completed",
           errorMessage: null,
@@ -319,14 +320,19 @@ describe("GitHubExtendedService.updateTimeStatsData", () => {
       const setCall = mockUpdateQuery.set.mock.calls[0][0];
       expect(setCall).not.toHaveProperty("fetchedAt");
       expect(setCall).not.toHaveProperty("expiresAt");
+      expect(setCall.timeStatsFetchedAt).toBeGreaterThan(0);
     });
   });
 
   describe("BE-006: updateTimeStatsData 超时处理", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it("应该在超时时抛出错误并设置 updateStatus 为 failed", async () => {
-      // Arrange
+      // Arrange: timeout 50ms, fetch resolves after 500ms so timeout always wins
       const userId = "user-123";
-      const timeoutMs = 100;
+      const timeoutMs = 50;
       const mockUser = { id: userId, username: "testuser" };
       const mockRecord = {
         userId,
@@ -336,33 +342,29 @@ describe("GitHubExtendedService.updateTimeStatsData", () => {
       };
 
       selectCallCount = 0;
-      mockSelectQuery1.get.mockResolvedValue(mockUser);
-      mockSelectQuery2.get.mockResolvedValue(mockRecord);
+      mockSelectQuery1.get.mockResolvedValue(mockRecord);
+      mockSelectQuery2.get
+        .mockResolvedValueOnce(mockUser)
+        .mockResolvedValueOnce(mockRecord);
 
-      // Mock fetchTimeStats to delay longer than timeout
       mockFetchService.fetchTimeStats.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            setTimeout(() => {
-              resolve([]);
-            }, timeoutMs * 2);
-          })
+        () => new Promise((resolve) => setTimeout(() => resolve([]), 500))
       );
 
-      // Act & Assert
-      await expect(service.updateTimeStatsData(userId, timeoutMs)).rejects.toThrow(
-        "Time stats update timeout"
-      );
+      // Act & Assert: with 50ms limit, timeout rejects before fetch (500ms) resolves
+      await expect(
+        service.updateTimeStatsData(userId, { timeoutMs })
+      ).rejects.toThrow("Time stats update timeout");
 
-      // Verify updateStatus was set to failed
-      await new Promise((resolve) => setTimeout(resolve, timeoutMs + 50));
+      // Verify updateStatus was set to failed (allow time for catch block to run)
+      await new Promise((r) => setTimeout(r, 20));
       expect(mockUpdateQuery.set).toHaveBeenCalledWith(
         expect.objectContaining({
           updateStatus: "failed",
           errorMessage: expect.stringContaining("timeout"),
         })
       );
-    }, 10000);
+    }, 5000);
   });
 });
 
@@ -391,6 +393,15 @@ describe("GitHubExtendedService.saveExtendedData (via updateExtendedDataInBackgr
     mockFetchService = {
       fetchWithAuth: vi.fn(),
       fetchExtendedGitHubData: vi.fn(),
+      fetchCommitsIncremental: vi.fn().mockResolvedValue({
+        commits: [],
+        updateResult: {
+          mode: "full",
+          newCommitsCount: 0,
+          totalCommitsCount: 0,
+        },
+        newSyncState: {},
+      }),
     };
     (service as any).fetchService = mockFetchService;
   });
@@ -421,9 +432,9 @@ describe("GitHubExtendedService.saveExtendedData (via updateExtendedDataInBackgr
       };
 
       mockSelectQuery.get
-        .mockResolvedValueOnce(mockUser) // get user
-        .mockResolvedValueOnce(existingRecord) // get existing extended data (in saveExtendedData)
-        .mockResolvedValueOnce({ ok: true, json: async () => [] }); // fetch repos
+        .mockResolvedValueOnce(mockUser) // 1st: get user
+        .mockResolvedValueOnce(existingRecord) // 2nd: step 3 existing record (commit sync)
+        .mockResolvedValueOnce(existingRecord); // 3rd: saveExtendedData's select to preserve timeStatsData
 
       mockFetchService.fetchWithAuth.mockResolvedValue({
         ok: true,

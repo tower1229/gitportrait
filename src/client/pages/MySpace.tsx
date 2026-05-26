@@ -8,10 +8,12 @@
  */
 
 import { useCallback, useState, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../hooks/use-auth";
 import { useShareLinks } from "../hooks/use-share-links";
 import { usePortrait } from "../hooks/use-portrait";
-import { useAIAnalysis } from "../hooks/use-ai-analysis";
+import { useSubscription } from "../hooks/use-subscription";
+import { useQuota } from "../hooks/use-quota";
 import { apiGet, apiDelete } from "../lib/api-client";
 import {
   ImpactSection,
@@ -22,14 +24,18 @@ import {
   AnalysisDetailDrawer,
   DynamicCoverManager,
 } from "../components/my-space";
-import { Link } from "react-router-dom";
-import { LogIn } from "lucide-react";
 import { usePortraitManagerStore } from "../stores/portrait-manager-store";
 import { useAnalysisManagerStore } from "../stores/analysis-manager-store";
 import type { AnalysisHistoryResponse } from "@/shared/types/ai/analysis";
+import { PageHeader } from "../components/admin/PageHeader";
+import { formatProAiQuotaRemaining } from "@/lib/format-ai-quota";
+import { PageStateLoading, PageStateAuthRequired } from "../components/admin/PageState";
 
 export function MySpace() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isPro } = useSubscription();
+  const { quota: quotaData } = useQuota();
+  const { t } = useTranslation();
 
   const {
     links,
@@ -40,8 +46,7 @@ export function MySpace() {
     refresh: refreshLinks,
   } = useShareLinks();
 
-  // AI Analysis hook
-  const aiAnalysis = useAIAnalysis(isAuthenticated);
+  // AI Analysis history
   const [analysisHistory, setAnalysisHistory] = useState<AnalysisHistoryResponse | null>(null);
   const [analysisHistoryLoading, setAnalysisHistoryLoading] = useState(false);
   const [analysisHistoryError, setAnalysisHistoryError] = useState<string | null>(null);
@@ -168,59 +173,32 @@ export function MySpace() {
 
   // Loading state while checking auth
   if (authLoading) {
-    return (
-      <div data-theme="admin" className="min-h-screen bg-base-100">
-        <div className="min-h-[60vh] flex items-center justify-center">
-          <span className="loading loading-spinner loading-lg text-primary" />
-        </div>
-      </div>
-    );
+    return <PageStateLoading />;
   }
 
   // Not authenticated - show login prompt
   if (!isAuthenticated) {
     return (
-      <div data-theme="admin" className="min-h-screen bg-base-100">
-        <div className="container mx-auto px-4 py-16">
-          <div className="max-w-md mx-auto text-center">
-            <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-base-200 flex items-center justify-center">
-              <LogIn className="w-10 h-10 text-primary" />
-            </div>
-            <h1 className="text-2xl font-bold mb-4">Sign in to access My Space</h1>
-            <p className="text-base-content/60 mb-6">
-              My Space is your personal dashboard to manage your GitHub cards, track views, and more.
-            </p>
-            <Link to="/" className="btn btn-primary">
-              Go to Home
-            </Link>
-          </div>
-        </div>
-      </div>
+      <PageStateAuthRequired 
+        title="Sign in to access My Space"
+        message="My Space is your personal dashboard to manage your GitHub cards, track views, and more."
+      />
     );
   }
 
   return (
-    <div data-theme="admin" className="min-h-screen bg-base-100">
-      <div className="container mx-auto px-4 py-8">
+    <div data-theme="admin" className="min-h-screen bg-base-100 font-sans">
+      <div className="max-w-4xl mx-auto px-4 pt-24 pb-16">
         {/* Header */}
-        <div className="flex items-center gap-4 mb-8">
-          {user?.image && (
-            <img
-              src={user.image}
-              alt={user.name || "User"}
-              className="w-14 h-14 rounded-full"
-            />
-          )}
-          <div>
-            <h1 className="text-2xl font-bold">My Space</h1>
-            <p className="text-base-content/60">
-              Welcome back, {user?.name || "Developer"}
-            </p>
-          </div>
-        </div>
+        <PageHeader 
+          title="My Space" 
+          subtitle={`Welcome back, ${user?.name || "Developer"}`} 
+          avatar={user?.image || undefined}
+          align="left"
+        />
 
         {/* Main Content - Vertical Stack */}
-        <div className="space-y-6">
+        <div className="space-y-12">
           {/* Impact Section - Stats Grid */}
           <ImpactSection
             links={links}
@@ -267,13 +245,17 @@ export function MySpace() {
                 }
               }}
               quota={{
-                canAnalyze: aiAnalysis.status?.canRegenerate ?? false,
-                lifetimeRemaining: 0, // TODO: Get from quota API
-                monthlyRemaining: 0, // TODO: Get from quota API
-                isPro: false, // TODO: Get from subscription
-                displayText: "Analysis quota info",
-                showUpgrade: false, // TODO: Get from quota API
+                canAnalyze: quotaData?.aiAnalysis.canAnalyze ?? false,
+                lifetimeRemaining: quotaData?.aiAnalysis.lifetimeRemaining ?? 0,
+                monthlyRemaining: quotaData?.aiAnalysis.monthlyRemaining ?? 0,
+                monthlyTotal: quotaData?.aiAnalysis.monthlyTotal,
+                isPro,
+                displayText: isPro
+                  ? `${formatProAiQuotaRemaining(quotaData?.aiAnalysis ?? {})} ${t("analysis.mySpace.quotaRemaining", "left/mo")}`
+                  : t("analysis.mySpace.proOnly", "Pro feature"),
+                showUpgrade: !isPro,
               }}
+              isPro={isPro}
               onViewDetail={handleOpenAnalysisDetail}
               onDelete={handleDeleteAnalysis}
             />
@@ -291,8 +273,9 @@ export function MySpace() {
               onDelete={deletePortrait}
               onGenerateImage={handleGenerateImage}
               onOpenDetail={handleOpenDetail}
-              canGenerate={canGenerate}
+              canGenerate={canGenerate && isPro}
               isGenerating={isGenerating}
+              isPro={isPro}
             />
           </div>
 

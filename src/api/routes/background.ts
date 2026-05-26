@@ -16,6 +16,10 @@ import { errorResponse, HttpStatus } from "../utils/response";
 import { createKVClient } from "@/services/cloudflare/kv-service";
 import { createR2Client } from "@/services/cloudflare/r2";
 import { createBackgroundService } from "@/services/background";
+import { drizzle } from "drizzle-orm/d1";
+import { shareLinks } from "../../services/db/schema";
+import type { ImageCacheQueue } from "@/shared/types";
+import { inArray, and, gt, eq, isNotNull, sql } from "drizzle-orm";
 
 const background = new Hono<{ Bindings: Bindings }>();
 
@@ -145,9 +149,11 @@ background.get("/", optionalAuthMiddleware, async (c) => {
       },
     });
 
-    // Get background (queue is now filled synchronously in getBackground() if not full)
-    // This ensures users always get fresh images when queue has capacity
-    const result = await service.getBackground(backgroundId);
+    // Get background with waitUntil for async queue filling
+    const result = await service.getBackground(
+      backgroundId,
+      c.executionCtx?.waitUntil?.bind(c.executionCtx)
+    );
 
     if (!result.success || !result.imageId) {
       console.warn("[Background] Failed to get image:", result.error);
@@ -338,6 +344,38 @@ background.post("/admin", async (c) => {
         publicUrl: c.env.R2_PUBLIC_URL,
       });
 
+      // 1. 获取过期图片列表
+      const queue = await kvClient.get<ImageCacheQueue>("background_image_queue");
+      const now = Date.now();
+      const expiredImageIds = queue?.images
+        .filter((img) => img.expiry <= now)
+        .map((img) => img.id) ?? [];
+
+      // 2. 批量查询过期图片对应的活跃 share link
+      let protectedImageIds: string[] = [];
+      if (expiredImageIds.length > 0) {
+        const db = drizzle(c.env.DB);
+
+        const activeShareLinks = await db
+          .selectDistinct({
+            backgroundImageId: shareLinks.backgroundId,
+          })
+          .from(shareLinks)
+          .where(
+            and(
+              inArray(shareLinks.backgroundId, expiredImageIds),
+              gt(shareLinks.expiresAt, now),
+              eq(shareLinks.isActive, true),
+              isNotNull(shareLinks.backgroundId)
+            )
+          );
+
+        protectedImageIds = activeShareLinks
+          .map((link: { backgroundImageId: string | null }) => link.backgroundImageId)
+          .filter((id: string | null): id is string => id !== null);
+      }
+
+      // 3. 调用 cleanup，传入保护的图片 ID
       const service = createBackgroundService({
         kv: kvClient,
         r2: r2Client,
@@ -348,7 +386,7 @@ background.post("/admin", async (c) => {
         },
       });
 
-      const result = await service.cleanup();
+      const result = await service.cleanup(protectedImageIds);
 
       return c.json({
         success: true,

@@ -3,11 +3,11 @@ import { Github, Zap, Share2, BarChart3, Sparkles, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 const stepIcons = [Github, Zap, Sparkles, Share2];
-const stepGradients = [
-  "from-purple-500/20 to-pink-500/20",
-  "from-green-500/20 to-blue-500/20",
-  "from-orange-500/20 to-yellow-500/20",
-  "from-blue-500/20 to-cyan-500/20",
+const stepBackgrounds = [
+  "bg-purple-500/10",
+  "bg-green-500/10",
+  "bg-orange-500/10",
+  "bg-blue-500/10",
 ];
 const stepIconColors = [
   "text-purple-400",
@@ -104,83 +104,46 @@ export function HowItWorks() {
 
             return (
               <BlurFade key={step.id} delay={300 + index * 100}>
-                <div className="card bg-base-200/50 backdrop-blur-sm border border-base-300 hover:border-primary/30 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl group">
-                  <div className="card-body p-6 text-center">
-                    {/* Step number */}
-                    <div className="flex items-center justify-center w-12 h-12 bg-gradient-to-br from-gray-700 to-gray-800 rounded-full mb-4 mx-auto group-hover:scale-105 transition-transform">
-                      <span className="text-lg font-bold text-white">
-                        {step.id}
-                      </span>
-                    </div>
+                <div className="p-6 text-center group">
+                  {/* Step number */}
+                  <div className="flex items-center justify-center w-8 h-8 bg-base-300 rounded-full mb-6 mx-auto">
+                    <span className="text-sm font-medium text-base-content/70">
+                      {step.id}
+                    </span>
+                  </div>
 
-                    {/* Icon */}
-                    <div
-                      className={`flex items-center justify-center w-16 h-16 bg-gradient-to-br ${stepGradients[index]} rounded-xl mb-4 mx-auto group-hover:scale-105 transition-transform`}
-                    >
-                      <Icon className={`w-8 h-8 ${stepIconColors[index]}`} />
-                    </div>
+                  {/* Icon */}
+                  <div
+                    className={`flex items-center justify-center w-16 h-16 ${stepBackgrounds[index]} rounded-2xl mb-6 mx-auto`}
+                  >
+                    <Icon className={`w-8 h-8 ${stepIconColors[index]}`} />
+                  </div>
 
-                    {/* Title and description */}
-                    <h3 className="title-card text-white mb-3">
-                      {t(step.titleKey, step.fallbackTitle)}
-                    </h3>
-                    <p className="text-sm text-neutral-content mb-4">
-                      {t(step.descriptionKey, step.fallbackDescription)}
-                    </p>
+                  {/* Title and description */}
+                  <h3 className="text-xl font-semibold text-base-content mb-3">
+                    {t(step.titleKey, step.fallbackTitle)}
+                  </h3>
+                  <p className="text-sm text-base-content/70 mb-6">
+                    {t(step.descriptionKey, step.fallbackDescription)}
+                  </p>
 
-                    {/* Feature list */}
-                    <div className="space-y-2">
-                      {features.map((feature, featureIndex) => (
-                        <div
-                          key={featureIndex}
-                          className="flex items-center gap-2 text-xs text-gray-500"
-                        >
-                          <div className="w-1.5 h-1.5 bg-gray-600 rounded-full" />
-                          <span>{feature}</span>
-                        </div>
-                      ))}
-                    </div>
+                  {/* Feature list */}
+                  <div className="space-y-3">
+                    {features.map((feature, featureIndex) => (
+                      <div
+                        key={featureIndex}
+                        className="flex items-center justify-center gap-2 text-sm text-base-content/60"
+                      >
+                        <div className="w-1.5 h-1.5 bg-primary/40 rounded-full" />
+                        <span>{feature}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </BlurFade>
             );
           })}
         </div>
-
-        {/* Statistics */}
-        <BlurFade delay={700}>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="card bg-base-200/50 backdrop-blur-sm border border-base-300">
-              <div className="card-body p-6 text-center">
-                <div className="flex items-center justify-center w-12 h-12 bg-gradient-to-br from-green-500/20 to-blue-500/20 rounded-lg mb-4 mx-auto">
-                  <BarChart3 className="w-6 h-6 text-green-400" />
-                </div>
-                <div className="metric-number-small mb-2">99.9%</div>
-                <div className="metric-label">Uptime</div>
-              </div>
-            </div>
-
-            <div className="card bg-base-200/50 backdrop-blur-sm border border-base-300">
-              <div className="card-body p-6 text-center">
-                <div className="flex items-center justify-center w-12 h-12 bg-gradient-to-br from-purple-500/20 to-pink-500/20 rounded-lg mb-4 mx-auto">
-                  <Zap className="w-6 h-6 text-purple-400" />
-                </div>
-                <div className="metric-number-small mb-2">&lt;2s</div>
-                <div className="metric-label">Generation Time</div>
-              </div>
-            </div>
-
-            <div className="card bg-base-200/50 backdrop-blur-sm border border-base-300">
-              <div className="card-body p-6 text-center">
-                <div className="flex items-center justify-center w-12 h-12 bg-gradient-to-br from-orange-500/20 to-yellow-500/20 rounded-lg mb-4 mx-auto">
-                  <Users className="w-6 h-6 text-orange-400" />
-                </div>
-                <div className="metric-number-small mb-2">24/7</div>
-                <div className="metric-label">Support</div>
-              </div>
-            </div>
-          </div>
-        </BlurFade>
       </div>
     </section>
   );

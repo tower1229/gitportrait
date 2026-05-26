@@ -895,6 +895,8 @@ export interface ExtendedDataStatusInfo {
   timeStatsValid?: boolean;
   /** 时间统计数据是否存在（新增） */
   timeStatsExists?: boolean;
+  /** 时间统计数据最后一次获取时间（毫秒时间戳，可选） */
+  timeStatsFetchedAt?: number;
   /** 错误信息（如果更新失败） */
   errorMessage?: string;
 }

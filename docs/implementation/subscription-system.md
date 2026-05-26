@@ -108,12 +108,10 @@ CREATE TABLE user_subscriptions (
 {base_plan}_{interval}
 ```
 
-| 计划    | 周期 | ID              |
-| ------- | ---- | --------------- |
-| Pro     | 月度 | `pro_month`     |
-| Pro     | 年度 | `pro_year`      |
-| Premium | 月度 | `premium_month` |
-| Premium | 年度 | `premium_year`  |
+| 计划 | 周期 | ID          |
+| ---- | ---- | ----------- |
+| Pro  | 月度 | `pro_month` |
+| Pro  | 年度 | `pro_year`  |
 
 ### ID 规范化函数
 
@@ -122,7 +120,7 @@ CREATE TABLE user_subscriptions (
 export function normalizePlanId(planId: string): BasePlanId {
   const raw = String(planId || "free").toLowerCase();
   if (raw === "pro" || raw.startsWith("pro_")) return "pro";
-  if (raw === "premium" || raw.startsWith("premium_")) return "premium";
+  if (raw === "premium" || raw.startsWith("premium_")) return "pro"; // legacy
   return "free";
 }
 
@@ -139,12 +137,10 @@ export function toPlanKey(
 
 **所有价格统一使用「分」(cents) 作为单位**，与 Stripe API 保持一致。
 
-| 显示价格 | 存储值 | 说明         |
-| -------- | ------ | ------------ |
-| $9.00    | 900    | 月度 Pro     |
-| $36.00   | 3600   | 年度 Pro     |
-| $19.00   | 1900   | 月度 Premium |
-| $76.00   | 7600   | 年度 Premium |
+| 显示价格 | 存储值 | 说明     |
+| -------- | ------ | -------- |
+| $9.00    | 900    | 月度 Pro |
+| $36.00   | 3600   | 年度 Pro |
 
 前端显示转换：
 

@@ -21,6 +21,8 @@ import type {
   AnalysisHistoryItem,
   AnalysisHistoryResponse,
 } from "@/shared/types/ai/analysis";
+import { resolveAiStageModelsFromBindings } from "@shared/constants/ai-models";
+import type { AiStageModels } from "@shared/constants/ai-models";
 import { AnalysisOrchestrator } from "./pipeline/orchestrator";
 import { LLMClientFactory } from "../llm-clients/clients/factory";
 import { AIConfigFactory } from "../llm-clients/config";
@@ -86,6 +88,7 @@ interface ResumeFrom {
 export class AnalysisService {
   private readonly db: ReturnType<typeof drizzle>;
   private readonly config: AIBriefConfig;
+  private readonly stageModels: AiStageModels;
   private readonly quotaService: AnalysisQuotaService;
   private readonly dataVersionService: DataVersionService;
   private readonly repositoryService: RepositoryArchitectureService;
@@ -97,6 +100,7 @@ export class AnalysisService {
   constructor(d1: D1Database, bindings: AIBindings) {
     this.db = drizzle(d1);
     this.config = AIConfigFactory.createConfig(bindings);
+    this.stageModels = resolveAiStageModelsFromBindings(bindings);
     this.quotaService = new AnalysisQuotaService(d1);
     this.dataVersionService = new DataVersionService(d1);
 
@@ -123,7 +127,8 @@ export class AnalysisService {
     input: AnalysisPipelineInput,
     reason: "data_refresh" | "manual" = "data_refresh",
     syncMode: boolean = false,
-    waitUntil?: (promise: Promise<void>) => void
+    waitUntil?: (promise: Promise<void>) => void,
+    isPro: boolean = true
   ): Promise<{ status: AnalysisStatus; analysisId: string; resumed?: boolean }> {
     console.log(`[AnalysisService] trigger called for user: ${userId}`);
 
@@ -208,7 +213,10 @@ export class AnalysisService {
 
         // 使用 resumeFrom 参数调用 runPipeline（异步执行）
         const runPipeline = async () => {
-          await this.runPipeline(analysisId, userId, portraitInput, resumeFrom);
+          await this.runPipeline(analysisId, userId, portraitInput, resumeFrom, {
+            isPro,
+            shouldRefundOnFailure: false,
+          });
         };
 
         if (syncMode) {
@@ -283,7 +291,10 @@ export class AnalysisService {
 
     // 运行 Pipeline（异步，从头开始）
     const runPipeline = async () => {
-      await this.runPipeline(analysisId, userId, portraitInput);
+      await this.runPipeline(analysisId, userId, portraitInput, undefined, {
+        isPro,
+        shouldRefundOnFailure: true,
+      });
     };
 
     if (syncMode) {
@@ -684,13 +695,32 @@ export class AnalysisService {
     analysisId: string,
     userId: string,
     input: PortraitPipelineInput,
-    resumeFrom?: ResumeFrom
+    resumeFrom?: ResumeFrom,
+    quotaOptions: { isPro: boolean; shouldRefundOnFailure: boolean } = {
+      isPro: true,
+      shouldRefundOnFailure: false,
+    }
   ): Promise<void> {
     console.log(
       `[AnalysisService] Starting pipeline for analysisId: ${analysisId}`
     );
 
     let client: ILLMClient | null = null;
+
+    const markFailed = async (errorMessage: string) => {
+      await this.updateAnalysisStatus(analysisId, "failed", null, errorMessage);
+      if (quotaOptions.shouldRefundOnFailure && quotaOptions.isPro) {
+        const refunded = await this.quotaService.refundQuota(
+          userId,
+          quotaOptions.isPro
+        );
+        if (refunded) {
+          console.log(
+            `[AnalysisService] Refunded analysis quota for user ${userId}, analysisId=${analysisId}`
+          );
+        }
+      }
+    };
 
     try {
       // 创建 LLM client
@@ -705,10 +735,7 @@ export class AnalysisService {
           `[AnalysisService] Failed to create LLM client for analysisId: ${analysisId}`,
           clientError
         );
-        await this.updateAnalysisStatus(
-          analysisId,
-          "failed",
-          null,
+        await markFailed(
           `Failed to create LLM client: ${
             clientError instanceof Error ? clientError.message : "Unknown error"
           }`
@@ -719,7 +746,11 @@ export class AnalysisService {
       // 运行 Pipeline
       console.log(`[AnalysisService] Starting pipeline execution...`);
       try {
-        const orchestrator = new AnalysisOrchestrator(client, this.computationService);
+        const orchestrator = new AnalysisOrchestrator(
+          client,
+          this.stageModels,
+          this.computationService
+        );
         // Persist stage changes to DB so frontend can reflect real stage during generation.
         let lastStage: AnalysisStage | null = null;
         orchestrator.setProgressCallback((progress) => {
@@ -789,12 +820,7 @@ export class AnalysisService {
             });
           }
 
-          await this.updateAnalysisStatus(
-            analysisId,
-            "failed",
-            null,
-            errorMessage
-          );
+          await markFailed(errorMessage);
         }
       } catch (pipelineError) {
         console.error(
@@ -818,12 +844,7 @@ export class AnalysisService {
             : "Unknown error"
         }`;
 
-        await this.updateAnalysisStatus(
-          analysisId,
-          "failed",
-          null,
-          errorMessage
-        );
+        await markFailed(errorMessage);
       }
     } catch (error) {
       console.error(
@@ -831,10 +852,7 @@ export class AnalysisService {
         error
       );
       try {
-        await this.updateAnalysisStatus(
-          analysisId,
-          "failed",
-          null,
+        await markFailed(
           `Unexpected error: ${
             error instanceof Error ? error.message : "Unknown error"
           }`

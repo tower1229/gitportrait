@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 export interface UserSettings {
   leaderboardVisible: boolean;
   locale: "en" | "zh";
-  plan: "free" | "pro" | "premium";
+  plan: "free" | "pro";
   // Data version info (PRD: GitHub数据版本管理)
   dataVersionLabel: string | null;
   lastUpdated: number | null;

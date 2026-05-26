@@ -6,6 +6,10 @@
  */
 
 import type { ILLMClient } from "../../llm-clients/clients/types";
+import {
+  type AiStageModels,
+  resolveMaxTokensForStage,
+} from "@shared/constants/ai-models";
 import { PortraitBaseModule } from "./base-module";
 import type {
   GazeInput,
@@ -25,7 +29,10 @@ export class PortraitGazeModule extends PortraitBaseModule<
   GazeInput,
   string
 > {
-  constructor(client: ILLMClient) {
+  constructor(
+    client: ILLMClient,
+    private readonly stageModels: AiStageModels
+  ) {
     super("Portrait Gaze", "gaze", client);
   }
 
@@ -45,17 +52,18 @@ export class PortraitGazeModule extends PortraitBaseModule<
     const userPrompt = buildGazeUserPrompt(insightText, locale);
     const systemPrompt = getGazeSystemPrompt(locale);
 
-    const response = await this.callLLMForTextWithModel(
+    const response = await this.callLLMForStage(
       {
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
         temperature: 0.5,
-        max_tokens: 1024,
+        max_tokens: resolveMaxTokensForStage("gaze"),
         signal: signal,
       },
-      "openai/gpt-4o"
+      "gaze",
+      this.stageModels.gaze
     );
 
     // 验证输出
@@ -67,4 +75,3 @@ export class PortraitGazeModule extends PortraitBaseModule<
     return response;
   }
 }
-

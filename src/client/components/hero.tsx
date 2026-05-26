@@ -67,13 +67,6 @@ export function Hero() {
       {/* Modern grid background */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none bg-grid-modern" />
 
-      {/* Gradient decorative elements */}
-      <div className="absolute top-20 left-10 w-32 h-32 bg-linear-to-br from-purple-500/20 to-pink-500/20 rounded-full blur-3xl animate-float" />
-      <div
-        className="absolute bottom-20 right-10 w-40 h-40 bg-linear-to-br from-green-500/20 to-blue-500/20 rounded-full blur-3xl animate-float"
-        style={{ animationDelay: "1s" }}
-      />
-
       {/* Main content container */}
       <div className="container-modern relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center">
@@ -84,7 +77,7 @@ export function Hero() {
               <Badge
                 variant="secondary"
                 size="lg"
-                className="mb-6 lg:mb-8 bg-linear-to-r from-purple-500/40 via-green-500/40 to-blue-500/40 border border-purple-500/30 text-sm text-base-content"
+                className="mb-6 lg:mb-8 text-sm"
               >
                 {t("home.badge", "Experimental")}
               </Badge>
@@ -92,7 +85,7 @@ export function Hero() {
 
             {/* Main title */}
             <BlurFade delay={200}>
-              <h1 className="title-hero mb-4 lg:mb-6 bg-linear-to-r from-primary to-secondary bg-clip-text text-transparent">
+              <h1 className="title-hero mb-4 lg:mb-6 text-primary">
                 {t("home.title", "GitPortrait")}
               </h1>
             </BlurFade>
@@ -111,35 +104,6 @@ export function Hero() {
                   "Transform your GitHub contributions into beautiful developer profile cards with AI-powered insights and stunning visualizations."
                 )}
               </p>
-            </BlurFade>
-
-            {/* Assigned to */}
-            <BlurFade delay={350}>
-              <div className="mb-6 lg:mb-8">
-                <p className="text-neutral-content mb-3 lg:mb-4">
-                  {t("home.assignedTo", "Assigned to:")}
-                </p>
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 lg:w-8 lg:h-8 bg-purple-500 rounded-full flex items-center justify-center text-white text-xs lg:text-sm font-medium">
-                    AT
-                  </div>
-                  <div className="w-7 h-7 lg:w-8 lg:h-8 bg-yellow-400 rounded-full flex items-center justify-center text-white text-xs lg:text-sm">
-                    😊
-                  </div>
-                  <div className="w-7 h-7 lg:w-8 lg:h-8 bg-green-500 rounded-full flex items-center justify-center text-white text-xs lg:text-sm">
-                    👨🏾
-                  </div>
-                  <div className="w-7 h-7 lg:w-8 lg:h-8 bg-blue-400 rounded-full flex items-center justify-center text-white text-xs lg:text-sm font-medium">
-                    MT
-                  </div>
-                  <div className="w-7 h-7 lg:w-8 lg:h-8 bg-pink-400 rounded-full flex items-center justify-center text-white text-xs lg:text-sm">
-                    😊
-                  </div>
-                  <div className="w-7 h-7 lg:w-8 lg:h-8 bg-gray-300 rounded-full flex items-center justify-center text-gray-600 text-xs lg:text-sm font-medium">
-                    +2
-                  </div>
-                </div>
-              </div>
             </BlurFade>
 
             {/* CTA buttons */}
@@ -186,19 +150,6 @@ export function Hero() {
                 </div>
               )}
 
-              <BorderBeam
-                duration={12}
-                size={400}
-                className="from-transparent via-red-500 to-transparent"
-              />
-              <BorderBeam
-                duration={12}
-                delay={6}
-                size={400}
-                borderWidth={2}
-                className="from-transparent via-blue-500 to-transparent"
-              />
-
               {/* Image indicators - only shown after images are loaded */}
               {imagesLoaded && (
                 <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex space-x-2">
@@ -219,9 +170,6 @@ export function Hero() {
           </BlurFade>
         </div>
       </div>
-
-      {/* Bottom decoration */}
-      <div className="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-96 h-32 bg-linear-to-t from-orange-500/5 to-transparent rounded-full blur-3xl" />
     </section>
   );
 }

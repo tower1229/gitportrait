@@ -35,7 +35,6 @@ export function getStripePriceId(
 ): string {
   const priceIds: Record<string, string> = {
     pro: isYearly ? "price_yearly_pro" : "price_monthly_pro",
-    premium: isYearly ? "price_yearly_premium" : "price_monthly_premium",
   };
 
   const priceId = priceIds[planId];

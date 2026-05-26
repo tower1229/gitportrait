@@ -17,6 +17,7 @@ import {
   PortraitServiceError,
   QuotaService,
 } from "../../services/portrait";
+import { AIConfigFactory } from "../../services/llm-clients";
 import { SubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, HttpStatus, handleError } from "../utils/response";
 import { drizzle } from "drizzle-orm/d1";
@@ -322,6 +323,10 @@ function createPortraitService(env: Bindings): PortraitImageService {
     R2_PUBLIC_URL: env.R2_PUBLIC_URL,
     OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
     AI_GATEWAY_API_KEY: env.AI_GATEWAY_API_KEY,
+    DEEPSEEK_API_KEY: env.DEEPSEEK_API_KEY,
+    AI_BRIEF_PROVIDER: env.AI_BRIEF_PROVIDER,
+    AI_MODEL_PRO: env.AI_MODEL_PRO,
+    AI_MODEL_FLASH: env.AI_MODEL_FLASH,
     IMAGE_MODEL: env.IMAGE_MODEL,
     IMAGE_GENERATION_TIMEOUT: env.IMAGE_GENERATION_TIMEOUT,
   });
@@ -369,8 +374,15 @@ portrait.post("/generate-image", authMiddleware, async (c) => {
       );
     }
 
-    // Check Pro status
     const isPro = await checkProStatus(c.env.DB, user.id);
+
+    if (!isPro) {
+      return errorResponse(
+        c,
+        HttpStatus.FORBIDDEN,
+        "AI Portrait is a Pro feature. Upgrade to Pro to unlock!"
+      );
+    }
 
     // Create service and generate image
     // Note: locale is fetched from user_settings table by the service (single source of truth)
@@ -734,6 +746,8 @@ portrait.get("/quota", authMiddleware, async (c) => {
       quotaService.getQuotaDisplay(user.id, isPro),
     ]);
 
+    const providerStatus = AIConfigFactory.getProviderStatus(c.env);
+
     return c.json({
       success: true,
       data: {
@@ -747,6 +761,7 @@ portrait.get("/quota", authMiddleware, async (c) => {
         isExhausted: displayInfo.isExhausted,
         showUpgrade: displayInfo.showUpgrade,
         nextAvailableAt: displayInfo.nextAvailableAt,
+        imageGenerationAvailable: providerStatus.imageGenerationAvailable,
       },
     });
   } catch (error) {
