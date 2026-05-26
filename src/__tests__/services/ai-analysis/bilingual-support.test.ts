@@ -27,7 +27,7 @@ import type { ILLMClient } from "@/services/llm-clients/clients/types";
 import type { UserData, GitHubExtendedData } from "@/shared/types/core";
 import type { AnalysisPipelineInput, WriterInput } from "@/services/ai-analysis/pipeline/types";
 import type { AnalysisDeepAnalysisOutput } from "@/shared/types/ai/analysis";
-import { resolveAiStageModels } from "@shared/constants/ai-models";
+import { resolveAiStageModels } from "@/shared/constants/ai-models";
 
 const TEST_STAGE_MODELS = resolveAiStageModels({
   pro: "deepseek-v4-pro",

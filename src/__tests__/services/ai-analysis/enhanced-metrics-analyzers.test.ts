@@ -806,6 +806,29 @@ describe("analyzeWeeklyCodeTrend", () => {
     expect(parsed[0].week).toBe("2024-01-08");
     expect(parsed[1].week).toBe("2024-01-29");
   });
+
+  it("truncates to the most recent 52 weeks when more data exists", () => {
+    const userData = createMockUserData();
+    const baseWeek = 1704672000;
+    const weekSeconds = 7 * 24 * 60 * 60;
+    const weeks = Array.from({ length: 53 }, (_, index) => ({
+      w: baseWeek + index * weekSeconds,
+      a: index + 1,
+      d: 1,
+      c: 1,
+    }));
+
+    const extendedData = createMockExtendedData({
+      timeStats: [{ contributors: [{ weeks }] }],
+    });
+
+    const result = analyzeWeeklyCodeTrend(userData, extendedData);
+    const parsed = JSON.parse(result);
+
+    expect(parsed).toHaveLength(52);
+    expect(parsed[0].week).toBe("2024-01-15");
+    expect(parsed[51].added).toBe(53);
+  });
 });
 
 // ============================================================================

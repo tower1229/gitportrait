@@ -4,7 +4,7 @@
  * 加载和验证规则引擎配置文件
  */
 
-import rulesConfig from "@shared/config/rules.json";
+import rulesConfig from "@/shared/config/rules.json";
 
 /**
  * 规则条件类型

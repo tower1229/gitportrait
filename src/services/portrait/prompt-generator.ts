@@ -17,7 +17,7 @@ import type {
 } from "../llm-clients/clients";
 import { LLMClientFactory, LLMClientError } from "../llm-clients/clients";
 import { DEFAULT_CONFIG } from "../llm-clients/clients/types";
-import { resolveThinkingForStage } from "@shared/constants/ai-models";
+import { resolveThinkingForStage } from "@/shared/constants/ai-models";
 
 // =================================================================
 // Types

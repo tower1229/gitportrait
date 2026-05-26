@@ -6,7 +6,7 @@ import { WAITUNTIL_STAGE_TIMEOUT_MS } from "@/services/ai-analysis/pipeline/orch
 import {
   DEFAULT_DEEPSEEK_MODEL_PRO,
   resolveMaxTokensForStage,
-} from "@shared/constants/ai-models";
+} from "@/shared/constants/ai-models";
 import { DeepSeekClient } from "@/services/llm-clients/clients/deepseek";
 
 export interface GazeTimingConfig {

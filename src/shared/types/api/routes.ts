@@ -77,17 +77,6 @@ export interface APIRouteMap {
     response: APIContracts.AIStream.HealthResponse;
   };
 
-  // 分析统计 API
-  "GET /api/dashboard/analytics": {
-    request: never;
-    response: APIContracts.Analytics.DashboardResponse;
-  };
-
-  "GET /api/profile/stats": {
-    request: never;
-    response: APIContracts.Analytics.ProfileStatsResponse;
-  };
-
   // AI 模块调试 API
   "POST /api/debug/ai-modules": {
     request: APIContracts.DebugAIModules.PostRequest;
@@ -292,8 +281,6 @@ export function isValidRoute(route: string): route is APIRoute {
     "GET /api/subscription",
     "POST /api/ai/stream",
     "GET /api/ai/stream",
-    "GET /api/dashboard/analytics",
-    "GET /api/profile/stats",
     "POST /api/debug/ai-modules",
     "GET /api/debug/ai-modules",
     "POST /api/stripe/create-checkout",
@@ -466,10 +453,6 @@ export type LeaderboardRoutes = "GET /api/leaderboard";
 export type SubscriptionRoutes = "GET /api/subscription";
 
 export type AIStreamRoutes = "POST /api/ai/stream" | "GET /api/ai/stream";
-
-export type AnalyticsRoutes =
-  | "GET /api/dashboard/analytics"
-  | "GET /api/profile/stats";
 
 export type DebugRoutes =
   | "POST /api/debug/ai-modules"

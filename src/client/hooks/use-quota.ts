@@ -8,7 +8,7 @@
 import useSWR from "swr";
 import { useAuth } from "./use-auth";
 import { fetcher, swrConfigs } from "@/lib/swr-config";
-import type { SettingsQuotaResponse } from "@shared/types/quota-api";
+import type { SettingsQuotaResponse } from "@/shared/types/quota-api";
 
 export type QuotaData = SettingsQuotaResponse;
 

@@ -30,8 +30,8 @@ import {
   getAnalysisStageFromStatus,
   isAnalysisInProgress,
 } from "@/shared/types/ai/analysis";
-import { resolveAiStageModelsFromBindings } from "@shared/constants/ai-models";
-import type { AiStageModels } from "@shared/constants/ai-models";
+import { resolveAiStageModelsFromBindings } from "@/shared/constants/ai-models";
+import type { AiStageModels } from "@/shared/constants/ai-models";
 import { AnalysisPipelineOrchestrator } from "./pipeline/orchestrator";
 import { LLMClientFactory } from "../llm-clients/clients/factory";
 import { AIConfigFactory } from "../llm-clients/config";

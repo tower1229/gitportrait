@@ -152,7 +152,7 @@ export const useExampleStore = create<ExampleState>((set) => ({
 | Alias        | Path            | Usage                       |
 | ------------ | --------------- | --------------------------- |
 | `@/`         | `src/client/`   | Client-side imports         |
-| `@shared/`   | `src/shared/`   | Shared types/constants      |
+| `@/shared/`  | `src/shared/`   | Shared types/constants      |
 | `@/services/` | `src/services/` | Service layer (server-only) |
 
 ## Environment Variables

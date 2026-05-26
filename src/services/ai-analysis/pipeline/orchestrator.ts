@@ -24,7 +24,7 @@ import { AnalysisInsightModule } from "./insight";
 import { AnalysisGazeModule } from "./gaze";
 import { AnalysisWriterModule } from "./writer";
 import type { AnalysisComputationService } from "../../github/architecture/analysis-computation-service";
-import type { AiStageModels } from "@shared/constants/ai-models";
+import type { AiStageModels } from "@/shared/constants/ai-models";
 
 /** Analyzer is mostly algorithmic; 20s is sufficient. */
 export const ANALYZER_STAGE_TIMEOUT_MS = 20_000;

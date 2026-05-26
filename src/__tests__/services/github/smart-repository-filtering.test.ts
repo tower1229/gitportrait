@@ -8,6 +8,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import {
   calculateRepoSmartScore,
   smartFilterRepositories,
+  categorizeRepositoriesForExtendedFetch,
 } from "@/services/github/smart-repository-filtering";
 
 describe("calculateRepoSmartScore", () => {
@@ -331,6 +332,79 @@ describe("smartFilterRepositories", () => {
     smartFilterRepositories(repos, "user", 1);
     expect(repos.length).toBe(originalLength);
     expect(repos).toEqual(originalRepos);
+  });
+});
+
+describe("categorizeRepositoriesForExtendedFetch", () => {
+  it("SRF-INTEGRATION-002: uses smart score ordering when enabled", () => {
+    const repos = [
+      {
+        full_name: "user/low",
+        stargazers_count: 1,
+        pushed_at: new Date().toISOString(),
+      },
+      {
+        full_name: "user/high",
+        stargazers_count: 500,
+        forks_count: 50,
+        description: "A well documented repository",
+        language: "TypeScript",
+        size: 100,
+        topics: ["github", "api"],
+        pushed_at: new Date().toISOString(),
+      },
+    ];
+
+    const { recentReposRaw, popularReposRaw } =
+      categorizeRepositoriesForExtendedFetch(repos, "user", {
+        enabled: true,
+        maxRecent: 1,
+        maxPopular: 1,
+      });
+
+    expect(recentReposRaw).toHaveLength(1);
+    expect(popularReposRaw).toHaveLength(1);
+    expect(recentReposRaw[0].full_name).toBe("user/high");
+    expect(popularReposRaw[0].full_name).toBe("user/low");
+    expect(
+      calculateRepoSmartScore(recentReposRaw[0], "user")
+    ).toBeGreaterThanOrEqual(calculateRepoSmartScore(popularReposRaw[0], "user"));
+  });
+
+  it("SRF-INTEGRATION-003: falls back to legacy pushed_at/stars strategy when disabled", () => {
+    const repos = [
+      {
+        full_name: "user/recent-low-stars",
+        stargazers_count: 1,
+        pushed_at: "2026-05-01T00:00:00Z",
+      },
+      {
+        full_name: "user/old-high-stars",
+        stargazers_count: 1000,
+        pushed_at: "2020-01-01T00:00:00Z",
+      },
+    ];
+
+    const { recentReposRaw, popularReposRaw } =
+      categorizeRepositoriesForExtendedFetch(repos, "user", {
+        enabled: false,
+        maxRecent: 1,
+        maxPopular: 1,
+      });
+
+    expect(recentReposRaw[0].full_name).toBe("user/recent-low-stars");
+    expect(popularReposRaw[0].full_name).toBe("user/old-high-stars");
+  });
+
+  it("returns empty arrays when input is empty", () => {
+    const result = categorizeRepositoriesForExtendedFetch([], "user", {
+      enabled: true,
+      maxRecent: 5,
+      maxPopular: 5,
+    });
+
+    expect(result.recentReposRaw).toEqual([]);
+    expect(result.popularReposRaw).toEqual([]);
   });
 });
 

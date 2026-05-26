@@ -37,7 +37,7 @@ import {
   type AIBriefConfig,
 } from "../llm-clients/clients";
 import { AIConfigFactory } from "../llm-clients/config";
-import { resolveAiStageModelsFromBindings } from "@shared/constants/ai-models";
+import { resolveAiStageModelsFromBindings } from "@/shared/constants/ai-models";
 import type {
   D1DatabaseLike,
   KVNamespaceLike,

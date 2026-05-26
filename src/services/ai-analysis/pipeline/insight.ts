@@ -9,7 +9,7 @@ import type { ILLMClient } from "../../llm-clients/clients/types";
 import {
   type AiStageModels,
   resolveMaxTokensForStage,
-} from "@shared/constants/ai-models";
+} from "@/shared/constants/ai-models";
 import { AnalysisBaseModule } from "./base-module";
 import type {
   InsightInput,

@@ -3,7 +3,7 @@ import {
   isAiQuotaProOnly,
   serializeAnalysisQuotaForSettings,
   serializePortraitQuotaForSettings,
-} from "@shared/types/quota-api";
+} from "@/shared/types/quota-api";
 import { formatProAiQuotaSummary, formatProAiQuotaRemaining } from "@/lib/format-ai-quota";
 
 describe("quota API serialization", () => {

@@ -9,7 +9,7 @@ import {
   DEFAULT_DEEPSEEK_MODEL_PRO,
   DEFAULT_DEEPSEEK_MODEL_FLASH,
   PRO_THINKING_STAGE_MAX_TOKENS,
-} from "@shared/constants/ai-models";
+} from "@/shared/constants/ai-models";
 
 describe("ai-models", () => {
   it("resolves default DeepSeek tiers from bindings", () => {

@@ -14,6 +14,17 @@ export interface SmartScoreRepo {
   fork?: boolean;
 }
 
+export interface CategorizeRepositoriesOptions {
+  enabled: boolean;
+  maxRecent: number;
+  maxPopular: number;
+}
+
+export interface CategorizedRepositories<T> {
+  recentReposRaw: T[];
+  popularReposRaw: T[];
+}
+
 export function calculateRepoSmartScore(
   repo: SmartScoreRepo | null | undefined,
   username: string
@@ -67,4 +78,68 @@ export function smartFilterRepositories<T extends SmartScoreRepo>(
         calculateRepoSmartScore(b, username) - calculateRepoSmartScore(a, username)
     )
     .slice(0, maxCount);
+}
+
+function categorizeWithLegacyStrategy<T extends SmartScoreRepo>(
+  filteredRepos: T[],
+  maxRecent: number,
+  maxPopular: number
+): CategorizedRepositories<T> {
+  const recentReposRaw = [...filteredRepos]
+    .sort((a, b) => {
+      const timeA = a.pushed_at ? new Date(a.pushed_at).getTime() : 0;
+      const timeB = b.pushed_at ? new Date(b.pushed_at).getTime() : 0;
+      return timeB - timeA;
+    })
+    .slice(0, maxRecent);
+
+  const recentRepoIds = new Set(recentReposRaw.map((repo) => repo.full_name));
+  const popularReposRaw = [...filteredRepos]
+    .filter((repo) => !recentRepoIds.has(repo.full_name))
+    .sort((a, b) => {
+      const starsA = a.stargazers_count || 0;
+      const starsB = b.stargazers_count || 0;
+      return starsB - starsA;
+    })
+    .slice(0, maxPopular);
+
+  return { recentReposRaw, popularReposRaw };
+}
+
+function logTopScoredRepositories<T extends SmartScoreRepo>(
+  sortedRepos: T[],
+  username: string
+): void {
+  const top5 = sortedRepos.slice(0, 5);
+  console.log("🎯 [SmartFilter] Top 5 repositories:");
+  top5.forEach((repo, index) => {
+    const score = calculateRepoSmartScore(repo, username);
+    console.log(`   ${index + 1}. ${repo.full_name} (score: ${score})`);
+  });
+}
+
+export function categorizeRepositoriesForExtendedFetch<T extends SmartScoreRepo>(
+  filteredRepos: T[],
+  username: string,
+  options: CategorizeRepositoriesOptions
+): CategorizedRepositories<T> {
+  const { enabled, maxRecent, maxPopular } = options;
+
+  if (!enabled) {
+    return categorizeWithLegacyStrategy(filteredRepos, maxRecent, maxPopular);
+  }
+
+  const sorted = [...filteredRepos].sort(
+    (a, b) =>
+      calculateRepoSmartScore(b, username) - calculateRepoSmartScore(a, username)
+  );
+
+  if (sorted.length > 0) {
+    logTopScoredRepositories(sorted, username);
+  }
+
+  const recentReposRaw = sorted.slice(0, maxRecent);
+  const popularReposRaw = sorted.slice(maxRecent, maxRecent + maxPopular);
+
+  return { recentReposRaw, popularReposRaw };
 }

@@ -31,7 +31,7 @@ import {
   isExpired,
   KV_EXTENDED_CACHE_CONFIG,
   DATABASE_CONFIG,
-} from "@shared/constants/github-extended-cache";
+} from "@/shared/constants/github-extended-cache";
 import type {
   GitHubExtendedData,
   ExtendedDataStatusInfo,

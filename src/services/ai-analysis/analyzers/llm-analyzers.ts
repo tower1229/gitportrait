@@ -7,8 +7,8 @@
 
 import type { UserData, GitHubExtendedData } from "@/shared/types/core";
 import type { ILLMClient } from "../../llm-clients/clients/types";
-import type { AiStageModels } from "@shared/constants/ai-models";
-import { resolveThinkingForStage } from "@shared/constants/ai-models";
+import type { AiStageModels } from "@/shared/constants/ai-models";
+import { resolveThinkingForStage } from "@/shared/constants/ai-models";
 import { extractTopReadmes } from "./personality-readme-extractor";
 
 /**

@@ -22,7 +22,7 @@ import {
   GitHubService,
   createGitHubService,
 } from "./github";
-import { KV_CACHE_CONFIG } from "@shared/constants/github-extended-cache";
+import { KV_CACHE_CONFIG } from "@/shared/constants/github-extended-cache";
 import { AnalysisService } from "./ai-analysis/analysis-service";
 import type { AIBindings } from "./llm-clients/clients/types";
 import type { SharedCardResponse } from "../shared/types/core/user";

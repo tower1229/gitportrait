@@ -4,7 +4,7 @@
  * 定义文件解析器接口和工厂，支持多种技术栈文件类型的解析
  */
 
-import type { TechStackFileData, TechStackFileType } from "@shared/types/core/github";
+import type { TechStackFileData, TechStackFileType } from "@/shared/types/core/github";
 import { PackageJsonParser } from "./parsers/package-json-parser";
 import { PyprojectTomlParser } from "./parsers/pyproject-toml-parser";
 import { RequirementsTxtParser } from "./parsers/requirements-txt-parser";

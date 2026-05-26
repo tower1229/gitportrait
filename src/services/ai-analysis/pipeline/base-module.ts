@@ -19,11 +19,11 @@ import type {
 import { LLMClientError } from "../../llm-clients/clients/types";
 import type {
   AiPipelineStageKey,
-} from "@shared/constants/ai-models";
+} from "@/shared/constants/ai-models";
 import {
   resolveThinkingForStage,
   resolveReasoningEffortForStage,
-} from "@shared/constants/ai-models";
+} from "@/shared/constants/ai-models";
 import type {
   AnalysisStage,
   AnalysisProgressCallback,

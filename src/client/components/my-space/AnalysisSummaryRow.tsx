@@ -9,7 +9,7 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { AnalysisHistoryItem } from "@/shared/types/ai/analysis";
-import { isAiQuotaProOnly } from "@shared/types/quota-api";
+import { isAiQuotaProOnly } from "@/shared/types/quota-api";
 import { formatProAiQuotaRemaining } from "@/lib/format-ai-quota";
 
 interface AnalysisQuotaInfo {

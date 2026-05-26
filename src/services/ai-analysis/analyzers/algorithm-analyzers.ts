@@ -793,7 +793,8 @@ export function analyzeWeeklyCodeTrend(
         net: net,
       };
     })
-    .sort((a, b) => a.week.localeCompare(b.week));
+    .sort((a, b) => a.week.localeCompare(b.week))
+    .slice(-52);
 
   if (trend.length === 0) {
     return "requires_time_stats";

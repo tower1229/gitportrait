@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AnalysisComputationService } from "@/services/github/architecture/analysis-computation-service";
 import { AnalysisCacheService } from "@/services/github/architecture/analysis-cache-service";
 import { RepositoryArchitectureService } from "@/services/github/architecture/repository-analysis-service";
-import type { RuleEngineResult } from "@shared/types/core/github";
+import type { RuleEngineResult } from "@/shared/types/core/github";
 import { DataVersionService } from "@/services/data-version-service";
 
 // Mock config loader

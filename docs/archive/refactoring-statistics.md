@@ -46,7 +46,7 @@
 |---------|------|------|
 | `src/services/portrait/image-service.ts` | 1,233 | 画像图片生成服务（重构） |
 | `src/services/portrait/prompt-generator.ts` | 396 | 提示词生成器（重构） |
-| `src/services/portrait/analysis-quota-service.ts` | 363 | 分析配额服务 |
+| `src/services/ai-analysis/analysis-quota-service.ts` | 363 | 分析配额服务 |
 | `src/services/portrait/quota-service.ts` | ~20 | 画像配额服务 |
 
 **小计**: ~2,012 行

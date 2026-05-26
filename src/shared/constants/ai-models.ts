@@ -2,7 +2,7 @@
  * AI model tier and stage resolution for DeepSeek V4.
  */
 
-import type { Bindings } from "@shared/types/platform/bindings";
+import type { Bindings } from "@/shared/types/platform/bindings";
 
 export const DEFAULT_DEEPSEEK_MODEL_PRO = "deepseek-v4-pro";
 export const DEFAULT_DEEPSEEK_MODEL_FLASH = "deepseek-v4-flash";

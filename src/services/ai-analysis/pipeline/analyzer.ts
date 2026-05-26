@@ -27,12 +27,12 @@ import {
   analyzePersonality,
 } from "../analyzers/llm-analyzers";
 import type { AnalysisComputationService } from "../../github/architecture/analysis-computation-service";
-import type { AiStageModels } from "@shared/constants/ai-models";
+import type { AiStageModels } from "@/shared/constants/ai-models";
 import { RepositoryArchitectureService } from "../../github/architecture/repository-analysis-service";
 import type {
   RuleEngineResult,
   TechStackFileData,
-} from "@shared/types/core/github";
+} from "@/shared/types/core/github";
 
 /**
  * Analysis Analyzer Module

@@ -1,7 +1,7 @@
 import type {
   AiAnalysisQuotaResponse,
   AiPortraitQuotaResponse,
-} from "@shared/types/quota-api";
+} from "@/shared/types/quota-api";
 
 type MonthlyQuotaDetails = Pick<
   AiAnalysisQuotaResponse,

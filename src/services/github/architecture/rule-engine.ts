@@ -4,7 +4,7 @@
  * 规则引擎核心实现，根据规则配置匹配技术栈文件并生成架构信号
  */
 
-import type { ArchitectureSignal, RuleEngineResult } from "@shared/types/core/github";
+import type { ArchitectureSignal, RuleEngineResult } from "@/shared/types/core/github";
 import type { ParsedTechStackFile } from "./tech-stack-parser";
 import { loadRulesConfig, validateRulesConfig, type RuleDefinition } from "./rule-loader";
 

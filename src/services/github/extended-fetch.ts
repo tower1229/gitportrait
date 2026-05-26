@@ -28,8 +28,10 @@ import { normalizeTimeStatsData } from "../../shared/types";
 import {
   API_CACHE_CONFIG,
   EXTENDED_FETCH_CONFIG,
-} from "@shared/constants/github-extended-cache";
+  SMART_FILTER_CONFIG,
+} from "@/shared/constants/github-extended-cache";
 import { GitHubTokenManager, createTokenManager } from "./token-manager";
+import { categorizeRepositoriesForExtendedFetch } from "./smart-repository-filtering";
 
 // ==================== Configuration ====================
 
@@ -282,28 +284,14 @@ export class ExtendedFetchService {
       this.repositoryTracker.shouldProcessRepository(repo)
     );
 
-    // 存储逻辑：完全按照原始定义存储"最近"和"热门"仓库
-    // "最近"仓库：按 pushed_at 时间排序，取前 N 个
-    const recentReposRaw = [...filteredRepos]
-      .sort((a, b) => {
-        const timeA = a.pushed_at ? new Date(a.pushed_at).getTime() : 0;
-        const timeB = b.pushed_at ? new Date(b.pushed_at).getTime() : 0;
-        return timeB - timeA; // 降序：最新的在前
-      })
-      .slice(0, DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES);
+    const { recentReposRaw, popularReposRaw } =
+      categorizeRepositoriesForExtendedFetch(filteredRepos, username, {
+        enabled: SMART_FILTER_CONFIG.enabled,
+        maxRecent: DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES,
+        maxPopular: DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES,
+      });
 
-    // "热门"仓库：按 stargazers_count 排序，取前 M 个（排除已在"最近"中的）
     const recentRepoIds = new Set(recentReposRaw.map((repo) => repo.full_name));
-    const popularReposRaw = [...filteredRepos]
-      .filter((repo) => !recentRepoIds.has(repo.full_name))
-      .sort((a, b) => {
-        const starsA = a.stargazers_count || 0;
-        const starsB = b.stargazers_count || 0;
-        return starsB - starsA; // 降序：Star 多的在前
-      })
-      .slice(0, DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES);
-
-    // 合并去重（已经有 recentRepoIds，现在获取 popularRepoIds）
     const popularRepoIds = new Set(
       popularReposRaw.map((repo) => repo.full_name)
     );
