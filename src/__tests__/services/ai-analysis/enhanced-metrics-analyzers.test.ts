@@ -746,6 +746,20 @@ describe("analyzeWeeklyCodeTrend", () => {
     expect(result).toBe("requires_time_stats");
   });
 
+  it("returns 'requires_time_stats' when timeStats repos have empty contributors", () => {
+    const userData = createMockUserData();
+    const extendedData = createMockExtendedData({
+      timeStats: [
+        { contributors: [], commitActivity: [] },
+        { contributors: [], commitActivity: [] },
+      ],
+    });
+
+    const result = analyzeWeeklyCodeTrend(userData, extendedData);
+
+    expect(result).toBe("requires_time_stats");
+  });
+
   it("aggregates data from multiple repos for same week", () => {
     // Arrange
     const userData = createMockUserData();
@@ -873,6 +887,20 @@ describe("analyzeMonthlyCodeStats", () => {
     const result = analyzeMonthlyCodeStats(userData, extendedData);
 
     // Assert
+    expect(result).toBe("requires_time_stats");
+  });
+
+  it("returns 'requires_time_stats' when timeStats repos have empty contributors", () => {
+    const userData = createMockUserData();
+    const extendedData = createMockExtendedData({
+      timeStats: [
+        { contributors: [], commitActivity: [] },
+        { contributors: [], commitActivity: [] },
+      ],
+    });
+
+    const result = analyzeMonthlyCodeStats(userData, extendedData);
+
     expect(result).toBe("requires_time_stats");
   });
 

@@ -658,6 +658,37 @@ export function analyzeLongestBreak(
 }
 
 /**
+ * Returns true when timeStats contains contributor weeks with non-zero line changes.
+ */
+function hasContributorWeekStats(
+  timeStats: GitHubExtendedData["timeStats"]
+): boolean {
+  if (!timeStats?.length) {
+    return false;
+  }
+
+  for (const repoStats of timeStats) {
+    const contributors = Array.isArray(repoStats.contributors)
+      ? repoStats.contributors
+      : [];
+
+    for (const contributor of contributors) {
+      if (!contributor.weeks?.length) {
+        continue;
+      }
+
+      for (const week of contributor.weeks) {
+        if ((week.a || 0) > 0 || (week.d || 0) > 0) {
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
  * 累计代码量分析
  */
 export function analyzeTotalLinesOfCode(
@@ -721,6 +752,10 @@ export function analyzeWeeklyCodeTrend(
   const timeStats = extendedData.timeStats;
 
   if (!timeStats || timeStats.length === 0) {
+    return "requires_time_stats";
+  }
+
+  if (!hasContributorWeekStats(timeStats)) {
     return "requires_time_stats";
   }
 
@@ -817,8 +852,7 @@ export function analyzeWeeklyCodeTrend(
     return JSON.stringify(trend);
   }
 
-  // 如果没有数据，返回空数组
-  return JSON.stringify([]);
+  return "requires_time_stats";
 }
 
 /**
@@ -831,6 +865,10 @@ export function analyzeMonthlyCodeStats(
   const timeStats = extendedData.timeStats;
 
   if (!timeStats || timeStats.length === 0) {
+    return "requires_time_stats";
+  }
+
+  if (!hasContributorWeekStats(timeStats)) {
     return "requires_time_stats";
   }
 
@@ -874,13 +912,13 @@ export function analyzeMonthlyCodeStats(
     .sort((a, b) => a.month.localeCompare(b.month));
 
   if (allStats.length === 0) {
-    return JSON.stringify([]);
+    return "requires_time_stats";
   }
 
   // 找到第一个非0的月份（只考虑 added > 0）
   const firstNonZeroIndex = allStats.findIndex((stat) => stat.added > 0);
   if (firstNonZeroIndex === -1) {
-    return JSON.stringify([]);
+    return "requires_time_stats";
   }
 
   // 获取第一个非0月份和最新月份

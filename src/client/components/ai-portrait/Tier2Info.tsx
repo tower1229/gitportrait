@@ -178,24 +178,23 @@ function CodeTrendAnalysis({
     return null;
   }, [monthlyStatsItem]);
 
-  const hasData = monthlyData;
   const isRequiresTimeStats =
     monthlyStatsItem?.value === "requires_time_stats";
+  const hasChartData = !!monthlyData && monthlyData.length > 0;
+  const showNoDataMessage = isRequiresTimeStats || !hasChartData;
 
-  if (!hasData && !isRequiresTimeStats) {
+  if (!monthlyStatsItem) {
     return null;
   }
 
+  const noDataPanelClass = lightMode
+    ? "p-2 bg-base-100/60 rounded text-sm"
+    : "p-2 bg-base-100 rounded text-sm";
+
   return (
     <div className="space-y-4">
-      {isRequiresTimeStats ? (
-        <div
-          className={
-            lightMode
-              ? "p-2 bg-base-100/60 rounded text-sm"
-              : "p-2 bg-base-100 rounded text-sm"
-          }
-        >
+      {showNoDataMessage ? (
+        <div className={noDataPanelClass}>
           <div className="text-xs text-base-content/50 mb-1 flex items-center gap-1">
             <span>{t("portrait.panel.tier2.codeTrend.monthlyStats")}:</span>
             <TimeStatsDependencyIcon />
@@ -205,49 +204,40 @@ function CodeTrendAnalysis({
           </div>
         </div>
       ) : (
-        <>
-          {monthlyData && monthlyData.length > 0 && (
-            <div>
-              <div className="text-xs text-base-content/50 mb-2 flex items-center gap-1">
-                <span>{t("portrait.panel.tier2.codeTrend.monthlyStats")}</span>
-                <TimeStatsDependencyIcon />
-              </div>
-              <div className="w-full h-48">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart
-                    data={monthlyData}
-                    margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                    <XAxis
-                      dataKey="month"
-                      tickFormatter={(value) => {
-                        // 从 "YYYY-MM" 格式中提取月份数字
-                        const parts = String(value).split("-");
-                        return parts.length > 1 ? parts[1] : value;
-                      }}
-                      fontSize={11}
-                    />
-                    <YAxis hide={true} />
-                    <Tooltip
-                      content={
-                        <ChartTooltip labelKey="month" />
-                      }
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="added"
-                      stroke="var(--color-success)"
-                      fill="var(--color-success)"
-                      fillOpacity={0.6}
-                      name={t("portrait.chart.tooltip.added", "Added")}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          )}
-        </>
+        <div>
+          <div className="text-xs text-base-content/50 mb-2 flex items-center gap-1">
+            <span>{t("portrait.panel.tier2.codeTrend.monthlyStats")}</span>
+            <TimeStatsDependencyIcon />
+          </div>
+          <div className="w-full h-48">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={monthlyData}
+                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                <XAxis
+                  dataKey="month"
+                  tickFormatter={(value) => {
+                    const parts = String(value).split("-");
+                    return parts.length > 1 ? parts[1] : value;
+                  }}
+                  fontSize={11}
+                />
+                <YAxis hide={true} />
+                <Tooltip content={<ChartTooltip labelKey="month" />} />
+                <Area
+                  type="monotone"
+                  dataKey="added"
+                  stroke="var(--color-success)"
+                  fill="var(--color-success)"
+                  fillOpacity={0.6}
+                  name={t("portrait.chart.tooltip.added", "Added")}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
       )}
     </div>
   );
