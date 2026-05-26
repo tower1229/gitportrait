@@ -21,6 +21,13 @@ import type {
   AnalysisHistoryItem,
   AnalysisHistoryResponse,
 } from "@/shared/types/ai/analysis";
+import {
+  ANALYSIS_IN_PROGRESS_STATUSES,
+  analysisStatusRequiresContinue,
+  getAnalysisProgress,
+  getAnalysisStageFromStatus,
+  isAnalysisInProgress,
+} from "@/shared/types/ai/analysis";
 import { resolveAiStageModelsFromBindings } from "@shared/constants/ai-models";
 import type { AiStageModels } from "@shared/constants/ai-models";
 import { AnalysisOrchestrator } from "./pipeline/orchestrator";
@@ -32,6 +39,7 @@ import { DataVersionService } from "../data-version-service";
 import type {
   PortraitPipelineInput,
   PortraitPipelineOutput,
+  PortraitAnalyzerOutput,
 } from "@/shared/types/ai/portrait";
 import { RepositoryArchitectureService } from "../github/architecture/repository-analysis-service";
 import { AnalysisCacheService } from "../github/architecture/analysis-cache-service";
@@ -39,29 +47,35 @@ import { AnalysisComputationService } from "../github/architecture/analysis-comp
 import type { AnyKVNamespace } from "../cloudflare/kv-service";
 
 /**
- * Analysis 状态值
- * 四阶段流水线：analyzer → insight → gaze → writer
+ * Analysis 状态值（四阶段独立 HTTP 触发）
  */
 export type AnalysisStatusValue =
   | "idle"
+  | "generating_analyzer"
+  | "ready_insight"
+  | "generating_insight"
+  | "ready_gaze"
+  | "generating_gaze"
+  | "ready_writer"
+  | "generating_writer"
+  | "done"
+  | "failed"
+  // Legacy (read compat)
   | "generating"
   | "analyzer"
   | "insight"
   | "gaze"
-  | "writer"
-  | "done"
-  | "failed";
+  | "writer";
 
-const IN_PROGRESS_STATUSES = new Set<AnalysisStatusValue>([
-  "generating",
-  "analyzer",
-  "insight",
-  "gaze",
-  "writer",
-]);
+const IN_PROGRESS_STATUSES = new Set<string>(ANALYSIS_IN_PROGRESS_STATUSES);
+
+/** Per-stage wall-clock timeout (waitUntil window) */
+const STAGE_WALL_TIMEOUT_MS = 30 * 1000;
 
 /** Lock TTL in seconds */
 const LOCK_TTL_SECONDS = 300; // 5 minutes, covers the longest analysis task execution time
+/** No DB progress for this long => pipeline likely killed by waitUntil/isolate limits. */
+const ANALYSIS_STALE_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** Lock key prefix */
 const LOCK_KEY_PREFIX = "analysis:generating:";
@@ -71,11 +85,23 @@ const LOCK_KEY_PREFIX = "analysis:generating:";
  * 用于断点续传，标识从哪个阶段继续执行
  */
 interface ResumeFrom {
-  stage: "analyzer" | "insight" | "gaze";
+  stage: "analyzer" | "insight" | "gaze" | "writer";
   analyzerResult?: PortraitAnalyzerOutput;
   insightText?: string;
   portraitText?: string;
 }
+
+export type AnalysisContinueAction = "continued" | "already_done" | "in_progress";
+
+export interface AnalysisContinueResult {
+  analysisId: string;
+  status: AnalysisStatus;
+  actionTaken: AnalysisContinueAction;
+}
+
+const IN_PROGRESS_SQL = ANALYSIS_IN_PROGRESS_STATUSES.map((s) => `'${s}'`).join(
+  ", "
+);
 
 /**
  * Analysis Service
@@ -132,7 +158,6 @@ export class AnalysisService {
   ): Promise<{ status: AnalysisStatus; analysisId: string; resumed?: boolean }> {
     console.log(`[AnalysisService] trigger called for user: ${userId}`);
 
-    // 步骤 0: 获取分布式锁（在检查数据库状态之前）
     const lockAcquired = await this.acquireLock(userId);
     if (!lockAcquired) {
       throw new Error("Analysis already running");
@@ -140,108 +165,69 @@ export class AnalysisService {
 
     let lockReleased = false;
     try {
-      // 步骤 1: 检查是否有正在进行的分析
       const inProgressAnalyses = await this.db
         .select({ id: aiAnalyses.id })
         .from(aiAnalyses)
         .where(
           and(
             eq(aiAnalyses.userId, userId),
-            sql`${aiAnalyses.status} IN ('generating', 'analyzer', 'insight', 'gaze', 'writer')`
+            sql`${aiAnalyses.status} IN (${sql.raw(IN_PROGRESS_SQL)})`
           )
         )
         .limit(1);
 
       if (inProgressAnalyses.length > 0) {
-        // 释放锁并抛出错误
         await this.releaseLock(userId);
         lockReleased = true;
         throw new Error("Analysis already running");
       }
 
-    // 步骤 2: 检查是否有失败的分析任务
-    const failedAnalyses = await this.db
-      .select()
-      .from(aiAnalyses)
-      .where(
-        and(eq(aiAnalyses.userId, userId), eq(aiAnalyses.status, "failed"))
-      )
-      .orderBy(desc(aiAnalyses.updatedAt))
-      .limit(1);
+      const failedAnalyses = await this.db
+        .select()
+        .from(aiAnalyses)
+        .where(
+          and(eq(aiAnalyses.userId, userId), eq(aiAnalyses.status, "failed"))
+        )
+        .orderBy(desc(aiAnalyses.updatedAt))
+        .limit(1);
 
-    let analysisId: string;
-    let shouldResume = false;
+      let analysisId: string;
+      const portraitInput = this.toPortraitPipelineInput(userId, input);
 
-    if (failedAnalyses.length > 0) {
-      const failedAnalysis = failedAnalyses[0];
-
-      // 步骤 3: 尝试加载部分结果
-      const resumeFrom = await this.loadPartialResult(failedAnalysis.id, userId);
-
-      if (resumeFrom) {
-        // 可以续传，复用现有 analysisId
-        analysisId = failedAnalysis.id;
-        shouldResume = true;
-
-        console.log(
-          `[AnalysisService] Auto-resuming analysis ${analysisId} from ${resumeFrom.stage}`
+      if (failedAnalyses.length > 0) {
+        const failedAnalysis = failedAnalyses[0];
+        const resumeStatus = await this.getResumeReadyStatus(
+          failedAnalysis.id,
+          userId
         );
 
-        // 更新状态为 generating
-        await this.updateAnalysisStatus(
-          analysisId,
-          "generating",
-          resumeFrom.stage,
-          null
-        );
+        if (resumeStatus) {
+          analysisId = failedAnalysis.id;
+          await this.db
+            .update(aiAnalyses)
+            .set({
+              status: resumeStatus,
+              stage: this.stageFromReadyStatus(resumeStatus),
+              errorMessage: null,
+              failedStage: null,
+              updatedAt: Date.now(),
+            })
+            .where(eq(aiAnalyses.id, analysisId));
 
-        // 转换输入格式
-        const portraitInput: PortraitPipelineInput = {
-          userId,
-          userData: input.userData,
-          extendedData: input.extendedData,
-          locale: input.locale,
-          config: input.config
-            ? {
-                analyzer: input.config.analyzer,
-                llmOverrides: input.config.llmOverrides,
-                timeout: input.config.timeout,
-                verbose: input.config.verbose,
-              }
-            : undefined,
-        };
+          await this.releaseLock(userId);
+          lockReleased = true;
 
-        // 使用 resumeFrom 参数调用 runPipeline（异步执行）
-        const runPipeline = async () => {
-          await this.runPipeline(analysisId, userId, portraitInput, resumeFrom, {
-            isPro,
-            shouldRefundOnFailure: false,
-          });
-        };
+          console.log(
+            `[AnalysisService] Auto-resuming analysis ${analysisId} at status ${resumeStatus}`
+          );
 
-        if (syncMode) {
-          await runPipeline();
-        } else {
-          if (waitUntil) {
-            waitUntil(runPipeline());
-          } else {
-            runPipeline().catch((error) => {
-              console.error(
-                `[AnalysisService] Pipeline execution error for analysisId: ${analysisId}`,
-                error
-              );
-            });
-          }
+          return {
+            status: resumeStatus,
+            analysisId,
+            resumed: true,
+          };
         }
 
-        // 注意：锁将在 runPipeline() 的 finally 块中释放
-        return {
-          status: "generating",
-          analysisId,
-          resumed: true,
-        };
-      } else {
-        // 不能续传，删除失败记录，继续创建新分析
         console.log(
           `[AnalysisService] Cannot resume analysis ${failedAnalysis.id}, will create new one`
         );
@@ -249,78 +235,56 @@ export class AnalysisService {
           .delete(aiAnalyses)
           .where(eq(aiAnalyses.id, failedAnalysis.id));
       }
-    }
 
-    // 步骤 4: 创建新分析（如果没有可续传的任务）
-    // 获取数据版本标签
-    const dataVersionLabel =
-      await this.dataVersionService.getCurrentVersionLabel(userId);
+      const dataVersionLabel =
+        await this.dataVersionService.getCurrentVersionLabel(userId);
 
-    analysisId = crypto.randomUUID();
-    const now = Date.now();
+      analysisId = crypto.randomUUID();
+      const now = Date.now();
 
-    await this.db.insert(aiAnalyses).values({
-      id: analysisId,
-      userId,
-      status: "generating",
-      stage: "analyzer",
-      analysisDataVersion: dataVersionLabel,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    console.log(
-      `[AnalysisService] Created analysis record: id=${analysisId}, userId=${userId}`
-    );
-
-    // 转换输入格式（AnalysisPipelineInput -> PortraitPipelineInput）
-    const portraitInput: PortraitPipelineInput = {
-      userId,
-      userData: input.userData,
-      extendedData: input.extendedData,
-      locale: input.locale,
-      config: input.config
-        ? {
-            analyzer: input.config.analyzer,
-            llmOverrides: input.config.llmOverrides,
-            timeout: input.config.timeout,
-            verbose: input.config.verbose,
-          }
-        : undefined,
-    };
-
-    // 运行 Pipeline（异步，从头开始）
-    const runPipeline = async () => {
-      await this.runPipeline(analysisId, userId, portraitInput, undefined, {
-        isPro,
-        shouldRefundOnFailure: true,
+      await this.db.insert(aiAnalyses).values({
+        id: analysisId,
+        userId,
+        status: "generating_analyzer",
+        stage: "analyzer",
+        analyzerStartedAt: now,
+        analysisDataVersion: dataVersionLabel,
+        createdAt: now,
+        updatedAt: now,
       });
-    };
 
-    if (syncMode) {
-      // 同步模式：等待完成（用于测试）
-      await runPipeline();
-    } else {
-      // 异步模式：使用 waitUntil 挂载到请求生命周期
-      if (waitUntil) {
-        waitUntil(runPipeline());
+      console.log(
+        `[AnalysisService] Created analysis record: id=${analysisId}, userId=${userId}`
+      );
+
+      const runStage = async () => {
+        await this.runSingleStage(
+          analysisId,
+          userId,
+          "analyzer",
+          portraitInput,
+          { isPro, shouldRefundOnFailure: true }
+        );
+      };
+
+      if (syncMode) {
+        await runStage();
+      } else if (waitUntil) {
+        waitUntil(runStage());
       } else {
-        // 如果没有 waitUntil，直接运行（不推荐，但保持兼容）
-        runPipeline().catch((error) => {
+        runStage().catch((error) => {
           console.error(
-            `[AnalysisService] Pipeline execution error for analysisId: ${analysisId}`,
+            `[AnalysisService] Analyzer stage error for analysisId: ${analysisId}`,
             error
           );
         });
       }
-    }
 
-    return {
-      status: "generating",
-      analysisId,
-    };
+      return {
+        status: "generating_analyzer",
+        analysisId,
+      };
     } catch (error) {
-      // 如果获取锁后、启动异步任务前发生同步错误，释放锁
       if (!lockReleased) {
         await this.releaseLock(userId).catch((releaseError) => {
           console.error(
@@ -334,6 +298,92 @@ export class AnalysisService {
   }
 
   /**
+   * Continue analysis from ready_* status (stages 2–4).
+   */
+  async continueAnalysis(
+    userId: string,
+    analysisId: string,
+    locale: "en" | "zh",
+    syncMode: boolean = false,
+    waitUntil?: (promise: Promise<void>) => void,
+    isPro: boolean = true
+  ): Promise<AnalysisContinueResult> {
+    const rows = await this.db
+      .select()
+      .from(aiAnalyses)
+      .where(and(eq(aiAnalyses.id, analysisId), eq(aiAnalyses.userId, userId)))
+      .limit(1);
+
+    const analysis = rows[0];
+    if (!analysis) {
+      throw new Error("Analysis not found");
+    }
+
+    const status = analysis.status as AnalysisStatus;
+
+    if (status === "done") {
+      return { analysisId, status, actionTaken: "already_done" };
+    }
+
+    if (status === "failed") {
+      throw new Error("Analysis failed; trigger a new analysis or retry");
+    }
+
+    if (status.startsWith("generating_")) {
+      return { analysisId, status, actionTaken: "in_progress" };
+    }
+
+    const stageToRun = this.getStageToRunFromStatus(status);
+    if (!stageToRun) {
+      throw new Error(`Cannot continue from status: ${status}`);
+    }
+
+    const lockAcquired = await this.acquireLock(userId);
+    if (!lockAcquired) {
+      throw new Error("Analysis already running");
+    }
+
+    const portraitInput: PortraitPipelineInput = {
+      userId,
+      userData: {} as PortraitPipelineInput["userData"],
+      extendedData: {} as PortraitPipelineInput["extendedData"],
+      locale,
+    };
+
+    const runStage = async () => {
+      await this.runSingleStage(analysisId, userId, stageToRun, portraitInput, {
+        isPro,
+        shouldRefundOnFailure: false,
+      });
+    };
+
+    try {
+      if (syncMode) {
+        await runStage();
+      } else if (waitUntil) {
+        waitUntil(runStage());
+      } else {
+        runStage().catch((error) => {
+          console.error(
+            `[AnalysisService] Continue stage error for analysisId: ${analysisId}`,
+            error
+          );
+        });
+      }
+
+      const generatingStatus = this.generatingStatusForStage(stageToRun);
+      return {
+        analysisId,
+        status: generatingStatus,
+        actionTaken: "continued",
+      };
+    } catch (error) {
+      await this.releaseLock(userId);
+      throw error;
+    }
+  }
+
+  /**
    * 获取当前分析状态
    */
   async getStatus(
@@ -342,31 +392,26 @@ export class AnalysisService {
   ): Promise<AnalysisStatusResponse> {
     console.log(`[AnalysisService] getStatus called for user: ${userId}`);
 
-    // 查询优先级：首先检查是否有正在生成中的记录
-    const inProgressStatuses = [
-      "generating",
-      "analyzer",
-      "insight",
-      "gaze",
-      "writer",
-    ];
     const inProgressAnalyses = await this.db
       .select({
         id: aiAnalyses.id,
         status: aiAnalyses.status,
         stage: aiAnalyses.stage,
         createdAt: aiAnalyses.createdAt,
+        updatedAt: aiAnalyses.updatedAt,
         finalText: aiAnalyses.finalText,
         errorMessage: aiAnalyses.errorMessage,
         analysisDataVersion: aiAnalyses.analysisDataVersion,
+        analyzerStartedAt: aiAnalyses.analyzerStartedAt,
+        insightStartedAt: aiAnalyses.insightStartedAt,
+        gazeStartedAt: aiAnalyses.gazeStartedAt,
+        writerStartedAt: aiAnalyses.writerStartedAt,
       })
       .from(aiAnalyses)
       .where(
         and(
           eq(aiAnalyses.userId, userId),
-          sql`${aiAnalyses.status} IN (${sql.raw(
-            inProgressStatuses.map((s) => `'${s}'`).join(", ")
-          )})`
+          sql`${aiAnalyses.status} IN (${sql.raw(IN_PROGRESS_SQL)})`
         )
       )
       .orderBy(desc(aiAnalyses.createdAt))
@@ -374,7 +419,6 @@ export class AnalysisService {
 
     let analyses = inProgressAnalyses;
 
-    // 如果没有生成中的记录，获取最新记录
     if (analyses.length === 0) {
       analyses = await this.db
         .select({
@@ -382,9 +426,14 @@ export class AnalysisService {
           status: aiAnalyses.status,
           stage: aiAnalyses.stage,
           createdAt: aiAnalyses.createdAt,
+          updatedAt: aiAnalyses.updatedAt,
           finalText: aiAnalyses.finalText,
           errorMessage: aiAnalyses.errorMessage,
           analysisDataVersion: aiAnalyses.analysisDataVersion,
+          analyzerStartedAt: aiAnalyses.analyzerStartedAt,
+          insightStartedAt: aiAnalyses.insightStartedAt,
+          gazeStartedAt: aiAnalyses.gazeStartedAt,
+          writerStartedAt: aiAnalyses.writerStartedAt,
         })
         .from(aiAnalyses)
         .where(eq(aiAnalyses.userId, userId))
@@ -419,9 +468,56 @@ export class AnalysisService {
       };
     }
 
-    // 确定 API 状态
-    const status = analysis.status as AnalysisStatus;
-    const stage = analysis.stage as AnalysisStage | undefined;
+    let status = analysis.status as AnalysisStatus;
+    let stage =
+      getAnalysisStageFromStatus(status, analysis.stage as AnalysisStage | undefined) ||
+      (analysis.stage as AnalysisStage | undefined);
+    let errorMessage = analysis.errorMessage || undefined;
+
+    if (this.isLegacyInProgressStatus(status)) {
+      const legacyFail = await this.markLegacyAnalysisFailed(
+        userId,
+        analysis.id,
+        isPro
+      );
+      status = "failed";
+      stage = undefined;
+      errorMessage = legacyFail.errorMessage;
+    } else if (isAnalysisInProgress(status)) {
+      const stageTimeout = this.checkStageTimeout(
+        status,
+        analysis as {
+          analyzerStartedAt: number | null;
+          insightStartedAt: number | null;
+          gazeStartedAt: number | null;
+          writerStartedAt: number | null;
+        }
+      );
+      if (stageTimeout) {
+        const failResult = await this.markStageTimedOut(
+          userId,
+          analysis.id,
+          this.inferFailedStageFromStatus(status),
+          isPro,
+          true
+        );
+        status = "failed";
+        stage = undefined;
+        errorMessage = failResult.errorMessage;
+      } else if (analysisStatusRequiresContinue(status)) {
+        const staleResult = await this.checkAndHandleStaleAnalysis(
+          userId,
+          analysis.id,
+          analysis.updatedAt,
+          isPro
+        );
+        if (staleResult) {
+          status = "failed";
+          stage = undefined;
+          errorMessage = staleResult.errorMessage;
+        }
+      }
+    }
 
     if (status === "done") {
       return {
@@ -437,24 +533,26 @@ export class AnalysisService {
       return {
         status: "failed",
         analysisId: analysis.id,
-        error: analysis.errorMessage || undefined,
+        error: errorMessage,
         canRegenerate,
         analysisDataVersion: analysis.analysisDataVersion || null,
         currentDataVersion: currentDataVersion || null,
       };
-    } else {
-      // generating 状态
-      const progress = this.calculateProgress(stage);
-      return {
-        status: "generating",
-        stage,
-        analysisId: analysis.id,
-        canRegenerate: false,
-        analysisDataVersion: analysis.analysisDataVersion || null,
-        currentDataVersion: currentDataVersion || null,
-        progress,
-      };
     }
+
+    const progress = getAnalysisProgress(status, stage);
+    return {
+      status,
+      stage,
+      analysisId: analysis.id,
+      canRegenerate: false,
+      analysisDataVersion: analysis.analysisDataVersion || null,
+      currentDataVersion: currentDataVersion || null,
+      progress,
+      actionRequired: analysisStatusRequiresContinue(status)
+        ? "continue"
+        : undefined,
+    };
   }
 
   /**
@@ -566,9 +664,8 @@ export class AnalysisService {
     // Status filter
     if (statusFilter !== "all") {
       if (statusFilter === "in_progress") {
-        // in_progress means any of: generating, analyzer, insight, gaze, writer
         conditions.push(
-          sql`${aiAnalyses.status} IN ('generating', 'analyzer', 'insight', 'gaze', 'writer')`
+          sql`${aiAnalyses.status} IN (${sql.raw(IN_PROGRESS_SQL)})`
         );
       } else if (statusFilter === "done") {
         conditions.push(eq(aiAnalyses.status, "done"));
@@ -685,11 +782,305 @@ export class AnalysisService {
   }
 
   /**
-   * 运行 Pipeline
-   * @param analysisId 分析记录 ID
-   * @param userId 用户 ID
-   * @param input Pipeline 输入
-   * @param resumeFrom 可选的断点续传参数
+   * Run a single pipeline stage inside one waitUntil window.
+   */
+  private async runSingleStage(
+    analysisId: string,
+    userId: string,
+    stage: AnalysisStage,
+    input: PortraitPipelineInput,
+    quotaOptions: { isPro: boolean; shouldRefundOnFailure: boolean }
+  ): Promise<void> {
+    const markFailed = async (
+      failedStage: AnalysisStage,
+      errorMessage: string
+    ) => {
+      await this.db
+        .update(aiAnalyses)
+        .set({
+          status: "failed",
+          failedStage,
+          errorMessage,
+          updatedAt: Date.now(),
+        })
+        .where(eq(aiAnalyses.id, analysisId));
+
+      if (quotaOptions.shouldRefundOnFailure && quotaOptions.isPro) {
+        const refunded = await this.quotaService.refundQuota(
+          userId,
+          quotaOptions.isPro
+        );
+        if (refunded) {
+          console.log(
+            `[AnalysisService] Refunded analysis quota for user ${userId}, analysisId=${analysisId}`
+          );
+        }
+      }
+    };
+
+    try {
+      const generatingStatus = this.generatingStatusForStage(stage);
+      const startedAtField = this.startedAtFieldForStage(stage);
+      const now = Date.now();
+
+      await this.db
+        .update(aiAnalyses)
+        .set({
+          status: generatingStatus,
+          stage,
+          [startedAtField]: now,
+          updatedAt: now,
+        })
+        .where(eq(aiAnalyses.id, analysisId));
+
+      let client: ILLMClient;
+      try {
+        client = LLMClientFactory.createPrimary(this.config);
+      } catch (clientError) {
+        await markFailed(
+          stage,
+          `Failed to create LLM client: ${
+            clientError instanceof Error ? clientError.message : "Unknown error"
+          }`
+        );
+        return;
+      }
+
+      const context = await this.loadStageContext(analysisId, stage);
+      if (stage !== "analyzer" && !context.analyzerResult) {
+        await markFailed(stage, "Missing analyzer output for stage execution");
+        return;
+      }
+
+      const orchestrator = new AnalysisOrchestrator(
+        client,
+        this.stageModels,
+        this.computationService
+      );
+
+      orchestrator.setStageCompleteCallback((completedStage, partialResult) => {
+        this.saveStageResult(analysisId, completedStage, partialResult).catch(
+          (error) => {
+            console.warn(
+              `[AnalysisService] Failed to save stage result for ${completedStage}:`,
+              error
+            );
+          }
+        );
+      });
+
+      const result = await orchestrator.executeStage(stage, input, context);
+
+      if (!result.success) {
+        await markFailed(stage, result.error);
+        return;
+      }
+
+      if (result.stage === "writer") {
+        await this.updateAnalysisWithResult(analysisId, {
+          status: "success",
+          analyzer: result.analyzerResult,
+          deepAnalysis: result.deepAnalysisResult,
+          writer: result.writerResult,
+          processingTime: 0,
+        });
+        return;
+      }
+
+      const readyStatus = this.readyStatusAfterStage(stage);
+      await this.db
+        .update(aiAnalyses)
+        .set({
+          status: readyStatus,
+          stage,
+          updatedAt: Date.now(),
+        })
+        .where(eq(aiAnalyses.id, analysisId));
+    } catch (error) {
+      console.error(
+        `[AnalysisService] runSingleStage failed for analysisId=${analysisId}, stage=${stage}:`,
+        error
+      );
+      await markFailed(
+        stage,
+        error instanceof Error ? error.message : "Unknown stage error"
+      );
+    } finally {
+      await this.releaseLock(userId);
+    }
+  }
+
+  private toPortraitPipelineInput(
+    userId: string,
+    input: AnalysisPipelineInput
+  ): PortraitPipelineInput {
+    return {
+      userId,
+      userData: input.userData,
+      extendedData: input.extendedData,
+      locale: input.locale,
+      config: input.config
+        ? {
+            analyzer: input.config.analyzer,
+            llmOverrides: input.config.llmOverrides,
+            timeout: input.config.timeout,
+            verbose: input.config.verbose,
+          }
+        : undefined,
+    };
+  }
+
+  private generatingStatusForStage(
+    stage: AnalysisStage
+  ): AnalysisStatusValue {
+    switch (stage) {
+      case "analyzer":
+        return "generating_analyzer";
+      case "insight":
+        return "generating_insight";
+      case "gaze":
+        return "generating_gaze";
+      case "writer":
+        return "generating_writer";
+    }
+  }
+
+  private readyStatusAfterStage(
+    stage: AnalysisStage
+  ): AnalysisStatusValue {
+    switch (stage) {
+      case "analyzer":
+        return "ready_insight";
+      case "insight":
+        return "ready_gaze";
+      case "gaze":
+        return "ready_writer";
+      case "writer":
+        return "done";
+    }
+  }
+
+  private stageFromReadyStatus(
+    status: AnalysisStatusValue
+  ): AnalysisStage {
+    switch (status) {
+      case "ready_insight":
+        return "analyzer";
+      case "ready_gaze":
+        return "insight";
+      case "ready_writer":
+        return "gaze";
+      default:
+        return "analyzer";
+    }
+  }
+
+  private getStageToRunFromStatus(
+    status: AnalysisStatus
+  ): AnalysisStage | null {
+    switch (status) {
+      case "ready_insight":
+        return "insight";
+      case "ready_gaze":
+        return "gaze";
+      case "ready_writer":
+        return "writer";
+      default:
+        return null;
+    }
+  }
+
+  private startedAtFieldForStage(stage: AnalysisStage): string {
+    switch (stage) {
+      case "analyzer":
+        return "analyzerStartedAt";
+      case "insight":
+        return "insightStartedAt";
+      case "gaze":
+        return "gazeStartedAt";
+      case "writer":
+        return "writerStartedAt";
+    }
+  }
+
+  private async loadStageContext(
+    analysisId: string,
+    stage: AnalysisStage
+  ): Promise<{
+    analyzerResult?: PortraitAnalyzerOutput;
+    insightText?: string;
+    portraitText?: string;
+  }> {
+    if (stage === "analyzer") {
+      return {};
+    }
+
+    const rows = await this.db
+      .select({
+        analyzerOutput: aiAnalyses.analyzerOutput,
+        insightText: aiAnalyses.insightText,
+        portraitText: aiAnalyses.portraitText,
+      })
+      .from(aiAnalyses)
+      .where(eq(aiAnalyses.id, analysisId))
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) {
+      return {};
+    }
+
+    const analyzerResult = this.parseAnalyzerOutput(row.analyzerOutput);
+    return {
+      analyzerResult: analyzerResult ?? undefined,
+      insightText: row.insightText ?? undefined,
+      portraitText: row.portraitText ?? undefined,
+    };
+  }
+
+  private parseAnalyzerOutput(
+    raw: string | null
+  ): PortraitAnalyzerOutput | null {
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || parsed.length === 0) return null;
+      return {
+        status: "success",
+        content: parsed,
+        metadata: {
+          totalProcessingTime: 0,
+          dataVersion: "",
+          llmCallCount: 0,
+          timestamp: Date.now(),
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private async getResumeReadyStatus(
+    analysisId: string,
+    userId: string
+  ): Promise<AnalysisStatusValue | null> {
+    const resumeFrom = await this.loadPartialResult(analysisId, userId);
+    if (!resumeFrom) return null;
+
+    if (resumeFrom.portraitText) {
+      return "ready_writer";
+    }
+    if (resumeFrom.insightText) {
+      return "ready_gaze";
+    }
+    if (resumeFrom.analyzerResult) {
+      return "ready_insight";
+    }
+    return null;
+  }
+
+  /**
+   * @deprecated Replaced by runSingleStage per HTTP request
    */
   private async runPipeline(
     analysisId: string,
@@ -1139,22 +1530,180 @@ export class AnalysisService {
   }
 
   /**
-   * 计算进度百分比
+   * Per-stage 30s timeout while status is generating_*.
+   */
+  private checkStageTimeout(
+    status: AnalysisStatus,
+    analysis: {
+      analyzerStartedAt: number | null;
+      insightStartedAt: number | null;
+      gazeStartedAt: number | null;
+      writerStartedAt: number | null;
+    }
+  ): boolean {
+    const now = Date.now();
+
+    if (status === "generating_analyzer" && analysis.analyzerStartedAt) {
+      return now - analysis.analyzerStartedAt > STAGE_WALL_TIMEOUT_MS;
+    }
+    if (status === "generating_insight" && analysis.insightStartedAt) {
+      return now - analysis.insightStartedAt > STAGE_WALL_TIMEOUT_MS;
+    }
+    if (status === "generating_gaze" && analysis.gazeStartedAt) {
+      return now - analysis.gazeStartedAt > STAGE_WALL_TIMEOUT_MS;
+    }
+    if (status === "generating_writer" && analysis.writerStartedAt) {
+      return now - analysis.writerStartedAt > STAGE_WALL_TIMEOUT_MS;
+    }
+
+    return false;
+  }
+
+  private isLegacyInProgressStatus(status: AnalysisStatus): boolean {
+    return (
+      status === "generating" ||
+      status === "analyzer" ||
+      status === "insight" ||
+      status === "gaze" ||
+      status === "writer"
+    );
+  }
+
+  private inferFailedStageFromStatus(status: AnalysisStatus): AnalysisStage {
+    switch (status) {
+      case "generating_analyzer":
+      case "ready_insight":
+      case "analyzer":
+        return "analyzer";
+      case "generating_insight":
+      case "ready_gaze":
+      case "insight":
+        return "insight";
+      case "generating_gaze":
+      case "ready_writer":
+      case "gaze":
+        return "gaze";
+      case "generating_writer":
+      case "writer":
+        return "writer";
+      default:
+        return "analyzer";
+    }
+  }
+
+  private async markLegacyAnalysisFailed(
+    userId: string,
+    analysisId: string,
+    isPro: boolean
+  ): Promise<{ errorMessage: string }> {
+    const errorMessage =
+      "Analysis interrupted (legacy pipeline). Please retry.";
+    console.warn(
+      `[AnalysisService] Legacy in-progress analysis ${analysisId} marked failed`
+    );
+
+    await this.db
+      .update(aiAnalyses)
+      .set({
+        status: "failed",
+        failedStage: "analyzer",
+        errorMessage,
+        updatedAt: Date.now(),
+      })
+      .where(eq(aiAnalyses.id, analysisId));
+
+    await this.releaseLock(userId).catch(() => undefined);
+
+    if (isPro) {
+      await this.quotaService.refundQuota(userId, isPro).catch(() => undefined);
+    }
+
+    return { errorMessage };
+  }
+
+  private async markStageTimedOut(
+    userId: string,
+    analysisId: string,
+    failedStage: AnalysisStage,
+    isPro: boolean,
+    shouldRefund: boolean
+  ): Promise<{ errorMessage: string }> {
+    const errorMessage = `${failedStage} stage timed out after ${STAGE_WALL_TIMEOUT_MS / 1000}s. Please retry.`;
+
+    await this.db
+      .update(aiAnalyses)
+      .set({
+        status: "failed",
+        failedStage,
+        errorMessage,
+        updatedAt: Date.now(),
+      })
+      .where(eq(aiAnalyses.id, analysisId));
+
+    await this.releaseLock(userId).catch(() => undefined);
+
+    if (shouldRefund && isPro) {
+      await this.quotaService.refundQuota(userId, isPro).catch(() => undefined);
+    }
+
+    return { errorMessage };
+  }
+
+  /**
+   * Detect ready_* analyses with no continue for ANALYSIS_STALE_TIMEOUT_MS.
+   */
+  private async checkAndHandleStaleAnalysis(
+    userId: string,
+    analysisId: string,
+    updatedAt: number,
+    isPro: boolean
+  ): Promise<{ errorMessage: string } | null> {
+    const elapsed = Date.now() - updatedAt;
+    if (elapsed <= ANALYSIS_STALE_TIMEOUT_MS) {
+      return null;
+    }
+
+    const errorMessage =
+      "Analysis timed out (no stage continuation). Please retry.";
+
+    console.warn(
+      `[AnalysisService] Stale analysis detected: id=${analysisId}, ` +
+        `elapsed=${Math.round(elapsed / 1000)}s, marking failed`
+    );
+
+    await this.db
+      .update(aiAnalyses)
+      .set({
+        status: "failed",
+        failedStage: "analyzer",
+        errorMessage,
+        updatedAt: Date.now(),
+      })
+      .where(eq(aiAnalyses.id, analysisId));
+    await this.releaseLock(userId).catch((e) => {
+      console.warn(
+        `[AnalysisService] Failed to release lock for stale analysis ${analysisId}:`,
+        e
+      );
+    });
+
+    if (isPro) {
+      await this.quotaService.refundQuota(userId, isPro).catch((e) => {
+        console.warn(
+          `[AnalysisService] Failed to refund quota for stale analysis ${analysisId}:`,
+          e
+        );
+      });
+    }
+
+    return { errorMessage };
+  }
+
+  /**
+   * @deprecated Use getAnalysisProgress from shared types
    */
   private calculateProgress(stage?: AnalysisStage): number {
-    if (!stage) return 0;
-    switch (stage) {
-      case "analyzer":
-        return 25;
-      case "insight":
-        return 50;
-      case "gaze":
-        return 75;
-      case "writer":
-        return 90;
-      default:
-        return 0;
-    }
+    return getAnalysisProgress("generating_analyzer", stage);
   }
 
   /**

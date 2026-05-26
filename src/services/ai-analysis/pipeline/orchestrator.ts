@@ -27,9 +27,9 @@ import type { AnalysisComputationService } from "../../github/architecture/analy
 import type { AiStageModels } from "@shared/constants/ai-models";
 
 /** Analyzer is mostly algorithmic; 20s is sufficient. */
-const ANALYZER_STAGE_TIMEOUT_MS = 20_000;
-/** Pro + thinking stages need longer (observed ~30s+ per call). */
-const PRO_LLM_STAGE_TIMEOUT_MS = 120_000;
+export const ANALYZER_STAGE_TIMEOUT_MS = 20_000;
+/** LLM stages: must stay under waitUntil 30s wall clock (28s buffer). */
+export const WAITUNTIL_STAGE_TIMEOUT_MS = 28_000;
 
 /**
  * Stage completion callback type
@@ -38,6 +38,44 @@ export type StageCompleteCallback = (
   stage: "analyzer" | "insight" | "gaze" | "writer",
   partialResult: Partial<PortraitPipelineOutput>
 ) => void;
+
+export type StageExecutionContext = {
+  analyzerResult?: PortraitAnalyzerOutput;
+  insightText?: string;
+  portraitText?: string;
+};
+
+export type StageExecutionResult =
+  | {
+      success: true;
+      stage: "analyzer";
+      analyzerResult: PortraitAnalyzerOutput;
+    }
+  | {
+      success: true;
+      stage: "insight";
+      analyzerResult: PortraitAnalyzerOutput;
+      insightText: string;
+    }
+  | {
+      success: true;
+      stage: "gaze";
+      analyzerResult: PortraitAnalyzerOutput;
+      insightText: string;
+      portraitText: string;
+    }
+  | {
+      success: true;
+      stage: "writer";
+      analyzerResult: PortraitAnalyzerOutput;
+      deepAnalysisResult: PortraitDeepAnalysisOutput;
+      writerResult: PortraitWriterOutput;
+    }
+  | {
+      success: false;
+      stage: "analyzer" | "insight" | "gaze" | "writer";
+      error: string;
+    };
 
 /**
  * Analysis Pipeline Orchestrator
@@ -75,6 +113,146 @@ export class AnalysisOrchestrator {
    */
   setStageCompleteCallback(callback: StageCompleteCallback): void {
     this.onStageComplete = callback;
+  }
+
+  /**
+   * Execute a single pipeline stage (one waitUntil window).
+   */
+  async executeStage(
+    stage: "analyzer" | "insight" | "gaze" | "writer",
+    input: PortraitPipelineInput,
+    context: StageExecutionContext = {}
+  ): Promise<StageExecutionResult> {
+    try {
+      switch (stage) {
+        case "analyzer": {
+          this.reportProgress("analyzer", 0, "Starting analysis...");
+          const analyzerResult = await this.runAnalyzer(input);
+          if (!analyzerResult) {
+            return {
+              success: false,
+              stage: "analyzer",
+              error: "Analyzer stage failed",
+            };
+          }
+          return { success: true, stage: "analyzer", analyzerResult };
+        }
+        case "insight": {
+          if (!context.analyzerResult) {
+            return {
+              success: false,
+              stage: "insight",
+              error: "Cannot run insight: analyzerResult is required",
+            };
+          }
+          const insightText = await this.runInsight(
+            input,
+            context.analyzerResult
+          );
+          if (!insightText) {
+            return {
+              success: false,
+              stage: "insight",
+              error: "Insight stage failed",
+            };
+          }
+          return {
+            success: true,
+            stage: "insight",
+            analyzerResult: context.analyzerResult,
+            insightText,
+          };
+        }
+        case "gaze": {
+          if (!context.analyzerResult || !context.insightText) {
+            return {
+              success: false,
+              stage: "gaze",
+              error: "Cannot run gaze: analyzerResult and insightText are required",
+            };
+          }
+          const portraitText = await this.runGaze(
+            input,
+            context.analyzerResult,
+            context.insightText
+          );
+          if (!portraitText) {
+            return {
+              success: false,
+              stage: "gaze",
+              error: "Gaze stage failed",
+            };
+          }
+          return {
+            success: true,
+            stage: "gaze",
+            analyzerResult: context.analyzerResult,
+            insightText: context.insightText,
+            portraitText,
+          };
+        }
+        case "writer": {
+          if (
+            !context.analyzerResult ||
+            !context.insightText ||
+            !context.portraitText
+          ) {
+            return {
+              success: false,
+              stage: "writer",
+              error:
+                "Cannot run writer: analyzerResult, insightText, and portraitText are required",
+            };
+          }
+          const deepAnalysisResult: PortraitDeepAnalysisOutput = {
+            status: "success",
+            content: {
+              insight: context.insightText,
+              portrait: context.portraitText,
+            },
+            metadata: {
+              insightProcessingTime: 0,
+              portraitProcessingTime: 0,
+              totalProcessingTime: 0,
+              analysisItemsCount: context.analyzerResult.content?.length || 0,
+              llmModel: this.stageModels.writer,
+            },
+          };
+          this.reportProgress("writer", 75, "Starting creative writing...");
+          const writerResult = await this.runWriter(
+            input,
+            deepAnalysisResult,
+            context.analyzerResult
+          );
+          if (!writerResult) {
+            return {
+              success: false,
+              stage: "writer",
+              error: "Writer stage failed",
+            };
+          }
+          return {
+            success: true,
+            stage: "writer",
+            analyzerResult: context.analyzerResult,
+            deepAnalysisResult,
+            writerResult,
+          };
+        }
+        default: {
+          const _exhaustive: never = stage;
+          return {
+            success: false,
+            stage: "analyzer",
+            error: `Unknown stage: ${_exhaustive}`,
+          };
+        }
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Unknown stage error";
+      return { success: false, stage, error: message };
+    }
   }
 
   /**
@@ -337,7 +515,7 @@ export class AnalysisOrchestrator {
           signal
         );
       },
-      PRO_LLM_STAGE_TIMEOUT_MS,
+      WAITUNTIL_STAGE_TIMEOUT_MS,
       "Insight"
     );
 
@@ -404,7 +582,7 @@ export class AnalysisOrchestrator {
           signal
         );
       },
-      PRO_LLM_STAGE_TIMEOUT_MS,
+      WAITUNTIL_STAGE_TIMEOUT_MS,
       "Gaze"
     );
 
@@ -471,7 +649,7 @@ export class AnalysisOrchestrator {
           signal
         );
       },
-      PRO_LLM_STAGE_TIMEOUT_MS,
+      WAITUNTIL_STAGE_TIMEOUT_MS,
       "Writer"
     );
 

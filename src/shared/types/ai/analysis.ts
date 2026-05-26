@@ -23,22 +23,158 @@ import type { UserData, GitHubExtendedData } from "../core";
 // =================================================================
 
 /**
- * AI 分析状态
+ * AI 分析状态（四阶段独立 HTTP 触发）
  */
 export type AnalysisStatus =
   | "idle"
+  | "done"
+  | "failed"
+  // Stage 1
+  | "generating_analyzer"
+  | "ready_insight"
+  // Stage 2
+  | "generating_insight"
+  | "ready_gaze"
+  // Stage 3
+  | "generating_gaze"
+  | "ready_writer"
+  // Stage 4
+  | "generating_writer"
+  // Legacy statuses (read-only compat)
   | "generating"
   | "analyzer"
   | "insight"
   | "gaze"
-  | "writer"
-  | "done"
-  | "failed";
+  | "writer";
 
 /**
  * AI 分析阶段
  */
 export type AnalysisStage = "analyzer" | "insight" | "gaze" | "writer";
+
+/** Failed stage identifier (same as AnalysisStage) */
+export type AnalysisFailedStage = AnalysisStage;
+
+/** Legacy in-progress status values (pre four-stage split) */
+export const LEGACY_ANALYSIS_IN_PROGRESS_STATUSES = [
+  "generating",
+  "analyzer",
+  "insight",
+  "gaze",
+  "writer",
+] as const;
+
+/** Current in-progress status values */
+export const ANALYSIS_IN_PROGRESS_STATUSES = [
+  "generating_analyzer",
+  "ready_insight",
+  "generating_insight",
+  "ready_gaze",
+  "generating_gaze",
+  "ready_writer",
+  "generating_writer",
+  ...LEGACY_ANALYSIS_IN_PROGRESS_STATUSES,
+] as const;
+
+export type AnalysisInProgressStatus =
+  (typeof ANALYSIS_IN_PROGRESS_STATUSES)[number];
+
+/**
+ * Whether analysis is still in progress (including ready_* waiting for continue)
+ */
+export function isAnalysisInProgress(status: AnalysisStatus): boolean {
+  return (ANALYSIS_IN_PROGRESS_STATUSES as readonly string[]).includes(status);
+}
+
+/**
+ * Map status (+ optional stage) to UI progress percentage
+ */
+export function getAnalysisProgress(
+  status: AnalysisStatus,
+  stage?: AnalysisStage
+): number {
+  switch (status) {
+    case "generating_analyzer":
+    case "analyzer":
+      return 12;
+    case "ready_insight":
+      return 25;
+    case "generating_insight":
+    case "insight":
+      return 37;
+    case "ready_gaze":
+      return 50;
+    case "generating_gaze":
+    case "gaze":
+      return 62;
+    case "ready_writer":
+      return 75;
+    case "generating_writer":
+    case "writer":
+      return 87;
+    case "generating":
+      return stage ? getAnalysisProgress(stage as AnalysisStatus, stage) : 0;
+    case "done":
+      return 100;
+    default:
+      if (stage) {
+        switch (stage) {
+          case "analyzer":
+            return 25;
+          case "insight":
+            return 50;
+          case "gaze":
+            return 75;
+          case "writer":
+            return 90;
+        }
+      }
+      return 0;
+  }
+}
+
+/**
+ * Derive active stage for UI from status
+ */
+export function getAnalysisStageFromStatus(
+  status: AnalysisStatus,
+  stage?: AnalysisStage
+): AnalysisStage | undefined {
+  switch (status) {
+    case "generating_analyzer":
+    case "ready_insight":
+      return "analyzer";
+    case "generating_insight":
+    case "ready_gaze":
+      return "insight";
+    case "generating_gaze":
+    case "ready_writer":
+      return "gaze";
+    case "generating_writer":
+      return "writer";
+    case "generating":
+    case "analyzer":
+    case "insight":
+    case "gaze":
+    case "writer":
+      return stage ?? (status === "generating" ? undefined : (status as AnalysisStage));
+    default:
+      return stage;
+  }
+}
+
+/**
+ * Whether frontend should call POST /continue
+ */
+export function analysisStatusRequiresContinue(
+  status: AnalysisStatus
+): boolean {
+  return (
+    status === "ready_insight" ||
+    status === "ready_gaze" ||
+    status === "ready_writer"
+  );
+}
 
 // =================================================================
 // 分析结果类型
@@ -260,6 +396,8 @@ export interface AnalysisStatusResponse {
   currentDataVersion?: string | null;
   /** 进度百分比 (0-100) */
   progress?: number;
+  /** Frontend should call POST /continue when set */
+  actionRequired?: "continue";
 }
 
 /**

@@ -21,6 +21,10 @@ import type {
   AnalysisStage,
   AnalysisResult,
 } from "@/shared/types/ai/analysis";
+import {
+  getAnalysisStageFromStatus,
+  isAnalysisInProgress,
+} from "@/shared/types/ai/analysis";
 
 /**
  * Component Props
@@ -46,17 +50,25 @@ interface AnalysisSectionProps {
  * Generating state component
  */
 function GeneratingState({
+  status,
   stage,
   progress,
 }: {
+  status: AnalysisStatus;
   stage?: AnalysisStage;
   progress?: number;
 }) {
   const { t } = useTranslation();
+  const displayStage =
+    getAnalysisStageFromStatus(status, stage) ?? stage;
 
   return (
     <div className="py-2">
-      <AnalysisProgressIndicator stage={stage} progress={progress} />
+      <AnalysisProgressIndicator
+        status={status}
+        stage={displayStage}
+        progress={progress}
+      />
 
       {/* Skeleton screen below progress indicator */}
       <div className="flex justify-center mt-8">
@@ -413,10 +425,7 @@ export function AnalysisSection({
   const { t } = useTranslation();
 
   // Determine effective status
-  const effectiveStatus: AnalysisStatus =
-    status === "generating" || status === "analyzer" || status === "insight" || status === "gaze" || status === "writer"
-      ? "generating"
-      : status;
+  const showGenerating = isAnalysisInProgress(status);
 
   // Render based on status
   return (
@@ -430,11 +439,11 @@ export function AnalysisSection({
         </h2>
       </div>
 
-      {effectiveStatus === "generating" && (
-        <GeneratingState stage={stage} progress={progress} />
+      {showGenerating && (
+        <GeneratingState status={status} stage={stage} progress={progress} />
       )}
 
-      {effectiveStatus === "failed" && (
+      {status === "failed" && (
         <FailedState
           error={error}
           onRegenerate={onRegenerate}
@@ -442,7 +451,7 @@ export function AnalysisSection({
         />
       )}
 
-      {effectiveStatus === "done" && result && (
+      {status === "done" && result && (
         <ReadyState
           result={result}
           canRegenerate={canRegenerate}
@@ -454,7 +463,7 @@ export function AnalysisSection({
         />
       )}
 
-      {(effectiveStatus === "idle" || (effectiveStatus === "done" && !result)) && (
+      {(status === "idle" || (status === "done" && !result)) && (
         <EmptyState isTriggering={isTriggering} onRegenerate={onRegenerate} />
       )}
     </div>

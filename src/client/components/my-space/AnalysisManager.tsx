@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { ModuleCard, ModuleSkeleton, ModuleError, ModuleEmpty } from "./ModuleCard";
 import type { AnalysisHistoryResponse, AnalysisHistoryItem } from "@/shared/types/ai/analysis";
+import { isAnalysisInProgress } from "@/shared/types/ai/analysis";
 import { AnalysisFilters } from "./AnalysisFilters";
 import { AnalysisSummaryRow } from "./AnalysisSummaryRow";
 import { ProFeatureLock } from "./ProFeatureLock";
@@ -55,17 +56,15 @@ interface AnalysisManagerProps {
  * Get analysis status display
  */
 function getAnalysisStatusDisplay(status: string, t: (key: string) => string) {
+  if (isAnalysisInProgress(status as AnalysisHistoryItem["status"])) {
+    return {
+      icon: <Loader2 className="w-3 h-3 animate-spin" />,
+      text: t("analysis.mySpace.analyzing"),
+      className: "text-info",
+    };
+  }
+
   switch (status) {
-    case "generating":
-    case "analyzer":
-    case "insight":
-    case "gaze":
-    case "writer":
-      return {
-        icon: <Loader2 className="w-3 h-3 animate-spin" />,
-        text: t("analysis.mySpace.analyzing"),
-        className: "text-info",
-      };
     case "done":
       return {
         icon: <Check className="w-3 h-3" />,

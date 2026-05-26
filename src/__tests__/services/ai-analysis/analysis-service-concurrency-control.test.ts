@@ -147,9 +147,8 @@ describe("AnalysisService - Concurrency Control", () => {
       const mockUUID = "test-analysis-id";
       vi.spyOn(crypto, "randomUUID").mockReturnValue(mockUUID);
 
-      // Mock runPipeline to avoid actual execution
-      const runPipelineSpy = vi.spyOn(service as any, "runPipeline");
-      runPipelineSpy.mockResolvedValue(undefined);
+      const runStageSpy = vi.spyOn(service as any, "runSingleStage");
+      runStageSpy.mockResolvedValue(undefined);
 
       try {
         await (service as any).trigger(userId, mockInput, "manual", true);
@@ -281,9 +280,9 @@ describe("AnalysisService - Concurrency Control", () => {
       mockSelectChain.limit.mockResolvedValueOnce([]); // No in-progress
       mockSelectChain.limit.mockResolvedValueOnce([]); // No failed
 
-      // Mock runPipeline
-      const runPipelineSpy = vi.spyOn(service as any, "runPipeline");
-      runPipelineSpy.mockResolvedValue(undefined);
+      // Mock runSingleStage
+      const runStageSpy = vi.spyOn(service as any, "runSingleStage");
+      runStageSpy.mockResolvedValue(undefined);
 
       vi.spyOn(crypto, "randomUUID").mockReturnValue("test-id");
 

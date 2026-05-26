@@ -2,7 +2,8 @@
  * AI Analysis API Routes
  *
  * Handles AI Analysis endpoints:
- * - POST /api/ai/analysis/trigger - Trigger analysis
+ * - POST /api/ai/analysis/trigger - Trigger analysis (stage 1: Analyzer)
+ * - POST /api/ai/analysis/continue - Continue analysis (stages 2-4)
  * - GET /api/ai/analysis/status - Get analysis status
  * - GET /api/ai/analysis/detail - Get analysis detail
  * - GET /api/ai/analysis/history - Get analysis history
@@ -185,7 +186,6 @@ analysis.post("/trigger", authMiddleware, async (c) => {
       `[Analysis Route] Trigger result: status=${result.status}, analysisId=${result.analysisId}`
     );
 
-    // Consume quota on new analysis only (not resume)
     if (result.status !== "failed" && !result.resumed) {
       try {
         await quotaService.consumeQuota(user.id, isPro);
@@ -217,6 +217,70 @@ analysis.post("/trigger", authMiddleware, async (c) => {
       c,
       HttpStatus.INTERNAL_SERVER_ERROR,
       error instanceof Error ? error.message : "Failed to trigger analysis"
+    );
+  }
+});
+
+/**
+ * POST /api/ai/analysis/continue - Continue analysis from ready_* status
+ */
+analysis.post("/continue", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const body = await c.req.json<{ analysisId: string }>();
+
+    if (!body.analysisId) {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Missing analysisId"
+      );
+    }
+
+    const isPro = await checkProStatus(c.env.DB, user.id);
+    if (!isPro) {
+      return errorResponse(
+        c,
+        HttpStatus.FORBIDDEN,
+        "AI Analysis is a Pro feature. Upgrade to Pro to unlock!"
+      );
+    }
+
+    const locale = await getUserLocale(c.env.DB, user.id);
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+
+    const result = await analysisService.continueAnalysis(
+      user.id,
+      body.analysisId,
+      locale,
+      false,
+      c.executionCtx.waitUntil.bind(c.executionCtx),
+      isPro
+    );
+
+    return c.json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Continue failed:", error);
+
+    if (error instanceof Error) {
+      if (error.message === "Analysis already running") {
+        return errorResponse(c, HttpStatus.TOO_MANY_REQUESTS, error.message);
+      }
+      if (error.message === "Analysis not found") {
+        return errorResponse(c, HttpStatus.NOT_FOUND, error.message);
+      }
+      if (error.message.includes("Cannot continue")) {
+        return errorResponse(c, HttpStatus.BAD_REQUEST, error.message);
+      }
+    }
+
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to continue analysis"
     );
   }
 });

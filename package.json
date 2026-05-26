@@ -27,6 +27,7 @@
     "lint": "eslint src/",
     "test": "vitest",
     "test:coverage": "vitest --coverage",
+    "test:gaze-timing": "RUN_GAZE_TIMING_INTEGRATION=1 vitest run src/__tests__/services/ai-analysis/gaze-reasoning-timing.integration.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
     "db:push": "wrangler d1 migrations apply github-card-db",

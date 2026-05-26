@@ -2,10 +2,9 @@
  * useAIAnalysis Hook
  *
  * Hook for managing AI Analysis functionality:
- * - Status polling
+ * - Status polling with auto-continue for ready_* stages
  * - Detail fetching
- * - History management
- * - Trigger analysis
+ * - Trigger analysis (stage 1)
  */
 
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
@@ -18,6 +17,13 @@ import type {
   AnalysisStatusResponse,
   AnalysisDetailResponse,
 } from "@/shared/types/ai/analysis";
+import {
+  analysisStatusRequiresContinue,
+  getAnalysisStageFromStatus,
+  isAnalysisInProgress,
+} from "@/shared/types/ai/analysis";
+
+const READY_STAGE_TIMEOUT_MS = 30_000;
 
 /**
  * Analysis status type
@@ -32,23 +38,19 @@ export interface AnalysisStatusData {
   analysisDataVersion?: string | null;
   currentDataVersion?: string | null;
   progress?: number;
+  actionRequired?: "continue";
 }
 
 /**
  * Hook return type
  */
 export interface UseAIAnalysisReturn {
-  // Status
   status: AnalysisStatusData | null;
   isLoading: boolean;
   error: string | null;
   isGenerating: boolean;
   isTriggering: boolean;
-
-  // Result
   result: AnalysisResult | null;
-
-  // Actions
   trigger: (
     userData: any,
     extendedData: any,
@@ -58,12 +60,6 @@ export interface UseAIAnalysisReturn {
   fetchDetail: () => Promise<void>;
 }
 
-/**
- * useAIAnalysis Hook
- *
- * @param enabled - Whether to enable auto-fetching
- * @param pollingInterval - Polling interval while generating (ms)
- */
 export function useAIAnalysis(
   enabled: boolean = true,
   pollingInterval: number = 5000
@@ -73,10 +69,20 @@ export function useAIAnalysis(
   const [fetchedAnalysisId, setFetchedAnalysisId] = useState<string | null>(
     null
   );
-  // 使用 ref 保存最新的生成状态，避免闭包问题
-  const isGeneratingStateRef = useRef(false);
+  const [isTriggering, setIsTriggering] = useState(false);
+  const [continueError, setContinueError] = useState<string | null>(null);
 
-  // Fetch status
+  const isGeneratingStateRef = useRef(false);
+  const hasTriggeredInsightRef = useRef(false);
+  const hasTriggeredGazeRef = useRef(false);
+  const hasTriggeredWriterRef = useRef(false);
+  const readyInsightDetectedAtRef = useRef<number | null>(null);
+  const readyGazeDetectedAtRef = useRef<number | null>(null);
+  const readyWriterDetectedAtRef = useRef<number | null>(null);
+  const continueAnalysisRef = useRef<
+    ((analysisId: string) => Promise<void>) | null
+  >(null);
+
   const {
     data: statusData,
     error: statusError,
@@ -96,21 +102,77 @@ export function useAIAnalysis(
         analysisDataVersion: response.analysisDataVersion ?? null,
         currentDataVersion: response.currentDataVersion ?? null,
         progress: response.progress,
+        actionRequired: response.actionRequired,
       };
-      // Update generating state for polling control
-      const isGenerating = status.status === "generating";
+      const isGenerating = isAnalysisInProgress(status.status);
       setIsGeneratingState(isGenerating);
       isGeneratingStateRef.current = isGenerating;
       return status;
     },
     {
-      // 禁用 SWR 的自动轮询，改用自定义递归轮询
       refreshInterval: 0,
       revalidateOnFocus: true,
     }
   );
 
-  // 自定义轮询：上一次请求完成后再等待 5s 发起下一次
+  const continueAnalysis = useCallback(
+    async (analysisId: string) => {
+      await apiPost<{ analysisId: string; status: AnalysisStatus }>(
+        "/api/ai/analysis/continue",
+        { analysisId }
+      );
+      await refetch();
+    },
+    [refetch]
+  );
+
+  continueAnalysisRef.current = continueAnalysis;
+
+  // Auto-continue as soon as status shows ready_* (don't wait for poll interval)
+  useEffect(() => {
+    if (!enabled || !statusData?.analysisId) return;
+    if (!analysisStatusRequiresContinue(statusData.status)) return;
+
+    const analysisId = statusData.analysisId;
+    const status = statusData.status;
+
+    const run = async () => {
+      if (status === "ready_insight" && !hasTriggeredInsightRef.current) {
+        hasTriggeredInsightRef.current = true;
+        try {
+          await continueAnalysis(analysisId);
+        } catch {
+          hasTriggeredInsightRef.current = false;
+        }
+      } else if (status === "ready_gaze" && !hasTriggeredGazeRef.current) {
+        hasTriggeredGazeRef.current = true;
+        try {
+          await continueAnalysis(analysisId);
+        } catch {
+          hasTriggeredGazeRef.current = false;
+        }
+      } else if (status === "ready_writer" && !hasTriggeredWriterRef.current) {
+        hasTriggeredWriterRef.current = true;
+        try {
+          await continueAnalysis(analysisId);
+        } catch {
+          hasTriggeredWriterRef.current = false;
+        }
+      }
+    };
+
+    void run();
+  }, [enabled, statusData?.analysisId, statusData?.status, continueAnalysis]);
+
+  const resetStageTriggers = useCallback(() => {
+    hasTriggeredInsightRef.current = false;
+    hasTriggeredGazeRef.current = false;
+    hasTriggeredWriterRef.current = false;
+    readyInsightDetectedAtRef.current = null;
+    readyGazeDetectedAtRef.current = null;
+    readyWriterDetectedAtRef.current = null;
+  }, []);
+
   useEffect(() => {
     if (!enabled || !isGeneratingState) {
       return;
@@ -119,26 +181,115 @@ export function useAIAnalysis(
     let isCancelled = false;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
+    const maybeAutoContinue = async (data: AnalysisStatusData) => {
+      const analysisId = data.analysisId;
+      if (!analysisId || !analysisStatusRequiresContinue(data.status)) {
+        return false;
+      }
+
+      const triggerContinue = async (
+        targetStatus: AnalysisStatus,
+        triggeredRef: { current: boolean },
+        detectedAtRef: { current: number | null },
+        stageLabel: string
+      ) => {
+        if (data.status !== targetStatus) return false;
+
+        if (detectedAtRef.current === null) {
+          detectedAtRef.current = Date.now();
+        }
+
+        if (
+          detectedAtRef.current !== null &&
+          Date.now() - detectedAtRef.current > READY_STAGE_TIMEOUT_MS
+        ) {
+          setContinueError(
+            `${stageLabel} failed to start. Please try again.`
+          );
+          setIsGeneratingState(false);
+          isGeneratingStateRef.current = false;
+          triggeredRef.current = false;
+          detectedAtRef.current = null;
+          return true;
+        }
+
+        if (!triggeredRef.current && continueAnalysisRef.current) {
+          triggeredRef.current = true;
+          try {
+            await continueAnalysisRef.current(analysisId);
+          } catch (err) {
+            const message =
+              err instanceof Error ? err.message : "Failed to continue analysis";
+            if (message.includes("429") || message.includes("running")) {
+              triggeredRef.current = false;
+              detectedAtRef.current = null;
+            } else {
+              setContinueError(message);
+              setIsGeneratingState(false);
+              isGeneratingStateRef.current = false;
+              triggeredRef.current = false;
+            }
+          }
+        }
+        return true;
+      };
+
+      if (
+        await triggerContinue(
+          "ready_insight",
+          hasTriggeredInsightRef,
+          readyInsightDetectedAtRef,
+          "Insight"
+        )
+      ) {
+        return true;
+      }
+      if (
+        await triggerContinue(
+          "ready_gaze",
+          hasTriggeredGazeRef,
+          readyGazeDetectedAtRef,
+          "Gaze"
+        )
+      ) {
+        return true;
+      }
+      if (
+        await triggerContinue(
+          "ready_writer",
+          hasTriggeredWriterRef,
+          readyWriterDetectedAtRef,
+          "Writer"
+        )
+      ) {
+        return true;
+      }
+
+      return false;
+    };
+
     const poll = async () => {
       if (isCancelled) return;
 
       try {
-        // 触发 SWR 重新验证
-        await refetch();
-        // 请求完成后，等待指定间隔再发起下一次（使用 ref 获取最新状态）
+        const data = await refetch();
+        const current = (data ?? statusData) as AnalysisStatusData | undefined;
+
+        if (current && isAnalysisInProgress(current.status)) {
+          await maybeAutoContinue(current);
+        }
+
         if (!isCancelled && isGeneratingStateRef.current) {
           timeoutId = setTimeout(poll, pollingInterval);
         }
       } catch (err) {
         console.error("[useAIAnalysis] Polling error:", err);
-        // 即使出错也继续轮询（使用 ref 获取最新状态）
         if (!isCancelled && isGeneratingStateRef.current) {
           timeoutId = setTimeout(poll, pollingInterval);
         }
       }
     };
 
-    // 开始轮询
     poll();
 
     return () => {
@@ -147,9 +298,8 @@ export function useAIAnalysis(
         clearTimeout(timeoutId);
       }
     };
-  }, [enabled, isGeneratingState, pollingInterval, refetch]);
+  }, [enabled, isGeneratingState, pollingInterval, refetch, statusData]);
 
-  // Trigger analysis
   const trigger = useCallback(
     async (
       userData: any,
@@ -158,6 +308,8 @@ export function useAIAnalysis(
     ) => {
       setIsTriggering(true);
       setFetchedAnalysisId(null);
+      setContinueError(null);
+      resetStageTriggers();
 
       try {
         await apiPost<{ status: string; analysisId: string }>(
@@ -169,7 +321,6 @@ export function useAIAnalysis(
           }
         );
 
-        // Trigger immediate status refresh
         await refetch();
       } catch (error) {
         console.error("[useAIAnalysis] Trigger failed:", error);
@@ -178,10 +329,9 @@ export function useAIAnalysis(
         setIsTriggering(false);
       }
     },
-    [refetch]
+    [refetch, resetStageTriggers]
   );
 
-  // Fetch detail
   const fetchDetail = useCallback(async (analysisId?: string) => {
     try {
       const response = await apiGet<AnalysisDetailResponse>(
@@ -198,7 +348,6 @@ export function useAIAnalysis(
     }
   }, []);
 
-  // Auto-fetch detail when status changes to done
   useEffect(() => {
     const currentAnalysisId = statusData?.analysisId;
     if (
@@ -206,9 +355,6 @@ export function useAIAnalysis(
       currentAnalysisId &&
       currentAnalysisId !== fetchedAnalysisId
     ) {
-      console.log(
-        `[useAIAnalysis] Status changed to done, fetching detail for analysis: ${currentAnalysisId}`
-      );
       fetchDetail(currentAnalysisId);
     }
   }, [
@@ -218,21 +364,32 @@ export function useAIAnalysis(
     fetchDetail,
   ]);
 
-  // Extract result from detail
+  useEffect(() => {
+    if (statusData?.status === "ready_insight") {
+      readyGazeDetectedAtRef.current = null;
+      readyWriterDetectedAtRef.current = null;
+    } else if (statusData?.status === "ready_gaze") {
+      readyInsightDetectedAtRef.current = null;
+      readyWriterDetectedAtRef.current = null;
+    } else if (statusData?.status === "ready_writer") {
+      readyInsightDetectedAtRef.current = null;
+      readyGazeDetectedAtRef.current = null;
+    } else if (!isAnalysisInProgress(statusData?.status ?? "idle")) {
+      resetStageTriggers();
+    }
+  }, [statusData?.status, resetStageTriggers]);
+
   const result: AnalysisResult | null = detail?.result || null;
 
-  // Derived states
   const isGenerating = useMemo(
-    () => statusData?.status === "generating" || false,
-    [statusData?.status]
+    () => (statusData ? isAnalysisInProgress(statusData.status) : false),
+    [statusData]
   );
-
-  const [isTriggering, setIsTriggering] = useState(false);
 
   return {
     status: statusData ?? null,
     isLoading,
-    error: statusData?.error ?? statusError?.message ?? null,
+    error: continueError ?? statusData?.error ?? statusError?.message ?? null,
     isGenerating,
     isTriggering,
     result,
@@ -240,4 +397,11 @@ export function useAIAnalysis(
     refetch,
     fetchDetail,
   };
+}
+
+export function resolveAnalysisDisplayStage(
+  status: AnalysisStatus,
+  stage?: AnalysisStage
+): AnalysisStage | undefined {
+  return getAnalysisStageFromStatus(status, stage);
 }
