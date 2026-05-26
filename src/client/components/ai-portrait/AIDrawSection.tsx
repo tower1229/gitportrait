@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Sparkles } from "lucide-react";
 import type { PortraitStatus, QuotaInfo } from "../../hooks/use-portrait";
+import { formatProAiQuotaRemaining } from "@/lib/format-ai-quota";
 
 /**
  * Component Props
@@ -565,9 +566,11 @@ function QuotaDisplay({
         {isPro ? (
           <>
             <span className="text-primary font-medium">
-              {quota.monthlyRemaining}
+              {formatProAiQuotaRemaining(quota)}
             </span>
-            <span className="text-base-content/40">/mo</span>
+            <span className="text-base-content/40">
+              {t("aidraw.quotaRemaining", "left/mo")}
+            </span>
           </>
         ) : (
           <span className="text-base-content/50">

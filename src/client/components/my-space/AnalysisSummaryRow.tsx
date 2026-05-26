@@ -10,11 +10,13 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { AnalysisHistoryItem } from "@/shared/types/ai/analysis";
 import { isAiQuotaProOnly } from "@shared/types/quota-api";
+import { formatProAiQuotaRemaining } from "@/lib/format-ai-quota";
 
 interface AnalysisQuotaInfo {
   canAnalyze: boolean;
   lifetimeRemaining: number;
   monthlyRemaining: number;
+  monthlyTotal?: number;
   isPro: boolean;
   proOnly?: boolean;
   displayText: string;
@@ -52,8 +54,12 @@ export function AnalysisSummaryRow({
           <span>
             {quota.isPro && !isAiQuotaProOnly(quota) ? (
               <>
-                <span className="text-primary font-medium">{quota.monthlyRemaining}</span>
-                <span className="text-base-content/40">/mo</span>
+                <span className="text-primary font-medium">
+                  {formatProAiQuotaRemaining(quota)}
+                </span>
+                <span className="text-base-content/40">
+                  {t("analysis.mySpace.quotaRemaining", "left/mo")}
+                </span>
               </>
             ) : (
               <span className="text-base-content/50">

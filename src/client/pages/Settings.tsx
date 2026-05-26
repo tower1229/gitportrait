@@ -401,7 +401,7 @@ export function Settings() {
                     ) : (
                       <span className="font-mono text-sm">
                         {quotaIsPro
-                          ? "30/30/mo"
+                          ? "0/30/mo"
                           : t("settings.quota.proOnly", "Pro only")}
                       </span>
                     )}
@@ -440,7 +440,7 @@ export function Settings() {
                     ) : (
                       <span className="font-mono text-sm">
                         {quotaIsPro
-                          ? "30/30/mo"
+                          ? "0/30/mo"
                           : t("settings.quota.proOnly", "Pro only")}
                       </span>
                     )}

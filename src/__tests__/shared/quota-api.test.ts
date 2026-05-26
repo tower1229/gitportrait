@@ -4,7 +4,7 @@ import {
   serializeAnalysisQuotaForSettings,
   serializePortraitQuotaForSettings,
 } from "@shared/types/quota-api";
-import { formatProAiQuotaSummary } from "@/lib/format-ai-quota";
+import { formatProAiQuotaSummary, formatProAiQuotaRemaining } from "@/lib/format-ai-quota";
 
 describe("quota API serialization", () => {
   const proAnalysisCheck = {
@@ -50,8 +50,19 @@ describe("quota API serialization", () => {
     expect(result).toEqual({ canGenerate: false, proOnly: true });
   });
 
-  it("formats Pro quota as monthly only", () => {
-    expect(formatProAiQuotaSummary(proAnalysisCheck)).toBe("29/30/mo");
+  it("formats Pro quota as used/limit per month", () => {
+    expect(formatProAiQuotaSummary(proAnalysisCheck)).toBe("1/30/mo");
+  });
+
+  it("formats remaining quota for compact UI", () => {
+    expect(formatProAiQuotaRemaining(proAnalysisCheck)).toBe("29");
+    expect(
+      formatProAiQuotaRemaining({
+        monthlyRemaining: 30,
+        monthlyTotal: 30,
+        monthlyUsed: 0,
+      })
+    ).toBe("30");
   });
 
   it("detects proOnly quota payloads", () => {

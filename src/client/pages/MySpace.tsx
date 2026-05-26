@@ -28,6 +28,7 @@ import { usePortraitManagerStore } from "../stores/portrait-manager-store";
 import { useAnalysisManagerStore } from "../stores/analysis-manager-store";
 import type { AnalysisHistoryResponse } from "@/shared/types/ai/analysis";
 import { PageHeader } from "../components/admin/PageHeader";
+import { formatProAiQuotaRemaining } from "@/lib/format-ai-quota";
 import { PageStateLoading, PageStateAuthRequired } from "../components/admin/PageState";
 
 export function MySpace() {
@@ -247,9 +248,10 @@ export function MySpace() {
                 canAnalyze: quotaData?.aiAnalysis.canAnalyze ?? false,
                 lifetimeRemaining: quotaData?.aiAnalysis.lifetimeRemaining ?? 0,
                 monthlyRemaining: quotaData?.aiAnalysis.monthlyRemaining ?? 0,
+                monthlyTotal: quotaData?.aiAnalysis.monthlyTotal,
                 isPro,
                 displayText: isPro
-                  ? `${quotaData?.aiAnalysis.monthlyRemaining ?? 0}/mo remaining`
+                  ? `${formatProAiQuotaRemaining(quotaData?.aiAnalysis ?? {})} ${t("analysis.mySpace.quotaRemaining", "left/mo")}`
                   : t("analysis.mySpace.proOnly", "Pro feature"),
                 showUpgrade: !isPro,
               }}
