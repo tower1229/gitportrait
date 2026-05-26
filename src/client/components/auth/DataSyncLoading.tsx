@@ -105,6 +105,10 @@ export function DataSyncLoading({ validity, onRefresh }: DataSyncLoadingProps) {
             isValid={extendedValid}
             isUpdating={extendedUpdating && !extendedValid}
             optional
+            optionalHint={t(
+              "dataSync.stepExtendedHint",
+              "Continues in background after you enter the app"
+            )}
           />
         </div>
 
@@ -146,6 +150,7 @@ interface SyncStepRowProps {
   isValid: boolean;
   isUpdating: boolean;
   optional?: boolean;
+  optionalHint?: string;
 }
 
 function SyncStepRow({
@@ -153,6 +158,7 @@ function SyncStepRow({
   isValid,
   isUpdating,
   optional = false,
+  optionalHint,
 }: SyncStepRowProps) {
   const icon = isValid ? (
     <CheckCircle2 className="w-5 h-5 text-success shrink-0" />
@@ -167,10 +173,8 @@ function SyncStepRow({
       {icon}
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium">{label}</p>
-        {optional && (
-          <p className="text-xs text-base-content/50">
-            Continues in background after you enter the app
-          </p>
+        {optional && optionalHint && (
+          <p className="text-xs text-base-content/50">{optionalHint}</p>
         )}
       </div>
     </div>

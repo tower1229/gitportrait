@@ -28,6 +28,7 @@
     "subtitle": "We're fetching your profile so you can create and share your card.",
     "stepBasic": "Basic profile data",
     "stepExtended": "Extended analytics (Pro AI)",
+    "stepExtendedHint": "Continues in background after you enter the app",
     "retry": "Retry sync",
     "retrying": "Retrying...",
     "retrySuccess": "Data sync completed",
@@ -82,6 +83,9 @@
       "leaderboardRanking": "Contribution Leaderboard & Personal Ranking",
       "aiAnalysisFree": "AI Analysis Brief (3 Lifetime Credits)",
       "aiPortraitFree": "AI Portrait Generation (3 Lifetime Credits)",
+      "aiAnalysisProOnly": "AI Analysis (Pro only)",
+      "aiPortraitProOnly": "AI Portrait (Pro only)",
+      "dynamicCoverProOnly": "Dynamic Cover (Pro only)",
       "aiAnalysisPro": "AI Analysis Brief (3 Lifetime + 30 Monthly Credits)",
       "aiPortraitPro": "AI Portrait Generation (3 Lifetime + 30 Monthly Credits)",
       "shareLinkGeneration": "Share Link Generation (30-Day Validity)",
@@ -108,7 +112,7 @@
       },
       "creditsAfterSubscription": {
         "question": "What happens to my credits when my Pro subscription ends?",
-        "answer": "Your lifetime credits remain forever. Monthly credits expire at the end of each billing period and do not carry over."
+        "answer": "Pro lifetime credits remain on your account. You can still view past AI results on Free, but new AI generation requires an active Pro subscription."
       },
       "accumulateCredits": {
         "question": "Can I accumulate unused monthly credits?",

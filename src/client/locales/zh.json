@@ -28,6 +28,7 @@
     "subtitle": "正在获取你的资料，完成后即可创建和分享卡片。",
     "stepBasic": "基础资料",
     "stepExtended": "扩展分析（Pro AI）",
+    "stepExtendedHint": "进入应用后会在后台继续同步",
     "retry": "重试同步",
     "retrying": "重试中...",
     "retrySuccess": "数据同步完成",
@@ -82,6 +83,9 @@
       "leaderboardRanking": "贡献排行榜和个人排名",
       "aiAnalysisFree": "AI 分析简报（3 次终生配额）",
       "aiPortraitFree": "AI 画像生成（3 次终生配额）",
+      "aiAnalysisProOnly": "AI 分析（Pro 专属）",
+      "aiPortraitProOnly": "AI 画像（Pro 专属）",
+      "dynamicCoverProOnly": "动态封面（Pro 专属）",
       "aiAnalysisPro": "AI 分析简报（3 次终生 + 30 次/月）",
       "aiPortraitPro": "AI 画像生成（3 次终生 + 30 次/月）",
       "shareLinkGeneration": "分享链接生成（30 天有效期）",
@@ -108,7 +112,7 @@
       },
       "creditsAfterSubscription": {
         "question": "我的专业版订阅结束后，我的配额会怎样？",
-        "answer": "您的终生配额将永久保留。月度配额在每个计费周期结束时过期，不会累积到下一个月。"
+        "answer": "Pro 终生配额会保留在账户中。免费版仍可查看历史 AI 结果，但新的 AI 生成需要有效的 Pro 订阅。"
       },
       "accumulateCredits": {
         "question": "我可以累积未使用的月度配额吗？",

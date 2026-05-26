@@ -332,7 +332,7 @@ export function PortraitManager({
                   )}
 
                   {/* Delete */}
-                  {onDelete && (
+                  {onDelete && isPro && (
                     <>
                       {confirmDeleteId === portrait.portraitId ? (
                         <div className="flex items-center gap-1">

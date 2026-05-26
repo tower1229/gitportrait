@@ -263,8 +263,8 @@ export function AnalysisManager({
                     <Eye className="w-3 h-3" />
                   </button>
 
-                  {/* Delete */}
-                  {onDelete && (
+                  {/* Delete (Pro only — free tier is read-only) */}
+                  {onDelete && isPro && (
                     <>
                       {confirmDeleteId === analysis.id ? (
                         <div className="flex items-center gap-1">

@@ -142,17 +142,21 @@ export function Subscription() {
                 </ul>
               </li>
 
-              {/* AI Features */}
+              {/* AI Features — Pro only on Free tier */}
               <li className="list-none">
                 <h3 className="text-sm font-semibold mt-4 mb-2 text-base-content/80">{t("subscription.groups.aiFeatures")}</h3>
                 <ul className="space-y-2">
                   <li className="flex items-center gap-2">
-                    <span className="text-success">✓</span>
-                    <span>{t("subscription.features.aiAnalysisFree")}</span>
+                    <span className="text-base-content/40">×</span>
+                    <span className="text-base-content/40">{t("subscription.features.aiAnalysisProOnly")}</span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <span className="text-success">✓</span>
-                    <span>{t("subscription.features.aiPortraitFree")}</span>
+                    <span className="text-base-content/40">×</span>
+                    <span className="text-base-content/40">{t("subscription.features.aiPortraitProOnly")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="text-base-content/40">×</span>
+                    <span className="text-base-content/40">{t("subscription.features.dynamicCoverProOnly")}</span>
                   </li>
                 </ul>
               </li>
@@ -264,6 +268,10 @@ export function Subscription() {
                   <li className="flex items-center gap-2">
                     <span>✓</span>
                     <span>{t("subscription.features.aiPortraitPro")}</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>{t("subscription.features.dynamicCoverProOnly")}</span>
                   </li>
                 </ul>
               </li>
