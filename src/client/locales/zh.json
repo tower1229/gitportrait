@@ -84,8 +84,8 @@
       "aiAnalysisProOnly": "AI 分析（Pro 专属）",
       "aiPortraitProOnly": "AI 画像（Pro 专属）",
       "dynamicCoverProOnly": "动态封面（Pro 专属）",
-      "aiAnalysisPro": "AI 分析简报（3 次终生 + 30 次/月）",
-      "aiPortraitPro": "AI 画像生成（3 次终生 + 30 次/月）",
+      "aiAnalysisPro": "AI 分析简报（30 次/月）",
+      "aiPortraitPro": "AI 画像生成（30 次/月）",
       "shareLinkGeneration": "分享链接生成（30 天有效期）",
       "autoDataRefresh": "自动数据刷新（每 10 天）",
       "mySpace": "我的空间（PV 统计、链接管理、AI 内容管理）",
@@ -110,7 +110,7 @@
       },
       "creditsAfterSubscription": {
         "question": "我的专业版订阅结束后，我的配额会怎样？",
-        "answer": "Pro 终生配额会保留在账户中。免费版仍可查看历史 AI 结果，但新的 AI 生成需要有效的 Pro 订阅。"
+        "answer": "Pro 订阅结束后，免费版仍可查看历史 AI 结果，但新的 AI 生成需要有效的 Pro 订阅。"
       },
       "accumulateCredits": {
         "question": "我可以累积未使用的月度配额吗？",
@@ -269,7 +269,7 @@
       "aiPortrait": "AI 画像生成",
       "dataRefresh": "GitHub 数据刷新",
       "freeQuotaDesc": "仅 Git Card 与分享（AI 为 Pro 专属）",
-      "proQuotaDesc": "终生 3 次 + 每月 30 次 AI 额度（Pro 专属）",
+      "proQuotaDesc": "每月 30 次 AI 额度（Pro 专属）",
       "proOnly": "Pro 专属",
       "upgradeHint": "升级 Pro 解锁 AI 功能与手动数据刷新",
       "githubDataRefresh": "GitHub 数据刷新",

@@ -568,14 +568,6 @@ function QuotaDisplay({
               {quota.monthlyRemaining}
             </span>
             <span className="text-base-content/40">/mo</span>
-            {quota.lifetimeRemaining > 0 && (
-              <>
-                <span className="text-base-content/30"> + </span>
-                <span className="text-success font-medium">
-                  {quota.lifetimeRemaining}
-                </span>
-              </>
-            )}
           </>
         ) : (
           <span className="text-base-content/50">

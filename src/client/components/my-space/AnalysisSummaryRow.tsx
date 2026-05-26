@@ -9,12 +9,14 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { AnalysisHistoryItem } from "@/shared/types/ai/analysis";
+import { isAiQuotaProOnly } from "@shared/types/quota-api";
 
 interface AnalysisQuotaInfo {
   canAnalyze: boolean;
   lifetimeRemaining: number;
   monthlyRemaining: number;
   isPro: boolean;
+  proOnly?: boolean;
   displayText: string;
   showUpgrade?: boolean;
 }
@@ -48,16 +50,10 @@ export function AnalysisSummaryRow({
           <span className="text-base-content/30">...</span>
         ) : quota ? (
           <span>
-            {quota.isPro ? (
+            {quota.isPro && !isAiQuotaProOnly(quota) ? (
               <>
                 <span className="text-primary font-medium">{quota.monthlyRemaining}</span>
                 <span className="text-base-content/40">/mo</span>
-                {quota.lifetimeRemaining > 0 && (
-                  <>
-                    <span className="text-base-content/30"> + </span>
-                    <span className="text-success font-medium">{quota.lifetimeRemaining}</span>
-                  </>
-                )}
               </>
             ) : (
               <span className="text-base-content/50">

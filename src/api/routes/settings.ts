@@ -17,6 +17,10 @@ import { normalizePlanId } from "../../shared/constants/subscription";
 import { DataVersionService } from "../../services/data-version-service";
 import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
 import { QuotaService } from "../../services/portrait/quota-service";
+import {
+  serializeAnalysisQuotaForSettings,
+  serializePortraitQuotaForSettings,
+} from "../../shared/types/quota-api";
 
 const settings = new Hono<{ Bindings: Bindings }>();
 
@@ -324,26 +328,8 @@ settings.get("/quota", authMiddleware, async (c) => {
           canRefresh: refreshQuota.canRefresh,
           nextRefreshAt: refreshQuota.nextRefreshAt,
         },
-        aiAnalysis: {
-          canAnalyze: analysisQuota.canAnalyze,
-          lifetimeRemaining: analysisQuota.lifetimeRemaining,
-          lifetimeUsed: analysisQuota.lifetimeUsed,
-          lifetimeTotal: analysisQuota.lifetimeTotal,
-          monthlyRemaining: analysisQuota.monthlyRemaining,
-          monthlyUsed: analysisQuota.monthlyUsed,
-          monthlyTotal: analysisQuota.monthlyTotal,
-          monthlyResetAt: analysisQuota.monthlyResetAt,
-        },
-        aiPortrait: {
-          canGenerate: imageQuota.canGenerate,
-          lifetimeRemaining: imageQuota.lifetimeRemaining,
-          lifetimeUsed: imageQuota.lifetimeUsed,
-          lifetimeTotal: imageQuota.lifetimeTotal,
-          monthlyRemaining: imageQuota.monthlyRemaining,
-          monthlyUsed: imageQuota.monthlyUsed,
-          monthlyTotal: imageQuota.monthlyTotal,
-          monthlyResetAt: imageQuota.monthlyResetAt,
-        },
+        aiAnalysis: serializeAnalysisQuotaForSettings(analysisQuota, isPro),
+        aiPortrait: serializePortraitQuotaForSettings(imageQuota, isPro),
       },
     });
   } catch (error) {

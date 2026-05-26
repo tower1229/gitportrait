@@ -32,21 +32,17 @@ import {
 import { PageHeader } from "../components/admin/PageHeader";
 import { AdminSection } from "../components/admin/AdminSection";
 import { PageStateLoading } from "../components/admin/PageState";
-
-function formatProAiQuota(quota: {
-  lifetimeUsed: number;
-  lifetimeTotal: number;
-  monthlyUsed: number;
-  monthlyTotal: number;
-}): string {
-  return `${quota.lifetimeUsed}/${quota.lifetimeTotal} lifetime, ${quota.monthlyUsed}/${quota.monthlyTotal}/mo`;
-}
+import {
+  formatProAiQuotaSummary,
+  shouldShowAiQuotaAsProOnly,
+} from "@/lib/format-ai-quota";
 
 export function Settings() {
   const { user } = useAuth();
   const { isPro } = useSubscription();
   const { settings, isLoading, updateSettings, isSaving, refresh } = useSettings();
   const { quota: quotaData, isLoading: quotaLoading } = useQuota();
+  const quotaIsPro = quotaData?.isPro ?? isPro;
   const { data: validityData, mutate: mutateValidity } = useDataValidity();
   const { t, i18n } = useTranslation();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -368,7 +364,7 @@ export function Settings() {
                   </div>
                   <div className="text-left sm:text-right">
                     <span className="font-mono text-sm">
-                      {isPro ? "1/day for Pro" : "Auto"}
+                      {quotaIsPro ? "1/day for Pro" : "Auto"}
                     </span>
                   </div>
                 </div>
@@ -386,11 +382,14 @@ export function Settings() {
                     ) : quotaData?.aiAnalysis ? (
                       <>
                         <span className="font-mono text-sm">
-                          {isPro
-                            ? formatProAiQuota(quotaData.aiAnalysis)
-                            : t("settings.quota.proOnly", "Pro only")}
+                          {shouldShowAiQuotaAsProOnly(
+                            quotaData.aiAnalysis,
+                            quotaIsPro
+                          )
+                            ? t("settings.quota.proOnly", "Pro only")
+                            : formatProAiQuotaSummary(quotaData.aiAnalysis)}
                         </span>
-                        {!isPro && (
+                        {!quotaIsPro && (
                           <Link
                             to="/subscription"
                             className="btn btn-primary btn-xs gap-1"
@@ -401,8 +400,8 @@ export function Settings() {
                       </>
                     ) : (
                       <span className="font-mono text-sm">
-                        {isPro
-                          ? `0/${3} lifetime, 0/${30}/mo`
+                        {quotaIsPro
+                          ? "30/30/mo"
                           : t("settings.quota.proOnly", "Pro only")}
                       </span>
                     )}
@@ -422,11 +421,14 @@ export function Settings() {
                     ) : quotaData?.aiPortrait ? (
                       <>
                         <span className="font-mono text-sm">
-                          {isPro
-                            ? formatProAiQuota(quotaData.aiPortrait)
-                            : t("settings.quota.proOnly", "Pro only")}
+                          {shouldShowAiQuotaAsProOnly(
+                            quotaData.aiPortrait,
+                            quotaIsPro
+                          )
+                            ? t("settings.quota.proOnly", "Pro only")
+                            : formatProAiQuotaSummary(quotaData.aiPortrait)}
                         </span>
-                        {!isPro && (
+                        {!quotaIsPro && (
                           <Link
                             to="/subscription"
                             className="btn btn-primary btn-xs gap-1"
@@ -437,8 +439,8 @@ export function Settings() {
                       </>
                     ) : (
                       <span className="font-mono text-sm">
-                        {isPro
-                          ? `0/${3} lifetime, 0/${30}/mo`
+                        {quotaIsPro
+                          ? "30/30/mo"
                           : t("settings.quota.proOnly", "Pro only")}
                       </span>
                     )}
@@ -446,7 +448,7 @@ export function Settings() {
                 </div>
 
                 {/* Upgrade CTA for Free users */}
-                {!isPro && (
+                {!quotaIsPro && (
                   <>
                     <div className="divider my-2"></div>
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

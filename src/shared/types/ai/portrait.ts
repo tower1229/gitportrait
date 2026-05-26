@@ -182,8 +182,8 @@ export interface PortraitQuotaInfo {
   /** 是否可以生成 */
   canGenerate: boolean;
   /** 配额类型 */
-  quotaType: "lifetime" | "monthly" | "none";
-  /** 终身剩余次数 */
+  quotaType: "monthly" | "none";
+  /** @deprecated Always 0 — Pro uses monthly quota only */
   lifetimeRemaining: number;
   /** 月度剩余次数 */
   monthlyRemaining: number;

@@ -249,7 +249,7 @@ export function MySpace() {
                 monthlyRemaining: quotaData?.aiAnalysis.monthlyRemaining ?? 0,
                 isPro,
                 displayText: isPro
-                  ? `${quotaData?.aiAnalysis.lifetimeRemaining ?? 0} remaining`
+                  ? `${quotaData?.aiAnalysis.monthlyRemaining ?? 0}/mo remaining`
                   : t("analysis.mySpace.proOnly", "Pro feature"),
                 showUpgrade: !isPro,
               }}

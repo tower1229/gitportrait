@@ -91,7 +91,8 @@ export interface PortraitDetailItem {
  */
 export interface QuotaInfo {
   canGenerate: boolean;
-  quotaType: "lifetime" | "monthly" | "none";
+  quotaType: "monthly" | "none";
+  /** @deprecated Always 0 — Pro uses monthly quota only */
   lifetimeRemaining: number;
   monthlyRemaining: number;
   isPro: boolean;

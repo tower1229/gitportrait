@@ -1,12 +1,9 @@
 /**
  * Portrait Quota Service
  *
- * Manages image generation quota for AI Portrait Draw feature (PRD-06).
- *
  * Quota Rules:
  * - Free users: no AI portrait generation (Pro-only feature)
- * - Pro users: 3 lifetime + 30 monthly (resets with subscription period)
- * - Priority: Consume lifetime quota first, then monthly quota
+ * - Pro users: 30 monthly (resets with subscription period)
  */
 
 import { drizzle } from "drizzle-orm/d1";
@@ -14,114 +11,49 @@ import { eq } from "drizzle-orm";
 import { userQuotas, userSubscriptions } from "../db/schema";
 import type { D1DatabaseLike } from "../../shared/types/platform/bindings";
 
-// =================================================================
-// Types
-// =================================================================
-
-/**
- * Quota check result
- */
 export interface QuotaCheckResult {
-  /** Whether user can generate (has available quota) */
   canGenerate: boolean;
-  /** Type of quota that will be consumed */
-  quotaType: "lifetime" | "monthly" | "none";
-  /** Remaining lifetime quota */
+  quotaType: "monthly" | "none";
   lifetimeRemaining: number;
-  /** Used lifetime quota (PRD: AI分析配额优化) */
   lifetimeUsed: number;
-  /** Total lifetime quota (PRD: AI分析配额优化) */
   lifetimeTotal: number;
-  /** Remaining monthly quota (Pro only) */
   monthlyRemaining: number;
-  /** Used monthly quota (Pro only) (PRD: AI分析配额优化) */
   monthlyUsed: number;
-  /** Total monthly quota (Pro only) (PRD: AI分析配额优化) */
   monthlyTotal: number;
-  /** Whether user is Pro */
   isPro: boolean;
-  /** Next monthly quota reset date (Pro only) */
   monthlyResetAt?: number;
-  /** Error message if cannot generate */
   error?: string;
 }
 
-/**
- * Quota display info for frontend
- */
 export interface QuotaDisplayInfo {
-  /** Display text for quota status */
   displayText: string;
-  /** Whether quota is exhausted */
   isExhausted: boolean;
-  /** Whether user should upgrade to Pro */
   showUpgrade: boolean;
-  /** Next available date (if exhausted) */
   nextAvailableAt?: number;
 }
-
-// =================================================================
-// Constants
-// =================================================================
-
-/** Maximum lifetime Pro portrait credits */
-export const LIFETIME_QUOTA_MAX = 3;
 
 /** Maximum monthly Pro generations */
 export const MONTHLY_QUOTA_MAX = 30;
 
-// =================================================================
-// Service Implementation
-// =================================================================
+const NO_LIFETIME_QUOTA = {
+  lifetimeRemaining: 0,
+  lifetimeUsed: 0,
+  lifetimeTotal: 0,
+} as const;
 
-/**
- * Portrait Quota Service
- *
- * Handles all quota-related operations for AI Portrait Draw.
- *
- * 类型设计说明：
- * - 构造函数接受 D1DatabaseLike 类型以避免类型冲突
- * - 实际运行时类型为 Cloudflare Workers 的 D1Database
- * - 参见 src/shared/types/platform/bindings.ts 获取类型桥接说明
- *
- * @see {@link ../../shared/types/platform/bindings.ts} 类型桥接定义
- *
- * @example
- * ```typescript
- * const quotaService = new QuotaService(c.env.DB);
- * const check = await quotaService.checkQuota(userId, isPro);
- * if (check.canGenerate) {
- *   await quotaService.consumeQuota(userId, isPro);
- * }
- * ```
- */
 export class QuotaService {
   private readonly db: ReturnType<typeof drizzle>;
 
-  /**
-   * Create a new QuotaService instance
-   *
-   * @param d1 - D1 数据库实例（运行时类型为 D1Database）
-   */
   constructor(d1: D1DatabaseLike) {
     this.db = drizzle(d1);
   }
 
-  /**
-   * Check if user has available quota
-   *
-   * @param userId - User ID
-   * @param isPro - Whether user has Pro subscription
-   * @returns Quota check result
-   */
   async checkQuota(userId: string, isPro: boolean): Promise<QuotaCheckResult> {
     if (!isPro) {
       return {
         canGenerate: false,
         quotaType: "none",
-        lifetimeRemaining: 0,
-        lifetimeUsed: 0,
-        lifetimeTotal: 0,
+        ...NO_LIFETIME_QUOTA,
         monthlyRemaining: 0,
         monthlyUsed: 0,
         monthlyTotal: 0,
@@ -130,11 +62,9 @@ export class QuotaService {
       };
     }
 
-    // Get or create quota record
     const quota = await this.getOrCreateQuota(userId);
     const subscriptionInfo = await this.getSubscriptionPeriod(userId);
 
-    // Check if monthly quota needs reset for the current subscription period
     let monthlyUsed = quota.imageGenMonthlyUsed;
     if (subscriptionInfo && quota.imageGenPeriodStart) {
       if (quota.imageGenPeriodStart < subscriptionInfo.periodStart) {
@@ -143,34 +73,13 @@ export class QuotaService {
       }
     }
 
-    const lifetimeUsed = quota.imageGenLifetimeUsed;
-    const lifetimeRemaining = Math.max(0, LIFETIME_QUOTA_MAX - lifetimeUsed);
     const monthlyRemaining = Math.max(0, MONTHLY_QUOTA_MAX - monthlyUsed);
-
-    // Determine if user can generate
-    // Priority: lifetime quota first, then monthly
-    if (lifetimeRemaining > 0) {
-      return {
-        canGenerate: true,
-        quotaType: "lifetime",
-        lifetimeRemaining,
-        lifetimeUsed,
-        lifetimeTotal: LIFETIME_QUOTA_MAX,
-        monthlyRemaining,
-        monthlyUsed,
-        monthlyTotal: MONTHLY_QUOTA_MAX,
-        isPro: true,
-        monthlyResetAt: subscriptionInfo?.periodEnd,
-      };
-    }
 
     if (monthlyRemaining > 0) {
       return {
         canGenerate: true,
         quotaType: "monthly",
-        lifetimeRemaining: 0,
-        lifetimeUsed: LIFETIME_QUOTA_MAX,
-        lifetimeTotal: LIFETIME_QUOTA_MAX,
+        ...NO_LIFETIME_QUOTA,
         monthlyRemaining,
         monthlyUsed,
         monthlyTotal: MONTHLY_QUOTA_MAX,
@@ -181,31 +90,18 @@ export class QuotaService {
 
     return {
       canGenerate: false,
-      lifetimeUsed: LIFETIME_QUOTA_MAX,
-      lifetimeTotal: LIFETIME_QUOTA_MAX,
+      quotaType: "none",
+      ...NO_LIFETIME_QUOTA,
+      monthlyRemaining: 0,
       monthlyUsed: MONTHLY_QUOTA_MAX,
       monthlyTotal: MONTHLY_QUOTA_MAX,
-      quotaType: "none",
-      lifetimeRemaining: 0,
-      monthlyRemaining: 0,
       isPro: true,
       monthlyResetAt: subscriptionInfo?.periodEnd,
       error: "Monthly quota exceeded",
     };
   }
 
-  /**
-   * Consume one unit of quota
-   *
-   * @param userId - User ID
-   * @param isPro - Whether user has Pro subscription
-   * @returns The type of quota consumed
-   * @throws Error if no quota available
-   */
-  async consumeQuota(
-    userId: string,
-    isPro: boolean
-  ): Promise<"lifetime" | "monthly"> {
+  async consumeQuota(userId: string, isPro: boolean): Promise<"monthly"> {
     const check = await this.checkQuota(userId, isPro);
 
     if (!check.canGenerate) {
@@ -213,45 +109,20 @@ export class QuotaService {
     }
 
     const now = Date.now();
+    const subscriptionInfo = await this.getSubscriptionPeriod(userId);
 
-    if (check.quotaType === "lifetime") {
-      // Consume lifetime quota
-      await this.db
-        .update(userQuotas)
-        .set({
-          imageGenLifetimeUsed:
-            check.lifetimeRemaining === LIFETIME_QUOTA_MAX
-              ? 1
-              : LIFETIME_QUOTA_MAX - check.lifetimeRemaining + 1,
-          updatedAt: now,
-        })
-        .where(eq(userQuotas.userId, userId));
+    await this.db
+      .update(userQuotas)
+      .set({
+        imageGenMonthlyUsed: MONTHLY_QUOTA_MAX - check.monthlyRemaining + 1,
+        imageGenPeriodStart: subscriptionInfo?.periodStart || now,
+        updatedAt: now,
+      })
+      .where(eq(userQuotas.userId, userId));
 
-      return "lifetime";
-    } else {
-      // Consume monthly quota
-      const subscriptionInfo = await this.getSubscriptionPeriod(userId);
-
-      await this.db
-        .update(userQuotas)
-        .set({
-          imageGenMonthlyUsed: MONTHLY_QUOTA_MAX - check.monthlyRemaining + 1,
-          imageGenPeriodStart: subscriptionInfo?.periodStart || now,
-          updatedAt: now,
-        })
-        .where(eq(userQuotas.userId, userId));
-
-      return "monthly";
-    }
+    return "monthly";
   }
 
-  /**
-   * Get display info for frontend quota display
-   *
-   * @param userId - User ID
-   * @param isPro - Whether user has Pro subscription
-   * @returns Display information for quota
-   */
   async getQuotaDisplay(
     userId: string,
     isPro: boolean
@@ -266,64 +137,42 @@ export class QuotaService {
       };
     }
 
-    // Pro user
-    if (check.lifetimeRemaining > 0) {
-      return {
-        displayText: `${
-          LIFETIME_QUOTA_MAX - check.lifetimeRemaining
-        }/${LIFETIME_QUOTA_MAX} lifetime used`,
-        isExhausted: false,
-        showUpgrade: false,
-      };
-    } else if (check.monthlyRemaining > 0) {
+    if (check.monthlyRemaining > 0) {
       return {
         displayText: `${
           MONTHLY_QUOTA_MAX - check.monthlyRemaining
-        }/${MONTHLY_QUOTA_MAX} monthly (lifetime exhausted)`,
+        }/${MONTHLY_QUOTA_MAX} monthly used`,
         isExhausted: false,
         showUpgrade: false,
       };
-    } else {
-      // Format reset date
-      const resetDate = check.monthlyResetAt
-        ? new Date(check.monthlyResetAt).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-          })
-        : "next period";
-
-      return {
-        displayText: `Monthly quota exceeded. Resets on ${resetDate}`,
-        isExhausted: true,
-        showUpgrade: false,
-        nextAvailableAt: check.monthlyResetAt,
-      };
     }
+
+    const resetDate = check.monthlyResetAt
+      ? new Date(check.monthlyResetAt).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+        })
+      : "next period";
+
+    return {
+      displayText: `Monthly quota exceeded. Resets on ${resetDate}`,
+      isExhausted: true,
+      showUpgrade: false,
+      nextAvailableAt: check.monthlyResetAt,
+    };
   }
 
-  /**
-   * Get remaining quota count (for API response)
-   */
   async getRemainingQuota(userId: string, isPro: boolean): Promise<number> {
     const check = await this.checkQuota(userId, isPro);
-    return check.lifetimeRemaining + check.monthlyRemaining;
+    return check.monthlyRemaining;
   }
 
-  // =================================================================
-  // Private Methods
-  // =================================================================
-
-  /**
-   * Get or create quota record for user
-   */
   private async getOrCreateQuota(userId: string): Promise<{
-    imageGenLifetimeUsed: number;
     imageGenMonthlyUsed: number;
     imageGenPeriodStart: number | null;
   }> {
     const existing = await this.db
       .select({
-        imageGenLifetimeUsed: userQuotas.imageGenLifetimeUsed,
         imageGenMonthlyUsed: userQuotas.imageGenMonthlyUsed,
         imageGenPeriodStart: userQuotas.imageGenPeriodStart,
       })
@@ -335,7 +184,6 @@ export class QuotaService {
       return existing[0];
     }
 
-    // Create new quota record
     await this.db.insert(userQuotas).values({
       userId,
       imageGenLifetimeUsed: 0,
@@ -344,15 +192,11 @@ export class QuotaService {
     });
 
     return {
-      imageGenLifetimeUsed: 0,
       imageGenMonthlyUsed: 0,
       imageGenPeriodStart: null,
     };
   }
 
-  /**
-   * Get subscription period for Pro user
-   */
   private async getSubscriptionPeriod(
     userId: string
   ): Promise<{ periodStart: number; periodEnd: number } | null> {
@@ -372,7 +216,6 @@ export class QuotaService {
 
     const sub = subscription[0];
 
-    // Only return if subscription is active
     if (sub.status !== "active") {
       return null;
     }
@@ -383,9 +226,6 @@ export class QuotaService {
     };
   }
 
-  /**
-   * Reset monthly quota for new subscription period
-   */
   private async resetMonthlyQuota(
     userId: string,
     periodStart: number

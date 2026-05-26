@@ -84,8 +84,8 @@
       "aiAnalysisProOnly": "AI Analysis (Pro only)",
       "aiPortraitProOnly": "AI Portrait (Pro only)",
       "dynamicCoverProOnly": "Dynamic Cover (Pro only)",
-      "aiAnalysisPro": "AI Analysis Brief (3 Lifetime + 30 Monthly Credits)",
-      "aiPortraitPro": "AI Portrait Generation (3 Lifetime + 30 Monthly Credits)",
+      "aiAnalysisPro": "AI Analysis Brief (30/month)",
+      "aiPortraitPro": "AI Portrait Generation (30/month)",
       "shareLinkGeneration": "Share Link Generation (30-Day Validity)",
       "autoDataRefresh": "Auto Data Refresh (Every 10 Days)",
       "mySpace": "My Space (PV Statistics, Link Management, AI Content Management)",
@@ -110,7 +110,7 @@
       },
       "creditsAfterSubscription": {
         "question": "What happens to my credits when my Pro subscription ends?",
-        "answer": "Pro lifetime credits remain on your account. You can still view past AI results on Free, but new AI generation requires an active Pro subscription."
+        "answer": "When your Pro subscription ends, you can still view past AI results on Free, but new AI generation requires an active Pro subscription."
       },
       "accumulateCredits": {
         "question": "Can I accumulate unused monthly credits?",
@@ -269,7 +269,7 @@
       "aiPortrait": "AI Portrait Generation",
       "dataRefresh": "GitHub Data Refresh",
       "freeQuotaDesc": "Git Card & sharing only (AI is Pro)",
-      "proQuotaDesc": "3 lifetime + 30 monthly AI credits (Pro only)",
+      "proQuotaDesc": "30 AI credits per month (Pro only)",
       "proOnly": "Pro only",
       "upgradeHint": "Upgrade to Pro to unlock AI features and manual data refresh",
       "githubDataRefresh": "GitHub Data Refresh",
