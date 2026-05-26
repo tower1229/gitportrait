@@ -424,7 +424,7 @@ export namespace APIContracts {
     export interface UserStats {
       totalUsers: number;
       activeUsers: number;
-      premiumUsers: number;
+      proUsers: number;
       totalGenerations: number;
     }
 

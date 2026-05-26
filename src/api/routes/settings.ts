@@ -36,7 +36,7 @@ function isValidLocale(locale: string): locale is ValidLocale {
 interface SettingsResponse {
   leaderboardVisible: boolean;
   locale: ValidLocale;
-  plan: "free" | "pro" | "premium";
+  plan: "free" | "pro";
   // Data version info (PRD: GitHub数据版本管理)
   dataVersionLabel: string | null;
   // Data refresh info
@@ -73,10 +73,7 @@ settings.get("/", authMiddleware, async (c) => {
 
     const plan =
       userSubscription?.status === "active"
-        ? (normalizePlanId(userSubscription.planId) as
-            | "free"
-            | "pro"
-            | "premium")
+        ? normalizePlanId(userSubscription.planId)
         : "free";
 
     // Get contribution data for lastUpdated, updateStatus, and dataVersionLabel
@@ -93,7 +90,7 @@ settings.get("/", authMiddleware, async (c) => {
     // Calculate refresh quota (Pro users: once per day)
     // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
     // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
-    const isPro = plan === "pro" || plan === "premium";
+    const isPro = plan === "pro";
     const dataVersionService = new DataVersionService(c.env.DB);
     const refreshQuota = await dataVersionService.checkRefreshQuota(
       user.id,
@@ -220,10 +217,7 @@ settings.put("/", authMiddleware, async (c) => {
 
     const plan =
       userSubscription?.status === "active"
-        ? (normalizePlanId(userSubscription.planId) as
-            | "free"
-            | "pro"
-            | "premium")
+        ? normalizePlanId(userSubscription.planId)
         : "free";
 
     // Get contribution data for lastUpdated, updateStatus, and dataVersionLabel
@@ -240,7 +234,7 @@ settings.put("/", authMiddleware, async (c) => {
     // Calculate refresh quota (Pro users: once per day)
     // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
     // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
-    const isPro = plan === "pro" || plan === "premium";
+    const isPro = plan === "pro";
     const dataVersionService = new DataVersionService(c.env.DB);
     const refreshQuota = await dataVersionService.checkRefreshQuota(
       user.id,
@@ -310,7 +304,7 @@ settings.get("/quota", authMiddleware, async (c) => {
       userSubscription?.status === "active"
         ? normalizePlanId(userSubscription.planId)
         : "free";
-    const isPro = plan === "pro" || plan === "premium";
+    const isPro = plan === "pro";
 
     // Get all quota information
     const [analysisQuota, imageQuota, refreshQuota] = await Promise.all([

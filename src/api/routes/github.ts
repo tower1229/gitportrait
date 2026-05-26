@@ -34,7 +34,7 @@ async function assertManualRefreshAllowed(
     subscription.status === "active" &&
     subscription.currentPeriodEnd > Date.now();
   const planId = normalizePlanId(subscription?.planId);
-  const isPro = isActive && (planId === "pro" || planId === "premium");
+  const isPro = isActive && planId === "pro";
 
   if (!isPro) {
     return errorWithSuccess(

@@ -39,7 +39,6 @@
     "db:fix-stuck-status": "npx tsx scripts/fix-stuck-update-status.ts",
     "sub:status": "npx tsx scripts/switch-subscription.ts status",
     "sub:pro": "npx tsx scripts/switch-subscription.ts pro",
-    "sub:premium": "npx tsx scripts/switch-subscription.ts premium",
     "sub:free": "npx tsx scripts/switch-subscription.ts free",
     "quota:status": "npx tsx scripts/reset-quotas.ts status",
     "quota:reset-brief": "npx tsx scripts/reset-quotas.ts brief",
@@ -118,7 +117,7 @@
     "typescript-eslint": "^8.53.0",
     "vite": "^7.3.1",
     "vitest": "^4.0.17",
-    "wrangler": "^4.72.0"
+    "wrangler": "^4.94.0"
   },
   "packageManager": "yarn@1.22.22",
   "optionalDependencies": {

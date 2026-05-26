@@ -267,7 +267,7 @@
 {
   success: boolean;
   data: {
-    plan: "free" | "pro" | "premium";
+    plan: "free" | "pro";
     isPro: boolean;
     dataRefresh: {
       canRefresh: boolean;

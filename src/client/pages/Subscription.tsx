@@ -16,7 +16,7 @@ import { PageHeader } from "../components/admin/PageHeader";
 export function Subscription() {
   const { t } = useTranslation();
   const { isAuthenticated, signIn, user } = useAuth();
-  const { isPro, isPremium } = useSubscription();
+  const { isPro } = useSubscription();
   const { plans } = useSubscriptionPlans();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -24,7 +24,7 @@ export function Subscription() {
     "month"
   );
 
-  const isPaid = isPro || isPremium;
+  const isPaid = isPro;
 
   // Prioritize plans with stripePriceId (valid Stripe plans)
   const proMonthly = plans
