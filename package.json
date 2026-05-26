@@ -117,7 +117,7 @@
     "typescript-eslint": "^8.53.0",
     "vite": "^7.3.1",
     "vitest": "^4.0.17",
-    "wrangler": "^4.94.0"
+    "wrangler": "^4.72.0"
   },
   "packageManager": "yarn@1.22.22",
   "optionalDependencies": {
