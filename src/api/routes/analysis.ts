@@ -20,7 +20,8 @@ import { AnalysisQuotaService } from "../../services/ai-analysis/analysis-quota-
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
 import { checkProStatus } from "../utils/pro-status";
 import type { AnalysisPipelineInput } from "@/shared/types/ai/analysis";
-import type { UserData, GitHubExtendedData } from "@/shared/types";
+import { createUserDataService } from "../../services/user-data-service";
+import { createGitHubExtendedService } from "../../services/github/extended-service";
 import { userSettings } from "@/services/db/schema";
 
 // =================================================================
@@ -93,21 +94,55 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     console.log(`[Analysis Route] User authenticated: ${user.id}`);
 
     const body = await c.req.json<{
-      userData: UserData;
-      extendedData: GitHubExtendedData;
       reason?: "data_refresh" | "manual";
-    }>();
+    }>().catch(() => ({}));
     console.log(`[Analysis Route] Request body parsed: reason=${body.reason}`);
 
-    // Validate required fields
-    if (!body.userData || !body.extendedData) {
-      console.log(
-        "[Analysis Route] Validation failed: Missing userData or extendedData"
+    const userDataService = createUserDataService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+    const extendedService = createGitHubExtendedService(
+      c.env.DB,
+      c.env.KV,
+      c.env.GITHUB_TOKENS
+    );
+
+    const extendedStatus = await extendedService.checkExtendedDataStatus(user.id);
+    if (!extendedStatus.coreDataValid) {
+      return c.json(
+        {
+          success: false,
+          error: "Core extended data is required before analysis",
+          code: "extended_data_required",
+        },
+        HttpStatus.BAD_REQUEST
       );
-      return errorResponse(
-        c,
-        HttpStatus.BAD_REQUEST,
-        "Missing userData or extendedData"
+    }
+
+    const userData = await userDataService.getStoredUserData(user.id);
+    if (!userData) {
+      return c.json(
+        {
+          success: false,
+          error: "User GitHub data is required before analysis",
+          code: "user_data_required",
+        },
+        HttpStatus.BAD_REQUEST
+      );
+    }
+
+    const extendedData =
+      await extendedService.getStoredExtendedDataForAnalysis(user.id);
+    if (!extendedData) {
+      return c.json(
+        {
+          success: false,
+          error: "Extended data is required before analysis",
+          code: "extended_data_required",
+        },
+        HttpStatus.BAD_REQUEST
       );
     }
 
@@ -144,8 +179,8 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     );
 
     const input: AnalysisPipelineInput = {
-      userData: body.userData,
-      extendedData: body.extendedData,
+      userData,
+      extendedData,
       locale,
     };
 

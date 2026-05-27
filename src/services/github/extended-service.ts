@@ -43,6 +43,27 @@ import type {
   TimeStatsSyncState,
 } from "../../shared/types";
 import { normalizeTimeStatsData } from "../../shared/types";
+import {
+  buildTimeStatsSummary,
+  isTimeStatsAggregateValid,
+} from "./time-stats-quality";
+import {
+  selectTimeStatsRepoNames,
+  selectTimeStatsRepos,
+} from "./time-stats-repo-selection";
+
+function parseStoredJsonArray<T>(value: string | null): T[] {
+  if (!value) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 // ==================== Serialization Utils ====================
 
@@ -232,8 +253,33 @@ export class GitHubExtendedService {
 
       // 检查时间统计字段
       const timeStatsExists = record.timeStatsData !== null;
+      let parsedTimeStats: TimeStatsData[] = [];
+      if (timeStatsExists && record.timeStatsData) {
+        try {
+          const parsed = JSON.parse(record.timeStatsData);
+          if (Array.isArray(parsed)) {
+            parsedTimeStats = parsed.map((item) => normalizeTimeStatsData(item));
+          }
+        } catch {
+          parsedTimeStats = [];
+        }
+      }
+
       const timeStatsValid =
-        timeStatsExists && isFieldValid(record.timeStatsData);
+        timeStatsExists && isTimeStatsAggregateValid(parsedTimeStats);
+
+      let commitsForSummary = parseStoredJsonArray<CommitDetailData>(
+        record.commitsData
+      );
+      let recentReposForSummary = parseStoredJsonArray<RepositoryDetailData>(
+        record.recentRepositoriesData
+      );
+
+      const timeStatsSummary = buildTimeStatsSummary({
+        commits: commitsForSummary,
+        recentRepos: recentReposForSummary,
+        timeStats: parsedTimeStats,
+      });
 
       // 核心数据有效性（不包含时间统计）
       const coreDataValid =
@@ -268,6 +314,7 @@ export class GitHubExtendedService {
         timeStatsValid, // 新增：时间统计数据有效性
         timeStatsExists, // 新增：时间统计数据是否存在
         timeStatsFetchedAt: record.timeStatsFetchedAt ?? undefined,
+        timeStatsSummary,
         issues: allIssues.length > 0 ? allIssues : undefined,
         errorMessage: record.errorMessage || undefined, // 错误信息（如果更新失败）
       };
@@ -668,6 +715,30 @@ export class GitHubExtendedService {
     }
   }
 
+  private getTimeStatsTargetsFromRecord(record: {
+    commitsData: string | null;
+    recentRepositoriesData: string | null;
+  }) {
+    const commits = parseStoredJsonArray<CommitDetailData>(record.commitsData);
+    const recentRepos = parseStoredJsonArray<RepositoryDetailData>(
+      record.recentRepositoriesData
+    );
+
+    return selectTimeStatsRepos({ commits, recentRepos });
+  }
+
+  private extractTimeStatsRepositoryList(record: {
+    commitsData: string | null;
+    recentRepositoriesData: string | null;
+  }): string[] {
+    const commits = parseStoredJsonArray<CommitDetailData>(record.commitsData);
+    const recentRepos = parseStoredJsonArray<RepositoryDetailData>(
+      record.recentRepositoriesData
+    );
+
+    return selectTimeStatsRepoNames({ commits, recentRepos });
+  }
+
   /**
    * Find new repositories that are not in synced list
    */
@@ -704,15 +775,17 @@ export class GitHubExtendedService {
    */
   private shouldUpdateTimeStats(
     syncState: TimeStatsSyncState | null,
-    recentRepositoriesData: string,
+    record: {
+      commitsData: string | null;
+      recentRepositoriesData: string | null;
+    },
     force: boolean = false
   ): {
     mode: "full" | "incremental" | "skipped";
     reason: string;
     newRepos?: string[];
   } {
-    // 1. 解析当前仓库列表
-    const currentRepos = this.extractRepositoryList(recentRepositoriesData);
+    const currentRepos = this.extractTimeStatsRepositoryList(record);
     const syncedRepos = syncState?.syncedRepositories || [];
     const newRepos = this.findNewRepositories(currentRepos, syncedRepos);
     const reposChanged = this.hasRepositoriesChanged(currentRepos, syncedRepos);
@@ -771,7 +844,6 @@ export class GitHubExtendedService {
    * Reads recentRepositoriesData from database and fetches time stats
    */
   async fetchTimeStatsData(userId: string): Promise<TimeStatsData[]> {
-    // 1. Get user info
     const user = await this.db
       .select()
       .from(users)
@@ -782,30 +854,21 @@ export class GitHubExtendedService {
       throw new Error("User not found");
     }
 
-    // 2. Read core data from database
     const record = await this.db
       .select()
       .from(githubExtendedDatas)
       .where(eq(githubExtendedDatas.userId, userId))
       .get();
 
-    if (!record || !record.recentRepositoriesData) {
+    if (!record || !record.recentRepositoriesData || !record.commitsData) {
       throw new Error("Core extended data not found");
     }
 
-    // 3. Parse recentRepositoriesData to get repository list
-    const recentRepos = JSON.parse(
-      record.recentRepositoriesData
-    ) as RepositoryDetailData[];
-
-    // 4. Convert to format needed by fetchTimeStats
-    // fetchTimeStats uses full_name to build API URL, pushed_at for sorting
-    const repos = recentRepos.map((repo) => ({
-      full_name: repo.fullName,
-      pushed_at: repo.pushedAt,
+    const repos = this.getTimeStatsTargetsFromRecord(record).map((repo) => ({
+      full_name: repo.full_name,
+      pushed_at: repo.pushed_at,
     }));
 
-    // 5. Call fetchTimeStats
     return await this.fetchService.fetchTimeStats(user.username, repos);
   }
 
@@ -841,24 +904,17 @@ export class GitHubExtendedService {
       .where(eq(githubExtendedDatas.userId, userId))
       .get();
 
-    if (!record || !record.recentRepositoriesData) {
+    if (!record || !record.recentRepositoriesData || !record.commitsData) {
       throw new Error("Core extended data not found");
     }
 
-    // 3. Parse recentRepositoriesData to get repository list
-    const recentRepos = JSON.parse(
-      record.recentRepositoriesData
-    ) as RepositoryDetailData[];
-
-    // 4. Filter to only new repositories
-    const newReposData = recentRepos.filter((repo) =>
-      newRepos.includes(repo.fullName)
+    const newReposData = this.getTimeStatsTargetsFromRecord(record).filter((repo) =>
+      newRepos.includes(repo.full_name)
     );
 
-    // 5. Convert to format needed by fetchTimeStats
     const repos = newReposData.map((repo) => ({
-      full_name: repo.fullName,
-      pushed_at: repo.pushedAt,
+      full_name: repo.full_name,
+      pushed_at: repo.pushed_at,
     }));
 
     // 6. Call fetchTimeStats (only for new repositories)
@@ -959,7 +1015,7 @@ export class GitHubExtendedService {
       // 3. Determine update strategy
       const updateDecision = this.shouldUpdateTimeStats(
         syncState,
-        record.recentRepositoriesData,
+        record,
         force
       );
 
@@ -1029,9 +1085,7 @@ export class GitHubExtendedService {
       }
 
       // 6. Extract current repository list for sync state
-      const currentRepos = this.extractRepositoryList(
-        record.recentRepositoriesData
-      );
+      const currentRepos = this.extractTimeStatsRepositoryList(record);
 
       // 7. Create new sync state
       const newSyncState: TimeStatsSyncState = {
@@ -1158,6 +1212,33 @@ export class GitHubExtendedService {
     await this.markAsUpdating(userId);
     // Return the background update Promise so caller can use waitUntil
     return this.updateExtendedDataInBackground(userId);
+  }
+
+  /**
+   * Read extended data from database for analysis (no background fetch).
+   */
+  async getStoredExtendedDataForAnalysis(
+    userId: string
+  ): Promise<GitHubExtendedData | null> {
+    try {
+      const record = await this.db
+        .select()
+        .from(githubExtendedDatas)
+        .where(eq(githubExtendedDatas.userId, userId))
+        .get();
+
+      if (!record || record.updateStatus !== "completed") {
+        return null;
+      }
+
+      return deserializeExtendedData(record);
+    } catch (error) {
+      console.error(
+        `❌ [ExtendedService] getStoredExtendedDataForAnalysis error for ${userId}:`,
+        error
+      );
+      return null;
+    }
   }
 
   /**

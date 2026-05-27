@@ -136,6 +136,23 @@ describe("GitHubExtendedService.fetchTimeStatsData", () => {
       ];
       const mockRecord = {
         userId,
+        commitsData: JSON.stringify([
+          {
+            sha: "abc",
+            message: "msg",
+            author: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            committer: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            repository: "testuser/repo1",
+          },
+        ]),
         recentRepositoriesData: JSON.stringify(mockRecentRepos),
       };
 
@@ -283,6 +300,23 @@ describe("GitHubExtendedService.updateTimeStatsData", () => {
       const mockUser = { id: userId, username: "testuser" };
       const mockRecord = {
         userId,
+        commitsData: JSON.stringify([
+          {
+            sha: "abc",
+            message: "msg",
+            author: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            committer: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            repository: "testuser/repo1",
+          },
+        ]),
         recentRepositoriesData: JSON.stringify([
           { fullName: "testuser/repo1", pushedAt: "2024-01-01T00:00:00Z" },
         ]),
@@ -336,6 +370,23 @@ describe("GitHubExtendedService.updateTimeStatsData", () => {
       const mockUser = { id: userId, username: "testuser" };
       const mockRecord = {
         userId,
+        commitsData: JSON.stringify([
+          {
+            sha: "abc",
+            message: "msg",
+            author: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            committer: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            repository: "testuser/repo1",
+          },
+        ]),
         recentRepositoriesData: JSON.stringify([
           { fullName: "testuser/repo1", pushedAt: "2024-01-01T00:00:00Z" },
         ]),
@@ -593,7 +644,25 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
         commitsData: JSON.stringify([{}]),
         readmeData: JSON.stringify([{}]),
         techStackFilesData: JSON.stringify([{}]),
-        timeStatsData: JSON.stringify([{ repository: "test/repo" }]),
+        timeStatsData: JSON.stringify([
+          {
+            repository: "test/repo",
+            punchCard: [],
+            commitActivity: [],
+            contributors: [
+              {
+                author: {
+                  login: "dev",
+                  id: 1,
+                  avatar_url: "https://example.com/a.png",
+                },
+                total: 10,
+                weeks: [{ w: 1700000000, a: 100, d: 20, c: 5 }],
+              },
+            ],
+            fetchStatus: "ok",
+          },
+        ]),
         fetchedAt: Date.now() - 1000,
         expiresAt: Date.now() + 86400000,
       };

@@ -251,7 +251,17 @@
         "coreDataRequired": "Core extended data is required, please fetch core extended data first",
         "alreadyExists": "Time statistics data already exists, no need to fetch again",
         "skipMessage": "Data is recent, update skipped",
-        "incrementalSuccess": "Time statistics data updated incrementally"
+        "incrementalSuccess": "Time statistics data updated incrementally",
+        "previewTitle": "Repositories to analyze",
+        "stateNone": "Not fetched",
+        "statePartial": "Partially available",
+        "stateReady": "Ready",
+        "repoStatus": {
+          "ok": "Ready",
+          "partial": "Partial",
+          "failed": "Failed",
+          "pending": "Pending"
+        }
       }
     },
     "language": {
@@ -459,6 +469,7 @@
       "llmDataBasisAriaLabel": "LLM data basis explanation",
       "maxConsecutiveDays": "Max Consecutive Days",
       "busiestDay": "Busiest Day",
+      "commitsEstimate": "Based on commit activity",
       "totalLinesOfCode": "New Code"
     },
     "panel": {

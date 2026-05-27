@@ -275,10 +275,22 @@ Check extended data processing status (lightweight endpoint).
     "valid": true,
     "coreDataValid": true,
     "timeStatsValid": true,
-    "timeStatsExists": true
+    "timeStatsExists": true,
+    "timeStatsSummary": {
+      "state": "ready",
+      "repos": [
+        {
+          "repository": "owner/repo",
+          "fetchStatus": "ok",
+          "source": "commits_top_n"
+        }
+      ]
+    }
   }
 }
 ```
+
+**Note:** `timeStatsSummary` mirrors `checkExtendedDataStatus()` and is also returned by `GET /api/github/data/validity`.
 
 **Possible `updateStatus` values:**
 

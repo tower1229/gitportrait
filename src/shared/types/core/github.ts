@@ -366,6 +366,8 @@ export interface ContributorStats {
  * contributors 和 commitActivity 可能是对象（当 API 返回 202 Accepted 时）。
  * 使用 validateTimeStatsData 函数来验证和规范化数据。
  */
+export type TimeStatsFetchStatus = "ok" | "partial" | "failed" | "pending";
+
 export interface TimeStatsData {
   /** 仓库名称 */
   repository: string;
@@ -375,6 +377,25 @@ export interface TimeStatsData {
   commitActivity: CommitActivityWeek[];
   /** 贡献者统计 */
   contributors: ContributorStats[];
+  /** Per-repo fetch quality (optional for legacy rows) */
+  fetchStatus?: TimeStatsFetchStatus;
+  /** Optional fetch error message */
+  fetchError?: string;
+  /** When this repo row was last fetched */
+  fetchedAt?: number;
+}
+
+export interface TimeStatsRepoSummary {
+  repository: string;
+  source: "commits" | "recent";
+  fetchStatus: TimeStatsFetchStatus;
+  fetchedAt?: number;
+}
+
+export interface TimeStatsSummary {
+  state: "none" | "partial" | "ready";
+  selectedRepos: string[];
+  repos: TimeStatsRepoSummary[];
 }
 
 /**
@@ -471,7 +492,7 @@ export function isTimeStatsData(value: unknown): value is TimeStatsData {
  * @returns 规范化后的 TimeStatsData，确保 contributors 和 commitActivity 是数组
  */
 export function normalizeTimeStatsData(
-  rawData: RawTimeStatsData
+  rawData: RawTimeStatsData & Partial<Pick<TimeStatsData, "fetchStatus" | "fetchError" | "fetchedAt">>
 ): TimeStatsData {
   return {
     repository: rawData.repository,
@@ -482,6 +503,9 @@ export function normalizeTimeStatsData(
     contributors: Array.isArray(rawData.contributors)
       ? rawData.contributors.filter(isContributorStats)
       : [],
+    fetchStatus: rawData.fetchStatus,
+    fetchError: rawData.fetchError,
+    fetchedAt: rawData.fetchedAt,
   };
 }
 
@@ -897,6 +921,8 @@ export interface ExtendedDataStatusInfo {
   timeStatsExists?: boolean;
   /** 时间统计数据最后一次获取时间（毫秒时间戳，可选） */
   timeStatsFetchedAt?: number;
+  /** Time stats aggregate + per-repo summary */
+  timeStatsSummary?: TimeStatsSummary;
   /** 错误信息（如果更新失败） */
   errorMessage?: string;
 }

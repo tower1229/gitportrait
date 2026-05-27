@@ -25,6 +25,7 @@ import type {
   IncrementalUpdateResult,
 } from "../../shared/types";
 import { normalizeTimeStatsData } from "../../shared/types";
+import { inferTimeStatsFetchStatus } from "./time-stats-quality";
 import {
   API_CACHE_CONFIG,
   EXTENDED_FETCH_CONFIG,
@@ -167,6 +168,30 @@ export class ExtendedFetchService {
    */
   private async smartDelay(ms: number = 1000): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Fetch GitHub stats endpoint with retry for 202 Accepted responses.
+   */
+  private async fetchStatsWithRetry(
+    url: string,
+    options: { maxAttempts?: number; retryDelayMs?: number } = {}
+  ): Promise<Response> {
+    const maxAttempts = options.maxAttempts ?? 3;
+    const retryDelayMs = options.retryDelayMs ?? 5000;
+
+    let lastResponse: Response | null = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      await this.smartDelay(attempt === 1 ? 200 : retryDelayMs);
+      lastResponse = await this.fetchWithAuth(url);
+
+      if (lastResponse.status !== 202 || attempt === maxAttempts) {
+        return lastResponse;
+      }
+    }
+
+    return lastResponse!;
   }
 
   /**
@@ -929,17 +954,13 @@ export class ExtendedFetchService {
    */
   async fetchTimeStats(
     username: string,
-    repos: any[]
+    repos: Array<{ full_name: string; pushed_at?: number | string; archived?: boolean }>
   ): Promise<TimeStatsData[]> {
     const timeStatsData: TimeStatsData[] = [];
     const maxRepos = DATA_FETCH_CONSTANTS.MAX_TIME_STATS_REPOS;
 
     const targetRepos = repos
       .filter((repo) => repo && repo.full_name && !repo.archived)
-      .sort(
-        (a, b) =>
-          new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime()
-      )
       .slice(0, maxRepos);
 
     for (const repo of targetRepos) {
@@ -951,10 +972,9 @@ export class ExtendedFetchService {
           contributors: null,
         };
 
-        // Fetch punch card (最重要的活跃度数据)
-        await this.smartDelay(200);
-        const punchCardResponse = await this.fetchWithAuth(
-          `https://api.github.com/repos/${repo.full_name}/stats/punch_card`
+        const punchCardResponse = await this.fetchStatsWithRetry(
+          `https://api.github.com/repos/${repo.full_name}/stats/punch_card`,
+          { maxAttempts: 1, retryDelayMs: 0 }
         );
         if (punchCardResponse.ok && punchCardResponse.status !== 202) {
           const punchCardData = await punchCardResponse.json();
@@ -963,14 +983,11 @@ export class ExtendedFetchService {
           }
         }
 
-        // Fetch commit activity (优化：减少延迟以提升性能)
-        await this.smartDelay(200);
-        const commitActivityResponse = await this.fetchWithAuth(
+        const commitActivityResponse = await this.fetchStatsWithRetry(
           `https://api.github.com/repos/${repo.full_name}/stats/commit_activity`
         );
         if (commitActivityResponse.ok && commitActivityResponse.status !== 202) {
           const commitActivityData = await commitActivityResponse.json();
-          // GitHub API 可能返回对象（202 Accepted 响应），需要验证
           rawTimeStats.commitActivity =
             commitActivityData as
               | CommitActivityWeek[]
@@ -978,14 +995,11 @@ export class ExtendedFetchService {
               | null;
         }
 
-        // Fetch contributors (优化：减少延迟以提升性能)
-        await this.smartDelay(200);
-        const contributorsResponse = await this.fetchWithAuth(
+        const contributorsResponse = await this.fetchStatsWithRetry(
           `https://api.github.com/repos/${repo.full_name}/stats/contributors`
         );
         if (contributorsResponse.ok && contributorsResponse.status !== 202) {
           const contributorsData = await contributorsResponse.json();
-          // GitHub API 可能返回对象（202 Accepted 响应），需要验证
           rawTimeStats.contributors =
             contributorsData as
               | ContributorStats[]
@@ -993,25 +1007,27 @@ export class ExtendedFetchService {
               | null;
         }
 
-        // 规范化数据，确保类型安全
         const normalizedTimeStats = normalizeTimeStatsData(rawTimeStats);
+        const fetchedAt = Date.now();
+        const fetchStatus = inferTimeStatsFetchStatus(normalizedTimeStats);
 
-        // 调试日志：检查规范化后的数据
-        const hasValidData =
-          normalizedTimeStats.commitActivity.length > 0 ||
-          normalizedTimeStats.contributors.length > 0;
-
-        if (!hasValidData) {
-          console.warn(
-            `⚠️ [ExtendedFetch] No valid timeStats data for ${repo.full_name} after normalization. ` +
-            `Raw: commitActivity=${rawTimeStats.commitActivity ? 'exists' : 'null'}, ` +
-            `contributors=${rawTimeStats.contributors ? 'exists' : 'null'}`
-          );
-        }
-
-        timeStatsData.push(normalizedTimeStats);
+        timeStatsData.push({
+          ...normalizedTimeStats,
+          fetchStatus,
+          fetchedAt,
+        });
       } catch (error) {
         console.error(`❌ Error fetching time stats for ${repo.full_name}:`, error);
+        timeStatsData.push({
+          repository: repo.full_name,
+          punchCard: [],
+          commitActivity: [],
+          contributors: [],
+          fetchStatus: "failed",
+          fetchError:
+            error instanceof Error ? error.message : "Unknown fetch error",
+          fetchedAt: Date.now(),
+        });
       }
     }
 

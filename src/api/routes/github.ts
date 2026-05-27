@@ -288,6 +288,7 @@ github.get("/data/validity", authMiddleware, async (c) => {
           timeStatsValid: extendedDataStatus.timeStatsValid,
           timeStatsExists: extendedDataStatus.timeStatsExists,
           timeStatsFetchedAt: extendedDataStatus.timeStatsFetchedAt,
+          timeStatsSummary: extendedDataStatus.timeStatsSummary,
           // 错误信息（如果更新失败）
           errorMessage: extendedDataStatus.errorMessage,
         },

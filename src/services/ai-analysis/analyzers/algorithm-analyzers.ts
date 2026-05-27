@@ -8,6 +8,7 @@
 import type {
   UserData,
   GitHubExtendedData,
+  CommitDetailData,
   RuleEngineResult,
 } from "@/shared/types/core";
 import type { AnalysisItemName } from "@/shared/types/ai/analysis";
@@ -15,6 +16,10 @@ import type {
   AnalysisComputationService,
   ProjectTypeResult,
 } from "../../github/architecture/analysis-computation-service";
+import {
+  getLanguageCount,
+  getTopLanguageNames,
+} from "@/shared/utils/language-stats";
 
 /**
  * 提交密度分析
@@ -368,7 +373,7 @@ export function analyzeLanguageDiversity(
     return "mono";
   }
 
-  const languageCount = Object.keys(languageStats).length;
+  const languageCount = getLanguageCount(languageStats);
 
   if (languageCount >= 10) {
     return "chaotic";
@@ -471,11 +476,9 @@ export function analyzeProjectType(
   extendedData: GitHubExtendedData
 ): string {
   // 降级逻辑：基于语言和仓库特征推断（后续将被新逻辑替换）
-  const languageStats = userData.languageStats || {};
-  const topLanguages = Object.entries(languageStats)
-    .sort(([, a], [, b]) => (b as number) - (a as number))
-    .slice(0, 3)
-    .map(([lang]) => lang.toLowerCase());
+  const topLanguages = getTopLanguageNames(userData.languageStats, 3).map(
+    (lang) => lang.toLowerCase()
+  );
 
   // 基于主要语言推断项目类型
   if (
@@ -688,6 +691,145 @@ function hasContributorWeekStats(
   return false;
 }
 
+function hasCommitActivityDays(
+  timeStats: GitHubExtendedData["timeStats"]
+): boolean {
+  if (!timeStats?.length) {
+    return false;
+  }
+
+  for (const repoStats of timeStats) {
+    const commitActivity = Array.isArray(repoStats.commitActivity)
+      ? repoStats.commitActivity
+      : [];
+
+    for (const week of commitActivity) {
+      if (week.days?.some((day) => day > 0)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function getIsoWeekStart(dateStr: string): string {
+  const date = new Date(dateStr);
+  const utc = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+  );
+  const day = utc.getUTCDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  utc.setUTCDate(utc.getUTCDate() + diff);
+  return utc.toISOString().split("T")[0];
+}
+
+function analyzeBusiestDayFromCommits(
+  commits: CommitDetailData[]
+): string | null {
+  if (!commits.length) {
+    return null;
+  }
+
+  const dayMap = new Map<string, number>();
+
+  for (const commit of commits) {
+    const date = commit.author?.date || commit.committer?.date;
+    if (!date) continue;
+    const dateStr = date.split("T")[0];
+    dayMap.set(dateStr, (dayMap.get(dateStr) ?? 0) + 1);
+  }
+
+  if (dayMap.size === 0) {
+    return null;
+  }
+
+  let busiestDate = "";
+  let maxCommits = 0;
+
+  for (const [date, count] of dayMap.entries()) {
+    if (count > maxCommits) {
+      maxCommits = count;
+      busiestDate = date;
+    }
+  }
+
+  return JSON.stringify({
+    date: busiestDate,
+    commits: maxCommits,
+  });
+}
+
+function analyzeWeeklyCodeTrendFromCommits(
+  commits: CommitDetailData[]
+): string | null {
+  if (!commits.length) {
+    return null;
+  }
+
+  const weekMap = new Map<string, number>();
+
+  for (const commit of commits) {
+    const date = commit.author?.date || commit.committer?.date;
+    if (!date) continue;
+    const week = getIsoWeekStart(date);
+    weekMap.set(week, (weekMap.get(week) ?? 0) + 1);
+  }
+
+  const trend = Array.from(weekMap.entries())
+    .map(([week, commitCount]) => ({ week, commits: commitCount }))
+    .sort((a, b) => a.week.localeCompare(b.week))
+    .slice(-52);
+
+  if (trend.length === 0) {
+    return null;
+  }
+
+  return JSON.stringify(trend);
+}
+
+export function resolveTimeDependentDataSource(
+  itemName: "busiest_day" | "weekly_code_trend",
+  value: string,
+  extendedData: GitHubExtendedData
+): "commits" | "time_stats" | undefined {
+  if (
+    !value ||
+    value === "requires_time_stats" ||
+    value === "insufficient_data"
+  ) {
+    return undefined;
+  }
+
+  if (itemName === "weekly_code_trend") {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const first = parsed[0] as Record<string, unknown>;
+        if ("commits" in first && !("added" in first)) {
+          return "commits";
+        }
+        if ("added" in first || "deleted" in first || "net" in first) {
+          return "time_stats";
+        }
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  }
+
+  if (hasCommitActivityDays(extendedData.timeStats)) {
+    return "time_stats";
+  }
+
+  if (extendedData.commits?.length) {
+    return "commits";
+  }
+
+  return undefined;
+}
+
 /**
  * 累计代码量分析
  */
@@ -748,11 +890,13 @@ export function analyzeWeeklyCodeTrend(
   const timeStats = extendedData.timeStats;
 
   if (!timeStats || timeStats.length === 0) {
-    return "requires_time_stats";
+    const commitsTrend = analyzeWeeklyCodeTrendFromCommits(extendedData.commits);
+    return commitsTrend ?? "requires_time_stats";
   }
 
   if (!hasContributorWeekStats(timeStats)) {
-    return "requires_time_stats";
+    const commitsTrend = analyzeWeeklyCodeTrendFromCommits(extendedData.commits);
+    return commitsTrend ?? "requires_time_stats";
   }
 
   // 使用Map按周时间戳聚合数据
@@ -916,7 +1060,8 @@ export function analyzeBusiestDay(
   const timeStats = extendedData.timeStats;
 
   if (!timeStats || timeStats.length === 0) {
-    return "requires_time_stats";
+    const commitsResult = analyzeBusiestDayFromCommits(extendedData.commits);
+    return commitsResult ?? "requires_time_stats";
   }
 
   // 使用Map按日期聚合提交数
@@ -953,9 +1098,10 @@ export function analyzeBusiestDay(
     }
   }
 
-  // 如果 timeStats 存在但没有任何有效的 commitActivity 数据，返回 requires_time_stats
+  // 如果 timeStats 存在但没有任何有效的 commitActivity 数据，尝试 commits 降级
   if (!hasValidData || dayMap.size === 0) {
-    return "requires_time_stats";
+    const commitsResult = analyzeBusiestDayFromCommits(extendedData.commits);
+    return commitsResult ?? "requires_time_stats";
   }
 
   let busiestDate = "";

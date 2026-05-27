@@ -565,7 +565,8 @@ Both `checkDataStatus()` and `checkExtendedDataStatus()` methods now include com
 - **Time Statistics Field** (optional):
   - `timeStatsData` - checked separately, does not affect core data validity
 - Returns `coreDataValid: true` only if `updateStatus === "completed"` and all core fields are valid
-- Returns `timeStatsValid: true` only if `timeStatsData` exists and is valid
+- Returns `timeStatsValid: true` only if stored time stats pass aggregate validation (`isTimeStatsAggregateValid`: at least one repo with contributor weeks and `fetchStatus === "ok"`)
+- Returns `timeStatsSummary` with per-repo `fetchStatus` for Settings preview
 - Returns `valid: true` (backward compatible) only if core data is valid
 
 **Note:** Data integrity checks do not validate expiration time, as automatic refresh mechanisms handle data freshness.

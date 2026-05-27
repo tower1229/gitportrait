@@ -56,11 +56,8 @@ export default function GitInsightsPage() {
 
   // Handle regenerate Analysis
   const handleRegenerateAnalysis = useCallback(async () => {
-    if (!data) {
-      toast.error(t("analysis.noDataForRegeneration", "No data available for analysis"));
-      return;
-    }
-    if (!extendedData.data) {
+    const coreDataValid = validityData?.extendedData?.coreDataValid;
+    if (!coreDataValid) {
       const isUpdating = validityData?.extendedData?.updateStatus === "updating";
       toast.error(
         isUpdating
@@ -71,25 +68,12 @@ export default function GitInsightsPage() {
     }
 
     try {
-      // Convert userData to Analysis format
-      const userData = {
-        ...data.userData,
-        languageStats: data.userData.languageStats
-          ? data.userData.languageStats.languages.reduce((acc, lang) => {
-            const pct = Math.round(
-              (lang.totalBytes / data.userData.languageStats!.totalBytes) * 100
-            );
-            return { ...acc, [lang.language]: pct };
-          }, {} as Record<string, number>)
-          : undefined,
-      };
-
-      await aiAnalysis.trigger(userData, extendedData.data, "manual");
+      await aiAnalysis.trigger("manual");
       toast.success(t("analysis.regenerateStarted", "AI analysis started"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("analysis.regenerateFailed", "Reanalysis failed"));
     }
-  }, [data, extendedData.data, aiAnalysis, validityData?.extendedData?.updateStatus, t]);
+  }, [aiAnalysis, validityData?.extendedData?.coreDataValid, validityData?.extendedData?.updateStatus, t]);
 
   // Handle generate portrait image (PRD-06)
   const handleGenerateImage = useCallback(async () => {

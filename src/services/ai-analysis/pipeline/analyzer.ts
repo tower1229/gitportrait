@@ -20,7 +20,10 @@ import {
   getAlgorithmItems,
   getLLMItems,
 } from "../analyzers/analyzer-map";
-import { ALGORITHM_ANALYZERS } from "../analyzers/algorithm-analyzers";
+import {
+  ALGORITHM_ANALYZERS,
+  resolveTimeDependentDataSource,
+} from "../analyzers/algorithm-analyzers";
 import {
   LLM_PROMPT_BUILDERS,
   LLM_RESULT_PARSERS,
@@ -234,15 +237,34 @@ export class AnalysisAnalyzerModule extends AnalysisBaseModule<
         const analyzer = ALGORITHM_ANALYZERS[itemName];
         if (analyzer) {
           const value = analyzer(userData, extendedData);
+          const metadata: AnalysisItem["metadata"] = {
+            processingTime: Date.now() - itemStart,
+            dataCompleteness:
+              value === "requires_time_stats" || value === "insufficient_data"
+                ? 0.5
+                : 1,
+          };
+
+          if (
+            itemName === "busiest_day" ||
+            itemName === "weekly_code_trend"
+          ) {
+            const dataSource = resolveTimeDependentDataSource(
+              itemName,
+              value,
+              extendedData
+            );
+            if (dataSource) {
+              metadata.dataSource = dataSource;
+            }
+          }
+
           results.push({
             name: itemName,
             value,
             source: ANALYZER_MAP[itemName].source,
             usedLLM: false,
-            metadata: {
-              processingTime: Date.now() - itemStart,
-              dataCompleteness: 1,
-            },
+            metadata,
           });
         }
       } catch (error) {

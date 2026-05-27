@@ -51,11 +51,7 @@ export interface UseAIAnalysisReturn {
   isGenerating: boolean;
   isTriggering: boolean;
   result: AnalysisResult | null;
-  trigger: (
-    userData: any,
-    extendedData: any,
-    reason?: "data_refresh" | "manual"
-  ) => Promise<void>;
+  trigger: (reason?: "data_refresh" | "manual") => Promise<void>;
   refetch: () => void;
   fetchDetail: () => Promise<void>;
 }
@@ -301,11 +297,7 @@ export function useAIAnalysis(
   }, [enabled, isGeneratingState, pollingInterval, refetch, statusData]);
 
   const trigger = useCallback(
-    async (
-      userData: any,
-      extendedData: any,
-      reason: "data_refresh" | "manual" = "data_refresh"
-    ) => {
+    async (reason: "data_refresh" | "manual" = "data_refresh") => {
       setIsTriggering(true);
       setFetchedAnalysisId(null);
       setContinueError(null);
@@ -315,8 +307,6 @@ export function useAIAnalysis(
         await apiPost<{ status: string; analysisId: string }>(
           "/api/ai/analysis/trigger",
           {
-            userData,
-            extendedData,
             reason,
           }
         );

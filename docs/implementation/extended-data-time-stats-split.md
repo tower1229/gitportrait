@@ -205,7 +205,15 @@ async checkExtendedDataStatus(userId: string): Promise<ExtendedDataStatusInfo> {
 
   // Optional field (time stats)
   const timeStatsExists = record.timeStatsData !== null;
-  const timeStatsValid = timeStatsExists && isFieldValid(record.timeStatsData);
+  const parsedTimeStats = parseStoredJsonArray<TimeStatsData>(record.timeStatsData);
+  const timeStatsValid =
+    timeStatsExists && isTimeStatsAggregateValid(parsedTimeStats);
+
+  const timeStatsSummary = buildTimeStatsSummary({
+    commits: parseStoredJsonArray(record.commitsData),
+    recentRepos: parseStoredJsonArray(record.recentRepositoriesData),
+    timeStats: parsedTimeStats,
+  });
 
   // Core data validity (does not include time stats)
   const coreDataValid = record.updateStatus === "completed" && coreIssues.length === 0;
@@ -217,11 +225,24 @@ async checkExtendedDataStatus(userId: string): Promise<ExtendedDataStatusInfo> {
     // ... existing fields ...
     valid, // Backward compatible
     coreDataValid, // New: core data validity
-    timeStatsValid, // New: time stats validity
+    timeStatsValid, // Requires at least one repo with fetchStatus === "ok"
     timeStatsExists, // New: time stats existence
+    timeStatsSummary, // Per-repo preview for Settings UI
   };
 }
 ```
+
+**Time stats repo selection (fetch):**
+
+- Target repos = commits Top-N (N=5, sorted by commit count) + recent-repo fill up to N.
+- GitHub stats endpoints retry 202 Accepted up to 3 times (5s delay).
+- Each repo stores `fetchStatus` (`ok` | `partial` | `failed`) and `fetchedAt`.
+- Legacy rows without contributor weeks are invalidated by migration `0051_invalidate_legacy_time_stats`.
+
+**Analyzer commits fallback:**
+
+- `busiest_day` and `weekly_code_trend` fall back to commits when time stats are missing or invalid.
+- Analysis UI shows a lightweight “commits estimate” badge when `metadata.dataSource === "commits"`.
 
 #### 6. POST /api/github/extended/time-stats API
 

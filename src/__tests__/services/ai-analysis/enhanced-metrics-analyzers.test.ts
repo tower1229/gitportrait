@@ -734,7 +734,7 @@ describe("analyzeWeeklyCodeTrend", () => {
     expect(parsed[0].week).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it("EM-ALGO-018: returns 'requires_time_stats' when no timeStats", () => {
+  it("EM-ALGO-018: returns 'requires_time_stats' when no timeStats and no commits", () => {
     // Arrange
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({ timeStats: [] });
@@ -744,6 +744,32 @@ describe("analyzeWeeklyCodeTrend", () => {
 
     // Assert
     expect(result).toBe("requires_time_stats");
+  });
+
+  it("falls back to commits when timeStats is empty but commits exist", () => {
+    const userData = createMockUserData();
+    const extendedData = createMockExtendedData({
+      commits: [
+        {
+          sha: "1",
+          repository: "test/repo",
+          author: { date: "2024-01-07T10:00:00Z" },
+        },
+        {
+          sha: "2",
+          repository: "test/repo",
+          author: { date: "2024-01-08T10:00:00Z" },
+        },
+      ],
+      timeStats: [],
+    });
+
+    const result = analyzeWeeklyCodeTrend(userData, extendedData);
+    const parsed = JSON.parse(result) as Array<{ week: string; commits: number }>;
+
+    expect(parsed.length).toBeGreaterThan(0);
+    expect(parsed[0]).toHaveProperty("commits");
+    expect(parsed[0]).not.toHaveProperty("added");
   });
 
   it("returns 'requires_time_stats' when timeStats repos have empty contributors", () => {
@@ -1026,7 +1052,7 @@ describe("analyzeBusiestDay", () => {
     expect(parsed.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it("EM-ALGO-025: returns 'requires_time_stats' when no timeStats", () => {
+  it("EM-ALGO-025: returns 'requires_time_stats' when no timeStats and no commits", () => {
     // Arrange
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({ timeStats: [] });
@@ -1036,6 +1062,36 @@ describe("analyzeBusiestDay", () => {
 
     // Assert
     expect(result).toBe("requires_time_stats");
+  });
+
+  it("falls back to commits when commitActivity is empty but commits exist", () => {
+    const userData = createMockUserData();
+    const extendedData = createMockExtendedData({
+      commits: [
+        {
+          sha: "1",
+          repository: "test/repo",
+          author: { date: "2024-03-15T10:00:00Z" },
+        },
+        {
+          sha: "2",
+          repository: "test/repo",
+          author: { date: "2024-03-15T12:00:00Z" },
+        },
+      ],
+      timeStats: [
+        {
+          commitActivity: [],
+          contributors: [],
+        },
+      ],
+    });
+
+    const result = analyzeBusiestDay(userData, extendedData);
+    expect(JSON.parse(result)).toEqual({
+      date: "2024-03-15",
+      commits: 2,
+    });
   });
 
   it("EM-ALGO-026: returns 'requires_time_stats' when all days have zero commits", () => {

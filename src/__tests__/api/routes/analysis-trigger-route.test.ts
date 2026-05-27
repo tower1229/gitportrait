@@ -1,5 +1,5 @@
 /**
- * Analysis trigger route tests (four-stage flow)
+ * Analysis trigger route tests (server-side data loading)
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -10,6 +10,9 @@ import { analysis } from "@/api/routes/analysis";
 const mockTrigger = vi.fn();
 const mockCheckQuota = vi.fn();
 const mockConsumeQuota = vi.fn();
+const mockCheckExtendedDataStatus = vi.fn();
+const mockGetStoredUserData = vi.fn();
+const mockGetStoredExtendedDataForAnalysis = vi.fn();
 
 vi.mock("@/api/middleware/auth", () => ({
   authMiddleware: vi.fn(async (c, next) => {
@@ -40,6 +43,19 @@ vi.mock("@/services/ai-analysis", () => ({
   },
 }));
 
+vi.mock("@/services/user-data-service", () => ({
+  createUserDataService: vi.fn(() => ({
+    getStoredUserData: mockGetStoredUserData,
+  })),
+}));
+
+vi.mock("@/services/github/extended-service", () => ({
+  createGitHubExtendedService: vi.fn(() => ({
+    checkExtendedDataStatus: mockCheckExtendedDataStatus,
+    getStoredExtendedDataForAnalysis: mockGetStoredExtendedDataForAnalysis,
+  })),
+}));
+
 vi.mock("drizzle-orm/d1", () => ({
   drizzle: vi.fn(() => ({
     select: vi.fn().mockReturnValue({
@@ -55,10 +71,16 @@ vi.mock("drizzle-orm/d1", () => ({
 describe("POST /api/ai/analysis/trigger", () => {
   let app: Hono<{ Bindings: Bindings }>;
 
-  const validBody = {
-    userData: { login: "testuser" },
-    extendedData: { repos: [] },
-    reason: "manual",
+  const mockUserData = { login: "testuser" };
+  const mockExtendedData = {
+    fetchedAt: Date.now(),
+    username: "testuser",
+    recentRepositories: [],
+    popularRepositories: [],
+    commits: [],
+    readmes: [],
+    techStackFiles: [],
+    timeStats: [],
   };
 
   const createExecutionContext = () =>
@@ -67,7 +89,7 @@ describe("POST /api/ai/analysis/trigger", () => {
       passThroughOnException: vi.fn(),
     }) as unknown as ExecutionContext;
 
-  const requestTrigger = (body: unknown) =>
+  const requestTrigger = (body: unknown = { reason: "manual" }) =>
     app.request(
       "/api/ai/analysis/trigger",
       {
@@ -83,6 +105,9 @@ describe("POST /api/ai/analysis/trigger", () => {
     vi.clearAllMocks();
     mockCheckQuota.mockResolvedValue({ canAnalyze: true });
     mockConsumeQuota.mockResolvedValue(undefined);
+    mockCheckExtendedDataStatus.mockResolvedValue({ coreDataValid: true });
+    mockGetStoredUserData.mockResolvedValue(mockUserData);
+    mockGetStoredExtendedDataForAnalysis.mockResolvedValue(mockExtendedData);
     mockTrigger.mockResolvedValue({
       status: "generating_analyzer",
       analysisId: "analysis-new",
@@ -92,15 +117,30 @@ describe("POST /api/ai/analysis/trigger", () => {
     app.route("/api/ai/analysis", analysis);
   });
 
-  it("returns 400 when userData or extendedData is missing", async () => {
-    const res = await requestTrigger({ userData: { login: "x" } });
+  it("returns 400 when core extended data is invalid", async () => {
+    mockCheckExtendedDataStatus.mockResolvedValue({ coreDataValid: false });
+
+    const res = await requestTrigger();
 
     expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.code).toBe("extended_data_required");
     expect(mockTrigger).not.toHaveBeenCalled();
   });
 
-  it("returns success with generating_analyzer status", async () => {
-    const res = await requestTrigger(validBody);
+  it("returns 400 when stored user data is missing", async () => {
+    mockGetStoredUserData.mockResolvedValue(null);
+
+    const res = await requestTrigger();
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.code).toBe("user_data_required");
+    expect(mockTrigger).not.toHaveBeenCalled();
+  });
+
+  it("returns success and loads data from services", async () => {
+    const res = await requestTrigger();
 
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -110,6 +150,10 @@ describe("POST /api/ai/analysis/trigger", () => {
       analysisId: "analysis-new",
     });
     expect(mockTrigger).toHaveBeenCalledOnce();
+    expect(mockTrigger.mock.calls[0][1]).toMatchObject({
+      userData: mockUserData,
+      extendedData: mockExtendedData,
+    });
     expect(mockConsumeQuota).toHaveBeenCalledWith("user-1", true);
   });
 
@@ -120,29 +164,9 @@ describe("POST /api/ai/analysis/trigger", () => {
       resumed: true,
     });
 
-    const res = await requestTrigger(validBody);
+    const res = await requestTrigger();
 
     expect(res.status).toBe(200);
     expect(mockConsumeQuota).not.toHaveBeenCalled();
-  });
-
-  it("returns 409 when analysis is already running", async () => {
-    mockTrigger.mockRejectedValue(new Error("Analysis already running"));
-
-    const res = await requestTrigger(validBody);
-
-    expect(res.status).toBe(409);
-  });
-
-  it("returns 500 when insert fails due to schema mismatch", async () => {
-    mockTrigger.mockRejectedValue(
-      new Error("D1_ERROR: table ai_analyses has no column named analyzer_started_at")
-    );
-
-    const res = await requestTrigger(validBody);
-
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toContain("analyzer_started_at");
   });
 });

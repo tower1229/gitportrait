@@ -10,6 +10,9 @@ import { HttpStatus } from "@/api/utils/response";
 import { createExecutionContext } from "../../helpers/execution-context";
 
 const mockTrigger = vi.fn();
+const mockCheckExtendedDataStatus = vi.fn();
+const mockGetStoredUserData = vi.fn();
+const mockGetStoredExtendedDataForAnalysis = vi.fn();
 
 vi.mock("@/api/middleware/auth", () => ({
   authMiddleware: vi.fn(async (c, next) => {
@@ -40,6 +43,19 @@ vi.mock("@/services/ai-analysis", () => ({
   },
 }));
 
+vi.mock("@/services/user-data-service", () => ({
+  createUserDataService: vi.fn(() => ({
+    getStoredUserData: mockGetStoredUserData,
+  })),
+}));
+
+vi.mock("@/services/github/extended-service", () => ({
+  createGitHubExtendedService: vi.fn(() => ({
+    checkExtendedDataStatus: mockCheckExtendedDataStatus,
+    getStoredExtendedDataForAnalysis: mockGetStoredExtendedDataForAnalysis,
+  })),
+}));
+
 vi.mock("drizzle-orm/d1", () => ({
   drizzle: vi.fn(() => ({
     select: vi.fn().mockReturnValue({
@@ -56,13 +72,23 @@ describe("Analysis API Route - Concurrency Error Handling", () => {
   let app: Hono<{ Bindings: Bindings }>;
 
   const validBody = {
-    userData: { login: "testuser" },
-    extendedData: { repos: [] },
     reason: "manual",
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCheckExtendedDataStatus.mockResolvedValue({ coreDataValid: true });
+    mockGetStoredUserData.mockResolvedValue({ login: "testuser" });
+    mockGetStoredExtendedDataForAnalysis.mockResolvedValue({
+      fetchedAt: Date.now(),
+      username: "testuser",
+      recentRepositories: [],
+      popularRepositories: [],
+      commits: [],
+      readmes: [],
+      techStackFiles: [],
+      timeStats: [],
+    });
     app = new Hono<{ Bindings: Bindings }>();
     app.route("/api/ai/analysis", analysis);
   });

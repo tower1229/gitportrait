@@ -18,6 +18,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import type { AnalysisItem } from "@/shared/types/ai/core";
+import { CommitsEstimateBadge } from "./CommitsEstimateBadge";
 
 interface Tier2InfoProps {
   items: AnalysisItem[];
@@ -141,6 +142,51 @@ function ChartTooltip({
 }
 
 /**
+ * Weekly Code Trend Summary (lightweight tag when commits fallback is used)
+ */
+function WeeklyCodeTrendSummary({
+  items,
+  lightMode,
+}: {
+  items: AnalysisItem[];
+  lightMode?: boolean;
+}) {
+  const { t } = useTranslation();
+  const weeklyTrendItem = items.find((item) => item.name === "weekly_code_trend");
+
+  if (!weeklyTrendItem) {
+    return null;
+  }
+
+  const isRequiresTimeStats = weeklyTrendItem.value === "requires_time_stats";
+  const showCommitsEstimate =
+    weeklyTrendItem.metadata?.dataSource === "commits" && !isRequiresTimeStats;
+
+  const panelClass = lightMode
+    ? "p-2 bg-base-100/60 rounded text-sm"
+    : "p-2 bg-base-100 rounded text-sm";
+
+  return (
+    <div className={panelClass}>
+      <div className="text-xs text-base-content/50 mb-1 flex items-center gap-1 flex-wrap">
+        <span>{t("portrait.panel.tier2.codeTrend.weeklyTrend")}:</span>
+        <TimeStatsDependencyIcon />
+        <CommitsEstimateBadge visible={showCommitsEstimate} />
+      </div>
+      {isRequiresTimeStats ? (
+        <div className="text-base-content/50">
+          {t("portrait.chart.noData", "暂无趋势数据")}
+        </div>
+      ) : (
+        <div className="text-sm font-medium text-base-content">
+          {t("portrait.panel.tier2.codeTrend.weeks")}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Code Trend Analysis Component
  */
 function CodeTrendAnalysis({
@@ -251,7 +297,8 @@ export function Tier2Info({ items, lightMode = false }: Tier2InfoProps) {
 
   const trendItems = useMemo(() => {
     return items.filter(
-      (item) => item.name === "monthly_code_stats"
+      (item) =>
+        item.name === "monthly_code_stats" || item.name === "weekly_code_trend"
     );
   }, [items]);
 
@@ -269,7 +316,8 @@ export function Tier2Info({ items, lightMode = false }: Tier2InfoProps) {
             {t("portrait.panel.tier2.codeTrend.title")}
           </summary>
           <div className="collapse-content">
-            <div className="pt-2">
+            <div className="pt-2 space-y-4">
+              <WeeklyCodeTrendSummary items={items} lightMode={lightMode} />
               <CodeTrendAnalysis items={items} lightMode={lightMode} />
             </div>
           </div>

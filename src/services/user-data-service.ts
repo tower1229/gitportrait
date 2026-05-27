@@ -1036,6 +1036,55 @@ export class UserDataService {
   }
 
   /**
+   * Read stored user data from DB without triggering GitHub fetch.
+   */
+  async getStoredUserData(userId: string): Promise<UserData | null> {
+    const githubData = await this.db
+      .select()
+      .from(contributeDatas)
+      .where(eq(contributeDatas.userId, userId))
+      .get();
+
+    if (!githubData || githubData.updateStatus !== "completed") {
+      return null;
+    }
+
+    let languageStats = null;
+    if (githubData.languageStats) {
+      try {
+        languageStats = JSON.parse(githubData.languageStats);
+      } catch (error) {
+        console.warn("Failed to parse language stats:", error);
+      }
+    }
+
+    return {
+      login: githubData.login,
+      name: githubData.name || "",
+      username: githubData.login,
+      avatarUrl: githubData.avatarUrl,
+      bio: githubData.bio || "",
+      blog: githubData.blog || "",
+      location: githubData.location || "",
+      twitterUsername: githubData.twitterUsername || "",
+      publicRepos: githubData.publicRepos,
+      followers: githubData.followers,
+      following: githubData.following,
+      totalStars: githubData.totalStars,
+      totalForks: githubData.totalForks,
+      contributionScore: githubData.contributionScore,
+      commits: githubData.commits,
+      pullRequests: githubData.pullRequests,
+      issues: githubData.issues,
+      reviews: githubData.reviews,
+      contributedRepos: githubData.contributedRepos,
+      languageStats: languageStats,
+      createdAt: githubData.userCreatedAt,
+      updatedAt: Date.now(),
+    };
+  }
+
+  /**
    * Initialize user data silently (for login hook)
    * This method is designed to be called with waitUntil
    */

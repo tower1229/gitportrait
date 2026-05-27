@@ -14,6 +14,7 @@ import { apiPost, apiGet } from "@/lib/api-client";
 import type { APIContracts } from "@/types";
 import { redirectToBillingPortal } from "@/lib/stripe-client";
 import toast from "react-hot-toast";
+import { mutate } from "swr";
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -73,6 +74,7 @@ export function Settings() {
       refresh();
       // 刷新完成后自动重新检测数据完整性
       await mutateValidity();
+      await mutate("/api/github/extended");
       toast.success(t("settings.data.refreshSuccess"));
     } catch (e) {
       const message =
@@ -145,6 +147,7 @@ export function Settings() {
 
       // 最终刷新一次状态（更新 UI）
       await mutateValidity();
+      await mutate("/api/github/extended");
     } catch (e) {
       const message =
         e instanceof Error ? e.message : t("settings.data.retryError.default", "Data retry failed");
@@ -170,7 +173,7 @@ export function Settings() {
       setIsFetchingTimeStats(true);
 
       // Determine if force update is needed (if time stats already exists)
-      const force = validityData.extendedData.timeStatsValid === true;
+      const force = validityData.extendedData.timeStatsExists === true;
 
       // Call API with force parameter
       const response = await apiPost<{
@@ -207,6 +210,7 @@ export function Settings() {
 
       // Refresh validity data to update UI
       await mutateValidity();
+      await mutate("/api/github/extended");
     } catch (e) {
       const message =
         e instanceof Error
@@ -714,10 +718,25 @@ export function Settings() {
                 {/* Time Statistics Data */}
                 {(() => {
                   const canShowButton = coreDataValid || validityData?.extendedData.coreDataValid;
+                  const timeStatsSummary = validityData?.extendedData.timeStatsSummary;
+                  const timeStatsState = timeStatsSummary?.state ?? "none";
                   const isTimeStatsValid = validityData?.extendedData.timeStatsValid;
                   const timeStatsFetchedAt = validityData?.extendedData.timeStatsFetchedAt;
                   const showFetchedAt =
-                    isTimeStatsValid && timeStatsFetchedAt != null && timeStatsFetchedAt !== 0;
+                    timeStatsFetchedAt != null && timeStatsFetchedAt !== 0;
+
+                  const stateLabelKey =
+                    timeStatsState === "ready"
+                      ? "settings.data.timeStats.stateReady"
+                      : timeStatsState === "partial"
+                        ? "settings.data.timeStats.statePartial"
+                        : "settings.data.timeStats.stateNone";
+
+                  const repoStatusLabel = (status: string) => {
+                    const key = `settings.data.timeStats.repoStatus.${status}`;
+                    const translated = t(key);
+                    return translated === key ? status : translated;
+                  };
 
                   // Button state logic
                   const buttonClass = isFetchingTimeStats
@@ -761,6 +780,45 @@ export function Settings() {
                               {buttonText}
                             </button>
                           )}
+                        </div>
+                        <div className="divider my-2"></div>
+                        <div className="space-y-2">
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <p className="text-sm font-medium">
+                              {t("settings.data.timeStats.previewTitle")}
+                            </p>
+                            <span
+                              className={`badge badge-sm ${
+                                timeStatsState === "ready"
+                                  ? "badge-success"
+                                  : timeStatsState === "partial"
+                                    ? "badge-warning"
+                                    : "badge-ghost"
+                              }`}
+                            >
+                              {t(stateLabelKey)}
+                            </span>
+                          </div>
+                          {timeStatsSummary?.repos?.length ? (
+                            <ul className="space-y-1">
+                              {timeStatsSummary.repos.map((repo) => (
+                                <li
+                                  key={repo.repository}
+                                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-sm"
+                                >
+                                  <span className="font-mono text-xs sm:text-sm break-all">
+                                    {repo.repository}
+                                    <span className="ml-2 badge badge-ghost badge-xs">
+                                      {repo.source}
+                                    </span>
+                                  </span>
+                                  <span className="text-base-content/60 text-xs">
+                                    {repoStatusLabel(repo.fetchStatus)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
                         </div>
                         {/* 获取日期：与数据管理「最后更新」同款展示 */}
                         {showFetchedAt && (
