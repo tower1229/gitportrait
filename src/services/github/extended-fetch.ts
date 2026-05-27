@@ -30,6 +30,7 @@ import {
   API_CACHE_CONFIG,
   EXTENDED_FETCH_CONFIG,
   SMART_FILTER_CONFIG,
+  TIME_STATS_GITHUB_STATS_CONFIG,
 } from "@/shared/constants/github-extended-cache";
 import type { GitHubApiClient } from "./github-api-client";
 import { createPatGitHubApiClient } from "./github-api-client";
@@ -177,7 +178,8 @@ export class ExtendedFetchService {
   async fetchExtendedGitHubData(
     username: string,
     repos: any[],
-    providedCommits?: CommitDetailData[]
+    providedCommits?: CommitDetailData[],
+    options: { includePrivateRepos?: boolean } = {}
   ): Promise<GitHubExtendedData> {
     console.log(
       `🔧 [ExtendedFetch] Starting extended data fetch for ${username}, ${repos.length} repos`
@@ -202,7 +204,7 @@ export class ExtendedFetchService {
       // 1. Fetch and categorize repositories
       console.log(`📦 [ExtendedFetch] Categorizing repositories`);
       const { recentRepos, popularRepos } =
-        await this.fetchAndCategorizeRepositories(username, repos);
+        await this.fetchAndCategorizeRepositories(username, repos, options);
 
       extendedData.recentRepositories = recentRepos;
       extendedData.popularRepositories = popularRepos;
@@ -268,11 +270,58 @@ export class ExtendedFetchService {
   }
 
   /**
+   * Ensure recently pushed private repos are represented in recent selection
+   * so time stats targets can include private activity after re-auth.
+   */
+  private mergePrivateReposIntoRecentSelection<T extends { full_name?: string; private?: boolean; pushed_at?: string | null }>(
+    recentReposRaw: T[],
+    allRepos: T[],
+    maxRecent: number
+  ): T[] {
+    const selected = new Map<string, T>();
+    for (const repo of recentReposRaw) {
+      if (repo.full_name) {
+        selected.set(repo.full_name, repo);
+      }
+    }
+
+    const privateCandidates = allRepos
+      .filter((repo) => repo.private && repo.full_name && !selected.has(repo.full_name))
+      .sort((a, b) => {
+        const timeA = a.pushed_at ? new Date(a.pushed_at).getTime() : 0;
+        const timeB = b.pushed_at ? new Date(b.pushed_at).getTime() : 0;
+        return timeB - timeA;
+      });
+
+    for (const repo of privateCandidates) {
+      if (!repo.full_name || selected.has(repo.full_name)) {
+        continue;
+      }
+
+      if (selected.size < maxRecent) {
+        selected.set(repo.full_name, repo);
+        continue;
+      }
+
+      const evictable = Array.from(selected.entries()).find(([, candidate]) => !candidate.private);
+      if (!evictable) {
+        break;
+      }
+
+      selected.delete(evictable[0]);
+      selected.set(repo.full_name, repo);
+    }
+
+    return Array.from(selected.values()).slice(0, maxRecent);
+  }
+
+  /**
    * Fetch and categorize repositories
    */
   private async fetchAndCategorizeRepositories(
     username: string,
-    repos: any[]
+    repos: any[],
+    options: { includePrivateRepos?: boolean } = {}
   ): Promise<{
     recentRepos: RepositoryDetailData[];
     popularRepos: RepositoryDetailData[];
@@ -293,7 +342,17 @@ export class ExtendedFetchService {
         maxPopular: DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES,
       });
 
-    const recentRepoIds = new Set(recentReposRaw.map((repo) => repo.full_name));
+    const mergedRecentReposRaw = options.includePrivateRepos
+      ? this.mergePrivateReposIntoRecentSelection(
+          recentReposRaw,
+          filteredRepos,
+          DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES
+        )
+      : recentReposRaw;
+
+    const recentRepoIds = new Set(
+      mergedRecentReposRaw.map((repo) => repo.full_name)
+    );
     const popularRepoIds = new Set(
       popularReposRaw.map((repo) => repo.full_name)
     );
@@ -318,7 +377,7 @@ export class ExtendedFetchService {
     }
 
     // Categorize results
-    const recentRepos = recentReposRaw
+    const recentRepos = mergedRecentReposRaw
       .map((repo) => repoDetailsMap.get(repo.full_name))
       .filter(Boolean) as RepositoryDetailData[];
 
@@ -937,24 +996,36 @@ export class ExtendedFetchService {
         commitActivity: null,
         contributors: null,
       };
+      const statsRetryOptions = {
+        maxAttempts: TIME_STATS_GITHUB_STATS_CONFIG.MAX_ATTEMPTS,
+        retryDelayMs: TIME_STATS_GITHUB_STATS_CONFIG.RETRY_DELAY_MS,
+      };
+      const pendingEndpoints: string[] = [];
 
       const punchCardResponse = await this.fetchStatsWithRetry(
         `https://api.github.com/repos/${fullName}/stats/punch_card`,
-        { maxAttempts: 1, retryDelayMs: 0 }
+        {
+          maxAttempts: TIME_STATS_GITHUB_STATS_CONFIG.PUNCH_CARD_MAX_ATTEMPTS,
+          retryDelayMs: TIME_STATS_GITHUB_STATS_CONFIG.RETRY_DELAY_MS,
+        }
       );
       if (punchCardResponse.ok && punchCardResponse.status !== 202) {
         const punchCardData = await punchCardResponse.json();
         if (Array.isArray(punchCardData)) {
           rawTimeStats.punchCard = punchCardData;
         }
+      } else if (punchCardResponse.status === 202) {
+        pendingEndpoints.push("punch_card");
       }
 
       const [commitActivityResponse, contributorsResponse] = await Promise.all([
         this.fetchStatsWithRetry(
-          `https://api.github.com/repos/${fullName}/stats/commit_activity`
+          `https://api.github.com/repos/${fullName}/stats/commit_activity`,
+          statsRetryOptions
         ),
         this.fetchStatsWithRetry(
-          `https://api.github.com/repos/${fullName}/stats/contributors`
+          `https://api.github.com/repos/${fullName}/stats/contributors`,
+          statsRetryOptions
         ),
       ]);
 
@@ -968,6 +1039,8 @@ export class ExtendedFetchService {
             | CommitActivityWeek[]
             | Record<string, unknown>
             | null;
+      } else if (commitActivityResponse.status === 202) {
+        pendingEndpoints.push("commit_activity");
       }
 
       if (contributorsResponse.ok && contributorsResponse.status !== 202) {
@@ -977,15 +1050,22 @@ export class ExtendedFetchService {
             | ContributorStats[]
             | Record<string, unknown>
             | null;
+      } else if (contributorsResponse.status === 202) {
+        pendingEndpoints.push("contributors");
       }
 
       const normalizedTimeStats = normalizeTimeStatsData(rawTimeStats);
       const fetchedAt = Date.now();
       const fetchStatus = inferTimeStatsFetchStatus(normalizedTimeStats);
+      const fetchError =
+        fetchStatus === "partial" && pendingEndpoints.length > 0
+          ? `GitHub stats still computing (202): ${pendingEndpoints.join(", ")}`
+          : undefined;
 
       return {
         ...normalizedTimeStats,
         fetchStatus,
+        fetchError,
         fetchedAt,
       };
     } catch (error) {

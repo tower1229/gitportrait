@@ -472,6 +472,26 @@ export class GitHubExtendedService {
       .where(eq(githubExtendedDatas.userId, userId))
       .get();
 
+    const previousTargets = existing
+      ? this.extractTimeStatsRepositoryList(existing)
+      : [];
+    const nextTargets = this.extractTimeStatsRepositoryList({
+      commitsData: serializedData.commits,
+      recentRepositoriesData: serializedData.recentRepositories,
+    });
+    const timeStatsTargetsChanged = existing
+      ? this.haveTimeStatsTargetsChanged(
+          previousTargets,
+          nextTargets
+        )
+      : false;
+
+    if (timeStatsTargetsChanged) {
+      console.log(
+        `🔄 [ExtendedService] Time stats targets changed for ${userId}, invalidating sync state`
+      );
+    }
+
     const dataToSave = {
       userId,
       recentRepositoriesData: serializedData.recentRepositories,
@@ -479,9 +499,18 @@ export class GitHubExtendedService {
       commitsData: serializedData.commits,
       readmeData: serializedData.readmes,
       techStackFilesData: serializedData.techStackFiles,
-      // Preserve existing timeStatsData and timeStatsCount, use new value (empty array) if not exists
-      timeStatsData: existing?.timeStatsData ?? serializedData.timeStats,
-      timeStatsCount: existing?.timeStatsCount ?? extendedData.timeStats.length,
+      timeStatsData: timeStatsTargetsChanged
+        ? null
+        : existing?.timeStatsData ?? serializedData.timeStats,
+      timeStatsCount: timeStatsTargetsChanged
+        ? 0
+        : existing?.timeStatsCount ?? extendedData.timeStats.length,
+      timeStatsFetchedAt: timeStatsTargetsChanged
+        ? null
+        : existing?.timeStatsFetchedAt ?? null,
+      timeStatsSyncState: timeStatsTargetsChanged
+        ? null
+        : existing?.timeStatsSyncState ?? null,
       fetchedAt: now,
       expiresAt,
       updateStatus: "completed" as const,
@@ -668,6 +697,14 @@ export class GitHubExtendedService {
         }
       }
 
+      if (this.includePrivateRepos && syncState?.includePrivateRepos !== true) {
+        console.log(
+          `🔄 [ExtendedService] Private repo access enabled since last commit sync, forcing full resync for ${userId}`
+        );
+        syncState = null;
+        existingCommits = [];
+      }
+
       // Step 4: Fetch commits incrementally
       console.log(
         `🔄 [ExtendedService] Fetching commits incrementally for ${user.username}`
@@ -677,6 +714,7 @@ export class GitHubExtendedService {
         syncState,
         existingCommits
       );
+      commitsResult.newSyncState.includePrivateRepos = this.includePrivateRepos;
 
       console.log(
         `✅ [ExtendedService] Commits fetched: mode=${commitsResult.updateResult.mode}, new=${commitsResult.updateResult.newCommitsCount}, total=${commitsResult.updateResult.totalCommitsCount}`
@@ -687,7 +725,8 @@ export class GitHubExtendedService {
       const fetchPromise = this.fetchService.fetchExtendedGitHubData(
         user.username,
         repos,
-        commitsResult.commits
+        commitsResult.commits,
+        { includePrivateRepos: this.includePrivateRepos }
       );
 
       const extendedData = await Promise.race([fetchPromise, timeoutPromise]);
@@ -808,6 +847,30 @@ export class GitHubExtendedService {
     return false;
   }
 
+  private haveTimeStatsTargetsChanged(
+    previousTargets: string[],
+    nextTargets: string[]
+  ): boolean {
+    if (previousTargets.length !== nextTargets.length) {
+      return true;
+    }
+
+    const previousSet = new Set(previousTargets);
+    const nextSet = new Set(nextTargets);
+
+    if (previousSet.size !== nextSet.size) {
+      return true;
+    }
+
+    for (const repo of nextSet) {
+      if (!previousSet.has(repo)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   /**
    * Determine update strategy for time statistics
    * Returns update mode and reason
@@ -817,6 +880,7 @@ export class GitHubExtendedService {
     record: {
       commitsData: string | null;
       recentRepositoriesData: string | null;
+      timeStatsData?: string | null;
     },
     force: boolean = false
   ): {
@@ -832,6 +896,14 @@ export class GitHubExtendedService {
     // 2. 首次获取：全量更新
     if (!syncState) {
       return { mode: "full", reason: "first_sync", newRepos: currentRepos };
+    }
+
+    if (this.hasPartialOnlyTimeStats(record.timeStatsData)) {
+      return {
+        mode: "full",
+        reason: "partial_data_needs_retry",
+        newRepos: currentRepos,
+      };
     }
 
     // 3. 计算时间差
@@ -876,6 +948,24 @@ export class GitHubExtendedService {
 
     // 默认：全量更新
     return { mode: "full", reason: "default", newRepos: currentRepos };
+  }
+
+  private hasPartialOnlyTimeStats(timeStatsData: string | null | undefined): boolean {
+    if (!timeStatsData) {
+      return false;
+    }
+
+    try {
+      const parsed = JSON.parse(timeStatsData);
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        return false;
+      }
+
+      const normalized = parsed.map((item) => normalizeTimeStatsData(item));
+      return !isTimeStatsAggregateValid(normalized);
+    } catch {
+      return false;
+    }
   }
 
   /**

@@ -34,6 +34,7 @@ export class TimeStatsFetchOrchestrator {
         record: {
           commitsData: string | null;
           recentRepositoriesData: string | null;
+          timeStatsData?: string | null;
         },
         force: boolean
       ) => {

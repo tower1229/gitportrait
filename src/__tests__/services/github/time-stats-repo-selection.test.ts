@@ -61,4 +61,33 @@ describe("selectTimeStatsRepos", () => {
     ]);
     expect(result[1].source).toBe("recent");
   });
+
+  it("prioritizes private recent repositories when filling remaining slots", () => {
+    const commits = [commit("owner/top")];
+    const recentRepos: RepositoryDetailData[] = [
+      {
+        fullName: "owner/public-recent",
+        name: "public-recent",
+        pushedAt: 100,
+        private: false,
+      } as RepositoryDetailData,
+      {
+        fullName: "owner/private-repo",
+        name: "private-repo",
+        pushedAt: 1,
+        private: true,
+      } as RepositoryDetailData,
+    ];
+
+    const result = selectTimeStatsRepos({
+      commits,
+      recentRepos,
+      maxRepos: 2,
+    });
+
+    expect(result.map((repo) => repo.full_name)).toEqual([
+      "owner/top",
+      "owner/private-repo",
+    ]);
+  });
 });

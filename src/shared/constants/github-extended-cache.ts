@@ -50,6 +50,17 @@ export const DATABASE_CONFIG = {
 } as const;
 
 /**
+ * GitHub /stats/* polling — endpoints often return 202 while computing.
+ * Budget must fit within DATABASE_CONFIG.TIME_STATS_STEP_TIMEOUT_MS (~28s):
+ * punch_card (fast) + parallel(commit_activity, contributors).
+ */
+export const TIME_STATS_GITHUB_STATS_CONFIG = {
+  MAX_ATTEMPTS: 5,
+  RETRY_DELAY_MS: 4500,
+  PUNCH_CARD_MAX_ATTEMPTS: 2,
+} as const;
+
+/**
  * KV缓存层配置
  * 用于 Cloudflare KV 缓存的 TTL 设置
  */

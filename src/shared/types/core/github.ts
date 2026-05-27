@@ -215,6 +215,8 @@ export interface CommitSyncState {
   totalCount: number;
   /** 同步历史记录（最近 5 次） */
   syncHistory: CommitSyncHistoryEntry[];
+  /** Whether commits were synced with private repository access enabled */
+  includePrivateRepos?: boolean;
 }
 
 /**

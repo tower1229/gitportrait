@@ -63,6 +63,7 @@ export function Settings() {
       setCoreDataValid(true);
     }
   }, [validityData?.extendedData.coreDataValid]);
+  const [isOpeningBilling, setIsOpeningBilling] = useState(false);
   const [showPrivateReposConfirm, setShowPrivateReposConfirm] = useState(false);
   const [showRetryTooltip, setShowRetryTooltip] = useState(false);
   const retryTooltipRef = useRef<HTMLDivElement>(null);

@@ -59,7 +59,14 @@ export function selectTimeStatsRepos(
 
   const recentCandidates = [...input.recentRepos]
     .filter((repo) => repo.fullName && !selected.has(repo.fullName))
-    .sort((a, b) => (b.pushedAt ?? 0) - (a.pushedAt ?? 0));
+    .sort((a, b) => {
+      const aPrivate = a.private ? 1 : 0;
+      const bPrivate = b.private ? 1 : 0;
+      if (aPrivate !== bPrivate) {
+        return bPrivate - aPrivate;
+      }
+      return (b.pushedAt ?? 0) - (a.pushedAt ?? 0);
+    });
 
   const result = [...withRecentMetadata];
 
