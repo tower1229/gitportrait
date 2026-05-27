@@ -52,12 +52,23 @@ export const DATABASE_CONFIG = {
 /**
  * GitHub /stats/* polling — endpoints often return 202 while computing.
  * Budget must fit within DATABASE_CONFIG.TIME_STATS_STEP_TIMEOUT_MS (~28s):
- * punch_card (fast) + parallel(commit_activity, contributors).
+ * punch_card (fast) + commit_activity + code_frequency (repo-level line stats).
  */
 export const TIME_STATS_GITHUB_STATS_CONFIG = {
   MAX_ATTEMPTS: 5,
   RETRY_DELAY_MS: 4500,
   PUNCH_CARD_MAX_ATTEMPTS: 2,
+} as const;
+
+/**
+ * Multi-step orchestrator: one waitUntil step polls a single stats endpoint.
+ */
+export const TIME_STATS_ORCHESTRATOR_CONFIG = {
+  STEP_POLL_ATTEMPTS: 6,
+  STEP_POLL_DELAY_MS: 4000,
+  MAX_STEPS_PER_ENDPOINT: 4,
+  MAX_TOTAL_JOB_STEPS: 45,
+  ENDPOINT_ORDER: ["punch_card", "commit_activity", "code_frequency"] as const,
 } as const;
 
 /**

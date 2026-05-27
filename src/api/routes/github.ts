@@ -14,6 +14,7 @@ import {
   createGitHubService,
   TimeStatsFetchError,
 } from "../../services/github";
+import { buildTimeStatsFetchMessage } from "../../services/github/time-stats-messages";
 import { DataVersionService } from "../../services/data-version-service";
 import {
   errorResponse,
@@ -677,21 +678,23 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
       c.executionCtx.waitUntil.bind(c.executionCtx)
     );
 
-    const message =
-      result.actionTaken === "skipped" || result.actionTaken === "already_done"
-        ? "数据较新，已跳过更新"
-        : result.actionTaken === "in_progress"
-          ? "时间统计正在获取中"
-          : result.actionTaken === "continued"
-            ? "继续获取时间统计"
-            : result.timeStatsFetchStatus === "completed"
-              ? "时间统计获取完成"
-              : "已开始获取时间统计";
+    let aggregateState = result.aggregateState;
+    if (result.timeStatsFetchStatus === "completed" && !aggregateState) {
+      const refreshed = await extendedService.checkExtendedDataStatus(user.id);
+      aggregateState = refreshed.timeStatsSummary?.state;
+    }
+
+    const responseData =
+      aggregateState !== undefined
+        ? { ...result, aggregateState }
+        : result;
+
+    const message = buildTimeStatsFetchMessage(responseData, aggregateState);
 
     return c.json({
       success: true,
       message,
-      data: result,
+      data: responseData,
     });
   } catch (error) {
     const reauth = handleOwnerAccessError(c, error);

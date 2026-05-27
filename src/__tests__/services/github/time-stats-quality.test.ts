@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildTimeStatsSummary,
+  derivePendingEndpoints,
   inferTimeStatsFetchStatus,
   isTimeStatsAggregateValid,
 } from "@/services/github/time-stats-quality";
@@ -10,22 +11,13 @@ const okStats: TimeStatsData = {
   repository: "owner/repo",
   punchCard: [],
   commitActivity: [],
-  contributors: [
-    {
-      author: {
-        login: "dev",
-        id: 1,
-        avatar_url: "https://example.com/a.png",
-      },
-      total: 10,
-      weeks: [{ w: 1700000000, a: 100, d: 20, c: 5 }],
-    },
-  ],
+  codeFrequency: [[1700000000, 100, 20]],
+  contributors: [],
   fetchStatus: "ok",
 };
 
 describe("time-stats-quality", () => {
-  it("inferTimeStatsFetchStatus returns ok when contributor weeks exist", () => {
+  it("inferTimeStatsFetchStatus returns ok when code_frequency lines exist", () => {
     expect(inferTimeStatsFetchStatus(okStats)).toBe("ok");
   });
 
@@ -35,6 +27,7 @@ describe("time-stats-quality", () => {
         repository: "owner/repo",
         punchCard: [[0, 0, 1]],
         commitActivity: [],
+        codeFrequency: [],
         contributors: [],
       })
     ).toBe("partial");
@@ -48,11 +41,34 @@ describe("time-stats-quality", () => {
           repository: "owner/repo",
           punchCard: [[0, 0, 1]],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
           fetchStatus: "partial",
         },
       ])
     ).toBe(false);
+  });
+
+  it("derivePendingEndpoints lists missing endpoints only", () => {
+    expect(
+      derivePendingEndpoints({
+        repository: "owner/repo",
+        punchCard: [[0, 0, 1]],
+        commitActivity: [],
+        codeFrequency: [],
+        contributors: [],
+      })
+    ).toEqual(["commit_activity", "code_frequency"]);
+
+    expect(
+      derivePendingEndpoints({
+        repository: "owner/repo",
+        punchCard: [[0, 0, 1]],
+        commitActivity: [{ week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }],
+        codeFrequency: okStats.codeFrequency,
+        contributors: [],
+      })
+    ).toEqual([]);
   });
 
   it("buildTimeStatsSummary returns ready when aggregate is valid", () => {

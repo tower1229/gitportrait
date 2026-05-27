@@ -120,13 +120,24 @@ async fetchTimeStatsData(userId: string): Promise<TimeStatsData[]> {
 }
 ```
 
-#### 3. Multi-step time stats orchestration
+#### 3. Multi-step time stats orchestration (v1.1 — per-endpoint steps)
 
-**Files**: `src/services/github/time-stats-fetch-orchestrator.ts`, `src/services/github/extended-service.ts`
+**Files**: `src/services/github/time-stats-fetch-orchestrator.ts`, `src/services/github/time-stats-job-utils.ts`, `src/services/github/extended-fetch.ts`
 
-Production flow uses `startOrContinueTimeStatsFetch()` (Portrait-style unified POST). Each HTTP request runs **one repository** inside a single `waitUntil` window (~28s). Progress is stored in `timeStatsSyncState.fetchJob`.
+Production flow uses `startOrContinueTimeStatsFetch()` (Portrait-style unified POST). Each HTTP request runs **one GitHub `/stats/*` endpoint poll** inside a single `waitUntil` window (~28s). Progress is stored in `timeStatsSyncState.fetchJob` (schema version `1.1.0`).
 
-Legacy `updateTimeStatsData()` remains **deprecated** for unit tests only; routes must not await the full multi-repo fetch synchronously.
+**Step model:**
+
+| Step | Action |
+| ---- | ------ |
+| 1 | Poll `punch_card` for repo N (up to 6×4s on 202) |
+| 2 | Poll `commit_activity` for repo N |
+| 3 | Poll `code_frequency` for repo N |
+| … | Next repo, then **`retry_partial`** rounds until aggregate `ready` or `maxTotalSteps` |
+
+**Job fields:** `repoStates[].pendingEndpoints`, `currentEndpoint`, `phase` (`initial` \| `retry_partial`), `totalStepsCompleted`, `maxTotalSteps` (45).
+
+Legacy `updateTimeStatsData()` remains **deprecated**; sync path `fetchTimeStatsForRepo()` now delegates to the same per-endpoint polling.
 
 ```typescript
 // Unified entry (used by POST /extended/time-stats)
@@ -229,7 +240,10 @@ async checkExtendedDataStatus(userId: string): Promise<ExtendedDataStatusInfo> {
 - Target repos = commits Top-N (N=5, sorted by commit count) + recent-repo fill up to N.
 - GitHub stats endpoints retry 202 Accepted up to 3 times (5s delay).
 - Each repo stores `fetchStatus` (`ok` | `partial` | `failed`) and `fetchedAt`.
-- Legacy rows without contributor weeks are invalidated by migration `0051_invalidate_legacy_time_stats`.
+- Line metrics use `codeFrequency` (`GET /stats/code_frequency`: weekly `[timestamp, additions, deletions]`). Legacy `contributors` rows remain readable for analyzers.
+- Legacy fetch jobs with endpoint `contributors` are remapped to `code_frequency` when loading sync state; unsupported endpoints mark the job `failed`.
+- Repositories with ≥10,000 commits may get HTTP 422 on `code_frequency` (endpoint skipped; line metrics may show `requires_time_stats`).
+- Legacy rows without line or commit activity were invalidated by migration `0051_invalidate_legacy_time_stats`.
 
 **Analyzer commits fallback:**
 

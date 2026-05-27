@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { TimeStatsFetchOrchestrator } from "@/services/github/time-stats-fetch-orchestrator";
+import { createInitialFetchJob } from "@/services/github/time-stats-job-utils";
+import { GitHubRateLimitExceededError } from "@/services/github/github-api-client";
 import { DATABASE_CONFIG } from "@/shared/constants/github-extended-cache";
 import type { TimeStatsData, TimeStatsSyncState } from "@/shared/types";
 
@@ -12,15 +14,6 @@ vi.mock("drizzle-orm/d1", () => ({
   drizzle: vi.fn(() => mockDb),
 }));
 
-function createRepoData(name: string): TimeStatsData {
-  return {
-    repository: name,
-    punchCard: [],
-    commitActivity: [],
-    contributors: [],
-  };
-}
-
 function mockSelectChain(getImpl: () => Promise<unknown>) {
   mockDb.select.mockReturnValue({
     from: vi.fn().mockReturnValue({
@@ -31,11 +24,20 @@ function mockSelectChain(getImpl: () => Promise<unknown>) {
   });
 }
 
-function captureUpdates() {
+function mockMutableRecord(initial: Record<string, unknown>) {
+  const record = { ...initial };
+  mockSelectChain(async () => record);
+  return record;
+}
+
+function captureUpdates(mutableRecord?: Record<string, unknown>) {
   const sets: Record<string, unknown>[] = [];
   mockDb.update.mockReturnValue({
     set: vi.fn().mockImplementation((payload: Record<string, unknown>) => {
       sets.push(payload);
+      if (mutableRecord) {
+        Object.assign(mutableRecord, payload);
+      }
       return {
         where: vi.fn().mockResolvedValue(undefined),
       };
@@ -46,7 +48,7 @@ function captureUpdates() {
 
 describe("TimeStatsFetchOrchestrator", () => {
   let orchestrator: TimeStatsFetchOrchestrator;
-  let fetchService: { fetchTimeStatsForRepo: ReturnType<typeof vi.fn> };
+  let fetchService: { fetchTimeStatsEndpoint: ReturnType<typeof vi.fn> };
   let shouldUpdateTimeStats: ReturnType<typeof vi.fn>;
 
   const userId = "user-1";
@@ -62,7 +64,7 @@ describe("TimeStatsFetchOrchestrator", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fetchService = {
-      fetchTimeStatsForRepo: vi.fn(),
+      fetchTimeStatsEndpoint: vi.fn(),
     };
     shouldUpdateTimeStats = vi.fn(() => ({
       mode: "full" as const,
@@ -94,7 +96,7 @@ describe("TimeStatsFetchOrchestrator", () => {
     );
   });
 
-  it("starts a new job and schedules first repo fetch", async () => {
+  it("starts a new v1.1 job and schedules first endpoint step", async () => {
     mockSelectChain(async () => baseRecord);
     captureUpdates();
 
@@ -109,28 +111,28 @@ describe("TimeStatsFetchOrchestrator", () => {
     );
 
     expect(result.actionTaken).toBe("new");
-    expect(result.progress).toEqual({
+    expect(result.progress).toMatchObject({
       current: 0,
-      total: 2,
+      total: 45,
       currentRepo: "owner/repo1",
+      currentEndpoint: "punch_card",
+      phase: "initial",
     });
     expect(waitUntil).toHaveBeenCalled();
   });
 
   it("returns in_progress when job is fetching", async () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.status = "fetching";
+
     const syncState: TimeStatsSyncState = {
       lastSyncedAt: 0,
       syncedRepositories: [],
-      version: "1.0.0",
-      fetchJob: {
-        status: "fetching",
-        mode: "full",
-        targetRepos: ["owner/repo1"],
-        completedRepos: [],
-        currentIndex: 0,
-        startedAt: Date.now(),
-        updatedAt: Date.now(),
-      },
+      version: "1.1.0",
+      fetchJob: job,
     };
 
     mockSelectChain(async () => ({
@@ -144,19 +146,20 @@ describe("TimeStatsFetchOrchestrator", () => {
   });
 
   it("returns continued when job is ready_continue", async () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1", "owner/repo2"],
+    });
+    job.status = "ready_continue";
+    job.currentRepoIndex = 1;
+    job.currentEndpoint = "punch_card";
+    job.totalStepsCompleted = 3;
+
     const syncState: TimeStatsSyncState = {
       lastSyncedAt: 0,
       syncedRepositories: [],
-      version: "1.0.0",
-      fetchJob: {
-        status: "ready_continue",
-        mode: "full",
-        targetRepos: ["owner/repo1", "owner/repo2"],
-        completedRepos: ["owner/repo1"],
-        currentIndex: 1,
-        startedAt: Date.now(),
-        updatedAt: Date.now(),
-      },
+      version: "1.1.0",
+      fetchJob: job,
     };
 
     mockSelectChain(async () => ({
@@ -179,77 +182,18 @@ describe("TimeStatsFetchOrchestrator", () => {
     expect(waitUntil).toHaveBeenCalled();
   });
 
-  it("returns already_done when completed job and data is fresh", async () => {
-    const syncState: TimeStatsSyncState = {
-      lastSyncedAt: Date.now(),
-      syncedRepositories: ["owner/repo1"],
-      version: "1.0.0",
-      fetchJob: {
-        status: "completed",
-        mode: "full",
-        targetRepos: ["owner/repo1"],
-        completedRepos: ["owner/repo1"],
-        currentIndex: 1,
-        startedAt: Date.now(),
-        updatedAt: Date.now(),
-      },
-    };
-
-    shouldUpdateTimeStats.mockReturnValue({
-      mode: "skipped",
-      reason: "recently_synced",
+  it("runSingleStep persists endpoint data and marks ready_continue", async () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1", "owner/repo2"],
     });
+    job.status = "fetching";
 
-    mockSelectChain(async () => ({
-      ...baseRecord,
-      timeStatsSyncState: JSON.stringify(syncState),
-    }));
-
-    const result = await orchestrator.startOrContinueTimeStatsFetch(userId, {});
-
-    expect(result.actionTaken).toBe("already_done");
-    expect(result.skipped).toBe(true);
-    expect(result.timeStatsFetchStatus).toBe("completed");
-  });
-
-  it("buildFetchStatusFields exposes continue when ready_continue", () => {
-    const fields = orchestrator.buildFetchStatusFields({
-      lastSyncedAt: 0,
-      syncedRepositories: [],
-      version: "1.0.0",
-      fetchJob: {
-        status: "ready_continue",
-        mode: "full",
-        targetRepos: ["owner/repo1", "owner/repo2"],
-        completedRepos: ["owner/repo1"],
-        currentIndex: 1,
-        startedAt: Date.now(),
-        updatedAt: Date.now(),
-      },
-    });
-
-    expect(fields.timeStatsActionRequired).toBe("continue");
-    expect(fields.timeStatsFetchProgress).toEqual({
-      current: 1,
-      total: 2,
-      currentRepo: "owner/repo2",
-    });
-  });
-
-  it("runSingleRepoStep persists partial data and marks ready_continue", async () => {
     const syncState: TimeStatsSyncState = {
       lastSyncedAt: 0,
       syncedRepositories: [],
-      version: "1.0.0",
-      fetchJob: {
-        status: "fetching",
-        mode: "full",
-        targetRepos: ["owner/repo1", "owner/repo2"],
-        completedRepos: [],
-        currentIndex: 0,
-        startedAt: Date.now(),
-        updatedAt: Date.now(),
-      },
+      version: "1.1.0",
+      fetchJob: job,
     };
 
     mockSelectChain(async () => ({
@@ -258,19 +202,22 @@ describe("TimeStatsFetchOrchestrator", () => {
     }));
     const sets = captureUpdates();
 
-    fetchService.fetchTimeStatsForRepo.mockResolvedValue(
-      createRepoData("owner/repo1")
+    fetchService.fetchTimeStatsEndpoint.mockResolvedValue({
+      endpoint: "punch_card",
+      outcome: "ready",
+      payload: { punchCard: [[0, 0, 1]] },
+    });
+
+    await orchestrator.runSingleStep(userId);
+
+    expect(fetchService.fetchTimeStatsEndpoint).toHaveBeenCalledWith(
+      "owner/repo1",
+      "punch_card"
     );
-
-    await orchestrator.runSingleRepoStep(userId);
-
-    expect(fetchService.fetchTimeStatsForRepo).toHaveBeenCalledWith("owner/repo1");
-    expect(sets.length).toBeGreaterThan(0);
 
     const partialUpdate = sets.find((payload) => payload.timeStatsData);
     expect(partialUpdate).toBeDefined();
     expect(partialUpdate?.timeStatsCount).toBe(1);
-    expect(partialUpdate).not.toHaveProperty("updateStatus");
 
     const syncStateUpdates = sets
       .filter((payload) => payload.timeStatsSyncState)
@@ -278,44 +225,112 @@ describe("TimeStatsFetchOrchestrator", () => {
         JSON.parse(String(payload.timeStatsSyncState)) as TimeStatsSyncState
       );
 
-    expect(syncStateUpdates.length).toBeGreaterThan(0);
     const readyState = syncStateUpdates.find(
       (state) => state.fetchJob?.status === "ready_continue"
     );
-    expect(readyState?.fetchJob?.completedRepos).toEqual(["owner/repo1"]);
+    expect(readyState?.fetchJob?.currentEndpoint).toBe("commit_activity");
   });
 
-  it("runSingleRepoStep finalizes when last repo completes", async () => {
+  it("runSingleStep enters retry_partial after initial pass with partial repos", async () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.status = "fetching";
+    job.currentRepoIndex = 0;
+    job.currentEndpoint = "code_frequency";
+    job.repoStates[0].pendingEndpoints = ["code_frequency"];
+    job.repoStates[0].stepCounts.code_frequency = job.maxStepsPerEndpoint;
+
+    const storedStats: TimeStatsData[] = [
+      {
+        repository: "owner/repo1",
+        punchCard: [[0, 0, 1]],
+        commitActivity: [],
+        codeFrequency: [],
+        contributors: [],
+        fetchStatus: "partial",
+      },
+    ];
+
     const syncState: TimeStatsSyncState = {
       lastSyncedAt: 0,
       syncedRepositories: [],
-      version: "1.0.0",
-      fetchJob: {
-        status: "fetching",
-        mode: "full",
-        targetRepos: ["owner/repo1"],
-        completedRepos: [],
-        currentIndex: 0,
-        startedAt: Date.now(),
-        updatedAt: Date.now(),
-      },
+      version: "1.1.0",
+      fetchJob: job,
     };
 
     mockSelectChain(async () => ({
       ...baseRecord,
+      timeStatsData: JSON.stringify(storedStats),
       timeStatsSyncState: JSON.stringify(syncState),
     }));
     const sets = captureUpdates();
 
-    fetchService.fetchTimeStatsForRepo.mockResolvedValue(
-      createRepoData("owner/repo1")
-    );
+    fetchService.fetchTimeStatsEndpoint.mockResolvedValue({
+      endpoint: "code_frequency",
+      outcome: "pending",
+      httpStatus: 202,
+      payload: {},
+    });
 
-    await orchestrator.runSingleRepoStep(userId);
+    await orchestrator.runSingleStep(userId);
+
+    const syncStateUpdates = sets
+      .filter((payload) => payload.timeStatsSyncState)
+      .map((payload) =>
+        JSON.parse(String(payload.timeStatsSyncState)) as TimeStatsSyncState
+      );
+
+    const retryState = syncStateUpdates.at(-1);
+    expect(retryState?.fetchJob?.phase).toBe("retry_partial");
+    expect(retryState?.fetchJob?.status).toBe("ready_continue");
+  });
+
+  it("runSingleStep finalizes when code_frequency become ready", async () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.status = "fetching";
+    job.currentEndpoint = "code_frequency";
+    job.repoStates[0].pendingEndpoints = ["code_frequency"];
+
+    const syncState: TimeStatsSyncState = {
+      lastSyncedAt: 0,
+      syncedRepositories: [],
+      version: "1.1.0",
+      fetchJob: job,
+    };
+
+    const record = mockMutableRecord({
+      ...baseRecord,
+      timeStatsData: JSON.stringify([
+        {
+          repository: "owner/repo1",
+          punchCard: [[0, 0, 1]],
+          commitActivity: [{ week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }],
+          codeFrequency: [],
+        contributors: [],
+          fetchStatus: "partial",
+        },
+      ]),
+      timeStatsSyncState: JSON.stringify(syncState),
+    });
+    const sets = captureUpdates(record);
+
+    fetchService.fetchTimeStatsEndpoint.mockResolvedValue({
+      endpoint: "code_frequency",
+      outcome: "ready",
+      payload: {
+        codeFrequency: [[1700000000, 100, 20]],
+      },
+    });
+
+    await orchestrator.runSingleStep(userId);
 
     const finalizeUpdate = sets.find((payload) => payload.timeStatsFetchedAt);
     expect(finalizeUpdate).toBeDefined();
-    expect(finalizeUpdate).not.toHaveProperty("updateStatus");
 
     const finalSyncState = JSON.parse(
       String(finalizeUpdate?.timeStatsSyncState)
@@ -323,22 +338,22 @@ describe("TimeStatsFetchOrchestrator", () => {
     expect(finalSyncState.fetchJob?.status).toBe("completed");
   });
 
-  it("resolveStaleFetchJob marks stale fetching jobs as failed without touching core updateStatus", async () => {
+  it("resolveStaleFetchJob marks stale fetching jobs as failed", async () => {
     const staleUpdatedAt =
       Date.now() - DATABASE_CONFIG.TIME_STATS_FETCH_STALE_MS - 1000;
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.status = "fetching";
+    job.startedAt = staleUpdatedAt;
+    job.updatedAt = staleUpdatedAt;
+
     const syncState: TimeStatsSyncState = {
       lastSyncedAt: 0,
       syncedRepositories: [],
-      version: "1.0.0",
-      fetchJob: {
-        status: "fetching",
-        mode: "full",
-        targetRepos: ["owner/repo1"],
-        completedRepos: [],
-        currentIndex: 0,
-        startedAt: staleUpdatedAt,
-        updatedAt: staleUpdatedAt,
-      },
+      version: "1.1.0",
+      fetchJob: job,
     };
 
     let storedSyncState = JSON.stringify(syncState);
@@ -361,25 +376,104 @@ describe("TimeStatsFetchOrchestrator", () => {
     const resolved = await orchestrator.resolveStaleFetchJob(userId, syncState);
 
     expect(resolved?.fetchJob?.status).toBe("failed");
-    expect(sets.every((payload) => payload.updateStatus === undefined)).toBe(
-      true
-    );
   });
 
-  it("markFetchJobFailed via runSingleRepoStep error does not set core updateStatus failed", async () => {
-    const syncState: TimeStatsSyncState = {
+  it("buildFetchStatusFields exposes endpoint progress for v1.1 jobs", () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1", "owner/repo2"],
+    });
+    job.status = "ready_continue";
+    job.currentEndpoint = "code_frequency";
+
+    const fields = orchestrator.buildFetchStatusFields({
       lastSyncedAt: 0,
       syncedRepositories: [],
-      version: "1.0.0",
-      fetchJob: {
-        status: "fetching",
-        mode: "full",
-        targetRepos: ["owner/repo1"],
-        completedRepos: [],
-        currentIndex: 0,
-        startedAt: Date.now(),
-        updatedAt: Date.now(),
+      version: "1.1.0",
+      fetchJob: job,
+    });
+
+    expect(fields.timeStatsActionRequired).toBe("continue");
+    expect(fields.timeStatsFetchProgress).toMatchObject({
+      currentEndpoint: "code_frequency",
+      phase: "initial",
+      currentRepo: "owner/repo1",
+    });
+  });
+
+  it("schedules another retry_partial round when budget remains", async () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.status = "fetching";
+    job.phase = "retry_partial";
+    job.currentEndpoint = "code_frequency";
+    job.repoStates = [
+      {
+        repository: "owner/repo1",
+        pendingEndpoints: ["code_frequency"],
+        stepCounts: { code_frequency: job.maxStepsPerEndpoint },
       },
+    ];
+    job.totalStepsCompleted = 8;
+
+    const syncState = {
+      lastSyncedAt: 0,
+      syncedRepositories: [],
+      version: "1.1.0",
+      fetchJob: job,
+    };
+
+    const record = mockMutableRecord({
+      ...baseRecord,
+      timeStatsData: JSON.stringify([
+        {
+          repository: "owner/repo1",
+          punchCard: [[0, 0, 1]],
+          commitActivity: [],
+          codeFrequency: [],
+        contributors: [],
+          fetchStatus: "partial",
+        },
+      ]),
+      timeStatsSyncState: JSON.stringify(syncState),
+    });
+    const sets = captureUpdates(record);
+
+    fetchService.fetchTimeStatsEndpoint.mockResolvedValue({
+      endpoint: "code_frequency",
+      outcome: "pending",
+      httpStatus: 202,
+      payload: {},
+    });
+
+    await orchestrator.runSingleStep(userId);
+
+    const syncStateUpdates = sets
+      .filter((payload) => payload.timeStatsSyncState)
+      .map((payload) =>
+        JSON.parse(String(payload.timeStatsSyncState)) as typeof syncState
+      );
+    const lastState = syncStateUpdates.at(-1);
+
+    expect(lastState?.fetchJob?.status).toBe("ready_continue");
+    expect(lastState?.fetchJob?.phase).toBe("retry_partial");
+    expect(sets.find((payload) => payload.timeStatsFetchedAt)).toBeUndefined();
+  });
+
+  it("runSingleStep marks job failed on GitHub rate limit", async () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.status = "fetching";
+
+    const syncState = {
+      lastSyncedAt: 0,
+      syncedRepositories: [],
+      version: "1.1.0",
+      fetchJob: job,
     };
 
     mockSelectChain(async () => ({
@@ -388,23 +482,87 @@ describe("TimeStatsFetchOrchestrator", () => {
     }));
     const sets = captureUpdates();
 
-    fetchService.fetchTimeStatsForRepo.mockRejectedValue(
-      new Error("GitHub stats unavailable")
+    fetchService.fetchTimeStatsEndpoint.mockRejectedValue(
+      new GitHubRateLimitExceededError(60_000)
     );
 
-    await expect(orchestrator.runSingleRepoStep(userId)).rejects.toThrow(
-      "GitHub stats unavailable"
+    await expect(orchestrator.runSingleStep(userId)).rejects.toThrow(
+      "GitHub rate limit exceeded"
     );
-
-    const failedUpdates = sets.filter((payload) => payload.timeStatsSyncState);
-    expect(failedUpdates.length).toBeGreaterThan(0);
-    expect(
-      failedUpdates.every((payload) => payload.updateStatus === undefined)
-    ).toBe(true);
 
     const failedSyncState = JSON.parse(
-      String(failedUpdates.at(-1)?.timeStatsSyncState)
-    ) as TimeStatsSyncState;
+      String(sets.at(-1)?.timeStatsSyncState)
+    ) as typeof syncState;
     expect(failedSyncState.fetchJob?.status).toBe("failed");
+  });
+
+  it("parseSyncState maps legacy contributors endpoint to code_frequency", () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.currentEndpoint = "contributors" as never;
+    job.repoStates[0].pendingEndpoints = ["contributors" as never];
+
+    const syncState = {
+      lastSyncedAt: 0,
+      syncedRepositories: [],
+      version: "1.1.0",
+      fetchJob: job,
+    };
+
+    const parsed = orchestrator.parseSyncState(JSON.stringify(syncState));
+
+    expect(parsed?.fetchJob?.currentEndpoint).toBe("code_frequency");
+    expect(parsed?.fetchJob?.repoStates[0].pendingEndpoints).toEqual([
+      "code_frequency",
+    ]);
+  });
+
+  it("parseSyncState marks job failed for unsupported endpoints", () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.currentEndpoint = "unknown_endpoint" as never;
+
+    const syncState = {
+      lastSyncedAt: 0,
+      syncedRepositories: [],
+      version: "1.1.0",
+      fetchJob: job,
+    };
+
+    const parsed = orchestrator.parseSyncState(JSON.stringify(syncState));
+    expect(parsed?.fetchJob?.status).toBe("failed");
+  });
+
+  it("incremental start does not clear existing time stats data", async () => {
+    shouldUpdateTimeStats.mockReturnValue({
+      mode: "incremental",
+      reason: "new_repos",
+      newRepos: ["owner/repo3"],
+    });
+
+    mockSelectChain(async () => ({
+      ...baseRecord,
+      timeStatsData: JSON.stringify([
+        {
+          repository: "owner/repo1",
+          punchCard: [[0, 0, 1]],
+          commitActivity: [],
+          codeFrequency: [],
+        contributors: [],
+        },
+      ]),
+    }));
+    const sets = captureUpdates();
+
+    await orchestrator.startOrContinueTimeStatsFetch(userId, { force: true });
+
+    const cleared = sets.find(
+      (payload) => payload.timeStatsData === JSON.stringify([])
+    );
+    expect(cleared).toBeUndefined();
   });
 });

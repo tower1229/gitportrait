@@ -37,6 +37,7 @@ describe("commits fallback analyzers", () => {
           repository: "owner/repo",
           punchCard: [[0, 0, 1]],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ],
@@ -49,7 +50,7 @@ describe("commits fallback analyzers", () => {
     });
   });
 
-  it("derives weekly_code_trend commit counts from commits when contributors are empty", () => {
+  it("derives weekly_code_trend commit counts from commits when line stats are empty", () => {
     const extendedData: GitHubExtendedData = {
       fetchedAt: Date.now(),
       username: "test",

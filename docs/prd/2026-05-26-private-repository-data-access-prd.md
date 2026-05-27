@@ -114,7 +114,7 @@ When `includePrivateRepos=true` and token has `repo` scope:
   - Search commits / issues (authenticated; private commits included per GitHub search rules)
   - `GET /repos/{owner}/{repo}/readme`
   - `GET /repos/{owner}/{repo}/contents`
-  - Stats: `punch_card`, `commit_activity`, `contributors`
+  - Stats: `punch_card`, `commit_activity`, `code_frequency` (legacy: `contributors`)
   - GraphQL `repositoriesContributedTo` (user token)
 - Store **`private: boolean`** (or equivalent) on repository detail records in extended data for future filtering; dashboard reads all.
 

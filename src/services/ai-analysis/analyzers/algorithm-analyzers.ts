@@ -20,6 +20,10 @@ import {
   getLanguageCount,
   getTopLanguageNames,
 } from "@/shared/utils/language-stats";
+import {
+  hasCommitActivityDays,
+} from "@/services/github/time-stats-quality";
+import type { TimeStatsData } from "@/shared/types/core/github";
 
 /**
  * 提交密度分析
@@ -661,56 +665,73 @@ export function analyzeLongestBreak(
 }
 
 /**
- * Returns true when timeStats contains contributor weeks with non-zero line changes.
+ * Aggregate weekly line changes from code_frequency (preferred) or legacy contributors.
  */
-function hasContributorWeekStats(
-  timeStats: GitHubExtendedData["timeStats"]
-): boolean {
-  if (!timeStats?.length) {
-    return false;
-  }
+function aggregateWeeklyLineStatsFromRepo(
+  repoStats: TimeStatsData
+): Map<number, { added: number; deleted: number }> {
+  const weekMap = new Map<number, { added: number; deleted: number }>();
 
-  for (const repoStats of timeStats) {
-    const contributors = Array.isArray(repoStats.contributors)
-      ? repoStats.contributors
-      : [];
-
-    for (const contributor of contributors) {
-      if (!contributor.weeks?.length) {
+  if (Array.isArray(repoStats.codeFrequency) && repoStats.codeFrequency.length > 0) {
+    for (const week of repoStats.codeFrequency) {
+      if (!Array.isArray(week) || week.length < 3) {
         continue;
       }
+      const [weekTimestamp, added, deleted] = week;
+      const existing = weekMap.get(weekTimestamp) || { added: 0, deleted: 0 };
+      weekMap.set(weekTimestamp, {
+        added: existing.added + (added || 0),
+        deleted: existing.deleted + (deleted || 0),
+      });
+    }
+    return weekMap;
+  }
 
-      for (const week of contributor.weeks) {
-        if ((week.a || 0) > 0 || (week.d || 0) > 0) {
-          return true;
-        }
-      }
+  const contributors = Array.isArray(repoStats.contributors)
+    ? repoStats.contributors
+    : [];
+
+  for (const contributor of contributors) {
+    if (!contributor.weeks?.length) {
+      continue;
+    }
+
+    for (const week of contributor.weeks) {
+      const weekTimestamp = week.w;
+      const existing = weekMap.get(weekTimestamp) || { added: 0, deleted: 0 };
+      weekMap.set(weekTimestamp, {
+        added: existing.added + (week.a || 0),
+        deleted: existing.deleted + (week.d || 0),
+      });
     }
   }
 
-  return false;
+  return weekMap;
 }
 
-function hasCommitActivityDays(
+function repoHasLineStats(repoStats: TimeStatsData): boolean {
+  if (Array.isArray(repoStats.codeFrequency) && repoStats.codeFrequency.length > 0) {
+    return true;
+  }
+
+  const contributors = Array.isArray(repoStats.contributors)
+    ? repoStats.contributors
+    : [];
+
+  return contributors.some((contributor) => Array.isArray(contributor.weeks));
+}
+
+/**
+ * Returns true when timeStats contains weekly line-change data.
+ */
+function hasLineStatsData(
   timeStats: GitHubExtendedData["timeStats"]
 ): boolean {
   if (!timeStats?.length) {
     return false;
   }
 
-  for (const repoStats of timeStats) {
-    const commitActivity = Array.isArray(repoStats.commitActivity)
-      ? repoStats.commitActivity
-      : [];
-
-    for (const week of commitActivity) {
-      if (week.days?.some((day) => day > 0)) {
-        return true;
-      }
-    }
-  }
-
-  return false;
+  return timeStats.some(repoHasLineStats);
 }
 
 function getIsoWeekStart(dateStr: string): string {
@@ -845,29 +866,22 @@ export function analyzeTotalLinesOfCode(
 
   let totalAdded = 0;
   let totalDeleted = 0;
-  let hasContributorStructure = false;
+  let hasLineStats = false;
 
-  // 遍历所有仓库的timeStats数据
   for (const repoStats of timeStats) {
-    const contributors = Array.isArray(repoStats.contributors)
-      ? repoStats.contributors
-      : [];
-
-    if (contributors.length > 0) {
-      hasContributorStructure = true;
+    if (!repoHasLineStats(repoStats)) {
+      continue;
     }
 
-    for (const contributor of contributors) {
-      if (contributor.weeks && Array.isArray(contributor.weeks)) {
-        for (const week of contributor.weeks) {
-          totalAdded += week.a || 0;
-          totalDeleted += week.d || 0;
-        }
-      }
+    hasLineStats = true;
+    const weekMap = aggregateWeeklyLineStatsFromRepo(repoStats);
+    for (const { added, deleted } of weekMap.values()) {
+      totalAdded += added;
+      totalDeleted += deleted;
     }
   }
 
-  if (!hasContributorStructure) {
+  if (!hasLineStats) {
     return "requires_time_stats";
   }
 
@@ -894,32 +908,21 @@ export function analyzeWeeklyCodeTrend(
     return commitsTrend ?? "requires_time_stats";
   }
 
-  if (!hasContributorWeekStats(timeStats)) {
+  if (!hasLineStatsData(timeStats)) {
     const commitsTrend = analyzeWeeklyCodeTrendFromCommits(extendedData.commits);
     return commitsTrend ?? "requires_time_stats";
   }
 
-  // 使用Map按周时间戳聚合数据
   const weekMap = new Map<number, { added: number; deleted: number }>();
 
-  // 遍历所有仓库的timeStats数据
   for (const repoStats of timeStats) {
-    // 确保 contributors 是数组（处理向后兼容：可能是对象）
-    const contributors = Array.isArray(repoStats.contributors)
-      ? repoStats.contributors
-      : [];
-
-    for (const contributor of contributors) {
-      if (contributor.weeks && Array.isArray(contributor.weeks)) {
-        for (const week of contributor.weeks) {
-          const weekTimestamp = week.w;
-          const existing = weekMap.get(weekTimestamp) || { added: 0, deleted: 0 };
-          weekMap.set(weekTimestamp, {
-            added: existing.added + (week.a || 0),
-            deleted: existing.deleted + (week.d || 0),
-          });
-        }
-      }
+    const repoWeekMap = aggregateWeeklyLineStatsFromRepo(repoStats);
+    for (const [weekTimestamp, data] of repoWeekMap.entries()) {
+      const existing = weekMap.get(weekTimestamp) || { added: 0, deleted: 0 };
+      weekMap.set(weekTimestamp, {
+        added: existing.added + data.added,
+        deleted: existing.deleted + data.deleted,
+      });
     }
   }
 
@@ -960,36 +963,25 @@ export function analyzeMonthlyCodeStats(
     return "requires_time_stats";
   }
 
-  if (!hasContributorWeekStats(timeStats)) {
+  if (!hasLineStatsData(timeStats)) {
     return "requires_time_stats";
   }
 
-  // 使用Map按月份聚合数据
   const monthMap = new Map<string, { added: number; deleted: number }>();
 
-  // 遍历所有仓库的timeStats数据
   for (const repoStats of timeStats) {
-    // 确保 contributors 是数组（处理向后兼容：可能是对象）
-    const contributors = Array.isArray(repoStats.contributors)
-      ? repoStats.contributors
-      : [];
+    const weekMap = aggregateWeeklyLineStatsFromRepo(repoStats);
+    for (const [weekTimestamp, data] of weekMap.entries()) {
+      const date = new Date(weekTimestamp * 1000);
+      const monthStr = `${date.getUTCFullYear()}-${String(
+        date.getUTCMonth() + 1
+      ).padStart(2, "0")}`;
 
-    for (const contributor of contributors) {
-      if (contributor.weeks && Array.isArray(contributor.weeks)) {
-        for (const week of contributor.weeks) {
-          const weekTimestamp = week.w;
-          const date = new Date(weekTimestamp * 1000);
-          const monthStr = `${date.getUTCFullYear()}-${String(
-            date.getUTCMonth() + 1
-          ).padStart(2, "0")}`;
-
-          const existing = monthMap.get(monthStr) || { added: 0, deleted: 0 };
-          monthMap.set(monthStr, {
-            added: existing.added + (week.a || 0),
-            deleted: existing.deleted + (week.d || 0),
-          });
-        }
-      }
+      const existing = monthMap.get(monthStr) || { added: 0, deleted: 0 };
+      monthMap.set(monthStr, {
+        added: existing.added + data.added,
+        deleted: existing.deleted + data.deleted,
+      });
     }
   }
 

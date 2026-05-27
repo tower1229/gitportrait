@@ -166,6 +166,7 @@ describe("GitHubExtendedService.fetchTimeStatsData", () => {
           repository: "testuser/repo1",
           punchCard: [],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];
@@ -328,6 +329,7 @@ describe("GitHubExtendedService.updateTimeStatsData", () => {
           repository: "testuser/repo1",
           punchCard: [],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];
@@ -462,7 +464,7 @@ describe("GitHubExtendedService.saveExtendedData (via updateExtendedDataInBackgr
       // Arrange
       const userId = "user-123";
       const existingTimeStatsData = JSON.stringify([
-        { repository: "testuser/repo1", punchCard: [], commitActivity: [], contributors: [] },
+        { repository: "testuser/repo1", punchCard: [], commitActivity: [], codeFrequency: [], contributors: [] },
       ]);
       const mockUser = { id: userId, username: "testuser" };
       const existingRecord = {
@@ -649,17 +651,8 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
             repository: "test/repo",
             punchCard: [],
             commitActivity: [],
-            contributors: [
-              {
-                author: {
-                  login: "dev",
-                  id: 1,
-                  avatar_url: "https://example.com/a.png",
-                },
-                total: 10,
-                weeks: [{ w: 1700000000, a: 100, d: 20, c: 5 }],
-              },
-            ],
+            codeFrequency: [[1700000000, 100, 20]],
+            contributors: [],
             fetchStatus: "ok",
           },
         ]),

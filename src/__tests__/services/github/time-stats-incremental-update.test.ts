@@ -447,12 +447,14 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
           repository: "user/repo1",
           punchCard: [[1, 2, 3]],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
         {
           repository: "user/repo2",
           punchCard: [[4, 5, 6]],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];
@@ -461,12 +463,14 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
           repository: "user/repo2",
           punchCard: [[7, 8, 9]],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
         {
           repository: "user/repo3",
           punchCard: [[10, 11, 12]],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];
@@ -495,6 +499,7 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
           repository: "user/repo1",
           punchCard: [],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];
@@ -514,6 +519,7 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
           repository: "user/repo1",
           punchCard: [],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];

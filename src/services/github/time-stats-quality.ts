@@ -2,6 +2,7 @@ import type {
   CommitDetailData,
   RepositoryDetailData,
   TimeStatsData,
+  TimeStatsEndpoint,
   TimeStatsFetchStatus,
   TimeStatsSummary,
 } from "@/shared/types";
@@ -21,6 +22,18 @@ function repoHasContributorWeeks(repoStats: TimeStatsData): boolean {
   return false;
 }
 
+export function repoHasCodeFrequencyLines(
+  repoStats: Pick<TimeStatsData, "codeFrequency" | "contributors">
+): boolean {
+  for (const week of repoStats.codeFrequency ?? []) {
+    if ((week[1] ?? 0) > 0 || (week[2] ?? 0) > 0) {
+      return true;
+    }
+  }
+
+  return repoHasContributorWeeks(repoStats as TimeStatsData);
+}
+
 function repoHasCommitActivityDays(repoStats: TimeStatsData): boolean {
   for (const week of repoStats.commitActivity ?? []) {
     if (week.days?.some((day) => day > 0)) {
@@ -33,14 +46,10 @@ function repoHasCommitActivityDays(repoStats: TimeStatsData): boolean {
 export function inferTimeStatsFetchStatus(
   repoStats: Pick<
     TimeStatsData,
-    "punchCard" | "commitActivity" | "contributors" | "fetchStatus"
+    "punchCard" | "commitActivity" | "codeFrequency" | "contributors"
   >
 ): TimeStatsFetchStatus {
-  if (repoStats.fetchStatus) {
-    return repoStats.fetchStatus;
-  }
-
-  if (repoHasContributorWeeks(repoStats as TimeStatsData)) {
+  if (repoHasCodeFrequencyLines(repoStats)) {
     return "ok";
   }
 
@@ -130,14 +139,43 @@ function resolveAggregateState(
   return hasStoredRows ? "partial" : "none";
 }
 
-export function hasContributorWeekStats(
+export const TIME_STATS_ENDPOINT_ORDER: TimeStatsEndpoint[] = [
+  "punch_card",
+  "commit_activity",
+  "code_frequency",
+];
+
+export function derivePendingEndpoints(stats: TimeStatsData): TimeStatsEndpoint[] {
+  const pending: TimeStatsEndpoint[] = [];
+
+  if ((stats.punchCard?.length ?? 0) === 0) {
+    pending.push("punch_card");
+  }
+  if (!repoHasCommitActivityDays(stats)) {
+    pending.push("commit_activity");
+  }
+  if (!repoHasCodeFrequencyLines(stats)) {
+    pending.push("code_frequency");
+  }
+
+  return pending;
+}
+
+export function hasCodeFrequencyLines(
   timeStats: TimeStatsData[] | undefined
 ): boolean {
   if (!timeStats?.length) {
     return false;
   }
 
-  return timeStats.some(repoHasContributorWeeks);
+  return timeStats.some(repoHasCodeFrequencyLines);
+}
+
+/** @deprecated Use hasCodeFrequencyLines — kept for legacy imports */
+export function hasContributorWeekStats(
+  timeStats: TimeStatsData[] | undefined
+): boolean {
+  return hasCodeFrequencyLines(timeStats);
 }
 
 export function hasCommitActivityDays(

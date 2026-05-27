@@ -317,7 +317,8 @@ interface TimeStatsData {
   repository: string;
   punchCard: [number, number, number][]; // [day, hour, commits]
   commitActivity: CommitActivityWeek[];
-  contributors: ContributorStats[];
+  codeFrequency: [number, number, number][]; // [unixWeek, additions, deletions]
+  contributors: ContributorStats[]; // legacy; new fetch uses code_frequency
 }
 ```
 

@@ -603,6 +603,23 @@ describe("analyzeTotalLinesOfCode", () => {
     expect(parsed).toEqual({ added: 350, deleted: 80, net: 270 });
   });
 
+  it("prefers codeFrequency over legacy contributors when both are present", () => {
+    const userData = createMockUserData();
+    const extendedData = createMockExtendedData({
+      timeStats: [
+        {
+          codeFrequency: [[1704672000, 1000, 100]],
+          contributors: [{ weeks: [{ w: 1704672000, a: 1, d: 1, c: 1 }] }],
+        },
+      ],
+    });
+
+    const result = analyzeTotalLinesOfCode(userData, extendedData);
+    const parsed = JSON.parse(result);
+
+    expect(parsed).toEqual({ added: 1000, deleted: 100, net: 900 });
+  });
+
   it("EM-ALGO-014: returns 'requires_time_stats' for undefined timeStats", () => {
     // Arrange
     const userData = createMockUserData();
@@ -632,7 +649,7 @@ describe("analyzeTotalLinesOfCode", () => {
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({
       timeStats: [
-        { contributors: [{ weeks: [{ w: 1704672000, a: 0, d: 0, c: 0 }] }] },
+        { codeFrequency: [[1704672000, 0, 0]] },
       ],
     });
 
@@ -644,19 +661,18 @@ describe("analyzeTotalLinesOfCode", () => {
     expect(parsed).toEqual({ added: 0, deleted: 0, net: 0 });
   });
 
-  it("handles missing weeks array gracefully", () => {
+  it("handles missing line stats gracefully", () => {
     // Arrange
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({
-      timeStats: [{ contributors: [{ weeks: undefined as any }] }],
+      timeStats: [{ codeFrequency: [] }],
     });
 
     // Act
     const result = analyzeTotalLinesOfCode(userData, extendedData);
-    const parsed = JSON.parse(result);
 
     // Assert
-    expect(parsed).toEqual({ added: 0, deleted: 0, net: 0 });
+    expect(result).toBe("requires_time_stats");
   });
 
   it("handles multiple contributors correctly", () => {

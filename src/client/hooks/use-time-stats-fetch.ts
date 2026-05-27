@@ -11,7 +11,7 @@ import type { APIContracts } from "@/types";
 import type { TimeStatsFetchResult } from "@/shared/types/core/github";
 
 const VALIDITY_POLL_MS = 3000;
-const CONTINUE_STALE_MS = 35000;
+const CONTINUE_STALE_MS = 40000;
 
 interface UseTimeStatsFetchOptions {
   validityData: APIContracts.DataValidity.Response["data"] | null;
@@ -56,6 +56,26 @@ export function useTimeStatsFetch({
     );
   }, []);
 
+  const showCompletionToast = useCallback(async () => {
+    await mutateValidity();
+    const fresh = await mutate<APIContracts.DataValidity.Response["data"]>(
+      "/api/github/data/validity"
+    );
+    const state = fresh?.extendedData?.timeStatsSummary?.state;
+
+    if (state === "ready") {
+      toast.success(t("settings.data.timeStats.fetchSuccess"));
+      return;
+    }
+
+    if (state === "partial") {
+      toast.success(t("settings.data.timeStats.fetchPartialSuccess"));
+      return;
+    }
+
+    toast.success(t("settings.data.timeStats.fetchSuccess"));
+  }, [mutateValidity, t]);
+
   const trigger = useCallback(
     async (force = false) => {
       setIsTriggering(true);
@@ -75,9 +95,7 @@ export function useTimeStatsFetch({
         } else if (result?.actionTaken === "in_progress") {
           toast.success(t("settings.data.timeStats.statusFetching"));
         } else if (result?.timeStatsFetchStatus === "completed") {
-          toast.success(
-            response.message || t("settings.data.timeStats.fetchSuccess")
-          );
+          await showCompletionToast();
         } else if (
           result?.actionTaken === "new" ||
           result?.actionTaken === "continued"
@@ -102,7 +120,7 @@ export function useTimeStatsFetch({
         setIsTriggering(false);
       }
     },
-    [mutateValidity, postTimeStats, t]
+    [mutateValidity, postTimeStats, showCompletionToast, t]
   );
 
   useEffect(() => {
@@ -136,7 +154,7 @@ export function useTimeStatsFetch({
       .then(async (response) => {
         await mutateValidity();
         if (response.data?.timeStatsFetchStatus === "completed") {
-          toast.success(t("settings.data.timeStats.fetchSuccess"));
+          await showCompletionToast();
         }
       })
       .catch((e) => {
@@ -152,6 +170,7 @@ export function useTimeStatsFetch({
     fetchStatus,
     mutateValidity,
     postTimeStats,
+    showCompletionToast,
     t,
   ]);
 

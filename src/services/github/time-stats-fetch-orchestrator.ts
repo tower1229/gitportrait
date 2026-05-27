@@ -1,6 +1,6 @@
 /**
  * Multi-step time stats fetch orchestration (Portrait-style unified POST).
- * Each HTTP request runs one repo fetch inside a single waitUntil window.
+ * Each HTTP request runs one endpoint poll inside a single waitUntil window.
  */
 
 import { eq } from "drizzle-orm";
@@ -9,9 +9,7 @@ import type { AnyKVNamespace } from "../cloudflare/kv-service";
 import { githubExtendedDatas } from "../db/schema";
 import type { ExtendedFetchService } from "./extended-fetch";
 import { formatGitHubRateLimitError } from "./github-api-client";
-import {
-  DATABASE_CONFIG,
-} from "@/shared/constants/github-extended-cache";
+import { DATABASE_CONFIG } from "@/shared/constants/github-extended-cache";
 import type {
   TimeStatsData,
   TimeStatsFetchJob,
@@ -20,6 +18,20 @@ import type {
   TimeStatsSyncState,
 } from "../../shared/types";
 import { normalizeTimeStatsData } from "../../shared/types";
+import {
+  advanceJobAfterStep,
+  buildProgressFromJob,
+  createInitialFetchJob,
+  createInitialResumeFetchJob,
+  createRetryPartialFetchJob,
+  isJobAggregateReady,
+  isV11FetchJob,
+  listUnstartedTargetRepos,
+  mergeEndpointIntoRepoData,
+  normalizeTimeStatsFetchJob,
+  normalizeTimeStatsEndpoint,
+  resolveTimeStatsAggregateState,
+} from "./time-stats-job-utils";
 
 const TIME_STATS_LOCK_KEY_PREFIX = "time_stats:fetching:";
 
@@ -87,11 +99,32 @@ export class TimeStatsFetchOrchestrator {
     const activeJob = syncState?.fetchJob;
 
     if (activeJob?.status === "fetching") {
+      const fetchingAgeMs = Date.now() - activeJob.updatedAt;
+      if (fetchingAgeMs > DATABASE_CONFIG.TIME_STATS_FETCH_STALE_MS) {
+        activeJob.status = "ready_continue";
+        activeJob.updatedAt = Date.now();
+        syncState!.fetchJob = activeJob;
+        await this.saveSyncState(userId, syncState!);
+        return this.continueJob(userId, syncState!, waitUntil);
+      }
       return this.buildResult(activeJob, "in_progress");
     }
 
     if (activeJob?.status === "ready_continue") {
-      return this.continueJob(userId, record, syncState!, waitUntil);
+      if (!isV11FetchJob(activeJob)) {
+        await this.markFetchJobFailed(
+          userId,
+          syncState!,
+          "Legacy fetch job format; please retry with force"
+        );
+        return {
+          actionTaken: "skipped",
+          timeStatsFetchStatus: "failed",
+          skipped: true,
+          skippedReason: "legacy_job_format",
+        };
+      }
+      return this.continueJob(userId, syncState!, waitUntil);
     }
 
     if (activeJob?.status === "completed" && !force) {
@@ -130,28 +163,33 @@ export class TimeStatsFetchOrchestrator {
       };
     }
 
-    const now = Date.now();
-    const fetchJob: TimeStatsFetchJob = {
-      status: "fetching",
+    const fetchJob = createInitialFetchJob({
       mode: decision.mode,
       targetRepos,
-      completedRepos: [],
-      currentIndex: 0,
-      startedAt: now,
-      updatedAt: now,
       force,
-    };
+    });
 
     const nextSyncState: TimeStatsSyncState = {
       lastSyncedAt: syncState?.lastSyncedAt ?? 0,
       syncedRepositories: syncState?.syncedRepositories ?? [],
-      version: syncState?.version ?? "1.0.0",
+      version: "1.1.0",
       fetchJob,
     };
 
     await this.saveSyncState(userId, nextSyncState);
 
-    const scheduled = await this.scheduleRepoStep(userId, waitUntil);
+    if (decision.mode === "full") {
+      await this.db
+        .update(githubExtendedDatas)
+        .set({
+          timeStatsData: JSON.stringify([]),
+          timeStatsCount: 0,
+          updatedAt: Date.now(),
+        })
+        .where(eq(githubExtendedDatas.userId, userId));
+    }
+
+    const scheduled = await this.scheduleStep(userId, waitUntil);
     if (!scheduled) {
       return this.buildResult(fetchJob, "in_progress");
     }
@@ -161,17 +199,15 @@ export class TimeStatsFetchOrchestrator {
 
   private async continueJob(
     userId: string,
-    _record: typeof githubExtendedDatas.$inferSelect,
     syncState: TimeStatsSyncState,
     waitUntil?: (promise: Promise<void>) => void
   ): Promise<TimeStatsFetchResult> {
     const job = syncState.fetchJob!;
-    const now = Date.now();
     job.status = "fetching";
-    job.updatedAt = now;
+    job.updatedAt = Date.now();
     await this.saveSyncState(userId, syncState);
 
-    const scheduled = await this.scheduleRepoStep(userId, waitUntil);
+    const scheduled = await this.scheduleStep(userId, waitUntil);
     if (!scheduled) {
       return this.buildResult(job, "in_progress");
     }
@@ -179,7 +215,7 @@ export class TimeStatsFetchOrchestrator {
     return this.buildResult(job, "continued");
   }
 
-  private async scheduleRepoStep(
+  private async scheduleStep(
     userId: string,
     waitUntil?: (promise: Promise<void>) => void
   ): Promise<boolean> {
@@ -190,7 +226,7 @@ export class TimeStatsFetchOrchestrator {
 
     const run = async () => {
       try {
-        await this.runSingleRepoStep(userId);
+        await this.runSingleStep(userId);
       } finally {
         await this.releaseLock(userId);
       }
@@ -210,7 +246,12 @@ export class TimeStatsFetchOrchestrator {
     return true;
   }
 
+  /** @deprecated Use runSingleStep */
   async runSingleRepoStep(userId: string): Promise<void> {
+    return this.runSingleStep(userId);
+  }
+
+  async runSingleStep(userId: string): Promise<void> {
     const record = await this.db
       .select()
       .from(githubExtendedDatas)
@@ -224,17 +265,13 @@ export class TimeStatsFetchOrchestrator {
     let syncState = this.parseSyncState(record.timeStatsSyncState);
     const job = syncState?.fetchJob;
 
-    if (!job || job.status !== "fetching") {
+    if (!job || job.status !== "fetching" || !isV11FetchJob(job)) {
       return;
     }
 
-    const repoFullName = job.targetRepos[job.currentIndex];
-    if (!repoFullName) {
-      await this.markFetchJobFailed(
-        userId,
-        syncState!,
-        "Invalid fetch job index"
-      );
+    const repoState = job.repoStates[job.currentRepoIndex];
+    if (!repoState) {
+      await this.markFetchJobFailed(userId, syncState!, "Invalid repo index");
       return;
     }
 
@@ -251,31 +288,40 @@ export class TimeStatsFetchOrchestrator {
     });
 
     try {
-      const repoData = await Promise.race([
-        this.fetchService.fetchTimeStatsForRepo(repoFullName),
+      const endpointResult = await Promise.race([
+        this.fetchService.fetchTimeStatsEndpoint(
+          repoState.repository,
+          job.currentEndpoint
+        ),
         timeoutPromise,
       ]);
 
-      await this.persistPartialTimeStats(userId, repoData, job);
+      const existingTimeStats = parseStoredTimeStats(record.timeStatsData);
+      const existingRepo = existingTimeStats.find(
+        (item) => item.repository === repoState.repository
+      );
+      const mergedRepo = mergeEndpointIntoRepoData(
+        existingRepo,
+        repoState.repository,
+        endpointResult
+      );
 
-      const nextIndex = job.currentIndex + 1;
-      if (nextIndex >= job.targetRepos.length) {
+      await this.persistMergedRepo(userId, mergedRepo, job);
+
+      const advance = advanceJobAfterStep(job, endpointResult);
+
+      if (advance.action === "ready_continue") {
+        syncState!.fetchJob = job;
+        await this.saveSyncState(userId, syncState!);
+        return;
+      }
+
+      if (advance.action === "finalize") {
         await this.finalizeTimeStatsJob(userId);
         return;
       }
 
-      job.currentIndex = nextIndex;
-      job.status = "ready_continue";
-      job.updatedAt = Date.now();
-
-      const updatedSyncState: TimeStatsSyncState = {
-        lastSyncedAt: syncState!.lastSyncedAt,
-        syncedRepositories: syncState!.syncedRepositories,
-        version: syncState!.version,
-        fetchJob: job,
-      };
-
-      await this.saveSyncState(userId, updatedSyncState);
+      await this.handlePhaseCheck(userId, syncState!, job);
     } catch (error) {
       const message = formatGitHubRateLimitError(error);
       await this.markFetchJobFailed(userId, syncState!, message);
@@ -283,7 +329,54 @@ export class TimeStatsFetchOrchestrator {
     }
   }
 
-  private async persistPartialTimeStats(
+  private async handlePhaseCheck(
+    userId: string,
+    syncState: TimeStatsSyncState,
+    job: TimeStatsFetchJob
+  ): Promise<void> {
+    const record = await this.db
+      .select()
+      .from(githubExtendedDatas)
+      .where(eq(githubExtendedDatas.userId, userId))
+      .get();
+
+    if (!record) {
+      throw new Error("Extended data record not found");
+    }
+
+    const storedTimeStats = parseStoredTimeStats(record.timeStatsData);
+
+    if (isJobAggregateReady(storedTimeStats)) {
+      await this.finalizeTimeStatsJob(userId);
+      return;
+    }
+
+    if (job.totalStepsCompleted >= job.maxTotalSteps) {
+      await this.finalizeTimeStatsJob(userId);
+      return;
+    }
+
+    const unstartedRepos = listUnstartedTargetRepos(
+      job.targetRepos,
+      storedTimeStats
+    );
+    if (unstartedRepos.length > 0) {
+      syncState.fetchJob = createInitialResumeFetchJob(job, unstartedRepos);
+      await this.saveSyncState(userId, syncState);
+      return;
+    }
+
+    const retryJob = createRetryPartialFetchJob(job, storedTimeStats);
+    if (!retryJob) {
+      await this.finalizeTimeStatsJob(userId);
+      return;
+    }
+
+    syncState.fetchJob = retryJob;
+    await this.saveSyncState(userId, syncState);
+  }
+
+  private async persistMergedRepo(
     userId: string,
     repoData: TimeStatsData,
     job: TimeStatsFetchJob
@@ -298,32 +391,13 @@ export class TimeStatsFetchOrchestrator {
       throw new Error("Extended data record not found");
     }
 
-    let existingTimeStats: TimeStatsData[] = [];
-    if (record.timeStatsData) {
-      try {
-        const parsed = JSON.parse(record.timeStatsData);
-        if (Array.isArray(parsed)) {
-          existingTimeStats = parsed.map((item) => normalizeTimeStatsData(item));
-        }
-      } catch {
-        existingTimeStats = [];
-      }
-    }
-
-    let merged: TimeStatsData[];
-    if (job.mode === "full" && job.completedRepos.length === 0) {
-      merged = this.deps.mergeTimeStats([], [repoData]);
-    } else {
-      merged = this.deps.mergeTimeStats(existingTimeStats, [repoData]);
-    }
-
-    job.completedRepos = [...job.completedRepos, repoData.repository];
-    job.updatedAt = Date.now();
+    let existingTimeStats = parseStoredTimeStats(record.timeStatsData);
+    const merged = this.deps.mergeTimeStats(existingTimeStats, [repoData]);
 
     const syncState = this.parseSyncState(record.timeStatsSyncState) ?? {
       lastSyncedAt: 0,
       syncedRepositories: [],
-      version: "1.0.0",
+      version: "1.1.0",
     };
     syncState.fetchJob = job;
 
@@ -365,6 +439,7 @@ export class TimeStatsFetchOrchestrator {
     }
 
     const currentRepos = this.deps.extractTimeStatsRepositoryList(record);
+    const aggregateReady = isJobAggregateReady(timeStatsData);
     const completedJob: TimeStatsFetchJob = {
       ...job,
       status: "completed",
@@ -374,7 +449,7 @@ export class TimeStatsFetchOrchestrator {
     const finalSyncState: TimeStatsSyncState = {
       lastSyncedAt: Date.now(),
       syncedRepositories: currentRepos,
-      version: syncState?.version ?? "1.0.0",
+      version: syncState?.version ?? "1.1.0",
       fetchJob: completedJob,
     };
 
@@ -397,7 +472,7 @@ export class TimeStatsFetchOrchestrator {
     }
 
     console.log(
-      `✅ [TimeStatsFetch] Job completed for ${userId}, repos: ${timeStatsData.length}`
+      `✅ [TimeStatsFetch] Job completed for ${userId}, repos: ${timeStatsData.length}, aggregate: ${aggregateReady ? "ready" : "partial"}`
     );
   }
 
@@ -464,21 +539,32 @@ export class TimeStatsFetchOrchestrator {
       return null;
     }
     try {
-      return JSON.parse(raw) as TimeStatsSyncState;
+      const parsed = JSON.parse(raw) as TimeStatsSyncState;
+      if (!parsed?.fetchJob) {
+        return parsed;
+      }
+
+      const normalizedJob = normalizeTimeStatsFetchJob(parsed.fetchJob);
+      if (!normalizedJob) {
+        parsed.fetchJob = {
+          ...parsed.fetchJob,
+          status: "failed",
+          updatedAt: Date.now(),
+        };
+        return parsed;
+      }
+
+      parsed.fetchJob = normalizedJob;
+      return parsed;
     } catch {
       return null;
     }
   }
 
-  buildProgressFromJob(job: TimeStatsFetchJob | undefined): TimeStatsFetchProgress | undefined {
-    if (!job) {
-      return undefined;
-    }
-    return {
-      current: job.completedRepos.length,
-      total: job.targetRepos.length,
-      currentRepo: job.targetRepos[job.currentIndex],
-    };
+  buildProgressFromJob(
+    job: TimeStatsFetchJob | undefined
+  ): TimeStatsFetchProgress | undefined {
+    return buildProgressFromJob(job);
   }
 
   buildFetchStatusFields(syncState: TimeStatsSyncState | null): {
@@ -578,3 +664,15 @@ export class TimeStatsFetchError extends Error {
     this.name = "TimeStatsFetchError";
   }
 }
+
+export {
+  advanceJobAfterStep,
+  createInitialFetchJob,
+  createInitialResumeFetchJob,
+  createRetryPartialFetchJob,
+  listUnstartedTargetRepos,
+  normalizeTimeStatsFetchJob,
+  normalizeTimeStatsEndpoint,
+  mergeEndpointIntoRepoData,
+  resolveTimeStatsAggregateState,
+} from "./time-stats-job-utils";

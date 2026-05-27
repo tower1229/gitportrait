@@ -270,7 +270,7 @@
 
 **数据名称**: `TimeStatsData`
 
-**数据介绍**: 仓库的提交时间分布统计，包括每小时提交分布（punchCard）、每周提交活动（commitActivity）和贡献者统计（contributors）。
+**数据介绍**: 仓库的提交时间分布统计，包括每小时提交分布（punchCard）、每周提交活动（commitActivity）和仓库级每周行数变更（codeFrequency）。legacy 字段 `contributors` 仍可能被旧数据保留。
 
 **示例**:
 
@@ -290,24 +290,10 @@
       "total": 44
     }
   ],
-  "contributors": [
-    {
-      "author": {
-        "login": "octocat",
-        "id": 12345678,
-        "avatarUrl": "https://github.com/images/error/octocat_happy.gif"
-      },
-      "total": 234,
-      "weeks": [
-        {
-          "w": 1704067200,
-          "a": 500,
-          "d": 100,
-          "c": 10
-        }
-      ]
-    }
-  ]
+  "codeFrequency": [
+    [1704067200, 500, 100]
+  ],
+  "contributors": []
 }
 ```
 

@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ExtendedFetchService } from "@/services/github/extended-fetch";
-import { TIME_STATS_GITHUB_STATS_CONFIG } from "@/shared/constants/github-extended-cache";
 
 describe("ExtendedFetchService.fetchStatsWithRetry", () => {
   let service: ExtendedFetchService;
@@ -48,37 +47,16 @@ describe("ExtendedFetchService.fetchStatsWithRetry", () => {
     expect(attempts).toBe(3);
   });
 
-  it("fetchTimeStatsForRepo polls contributors until GitHub stats are ready", async () => {
-    const contributorPayload = [
-      {
-        author: { login: "dev", id: 1, avatar_url: "https://example.com/a.png" },
-        total: 10,
-        weeks: [{ w: 1700000000, a: 100, d: 20, c: 5 }],
-      },
-    ];
-    const contributorAttempts = { count: 0 };
+  it("fetchTimeStatsEndpoint polls a single endpoint until ready", async () => {
+    let attempts = 0;
 
     vi.spyOn(service, "fetchWithAuth").mockImplementation(async (url: string) => {
-      if (url.includes("/stats/punch_card")) {
-        return new Response(JSON.stringify([[0, 0, 1]]), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-
-      if (url.includes("/stats/commit_activity")) {
-        return new Response(
-          JSON.stringify([{ week: 1700000000, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }]),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        );
-      }
-
-      if (url.includes("/stats/contributors")) {
-        contributorAttempts.count += 1;
-        if (contributorAttempts.count < TIME_STATS_GITHUB_STATS_CONFIG.MAX_ATTEMPTS) {
+      if (url.includes("/stats/code_frequency")) {
+        attempts += 1;
+        if (attempts < 3) {
           return new Response(null, { status: 202 });
         }
-        return new Response(JSON.stringify(contributorPayload), {
+        return new Response(JSON.stringify([[1700000000, 100, 20]]), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         });
@@ -87,14 +65,36 @@ describe("ExtendedFetchService.fetchStatsWithRetry", () => {
       return new Response(null, { status: 404 });
     });
 
-    const promise = service.fetchTimeStatsForRepo("owner/repo");
+    const promise = service.fetchTimeStatsEndpoint("owner/repo", "code_frequency", {
+      maxPollAttempts: 3,
+      pollDelayMs: 100,
+    });
     await vi.runAllTimersAsync();
     const result = await promise;
 
-    expect(result.fetchStatus).toBe("ok");
-    expect(result.contributors).toHaveLength(1);
-    expect(contributorAttempts.count).toBe(
-      TIME_STATS_GITHUB_STATS_CONFIG.MAX_ATTEMPTS
+    expect(result.outcome).toBe("ready");
+    expect(result.payload.codeFrequency).toHaveLength(1);
+    expect(attempts).toBe(3);
+  });
+
+  it("fetchTimeStatsEndpoint returns error when code_frequency responds with 422", async () => {
+    vi.spyOn(service, "fetchWithAuth").mockResolvedValue(
+      new Response(JSON.stringify({ message: "Repository too large" }), {
+        status: 422,
+        headers: { "Content-Type": "application/json" },
+      })
     );
+
+    const promise = service.fetchTimeStatsEndpoint(
+      "owner/repo",
+      "code_frequency",
+      { maxPollAttempts: 1, pollDelayMs: 100 }
+    );
+    await vi.runAllTimersAsync();
+    const result = await promise;
+
+    expect(result.outcome).toBe("error");
+    expect(result.httpStatus).toBe(422);
+    expect(result.errorMessage).toContain("10,000 commits");
   });
 });

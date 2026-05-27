@@ -19,18 +19,19 @@ import type {
   TimeStatsData,
   RawTimeStatsData,
   CommitActivityWeek,
-  ContributorStats,
   CommitSyncState,
   CommitSyncHistoryEntry,
   IncrementalUpdateResult,
+  TimeStatsEndpoint,
 } from "../../shared/types";
 import { normalizeTimeStatsData } from "../../shared/types";
-import { inferTimeStatsFetchStatus } from "./time-stats-quality";
+import type { TimeStatsEndpointFetchResult } from "./time-stats-job-utils";
+import { mergeEndpointIntoRepoData } from "./time-stats-job-utils";
 import {
   API_CACHE_CONFIG,
   EXTENDED_FETCH_CONFIG,
   SMART_FILTER_CONFIG,
-  TIME_STATS_GITHUB_STATS_CONFIG,
+  TIME_STATS_ORCHESTRATOR_CONFIG,
 } from "@/shared/constants/github-extended-cache";
 import type { GitHubApiClient } from "./github-api-client";
 import { createPatGitHubApiClient } from "./github-api-client";
@@ -986,87 +987,159 @@ export class ExtendedFetchService {
   }
 
   /**
-   * Fetch time statistics for a single repository (one waitUntil step).
+   * Poll a single GitHub /stats/* endpoint within one orchestrator step.
+   */
+  async fetchTimeStatsEndpoint(
+    fullName: string,
+    endpoint: TimeStatsEndpoint,
+    options: { maxPollAttempts?: number; pollDelayMs?: number } = {}
+  ): Promise<TimeStatsEndpointFetchResult> {
+    const maxPollAttempts =
+      options.maxPollAttempts ??
+      TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS;
+    const pollDelayMs =
+      options.pollDelayMs ?? TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_DELAY_MS;
+    const url = this.getStatsEndpointUrl(fullName, endpoint);
+
+    try {
+      const response = await this.fetchStatsWithRetry(url, {
+        maxAttempts: maxPollAttempts,
+        retryDelayMs: pollDelayMs,
+      });
+
+      if (response.status === 202) {
+        return {
+          endpoint,
+          payload: {},
+          outcome: "pending",
+          httpStatus: 202,
+        };
+      }
+
+      if (response.status === 422) {
+        return {
+          endpoint,
+          payload: {},
+          outcome: "error",
+          httpStatus: 422,
+          errorMessage: `Repository exceeds 10,000 commits (${endpoint})`,
+        };
+      }
+
+      if (!response.ok) {
+        return {
+          endpoint,
+          payload: {},
+          outcome: "error",
+          httpStatus: response.status,
+          errorMessage: `HTTP ${response.status} for ${endpoint}`,
+        };
+      }
+
+      const payload = await this.parseStatsEndpointPayload(endpoint, response);
+      return {
+        endpoint,
+        payload,
+        outcome: "ready",
+        httpStatus: response.status,
+      };
+    } catch (error) {
+      return {
+        endpoint,
+        payload: {},
+        outcome: "error",
+        errorMessage:
+          error instanceof Error ? error.message : "Unknown fetch error",
+      };
+    }
+  }
+
+  private getStatsEndpointUrl(
+    fullName: string,
+    endpoint: TimeStatsEndpoint
+  ): string {
+    const base = `https://api.github.com/repos/${fullName}/stats`;
+    switch (endpoint) {
+      case "punch_card":
+        return `${base}/punch_card`;
+      case "commit_activity":
+        return `${base}/commit_activity`;
+      case "code_frequency":
+        return `${base}/code_frequency`;
+    }
+  }
+
+  private async parseStatsEndpointPayload(
+    endpoint: TimeStatsEndpoint,
+    response: Response
+  ): Promise<
+    Partial<
+      Pick<
+        RawTimeStatsData,
+        "punchCard" | "commitActivity" | "codeFrequency" | "contributors"
+      >
+    >
+  > {
+    const data = await response.json();
+
+    switch (endpoint) {
+      case "punch_card":
+        return Array.isArray(data) ? { punchCard: data } : {};
+      case "commit_activity":
+        return {
+          commitActivity: data as
+            | CommitActivityWeek[]
+            | Record<string, unknown>
+            | null,
+        };
+      case "code_frequency":
+        return {
+          codeFrequency: Array.isArray(data)
+            ? (data as Array<[number, number, number]>)
+            : [],
+        };
+    }
+  }
+
+  /**
+   * Fetch all time statistics for one repository (legacy / deprecated sync path).
+   * Uses the same per-endpoint polling as the orchestrator.
    */
   async fetchTimeStatsForRepo(fullName: string): Promise<TimeStatsData> {
     try {
-      const rawTimeStats: RawTimeStatsData = {
-        repository: fullName,
-        punchCard: null,
-        commitActivity: null,
-        contributors: null,
-      };
-      const statsRetryOptions = {
-        maxAttempts: TIME_STATS_GITHUB_STATS_CONFIG.MAX_ATTEMPTS,
-        retryDelayMs: TIME_STATS_GITHUB_STATS_CONFIG.RETRY_DELAY_MS,
-      };
-      const pendingEndpoints: string[] = [];
+      let merged: TimeStatsData | undefined;
+      const pendingEndpoints: TimeStatsEndpoint[] = [];
 
-      const punchCardResponse = await this.fetchStatsWithRetry(
-        `https://api.github.com/repos/${fullName}/stats/punch_card`,
-        {
-          maxAttempts: TIME_STATS_GITHUB_STATS_CONFIG.PUNCH_CARD_MAX_ATTEMPTS,
-          retryDelayMs: TIME_STATS_GITHUB_STATS_CONFIG.RETRY_DELAY_MS,
+      for (const endpoint of TIME_STATS_ORCHESTRATOR_CONFIG.ENDPOINT_ORDER) {
+        const result = await this.fetchTimeStatsEndpoint(fullName, endpoint, {
+          maxPollAttempts: TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS,
+          pollDelayMs: TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_DELAY_MS,
+        });
+
+        if (result.outcome === "pending") {
+          pendingEndpoints.push(result.endpoint);
         }
-      );
-      if (punchCardResponse.ok && punchCardResponse.status !== 202) {
-        const punchCardData = await punchCardResponse.json();
-        if (Array.isArray(punchCardData)) {
-          rawTimeStats.punchCard = punchCardData;
-        }
-      } else if (punchCardResponse.status === 202) {
-        pendingEndpoints.push("punch_card");
+
+        merged = mergeEndpointIntoRepoData(merged, fullName, result);
       }
 
-      const [commitActivityResponse, contributorsResponse] = await Promise.all([
-        this.fetchStatsWithRetry(
-          `https://api.github.com/repos/${fullName}/stats/commit_activity`,
-          statsRetryOptions
-        ),
-        this.fetchStatsWithRetry(
-          `https://api.github.com/repos/${fullName}/stats/contributors`,
-          statsRetryOptions
-        ),
-      ]);
-
-      if (
-        commitActivityResponse.ok &&
-        commitActivityResponse.status !== 202
-      ) {
-        const commitActivityData = await commitActivityResponse.json();
-        rawTimeStats.commitActivity =
-          commitActivityData as
-            | CommitActivityWeek[]
-            | Record<string, unknown>
-            | null;
-      } else if (commitActivityResponse.status === 202) {
-        pendingEndpoints.push("commit_activity");
-      }
-
-      if (contributorsResponse.ok && contributorsResponse.status !== 202) {
-        const contributorsData = await contributorsResponse.json();
-        rawTimeStats.contributors =
-          contributorsData as
-            | ContributorStats[]
-            | Record<string, unknown>
-            | null;
-      } else if (contributorsResponse.status === 202) {
-        pendingEndpoints.push("contributors");
-      }
-
-      const normalizedTimeStats = normalizeTimeStatsData(rawTimeStats);
-      const fetchedAt = Date.now();
-      const fetchStatus = inferTimeStatsFetchStatus(normalizedTimeStats);
+      const fetchStatus = merged?.fetchStatus ?? "failed";
       const fetchError =
         fetchStatus === "partial" && pendingEndpoints.length > 0
           ? `GitHub stats still computing (202): ${pendingEndpoints.join(", ")}`
-          : undefined;
+          : merged?.fetchError;
 
       return {
-        ...normalizedTimeStats,
+        ...(merged ?? {
+          repository: fullName,
+          punchCard: [],
+          commitActivity: [],
+          codeFrequency: [],
+          contributors: [],
+        }),
         fetchStatus,
         fetchError,
-        fetchedAt,
+        fetchedAt: Date.now(),
       };
     } catch (error) {
       console.error(`❌ Error fetching time stats for ${fullName}:`, error);
@@ -1074,6 +1147,7 @@ export class ExtendedFetchService {
         repository: fullName,
         punchCard: [],
         commitActivity: [],
+        codeFrequency: [],
         contributors: [],
         fetchStatus: "failed",
         fetchError:

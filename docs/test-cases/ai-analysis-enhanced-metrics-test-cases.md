@@ -19,7 +19,7 @@
 - **数据准备**：
   - 用户 A 的 commits 包含多个仓库的提交记录
   - 用户 A 的 commits 包含连续提交天数记录（如连续 30 天）
-  - 用户 A 的 timeStats 包含 contributors.weeks 和 commitActivity 数据
+  - 用户 A 的 timeStats 包含 `codeFrequency`（或 legacy `contributors.weeks`）和 `commitActivity` 数据
 - **依赖服务**：
   - AI 分析管道正常运行
   - 数据库连接正常
@@ -427,7 +427,7 @@
 
 ### EM-EDGE-004 timeStats.weeks 数据为空
 
-- **前置**：用户有 timeStats 但 contributors.weeks 为空
+- **前置**：用户有 timeStats 但 `codeFrequency` 为空且无 legacy contributor weeks
 - **步骤**：
   1. 调用 `analyzeTotalLinesOfCode`
   2. 调用 `analyzeWeeklyCodeTrend`
@@ -696,11 +696,8 @@
 {
   "timeStats": [
     {
-      "contributors": [
-        {
-          "weeks": [{ "w": 1704672000, "a": 1523, "d": 342, "c": 15 }]
-        }
-      ],
+      "codeFrequency": [[1704672000, 1523, 342]],
+      "contributors": [],
       "commitActivity": [
         {
           "week": 1704672000,

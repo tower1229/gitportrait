@@ -209,7 +209,8 @@ Get extended GitHub data for AI analysis. This includes detailed repository info
         "repository": "johndoe/project",
         "punchCard": [[0, 0, 5], ...],
         "commitActivity": [...],
-        "contributors": [...]
+        "codeFrequency": [[1700000000, 100, 20], ...],
+        "contributors": []
       }
     ]
   },
@@ -324,7 +325,7 @@ Check extended data processing status (lightweight endpoint).
 During a multi-step time stats fetch, `GET /api/github/data/validity` also returns:
 
 - `timeStatsFetchStatus`: `fetching` | `ready_continue` | `completed` | `failed`
-- `timeStatsFetchProgress`: `{ current, total, currentRepo? }`
+- `timeStatsFetchProgress`: `{ current, total, currentRepo?, currentEndpoint?, phase? }`
 - `timeStatsActionRequired`: `"continue"` when the client should POST `/extended/time-stats` again
 
 **Possible `updateStatus` values:**
@@ -336,7 +337,13 @@ During a multi-step time stats fetch, `GET /api/github/data/validity` also retur
 
 ### POST /github/extended/time-stats
 
-Manually trigger time statistics fetch (optional). Uses a **multi-step Portrait-style flow**: each HTTP request fetches **one repository** inside a single `waitUntil` window (~28s). The frontend polls `GET /github/data/validity` and re-POSTs to continue until complete.
+Manually trigger time statistics fetch (optional). Uses a **multi-step Portrait-style flow**: each HTTP request polls **one GitHub stats endpoint** (`punch_card`, `commit_activity`, or `code_frequency`) for one repository inside a single `waitUntil` window (~28s). The frontend polls `GET /github/data/validity` and re-POSTs to continue until complete or step budget exhausted.
+
+**Notes:**
+
+- `code_frequency` replaces the legacy `contributors` endpoint for repo-level weekly line changes (smaller payload).
+- Repositories with ≥10,000 commits may receive HTTP 422 on `code_frequency`; the job skips that endpoint and the repo may remain `partial` for line metrics.
+- In-flight jobs stored with legacy `contributors` endpoints are remapped to `code_frequency` on load.
 
 **Authentication:** Required
 
@@ -357,18 +364,27 @@ Manually trigger time statistics fetch (optional). Uses a **multi-step Portrait-
   "data": {
     "actionTaken": "new",
     "timeStatsFetchStatus": "fetching",
-    "progress": { "current": 0, "total": 5, "currentRepo": "owner/repo1" },
-    "mode": "full"
+    "progress": {
+      "current": 0,
+      "total": 45,
+      "currentRepo": "owner/repo1",
+      "currentEndpoint": "punch_card",
+      "phase": "initial"
+    },
+    "mode": "full",
+    "aggregateState": "ready"
   }
 }
 ```
+
+When `timeStatsFetchStatus` is `completed`, `aggregateState` reflects `timeStatsSummary.state` (`ready` | `partial` | `none`). Messages distinguish full success vs partial completion.
 
 **`actionTaken` values:** `new` | `continued` | `in_progress` | `skipped` | `already_done`
 
 **Validity fields during fetch:**
 
 - `timeStatsFetchStatus`: `fetching` | `ready_continue` | `completed` | `failed`
-- `timeStatsFetchProgress`: `{ current, total, currentRepo? }`
+- `timeStatsFetchProgress`: `{ current, total, currentRepo?, currentEndpoint?, phase? }`
 - `timeStatsActionRequired`: `"continue"` when the client should POST again (same endpoint, no `force`)
 
 **Error Response (400):**

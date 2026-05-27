@@ -8,11 +8,16 @@
 
 在排查增强指标分析项未显示的问题时，发现：
 
-1. **GitHub API 可能返回非数组格式**：当 API 返回 202 Accepted（数据计算中）时，`contributors` 和 `commitActivity` 可能是对象 `{}` 而不是数组
+1. **GitHub API 可能返回非数组格式**：当 API 返回 202 Accepted（数据计算中）时，`commitActivity` 和 `codeFrequency` 可能是对象 `{}` 而不是数组（legacy `contributors` 同理）
 2. **类型定义不准确**：原类型定义假设这些字段始终是数组，但实际数据可能不符合
 3. **缺少运行时验证**：没有类型守卫函数来验证数据格式
 
-## 改进内容
+## 2026-05 更新：code_frequency
+
+- Fetch 流程第三步改为 `GET /stats/code_frequency`，存储为 `TimeStatsData.codeFrequency`（`[unixWeek, additions, deletions][]`）。
+- 行数类 analyzer 优先读 `codeFrequency`；legacy `contributors.weeks` 仍作 fallback。
+- `isTimeStatsData` 校验 `codeFrequency` 数组；`normalizeTimeStatsData` 缺省补 `[]`。
+- Legacy fetch job endpoint `contributors` 在加载时映射为 `code_frequency`。
 
 ### 1. 新增类型定义
 

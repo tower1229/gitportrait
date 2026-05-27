@@ -60,9 +60,9 @@
     - 行为：验证通过后调用 `startOrContinueTimeStatsFetch`，**不**调用 `markAsUpdating`，立即返回 `actionTaken` + `progress`
     - 测试范围：API 成功流程
 
-15. **TimeStatsFetchOrchestrator 多步 job**
-    - 行为：单步 persist、`ready_continue`、finalize、stale 检测、失败时不写 core `updateStatus`
-    - 测试文件：`src/__tests__/services/github/time-stats-multi-step.test.ts`
+15. **TimeStatsFetchOrchestrator 多步 job（v1.1 endpoint 分步）**
+    - 行为：单 step 只 poll 一个 endpoint；persist merge；`ready_continue`；多轮 `retry_partial` 直到 aggregate ready 或 `maxTotalSteps`；finalize；stale 检测；失败时不写 core `updateStatus`
+    - 测试文件：`src/__tests__/services/github/time-stats-multi-step.test.ts`, `src/__tests__/services/github/time-stats-job-utils.test.ts`
 
 16. **GET /api/github/data/validity 透传 fetch 进度字段**
     - 行为：响应 `extendedData` 包含 `timeStatsFetchStatus`、`timeStatsFetchProgress`、`timeStatsActionRequired`

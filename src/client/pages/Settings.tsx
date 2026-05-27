@@ -755,6 +755,11 @@ export function Settings() {
                                 {timeStatsFetchProgress.currentRepo
                                   ? ` · ${timeStatsFetchProgress.currentRepo}`
                                   : ""}
+                                {timeStatsFetchProgress.currentEndpoint
+                                  ? ` · ${t(
+                                      `settings.data.timeStats.endpoint.${timeStatsFetchProgress.currentEndpoint}`
+                                    )}`
+                                  : ""}
                               </p>
                             ) : null}
                           </div>

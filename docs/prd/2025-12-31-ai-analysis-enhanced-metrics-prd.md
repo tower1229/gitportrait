@@ -290,8 +290,8 @@
 - **数据源：** `extendedData.timeStats`
 - **输出：** JSON 字符串 `{"added": 158432, "deleted": 42156, "net": 116276}`
 - **算法：**
-  1. 遍历 `timeStats[].contributors[].weeks[]`
-  2. 累加 `a`（添加）和 `d`（删除）
+  1. 优先遍历 `timeStats[].codeFrequency[]`（`[unixWeek, additions, deletions]`）；legacy 数据 fallback 到 `contributors[].weeks[]`
+  2. 累加 additions 和 deletions
   3. 计算 `net = added - deleted`
 - **异常处理：**
   - timeStats 为空 → "requires_time_stats"
@@ -304,8 +304,8 @@
 - **数据源：** `extendedData.timeStats`
 - **输出：** JSON 字符串 `[{"week": "2024-01-07", "added": 1523, "deleted": 342}, ...]`
 - **算法：**
-  1. 遍历 `timeStats[].contributors[].weeks[]`
-  2. 按周时间戳聚合 `a` 和 `d`
+  1. 优先按 `codeFrequency` 周聚合行数；legacy fallback 到 `contributors[].weeks[]`
+  2. 按周时间戳聚合 additions 和 deletions
   3. 按周时间戳升序排序
   4. 格式化周开始日期为 YYYY-MM-DD
 - **异常处理：**
@@ -319,9 +319,9 @@
 - **数据源：** `extendedData.timeStats`
 - **输出：** JSON 字符串 `[{"month": "2024-01", "added": 12345, "deleted": 3456}, ...]`
 - **算法：**
-  1. 遍历 `timeStats[].contributors[].weeks[]`
+  1. 优先从 `codeFrequency` 按周聚合后汇总到月份；legacy fallback 到 `contributors[].weeks[]`
   2. 从周时间戳提取月份（YYYY-MM）
-  3. 按月份聚合 `a` 和 `d`
+  3. 按月份聚合 additions 和 deletions
   4. 取最近 12 个月，按月份升序排序
 - **异常处理：**
   - timeStats 为空 → "requires_time_stats"
