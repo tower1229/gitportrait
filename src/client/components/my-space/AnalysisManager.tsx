@@ -29,6 +29,7 @@ import { isAnalysisInProgress } from "@/shared/types/ai/analysis";
 import { AnalysisFilters } from "./AnalysisFilters";
 import { AnalysisSummaryRow } from "./AnalysisSummaryRow";
 import { ProFeatureLock } from "./ProFeatureLock";
+import { GoToInsightsLink } from "./GoToInsightsLink";
 
 interface AnalysisManagerProps {
   // Analysis history
@@ -146,7 +147,16 @@ export function AnalysisManager({
         "AI Analysis is Pro-only. Upgrade to run new analysis."
       )}
     >
-      <ModuleCard title={t("analysis.mySpace.title")} icon={icon}>
+      <ModuleCard
+        title={t("analysis.mySpace.title")}
+        icon={icon}
+        headerRight={
+          <GoToInsightsLink
+            labelKey="analysis.mySpace.goToInsights"
+            descriptionKey="analysis.mySpace.goToInsightsDesc"
+          />
+        }
+      >
       {/* Summary Row */}
       <AnalysisSummaryRow
         quota={quota ?? null}

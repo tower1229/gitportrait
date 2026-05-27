@@ -9,7 +9,6 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { formatProAiQuotaRemaining } from "@/lib/format-ai-quota";
-import { ArrowUpRight } from "lucide-react";
 import type { QuotaInfo, PortraitHistoryItem } from "../../hooks/use-portrait";
 
 interface PortraitSummaryRowProps {

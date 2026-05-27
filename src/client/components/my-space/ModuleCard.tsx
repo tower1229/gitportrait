@@ -13,6 +13,7 @@ interface ModuleCardProps {
   icon?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  headerRight?: React.ReactNode;
 }
 
 /**
@@ -23,9 +24,10 @@ export function ModuleCard({
   icon,
   children,
   className = "",
+  headerRight,
 }: ModuleCardProps) {
   return (
-    <AdminSection title={title} icon={icon} className={className}>
+    <AdminSection title={title} icon={icon} className={className} headerRight={headerRight}>
       {children}
     </AdminSection>
   );

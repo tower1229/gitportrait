@@ -29,6 +29,7 @@ import type { PortraitHistoryItem, QuotaInfo } from "../../hooks/use-portrait";
 import { PortraitFilters } from "./PortraitFilters";
 import { PortraitSummaryRow } from "./PortraitSummaryRow";
 import { ProFeatureLock } from "./ProFeatureLock";
+import { GoToInsightsLink } from "./GoToInsightsLink";
 
 interface PortraitManagerProps {
   portraits: PortraitHistoryItem[];
@@ -174,7 +175,16 @@ export function PortraitManager({
         "AI Portrait is Pro-only. Upgrade to generate new portraits."
       )}
     >
-      <ModuleCard title={t("portrait.mySpace.title")} icon={icon}>
+      <ModuleCard
+        title={t("portrait.mySpace.title")}
+        icon={icon}
+        headerRight={
+          <GoToInsightsLink
+            labelKey="portrait.mySpace.goToInsights"
+            descriptionKey="portrait.mySpace.goToInsightsDesc"
+          />
+        }
+      >
       {/* Summary Row */}
       <PortraitSummaryRow
         quota={quota ?? null}
