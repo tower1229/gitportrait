@@ -252,6 +252,7 @@
         "alreadyExists": "Time statistics data already exists, no need to fetch again",
         "skipMessage": "Data is recent, update skipped",
         "incrementalSuccess": "Time statistics data updated incrementally",
+        "fetchProgress": "Progress: {{current}}/{{total}} repositories",
         "previewTitle": "Repositories to analyze",
         "stateNone": "Not fetched",
         "statePartial": "Partially available",

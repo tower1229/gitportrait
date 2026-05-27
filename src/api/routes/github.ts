@@ -8,6 +8,7 @@ import { normalizePlanId } from "../../shared/constants/subscription";
 import {
   createGitHubService,
   createGitHubExtendedService,
+  TimeStatsFetchError,
 } from "../../services/github";
 import { DataVersionService } from "../../services/data-version-service";
 import {
@@ -289,6 +290,9 @@ github.get("/data/validity", authMiddleware, async (c) => {
           timeStatsExists: extendedDataStatus.timeStatsExists,
           timeStatsFetchedAt: extendedDataStatus.timeStatsFetchedAt,
           timeStatsSummary: extendedDataStatus.timeStatsSummary,
+          timeStatsFetchStatus: extendedDataStatus.timeStatsFetchStatus,
+          timeStatsFetchProgress: extendedDataStatus.timeStatsFetchProgress,
+          timeStatsActionRequired: extendedDataStatus.timeStatsActionRequired,
           // 错误信息（如果更新失败）
           errorMessage: extendedDataStatus.errorMessage,
         },
@@ -622,7 +626,7 @@ github.get("/extended/status", authMiddleware, async (c) => {
   }
 });
 
-// POST /api/github/extended/time-stats - Fetch time statistics data (optional)
+// POST /api/github/extended/time-stats - Fetch time statistics data (multi-step, optional)
 github.post("/extended/time-stats", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
@@ -633,7 +637,6 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
       c.env.GITHUB_TOKENS
     );
 
-    // 1. Check core data status
     const status = await extendedService.checkExtendedDataStatus(user.id);
 
     if (!status.coreDataValid) {
@@ -641,50 +644,66 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
         {
           success: false,
           error: "核心扩展数据是必需的，请先获取核心扩展数据",
-          code: "CORE_DATA_REQUIRED",
+          code: "TIME_STATS_CORE_REQUIRED",
         },
         HttpStatus.BAD_REQUEST
       );
     }
 
-    // 2. Parse force parameter from request body
     const body = await c.req.json().catch(() => ({}));
     const force = body.force === true;
 
-    // 3. Mark as updating
-    await extendedService.markAsUpdating(user.id);
+    const result = await extendedService.startOrContinueTimeStatsFetch(
+      user.id,
+      { force },
+      c.executionCtx.waitUntil.bind(c.executionCtx)
+    );
 
-    // 4. Execute update and wait for result
-    // For skipped mode, it returns immediately
-    // For incremental/full mode, it may take time but we wait for the result
-    // Note: updateTimeStatsData will automatically invalidate cache after update
-    const updateResult = await extendedService.updateTimeStatsData(user.id, {
-      force,
-    });
+    const message =
+      result.actionTaken === "skipped" || result.actionTaken === "already_done"
+        ? "数据较新，已跳过更新"
+        : result.actionTaken === "in_progress"
+          ? "时间统计正在获取中"
+          : result.actionTaken === "continued"
+            ? "继续获取时间统计"
+            : result.timeStatsFetchStatus === "completed"
+              ? "时间统计获取完成"
+              : "已开始获取时间统计";
 
-    // 5. Return update result
     return c.json({
       success: true,
-      message:
-        updateResult.mode === "skipped"
-          ? "数据较新，已跳过更新"
-          : updateResult.mode === "incremental"
-          ? `增量更新完成，新增 ${updateResult.newReposCount} 个仓库`
-          : "全量更新完成",
-      data: {
-        mode: updateResult.mode,
-        newReposCount: updateResult.newReposCount,
-        totalReposCount: updateResult.totalReposCount,
-        skipped: updateResult.skipped,
-        skippedReason: updateResult.skippedReason,
-      },
+      message,
+      data: result,
     });
   } catch (error) {
     console.error("Error triggering time stats update:", error);
-    return errorWithSuccess(
-      c,
-      HttpStatus.INTERNAL_SERVER_ERROR,
-      "Failed to trigger time stats update"
+
+    if (error instanceof TimeStatsFetchError) {
+      const statusCode =
+        error.code === "TIME_STATS_CORE_REQUIRED"
+          ? HttpStatus.BAD_REQUEST
+          : HttpStatus.INTERNAL_SERVER_ERROR;
+      return c.json(
+        {
+          success: false,
+          error: error.message,
+          code: error.code,
+        },
+        statusCode
+      );
+    }
+
+    const isTimeout =
+      error instanceof Error && error.message.includes("timeout");
+    return c.json(
+      {
+        success: false,
+        error: isTimeout
+          ? error.message
+          : "Failed to trigger time stats update",
+        code: isTimeout ? "TIME_STATS_TIMEOUT" : undefined,
+      },
+      HttpStatus.INTERNAL_SERVER_ERROR
     );
   }
 });

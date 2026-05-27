@@ -1,5 +1,7 @@
 # PRD: Extended 数据拆分 - 时间统计作为可选数据
 
+> **实现演进（2026-05）**：`POST /api/github/extended/time-stats` 已改为 **多步 Portrait 式流程**（每 HTTP 请求拉取 1 个仓库，前端轮询 validity 并 auto-continue）。详见 `docs/implementation/extended-data-time-stats-split.md` 与 `TimeStatsFetchOrchestrator`。下文部分「同步 await 全量」描述已被该方案取代。
+
 | 属性     | 值         |
 | -------- | ---------- |
 | 版本     | 1.0        |

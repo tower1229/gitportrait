@@ -521,6 +521,55 @@ export function normalizeTimeStatsDataArray(
   return rawDataArray.map(normalizeTimeStatsData);
 }
 
+/** Multi-step time stats fetch job status */
+export type TimeStatsFetchJobStatus =
+  | "fetching"
+  | "ready_continue"
+  | "completed"
+  | "failed";
+
+/** Unified POST /time-stats action result */
+export type TimeStatsFetchActionTaken =
+  | "new"
+  | "continued"
+  | "in_progress"
+  | "already_done"
+  | "skipped";
+
+/**
+ * In-progress multi-step fetch job (stored in time_stats_sync_state JSON)
+ */
+export interface TimeStatsFetchJob {
+  status: TimeStatsFetchJobStatus;
+  mode: "full" | "incremental";
+  /** Repositories to fetch this job (owner/repo) */
+  targetRepos: string[];
+  /** Repositories successfully persisted in this job */
+  completedRepos: string[];
+  /** Index into targetRepos for the next fetch step */
+  currentIndex: number;
+  startedAt: number;
+  updatedAt: number;
+  errorMessage?: string;
+  force?: boolean;
+}
+
+export interface TimeStatsFetchProgress {
+  current: number;
+  total: number;
+  currentRepo?: string;
+}
+
+/** Response shape for POST /api/github/extended/time-stats */
+export interface TimeStatsFetchResult {
+  actionTaken: TimeStatsFetchActionTaken;
+  timeStatsFetchStatus: TimeStatsFetchJobStatus | "idle";
+  progress?: TimeStatsFetchProgress;
+  skipped?: boolean;
+  skippedReason?: string;
+  mode?: "full" | "incremental";
+}
+
 /**
  * 时间统计同步状态
  * 用于增量更新机制，记录上次同步时间和已同步的仓库列表
@@ -532,6 +581,8 @@ export interface TimeStatsSyncState {
   syncedRepositories: string[];
   /** 数据版本（默认 "1.0.0"） */
   version: string;
+  /** Active or last multi-step fetch job */
+  fetchJob?: TimeStatsFetchJob;
 }
 
 // ==================== 运行时计算类型定义 ====================
@@ -923,6 +974,12 @@ export interface ExtendedDataStatusInfo {
   timeStatsFetchedAt?: number;
   /** Time stats aggregate + per-repo summary */
   timeStatsSummary?: TimeStatsSummary;
+  /** Multi-step fetch job status */
+  timeStatsFetchStatus?: TimeStatsFetchJobStatus;
+  /** Multi-step fetch progress */
+  timeStatsFetchProgress?: TimeStatsFetchProgress;
+  /** Frontend should POST /time-stats again to continue */
+  timeStatsActionRequired?: "continue";
   /** 错误信息（如果更新失败） */
   errorMessage?: string;
 }

@@ -950,6 +950,83 @@ export class ExtendedFetchService {
   }
 
   /**
+   * Fetch time statistics for a single repository (one waitUntil step).
+   */
+  async fetchTimeStatsForRepo(fullName: string): Promise<TimeStatsData> {
+    try {
+      const rawTimeStats: RawTimeStatsData = {
+        repository: fullName,
+        punchCard: null,
+        commitActivity: null,
+        contributors: null,
+      };
+
+      const punchCardResponse = await this.fetchStatsWithRetry(
+        `https://api.github.com/repos/${fullName}/stats/punch_card`,
+        { maxAttempts: 1, retryDelayMs: 0 }
+      );
+      if (punchCardResponse.ok && punchCardResponse.status !== 202) {
+        const punchCardData = await punchCardResponse.json();
+        if (Array.isArray(punchCardData)) {
+          rawTimeStats.punchCard = punchCardData;
+        }
+      }
+
+      const [commitActivityResponse, contributorsResponse] = await Promise.all([
+        this.fetchStatsWithRetry(
+          `https://api.github.com/repos/${fullName}/stats/commit_activity`
+        ),
+        this.fetchStatsWithRetry(
+          `https://api.github.com/repos/${fullName}/stats/contributors`
+        ),
+      ]);
+
+      if (
+        commitActivityResponse.ok &&
+        commitActivityResponse.status !== 202
+      ) {
+        const commitActivityData = await commitActivityResponse.json();
+        rawTimeStats.commitActivity =
+          commitActivityData as
+            | CommitActivityWeek[]
+            | Record<string, unknown>
+            | null;
+      }
+
+      if (contributorsResponse.ok && contributorsResponse.status !== 202) {
+        const contributorsData = await contributorsResponse.json();
+        rawTimeStats.contributors =
+          contributorsData as
+            | ContributorStats[]
+            | Record<string, unknown>
+            | null;
+      }
+
+      const normalizedTimeStats = normalizeTimeStatsData(rawTimeStats);
+      const fetchedAt = Date.now();
+      const fetchStatus = inferTimeStatsFetchStatus(normalizedTimeStats);
+
+      return {
+        ...normalizedTimeStats,
+        fetchStatus,
+        fetchedAt,
+      };
+    } catch (error) {
+      console.error(`❌ Error fetching time stats for ${fullName}:`, error);
+      return {
+        repository: fullName,
+        punchCard: [],
+        commitActivity: [],
+        contributors: [],
+        fetchStatus: "failed",
+        fetchError:
+          error instanceof Error ? error.message : "Unknown fetch error",
+        fetchedAt: Date.now(),
+      };
+    }
+  }
+
+  /**
    * Fetch time statistics
    */
   async fetchTimeStats(
@@ -964,71 +1041,7 @@ export class ExtendedFetchService {
       .slice(0, maxRepos);
 
     for (const repo of targetRepos) {
-      try {
-        const rawTimeStats: RawTimeStatsData = {
-          repository: repo.full_name,
-          punchCard: null,
-          commitActivity: null,
-          contributors: null,
-        };
-
-        const punchCardResponse = await this.fetchStatsWithRetry(
-          `https://api.github.com/repos/${repo.full_name}/stats/punch_card`,
-          { maxAttempts: 1, retryDelayMs: 0 }
-        );
-        if (punchCardResponse.ok && punchCardResponse.status !== 202) {
-          const punchCardData = await punchCardResponse.json();
-          if (Array.isArray(punchCardData)) {
-            rawTimeStats.punchCard = punchCardData;
-          }
-        }
-
-        const commitActivityResponse = await this.fetchStatsWithRetry(
-          `https://api.github.com/repos/${repo.full_name}/stats/commit_activity`
-        );
-        if (commitActivityResponse.ok && commitActivityResponse.status !== 202) {
-          const commitActivityData = await commitActivityResponse.json();
-          rawTimeStats.commitActivity =
-            commitActivityData as
-              | CommitActivityWeek[]
-              | Record<string, unknown>
-              | null;
-        }
-
-        const contributorsResponse = await this.fetchStatsWithRetry(
-          `https://api.github.com/repos/${repo.full_name}/stats/contributors`
-        );
-        if (contributorsResponse.ok && contributorsResponse.status !== 202) {
-          const contributorsData = await contributorsResponse.json();
-          rawTimeStats.contributors =
-            contributorsData as
-              | ContributorStats[]
-              | Record<string, unknown>
-              | null;
-        }
-
-        const normalizedTimeStats = normalizeTimeStatsData(rawTimeStats);
-        const fetchedAt = Date.now();
-        const fetchStatus = inferTimeStatsFetchStatus(normalizedTimeStats);
-
-        timeStatsData.push({
-          ...normalizedTimeStats,
-          fetchStatus,
-          fetchedAt,
-        });
-      } catch (error) {
-        console.error(`❌ Error fetching time stats for ${repo.full_name}:`, error);
-        timeStatsData.push({
-          repository: repo.full_name,
-          punchCard: [],
-          commitActivity: [],
-          contributors: [],
-          fetchStatus: "failed",
-          fetchError:
-            error instanceof Error ? error.message : "Unknown fetch error",
-          fetchedAt: Date.now(),
-        });
-      }
+      timeStatsData.push(await this.fetchTimeStatsForRepo(repo.full_name));
     }
 
     return timeStatsData;

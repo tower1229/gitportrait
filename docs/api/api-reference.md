@@ -292,6 +292,12 @@ Check extended data processing status (lightweight endpoint).
 
 **Note:** `timeStatsSummary` mirrors `checkExtendedDataStatus()` and is also returned by `GET /api/github/data/validity`.
 
+During a multi-step time stats fetch, `GET /api/github/data/validity` also returns:
+
+- `timeStatsFetchStatus`: `fetching` | `ready_continue` | `completed` | `failed`
+- `timeStatsFetchProgress`: `{ current, total, currentRepo? }`
+- `timeStatsActionRequired`: `"continue"` when the client should POST `/extended/time-stats` again
+
 **Possible `updateStatus` values:**
 
 - `pending` - Data needs to be fetched
@@ -301,7 +307,7 @@ Check extended data processing status (lightweight endpoint).
 
 ### POST /github/extended/time-stats
 
-Manually trigger time statistics data fetch (optional enhancement). This endpoint fetches time statistics separately to avoid timeout issues with core data fetch.
+Manually trigger time statistics fetch (optional). Uses a **multi-step Portrait-style flow**: each HTTP request fetches **one repository** inside a single `waitUntil` window (~28s). The frontend polls `GET /github/data/validity` and re-POSTs to continue until complete.
 
 **Authentication:** Required
 
@@ -309,78 +315,48 @@ Manually trigger time statistics data fetch (optional enhancement). This endpoin
 
 ```json
 {
-  "force": false  // Optional: Force update even if data exists
+  "force": false
 }
 ```
 
-**Response (Success):**
-
-Returns detailed update result with one of three modes:
-
-**Mode: Skipped** (data is up-to-date):
+**Response (Success — returns immediately):**
 
 ```json
 {
   "success": true,
-  "message": "数据较新，已跳过更新",
+  "message": "已开始获取时间统计",
   "data": {
-    "mode": "skipped",
-    "skipped": true,
-    "skippedReason": "Data is up-to-date",
-    "newReposCount": 0,
-    "totalReposCount": 5
+    "actionTaken": "new",
+    "timeStatsFetchStatus": "fetching",
+    "progress": { "current": 0, "total": 5, "currentRepo": "owner/repo1" },
+    "mode": "full"
   }
 }
 ```
 
-**Mode: Incremental** (only new repositories updated):
+**`actionTaken` values:** `new` | `continued` | `in_progress` | `skipped` | `already_done`
 
-```json
-{
-  "success": true,
-  "message": "增量更新完成，新增 2 个仓库",
-  "data": {
-    "mode": "incremental",
-    "skipped": false,
-    "newReposCount": 2,
-    "totalReposCount": 7
-  }
-}
-```
+**Validity fields during fetch:**
 
-**Mode: Full** (complete update):
+- `timeStatsFetchStatus`: `fetching` | `ready_continue` | `completed` | `failed`
+- `timeStatsFetchProgress`: `{ current, total, currentRepo? }`
+- `timeStatsActionRequired`: `"continue"` when the client should POST again (same endpoint, no `force`)
 
-```json
-{
-  "success": true,
-  "message": "全量更新完成",
-  "data": {
-    "mode": "full",
-    "skipped": false,
-    "newReposCount": 0,
-    "totalReposCount": 5
-  }
-}
-```
-
-**Error Response (400 - Core Data Required):**
+**Error Response (400):**
 
 ```json
 {
   "success": false,
   "error": "核心扩展数据是必需的，请先获取核心扩展数据",
-  "code": "CORE_DATA_REQUIRED"
+  "code": "TIME_STATS_CORE_REQUIRED"
 }
 ```
 
 **Notes:**
 
-- The endpoint automatically determines update mode based on repository changes
-- **Skipped**: No new repositories since last update
-- **Incremental**: Only fetches time stats for new repositories
-- **Full**: Complete refresh of all repositories
-- Updates `timeStatsData` and `timeStatsCount` fields only, does not update `fetchedAt` or `expiresAt`
-- The endpoint waits for completion (not background task), so response may take 15-30 seconds for full updates
+- Does **not** block until all repos finish; each step runs in `waitUntil`
+- Does **not** modify core `updateStatus` on time-stats failure
+- Updates `timeStatsData`, `timeStatsCount`, `timeStatsFetchedAt`, and `timeStatsSyncState.fetchJob`
 
 ---
 

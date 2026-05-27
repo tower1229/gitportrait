@@ -15,8 +15,12 @@
  * 状态：统一 API 契约定义，提供完整的类型安全
  */
 
-import type { CompleteUserResponse, UserData } from "../core/user";
-import type { GitHubExtendedData, TimeStatsSummary } from "../core/github";
+import type {
+  GitHubExtendedData,
+  TimeStatsFetchJobStatus,
+  TimeStatsFetchProgress,
+  TimeStatsSummary,
+} from "../core/github";
 
 // ==================== API 契约命名空间 ====================
 
@@ -156,6 +160,9 @@ export namespace APIContracts {
           timeStatsExists?: boolean; // 时间统计数据是否存在
           timeStatsFetchedAt?: number; // 时间统计数据最后一次获取时间（毫秒时间戳）
           timeStatsSummary?: TimeStatsSummary;
+          timeStatsFetchStatus?: TimeStatsFetchJobStatus;
+          timeStatsFetchProgress?: TimeStatsFetchProgress;
+          timeStatsActionRequired?: "continue";
           errorMessage?: string; // 错误信息（如果更新失败）
         };
         isComplete: boolean;

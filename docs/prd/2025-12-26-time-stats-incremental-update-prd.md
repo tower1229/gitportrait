@@ -1,5 +1,7 @@
 # PRD: Time Statistics Data 增量更新与手动刷新
 
+> **实现演进（2026-05）**：拉取执行已改为 `TimeStatsFetchOrchestrator` 多步流程；增量/全量/跳过决策仍由 `shouldUpdateTimeStats` 驱动，但持久化与 continue 链见 `docs/implementation/extended-data-time-stats-split.md`。
+
 | 属性     | 值         |
 | -------- | ---------- |
 | 版本     | 1.0        |

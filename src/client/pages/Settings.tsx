@@ -9,6 +9,7 @@ import { useSubscription } from "../hooks/use-subscription";
 import { useSettings } from "../hooks/use-settings";
 import { useQuota } from "../hooks/use-quota";
 import { useDataValidity } from "../hooks/use-data-validity";
+import { useTimeStatsFetch } from "../hooks/use-time-stats-fetch";
 import { useTranslation } from "react-i18next";
 import { apiPost, apiGet } from "@/lib/api-client";
 import type { APIContracts } from "@/types";
@@ -45,10 +46,14 @@ export function Settings() {
   const { quota: quotaData, isLoading: quotaLoading } = useQuota();
   const quotaIsPro = quotaData?.isPro ?? isPro;
   const { data: validityData, mutate: mutateValidity } = useDataValidity();
+  const {
+    trigger: triggerTimeStatsFetch,
+    isFetching: isFetchingTimeStats,
+    progress: timeStatsFetchProgress,
+  } = useTimeStatsFetch({ validityData, mutateValidity });
   const { t, i18n } = useTranslation();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
-  const [isFetchingTimeStats, setIsFetchingTimeStats] = useState(false);
   // Remember core data validity to prevent button from hiding during loading
   const [coreDataValid, setCoreDataValid] = useState(false);
 
@@ -162,73 +167,14 @@ export function Settings() {
     }
   };
 
-  // Handle time stats data fetch
   const handleFetchTimeStats = async () => {
     if (!validityData?.extendedData.coreDataValid) {
       toast.error(t("settings.data.timeStats.coreDataRequired"));
       return;
     }
 
-    try {
-      setIsFetchingTimeStats(true);
-
-      // Determine if force update is needed (if time stats already exists)
-      const force = validityData.extendedData.timeStatsExists === true;
-
-      // Call API with force parameter
-      const response = await apiPost<{
-        success: boolean;
-        message: string;
-        data?: {
-          mode: "full" | "incremental" | "skipped";
-          newReposCount: number;
-          totalReposCount: number;
-          skipped?: boolean;
-          skippedReason?: string;
-        };
-      }>("/api/github/extended/time-stats", { force });
-
-      // Handle response based on update mode
-      if (response.data?.skipped) {
-        // Skipped update
-        toast.success(
-          response.message || t("settings.data.timeStats.skipMessage")
-        );
-      } else if (response.data?.mode === "incremental") {
-        // Incremental update
-        toast.success(
-          response.message ||
-          t("settings.data.timeStats.incrementalSuccess") ||
-          `增量更新完成，新增 ${response.data.newReposCount} 个仓库`
-        );
-      } else {
-        // Full update
-        toast.success(
-          response.message || t("settings.data.timeStats.fetchSuccess")
-        );
-      }
-
-      // Refresh validity data to update UI
-      await mutateValidity();
-      await mutate("/api/github/extended");
-    } catch (e) {
-      const message =
-        e instanceof Error
-          ? e.message
-          : t("settings.data.timeStats.fetchError");
-      // Check for specific error codes
-      if (e instanceof Error) {
-        if (message.includes("CORE_DATA_REQUIRED")) {
-          toast.error(t("settings.data.timeStats.coreDataRequired"));
-        } else {
-          toast.error(message);
-        }
-      } else {
-        toast.error(message);
-      }
-    } finally {
-      setIsFetchingTimeStats(false);
-    }
+    const force = validityData.extendedData.timeStatsExists === true;
+    await triggerTimeStatsFetch(force);
   };
 
   const handleManageSubscription = async () => {
@@ -767,6 +713,17 @@ export function Settings() {
                             <p className="text-sm text-base-content/70">
                               {t("settings.data.timeStats.description")}
                             </p>
+                            {isFetchingTimeStats && timeStatsFetchProgress ? (
+                              <p className="text-xs text-base-content/60 mt-2">
+                                {t("settings.data.timeStats.fetchProgress", {
+                                  current: timeStatsFetchProgress.current,
+                                  total: timeStatsFetchProgress.total,
+                                })}
+                                {timeStatsFetchProgress.currentRepo
+                                  ? ` · ${timeStatsFetchProgress.currentRepo}`
+                                  : ""}
+                              </p>
+                            ) : null}
                           </div>
                           {canShowButton && (
                             <button

@@ -254,6 +254,7 @@
         "alreadyExists": "时间统计数据已存在，无需重复获取",
         "skipMessage": "数据较新，已跳过更新",
         "incrementalSuccess": "时间统计数据已增量更新",
+        "fetchProgress": "进度：{{current}}/{{total}} 个仓库",
         "previewTitle": "将统计以下仓库",
         "stateNone": "未获取",
         "statePartial": "部分可用",

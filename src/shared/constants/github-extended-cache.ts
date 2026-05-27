@@ -39,6 +39,12 @@ export const DATABASE_CONFIG = {
   MAX_UPDATE_ATTEMPTS: 3,
   /** 更新超时时间（毫秒）28秒，留2秒余地避免超过 waitUntil 的30秒限制 */
   UPDATE_TIMEOUT_MS: 28000,
+  /** Single-repo fetch step timeout (same as UPDATE_TIMEOUT_MS) */
+  TIME_STATS_STEP_TIMEOUT_MS: 28000,
+  /** Mark fetching job stale after waitUntil window + buffer */
+  TIME_STATS_FETCH_STALE_MS: 35000,
+  /** KV lock TTL for time stats fetch (seconds) */
+  TIME_STATS_LOCK_TTL_SECONDS: 60,
   /** 后台更新延迟（毫秒） */
   BACKGROUND_UPDATE_DELAY: 1000,
 } as const;

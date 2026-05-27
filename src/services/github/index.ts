@@ -47,4 +47,5 @@ export {
 export {
   GitHubExtendedService,
   createGitHubExtendedService,
+  TimeStatsFetchError,
 } from "./extended-service";

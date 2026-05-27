@@ -41,6 +41,7 @@ import type {
   CommitSyncState,
   CommitDetailData,
   TimeStatsSyncState,
+  TimeStatsFetchResult,
 } from "../../shared/types";
 import { normalizeTimeStatsData } from "../../shared/types";
 import {
@@ -51,6 +52,10 @@ import {
   selectTimeStatsRepoNames,
   selectTimeStatsRepos,
 } from "./time-stats-repo-selection";
+import {
+  TimeStatsFetchOrchestrator,
+} from "./time-stats-fetch-orchestrator";
+import type { AnyKVNamespace } from "../cloudflare/kv-service";
 
 function parseStoredJsonArray<T>(value: string | null): T[] {
   if (!value) {
@@ -136,6 +141,8 @@ export class GitHubExtendedService {
   private db: DrizzleD1Database;
   private cacheManager: CacheManager;
   private fetchService: ExtendedFetchService;
+  private kv: AnyKVNamespace | undefined;
+  private timeStatsOrchestrator: TimeStatsFetchOrchestrator;
 
   constructor(
     d1Binding: D1Database,
@@ -143,11 +150,28 @@ export class GitHubExtendedService {
     githubTokens: string
   ) {
     this.db = drizzle(d1Binding);
+    this.kv = kvBinding;
     this.cacheManager = createCacheManager(
       kvBinding,
       KV_EXTENDED_CACHE_CONFIG.KEY_PREFIX
     );
     this.fetchService = createExtendedFetchService(githubTokens);
+    this.timeStatsOrchestrator = new TimeStatsFetchOrchestrator(
+      this.db,
+      this.kv,
+      this.fetchService,
+      {
+        shouldUpdateTimeStats: (syncState, record, force) =>
+          this.shouldUpdateTimeStats(syncState, record, force),
+        extractTimeStatsRepositoryList: (record) =>
+          this.extractTimeStatsRepositoryList(record),
+        mergeTimeStats: (existing, incoming) =>
+          this.mergeTimeStats(existing, incoming),
+        invalidateUserCaches: (userId) => this.invalidateUserCaches(userId),
+        getExtendedDataFromDb: (userId) => this.getExtendedDataFromDb(userId),
+        updateCacheAsync: (userId, data) => this.updateCacheAsync(userId, data),
+      }
+    );
   }
 
   // ==================== Status Management ====================
@@ -281,6 +305,17 @@ export class GitHubExtendedService {
         timeStats: parsedTimeStats,
       });
 
+      let syncState = this.timeStatsOrchestrator.parseSyncState(
+        record.timeStatsSyncState
+      );
+      syncState = await this.timeStatsOrchestrator.resolveStaleFetchJob(
+        userId,
+        syncState
+      );
+      const fetchStatusFields =
+        this.timeStatsOrchestrator.buildFetchStatusFields(syncState);
+      const fetchJobError = syncState?.fetchJob?.errorMessage;
+
       // 核心数据有效性（不包含时间统计）
       const coreDataValid =
         record.updateStatus === "completed" && coreIssues.length === 0;
@@ -315,8 +350,9 @@ export class GitHubExtendedService {
         timeStatsExists, // 新增：时间统计数据是否存在
         timeStatsFetchedAt: record.timeStatsFetchedAt ?? undefined,
         timeStatsSummary,
+        ...fetchStatusFields,
         issues: allIssues.length > 0 ? allIssues : undefined,
-        errorMessage: record.errorMessage || undefined, // 错误信息（如果更新失败）
+        errorMessage: fetchJobError || record.errorMessage || undefined,
       };
     } catch (error) {
       console.error(
@@ -950,9 +986,27 @@ export class GitHubExtendedService {
   }
 
   /**
+   * Unified POST /time-stats entry (Portrait-style trigger/continue).
+   */
+  async startOrContinueTimeStatsFetch(
+    userId: string,
+    options: { force?: boolean } = {},
+    waitUntil?: (promise: Promise<void>) => void
+  ): Promise<TimeStatsFetchResult> {
+    return this.timeStatsOrchestrator.startOrContinueTimeStatsFetch(
+      userId,
+      options,
+      waitUntil
+    );
+  }
+
+  /**
    * Update and save time statistics data separately
    * Supports incremental update, full update, and skip modes
    * Only updates timeStatsData and timeStatsCount fields, does not update fetchedAt and expiresAt
+   *
+   * @deprecated Production routes use {@link startOrContinueTimeStatsFetch} (multi-step).
+   * Kept for legacy unit tests and internal reference only.
    * @param userId User ID
    * @param options Update options
    * @returns Update result with mode and statistics
@@ -1147,17 +1201,6 @@ export class GitHubExtendedService {
         error
       );
 
-      // Mark as failed (but don't affect core data status)
-      await this.db
-        .update(githubExtendedDatas)
-        .set({
-          updateStatus: "failed",
-          errorMessage:
-            error instanceof Error ? error.message : "Unknown error",
-          updatedAt: Date.now(),
-        })
-        .where(eq(githubExtendedDatas.userId, userId));
-
       throw error;
     }
   }
@@ -1317,6 +1360,8 @@ export class GitHubExtendedService {
  * Create GitHubExtendedService instance
  * Use this in Hono routes with dependency injection
  */
+export { TimeStatsFetchError } from "./time-stats-fetch-orchestrator";
+
 export function createGitHubExtendedService(
   d1Binding: D1Database,
   kvBinding: AnyKVNamespace | undefined,

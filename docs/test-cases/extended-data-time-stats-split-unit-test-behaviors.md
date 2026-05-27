@@ -20,12 +20,12 @@
    - 行为：当用户不存在时，抛出错误 "User not found"
    - 测试范围：错误处理
 
-5. **updateTimeStatsData 只更新 timeStatsData 和 timeStatsCount**
-   - 行为：`updateTimeStatsData` 执行时，只更新 `timeStatsData`、`timeStatsCount`、`updatedAt`、`updateStatus`、`errorMessage` 字段，不更新 `fetchedAt` 和 `expiresAt`
-   - 测试范围：数据库更新字段验证
+5. **updateTimeStatsData（legacy）只更新 timeStats 相关字段**
+   - 行为：`updateTimeStatsData` 执行时，只更新 `timeStatsData`、`timeStatsCount` 等字段，不更新 `fetchedAt` 和 `expiresAt`
+   - 测试范围：数据库更新字段验证（legacy 路径，已 @deprecated）
 
-6. **updateTimeStatsData 超时处理**
-   - 行为：当获取时间统计数据超过指定超时时间时，抛出超时错误，并设置 `updateStatus = "failed"`
+6. **updateTimeStatsData（legacy）超时不污染 core updateStatus**
+   - 行为：超时时抛出错误，且 **不** 将 core `updateStatus` 设为 `failed`
    - 测试范围：超时机制、错误处理
 
 7. **saveExtendedData 保留现有的 timeStatsData**
@@ -49,14 +49,21 @@
     - 测试范围：向后兼容性
 
 12. **API 端点检查核心数据是否存在**
-    - 行为：`POST /api/github/extended/time-stats` 端点检查 `coreDataValid`，如果为 `false`，返回 400 错误码 "CORE_DATA_REQUIRED"
+    - 行为：`POST /api/github/extended/time-stats` 端点检查 `coreDataValid`，如果为 `false`，返回 400 错误码 `TIME_STATS_CORE_REQUIRED`
     - 测试范围：API 验证逻辑
 
-13. **API 端点检查时间统计数据是否已存在**
-    - 行为：`POST /api/github/extended/time-stats` 端点检查 `timeStatsExists && timeStatsValid`，如果为 `true`，返回 400 错误码 "ALREADY_EXISTS"
-    - 测试范围：API 验证逻辑
+13. **API 端点在 timeStats 已存在时返回 already_done/skipped**
+    - 行为：已有较新 timeStats 时 POST（无 force）返回 200 + `already_done` 或 `skipped`，而非 400
+    - 测试范围：API 成功/跳过流程
 
-14. **API 端点成功触发时间统计数据获取**
-    - 行为：`POST /api/github/extended/time-stats` 端点验证通过后，调用 `markAsUpdating` 和 `updateTimeStatsData`，返回 200 成功响应
+14. **API 端点成功触发多步 time stats 获取**
+    - 行为：验证通过后调用 `startOrContinueTimeStatsFetch`，**不**调用 `markAsUpdating`，立即返回 `actionTaken` + `progress`
     - 测试范围：API 成功流程
 
+15. **TimeStatsFetchOrchestrator 多步 job**
+    - 行为：单步 persist、`ready_continue`、finalize、stale 检测、失败时不写 core `updateStatus`
+    - 测试文件：`src/__tests__/services/github/time-stats-multi-step.test.ts`
+
+16. **GET /api/github/data/validity 透传 fetch 进度字段**
+    - 行为：响应 `extendedData` 包含 `timeStatsFetchStatus`、`timeStatsFetchProgress`、`timeStatsActionRequired`
+    - 测试文件：`src/__tests__/api/routes/github-data-validity-route.test.ts`

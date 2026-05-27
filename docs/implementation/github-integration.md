@@ -149,7 +149,14 @@ Checks data integrity for both basic and extended data:
       // New fields for time stats separation
       coreDataValid?: boolean, // Core data (steps 1-4) validity
       timeStatsValid?: boolean, // Time statistics validity
-      timeStatsExists?: boolean // Whether time statistics data exists
+      timeStatsExists?: boolean, // Whether time statistics data exists
+      timeStatsFetchedAt?: number,
+      timeStatsSummary?: TimeStatsSummary,
+      // Multi-step fetch progress (from timeStatsSyncState.fetchJob)
+      timeStatsFetchStatus?: "fetching" | "ready_continue" | "completed" | "failed",
+      timeStatsFetchProgress?: { current: number; total: number; currentRepo?: string },
+      timeStatsActionRequired?: "continue",
+      errorMessage?: string
     },
     isComplete: boolean, // basicData.valid && extendedData.valid
     requiresRetry: boolean // !isComplete
@@ -159,7 +166,7 @@ Checks data integrity for both basic and extended data:
 
 ### POST /api/github/extended/time-stats
 
-Manually trigger time statistics data fetch (optional enhancement):
+Manually trigger time statistics fetch (optional). **Multi-step flow**: each request fetches one repo in `waitUntil` (~28s). Unified POST auto-routes trigger/continue via `timeStatsSyncState.fetchJob`.
 
 **Authentication:** Required
 
@@ -168,16 +175,24 @@ Manually trigger time statistics data fetch (optional enhancement):
 ```typescript
 {
   success: true,
-  message: "时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态"
+  message: string,
+  data: {
+    actionTaken: "new" | "continued" | "in_progress" | "skipped" | "already_done",
+    timeStatsFetchStatus: "fetching" | "ready_continue" | "completed" | "failed" | "idle",
+    progress?: { current: number; total: number; currentRepo?: string },
+    mode?: "full" | "incremental",
+    skipped?: boolean,
+    skippedReason?: string
+  }
 }
 ```
 
 **Error Responses:**
 
-- `400 CORE_DATA_REQUIRED`: Core extended data is required first
-- `400 ALREADY_EXISTS`: Time statistics data already exists and is valid
+- `400 TIME_STATS_CORE_REQUIRED`: Core extended data is required first
+- `500 TIME_STATS_TIMEOUT`: Single-repo step exceeded 28s
 
-**Note:** This endpoint uses `waitUntil` to bind background task. Frontend should poll `/api/github/data/validity` to check completion status.
+**Note:** Frontend polls `/api/github/data/validity` for `timeStatsActionRequired: "continue"` and re-POSTs the same endpoint. Time stats failures do not set core `updateStatus` to `failed`.
 
 ### POST /api/github/data/retry
 

@@ -120,37 +120,29 @@ async fetchTimeStatsData(userId: string): Promise<TimeStatsData[]> {
 }
 ```
 
-#### 3. updateTimeStatsData 方法
+#### 3. Multi-step time stats orchestration
 
-**文件**: `src/services/github/extended-service.ts`
+**Files**: `src/services/github/time-stats-fetch-orchestrator.ts`, `src/services/github/extended-service.ts`
+
+Production flow uses `startOrContinueTimeStatsFetch()` (Portrait-style unified POST). Each HTTP request runs **one repository** inside a single `waitUntil` window (~28s). Progress is stored in `timeStatsSyncState.fetchJob`.
+
+Legacy `updateTimeStatsData()` remains **deprecated** for unit tests only; routes must not await the full multi-repo fetch synchronously.
 
 ```typescript
-async updateTimeStatsData(userId: string, timeoutMs: number = 28000): Promise<void> {
-  // 1. Fetch time statistics data
-  const timeStatsData = await this.fetchTimeStatsData(userId);
-
-  // 2. Serialize data
-  const serializedTimeStats = JSON.stringify(timeStatsData);
-
-  // 3. Only update timeStatsData and timeStatsCount fields
-  await this.db
-    .update(githubExtendedDatas)
-    .set({
-      timeStatsData: serializedTimeStats,
-      timeStatsCount: timeStatsData.length,
-      updatedAt: Date.now(),
-      updateStatus: "completed",
-      errorMessage: null,
-    })
-    .where(eq(githubExtendedDatas.userId, userId));
-
-  // 4. Update cache
-  const fullData = await this.getExtendedDataFromCacheOrDb(userId);
-  if (fullData) {
-    this.updateCacheAsync(userId, fullData);
-  }
-}
+// Unified entry (used by POST /extended/time-stats)
+const result = await extendedService.startOrContinueTimeStatsFetch(
+  userId,
+  { force },
+  waitUntil
+);
+// result.actionTaken: new | continued | in_progress | already_done | skipped
 ```
+
+**Constraints:**
+
+- Does **not** call `markAsUpdating()` (avoids polluting core `updateStatus`)
+- Failures update only `fetchJob.status = failed`, never core `updateStatus`
+- `timeStatsFetchedAt` is written when the full job completes
 
 #### 4. saveExtendedData 改造
 
@@ -253,47 +245,25 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
   const { user } = c.get("auth");
   const extendedService = createGitHubExtendedService(...);
 
-  // 1. Check core data status
   const status = await extendedService.checkExtendedDataStatus(user.id);
   if (!status.coreDataValid) {
     return c.json({
       success: false,
       error: "核心扩展数据是必需的，请先获取核心扩展数据",
-      code: "CORE_DATA_REQUIRED",
+      code: "TIME_STATS_CORE_REQUIRED",
     }, 400);
   }
 
-  // 2. Parse force parameter from request body
   const body = await c.req.json().catch(() => ({}));
   const force = body.force === true;
 
-  // 3. Mark as updating
-  await extendedService.markAsUpdating(user.id);
+  const result = await extendedService.startOrContinueTimeStatsFetch(
+    user.id,
+    { force },
+    c.executionCtx.waitUntil.bind(c.executionCtx)
+  );
 
-  // 4. Execute update and wait for result
-  // The endpoint now waits for completion instead of using waitUntil
-  // This allows returning detailed update mode information
-  const updateResult = await extendedService.updateTimeStatsData(user.id, {
-    force,
-  });
-
-  // 5. Return update result with mode information
-  return c.json({
-    success: true,
-    message:
-      updateResult.mode === "skipped"
-        ? "数据较新，已跳过更新"
-        : updateResult.mode === "incremental"
-        ? `增量更新完成，新增 ${updateResult.newReposCount} 个仓库`
-        : "全量更新完成",
-    data: {
-      mode: updateResult.mode, // "skipped" | "incremental" | "full"
-      newReposCount: updateResult.newReposCount,
-      totalReposCount: updateResult.totalReposCount,
-      skipped: updateResult.skipped,
-      skippedReason: updateResult.skippedReason,
-    },
-  });
+  return c.json({ success: true, message, data: result });
 });
 ```
 
@@ -329,78 +299,22 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
 </div>
 ```
 
-#### 轮询逻辑
+#### 轮询与 auto-continue
+
+**Hook**: `src/client/hooks/use-time-stats-fetch.ts`
 
 ```typescript
-const handleFetchTimeStats = async () => {
-  try {
-    setIsFetchingTimeStats(true);
+const { trigger, isFetching, progress } = useTimeStatsFetch({
+  validityData,
+  mutateValidity,
+});
 
-    // POST request with optional force parameter
-    const response = await apiPost("/api/github/extended/time-stats", {
-      force: false, // Optional: force update even if data exists
-    });
-
-    // Handle different update modes
-    const { mode, message, data } = response;
-
-    if (mode === "skipped") {
-      toast.info(message || "数据较新，已跳过更新");
-      await mutateValidity();
-      return;
-    }
-
-    if (mode === "incremental" || mode === "full") {
-      // Update completed synchronously (endpoint waits for completion)
-      toast.success(message);
-      await mutateValidity();
-      return;
-    }
-
-    // Legacy: If endpoint returns immediately, poll for completion
-    // This is now unlikely as endpoint waits for completion
-    const POLL_INTERVAL = 5000; // 5 seconds
-    const MAX_POLL_ATTEMPTS = 10; // 10 times (50 seconds)
-    let pollAttempts = 0;
-    let isComplete = false;
-
-    while (pollAttempts < MAX_POLL_ATTEMPTS && !isComplete) {
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL));
-
-      const currentStatus = await apiGet("/api/github/data/validity");
-      const timeStatsValid = currentStatus?.extendedData?.timeStatsValid;
-      const updateStatus = currentStatus?.extendedData?.updateStatus;
-
-      if (timeStatsValid === true) {
-        isComplete = true;
-        toast.success("时间统计数据获取成功");
-        break;
-      } else if (updateStatus === "failed") {
-        isComplete = true;
-        toast.error("时间统计数据获取失败，请稍后重试");
-        break;
-      }
-
-      pollAttempts++;
-    }
-
-    if (!isComplete && pollAttempts >= MAX_POLL_ATTEMPTS) {
-      toast.error("获取超时，请稍后重试");
-    }
-
-    await mutateValidity();
-  } catch (e) {
-    // Error handling...
-    if (e.code === "CORE_DATA_REQUIRED") {
-      toast.error("请先获取核心扩展数据");
-    } else {
-      toast.error("获取失败，请稍后重试");
-    }
-  } finally {
-    setIsFetchingTimeStats(false);
-  }
-};
+// 1. trigger(force) → POST /api/github/extended/time-stats
+// 2. Poll GET /api/github/data/validity every 3s while fetching
+// 3. When timeStatsActionRequired === "continue", auto POST again (no force)
 ```
+
+Settings 显示 `progress.current / progress.total` 与当前仓库名；完成后刷新 validity。
 
 ## 类型定义更新
 
@@ -432,6 +346,12 @@ export namespace DataValidity {
         coreDataValid?: boolean;
         timeStatsValid?: boolean;
         timeStatsExists?: boolean;
+        timeStatsFetchedAt?: number;
+        timeStatsSummary?: TimeStatsSummary;
+        timeStatsFetchStatus?: TimeStatsFetchJobStatus;
+        timeStatsFetchProgress?: TimeStatsFetchProgress;
+        timeStatsActionRequired?: "continue";
+        errorMessage?: string;
       };
     };
   }
@@ -463,9 +383,9 @@ export namespace DataValidity {
 
 ### 时间统计数据获取性能
 
-- **独立获取**：15-30 秒
-- **超时处理**：28 秒超时，失败后用户可重试
-- **不影响核心数据**：失败不影响核心数据状态
+- **分步获取**：每 HTTP 请求拉取 1 个仓库（最多 5 步），每步 ≤ 28s
+- **续传**：`timeStatsSyncState.fetchJob` + 前端轮询 validity 自动 POST continue
+- **不影响核心数据**：time stats 失败不修改 core `updateStatus`
 
 ## 用户体验
 
@@ -479,17 +399,19 @@ export namespace DataValidity {
 
 1. 用户在 Settings 页面看到"时间统计数据（可选）"部分
 2. 用户点击"获取时间统计数据"按钮
-3. 系统获取时间统计数据（15-30 秒）
+3. 系统分步获取（每步 1 仓库，显示 progress）
 4. 完成后相关 AI 分析项使用真实数据
 
 ## 错误处理
 
 ### 后端错误码
 
-| 错误码               | HTTP 状态 | 描述                           |
-| -------------------- | --------- | ------------------------------ |
-| `CORE_DATA_REQUIRED` | 400       | 核心扩展数据是必需的             |
-| `ALREADY_EXISTS`     | 400       | 时间统计数据已存在，无需重复获取 |
+| 错误码                    | HTTP 状态 | 描述                                       |
+| ------------------------- | --------- | ------------------------------------------ |
+| `TIME_STATS_CORE_REQUIRED` | 400       | 核心扩展数据是必需的                         |
+| `TIME_STATS_TIMEOUT`       | 500       | 单仓库步骤超过 28s                           |
+
+并发 POST 时返回 `actionTaken: in_progress`（非错误码）。数据已最新时返回 `already_done` 或 `skipped`。
 
 ### 前端错误处理
 
