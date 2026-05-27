@@ -203,7 +203,18 @@
       "leaderboardVisibility": "排行榜可见性",
       "leaderboardDescription": "关闭后，您将不会出现在排行榜中，也不会参与排名计算。",
       "visible": "可见",
-      "hidden": "隐藏"
+      "hidden": "隐藏",
+      "privateRepos": "包含私有仓库",
+      "privateReposDescription": "开启后，GitPortrait 将使用您的 GitHub OAuth 令牌采集私有仓库活动数据。",
+      "privateReposEnabled": "已开启",
+      "privateReposDisabled": "已关闭",
+      "privateReposDisabledHint": "私有仓库访问已关闭。请刷新数据以切换为仅采集公开数据。",
+      "needsReauthTitle": "需要重新授权 GitHub",
+      "needsReauthDescription": "开启私有仓库访问需要 repo OAuth 权限。请重新授权 GitHub 后继续。",
+      "privateReposEnableConfirmTitle": "开启私有仓库访问？",
+      "privateReposEnableConfirmDescription": "访问私有仓库数据需要以 repo 权限重新授权 GitHub。",
+      "privateReposEnableConfirmAction": "继续",
+      "reauthorizeGitHub": "重新授权 GitHub"
     },
     "data": {
       "title": "数据管理",

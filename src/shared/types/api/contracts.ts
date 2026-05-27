@@ -21,6 +21,7 @@ import type {
   TimeStatsFetchProgress,
   TimeStatsSummary,
 } from "../core/github";
+import type { PrivateAccessStatus } from "../core/private-access";
 
 // ==================== API 契约命名空间 ====================
 
@@ -167,8 +168,37 @@ export namespace APIContracts {
         };
         isComplete: boolean;
         requiresRetry: boolean;
+        privateAccessStatus: PrivateAccessStatus;
       };
     }
+  }
+
+  // ==================== Settings API ====================
+
+  export namespace Settings {
+    export interface Response {
+      success: true;
+      data: {
+        leaderboardVisible: boolean;
+        locale: "en" | "zh";
+        includePrivateRepos: boolean;
+        privateAccessStatus: PrivateAccessStatus;
+        plan: "free" | "pro";
+        dataVersionLabel: string | null;
+        lastUpdated: number | null;
+        updateStatus: string | null;
+        canRefresh: boolean;
+        nextRefreshAt: number | null;
+      };
+    }
+  }
+
+  /** 412 Precondition Failed when GitHub re-authorization is required */
+  export interface NeedsReauthErrorResponse {
+    success: false;
+    code: "needs_reauth";
+    privateAccessStatus: "needs_reauth";
+    message: string;
   }
 
   // ==================== 数据重试 API ====================

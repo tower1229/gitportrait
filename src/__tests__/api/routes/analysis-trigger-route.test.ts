@@ -8,6 +8,13 @@ import type { Bindings } from "@/shared/types/platform/bindings";
 import { analysis } from "@/api/routes/analysis";
 
 const mockTrigger = vi.fn();
+const mockAssertOwnerRouteAccess = vi.fn();
+
+vi.mock("@/api/utils/owner-github-access", () => ({
+  assertOwnerRouteAccess: (...args: unknown[]) =>
+    mockAssertOwnerRouteAccess(...args),
+  NeedsReauthError: class NeedsReauthError extends Error {},
+}));
 const mockCheckQuota = vi.fn();
 const mockConsumeQuota = vi.fn();
 const mockCheckExtendedDataStatus = vi.fn();
@@ -44,13 +51,13 @@ vi.mock("@/services/ai-analysis", () => ({
 }));
 
 vi.mock("@/services/user-data-service", () => ({
-  createUserDataService: vi.fn(() => ({
+  createReadOnlyUserDataService: vi.fn(() => ({
     getStoredUserData: mockGetStoredUserData,
   })),
 }));
 
 vi.mock("@/services/github/extended-service", () => ({
-  createGitHubExtendedService: vi.fn(() => ({
+  createReadOnlyGitHubExtendedService: vi.fn(() => ({
     checkExtendedDataStatus: mockCheckExtendedDataStatus,
     getStoredExtendedDataForAnalysis: mockGetStoredExtendedDataForAnalysis,
   })),
@@ -103,6 +110,7 @@ describe("POST /api/ai/analysis/trigger", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAssertOwnerRouteAccess.mockResolvedValue("active");
     mockCheckQuota.mockResolvedValue({ canAnalyze: true });
     mockConsumeQuota.mockResolvedValue(undefined);
     mockCheckExtendedDataStatus.mockResolvedValue({ coreDataValid: true });

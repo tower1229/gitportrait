@@ -129,6 +129,35 @@ Get user's GitHub profile and contribution data.
 }
 ```
 
+### GET /github/data/validity
+
+Check data integrity for basic and extended GitHub data.
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "basicData": { "exists": true, "valid": true, "updateStatus": "completed" },
+    "extendedData": {
+      "exists": true,
+      "valid": true,
+      "coreDataValid": true,
+      "timeStatsValid": false,
+      "timeStatsExists": false
+    },
+    "isComplete": false,
+    "requiresRetry": true,
+    "privateAccessStatus": "active"
+  }
+}
+```
+
+**`privateAccessStatus` values:** `active` | `disabled` | `needs_reauth` — mirrors Settings and the private-access gate. Does not return 412; use owner fetch routes to detect `needs_reauth` blocking.
+
 ### GET /github/extended
 
 Get extended GitHub data for AI analysis. This includes detailed repository information, commit history, README content, tech stack files, and time statistics.
@@ -1170,12 +1199,23 @@ Get current user's settings including privacy preferences, display defaults, and
     "defaultBackgroundId": null,
     "includeAiTaglineByDefault": true,
     "locale": "en",
+    "includePrivateRepos": false,
+    "privateAccessStatus": "disabled",
     "plan": "free",
     "lastUpdated": 1702339200000,
     "updateStatus": "completed"
   }
 }
 ```
+
+**Private access fields:**
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `includePrivateRepos` | boolean | User preference to include private repository data in owner fetches |
+| `privateAccessStatus` | `"active"` \| `"disabled"` \| `"needs_reauth"` | Computed gate status (setting + GitHub `repo` scope) |
+
+When `includePrivateRepos` is `true` but the linked GitHub account lacks `repo` scope, `privateAccessStatus` is `needs_reauth`. Owner data routes return **412** until the user re-authorizes via GitHub OAuth.
 
 ### PUT /settings
 
@@ -1191,7 +1231,8 @@ Update user settings (partial update supported).
   "defaultTemplateType": "multidimension",
   "defaultBackgroundId": "bg_123",
   "includeAiTaglineByDefault": true,
-  "locale": "zh"
+  "locale": "zh",
+  "includePrivateRepos": true
 }
 ```
 
@@ -1208,6 +1249,8 @@ All fields are optional. Only provided fields will be updated.
     "defaultBackgroundId": "bg_123",
     "includeAiTaglineByDefault": true,
     "locale": "zh",
+    "includePrivateRepos": true,
+    "privateAccessStatus": "needs_reauth",
     "plan": "free",
     "lastUpdated": 1702339200000,
     "updateStatus": "completed"
@@ -1683,6 +1726,7 @@ List user's uploaded background images.
 | 404    | `NOT_FOUND` | Not Found | Resource doesn't exist, invalid ID |
 | 409    | `CONFLICT` | Conflict | Resource already exists, concurrent modification |
 | 410    | `GONE` | Gone | Resource expired, permanently unavailable |
+| 412    | `PRECONDITION_FAILED` | Precondition Failed | Private repo access enabled but GitHub re-authorization required |
 | 429    | `TOO_MANY_REQUESTS` | Too Many Requests | Rate limit exceeded, quota exhausted |
 | 500    | `INTERNAL_SERVER_ERROR` | Internal Server Error | Unexpected server error, processing failure |
 | 502    | Bad Gateway | Bad Gateway | Upstream service error (e.g., image generation service failed) |
@@ -1701,6 +1745,7 @@ Some endpoints return structured error responses with error codes:
 | `GITHUB_RATE_LIMIT` | 429 | GitHub API rate limit | GitHub API rate limit exceeded | Wait for rate limit reset |
 | `GITHUB_NOT_FOUND` | 404 | GitHub resource not found | User or repository not found on GitHub | Verify GitHub username/repository |
 | `GITHUB_UNAUTHORIZED` | 401 | GitHub authentication failed | Invalid or expired GitHub token | Re-authenticate with GitHub |
+| `needs_reauth` | 412 | GitHub re-authorization required | `includePrivateRepos` enabled but OAuth token lacks `repo` scope | Re-sign in with GitHub (Settings re-auth link) |
 | `AUTH_REQUIRED` | 401 | Authentication required | Endpoint requires authentication | Sign in via GitHub OAuth |
 | `AUTH_INVALID` | 401 | Invalid authentication | Session token invalid or expired | Re-authenticate |
 | `AUTH_EXPIRED` | 401 | Authentication expired | Session expired | Re-authenticate |
@@ -1776,6 +1821,14 @@ Some endpoints return structured error responses with error codes:
   "success": false,
   "error": "核心扩展数据是必需的，请先获取核心扩展数据",
   "code": "CORE_DATA_REQUIRED"
+}
+
+// 412 - Private access needs re-authorization
+{
+  "success": false,
+  "code": "needs_reauth",
+  "privateAccessStatus": "needs_reauth",
+  "message": "GitHub re-authorization required for private repository access"
 }
 ```
 

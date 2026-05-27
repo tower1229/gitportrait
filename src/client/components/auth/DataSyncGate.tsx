@@ -8,6 +8,7 @@ import { apiGet } from "@/lib/api-client";
 import type { APIContracts } from "@/types";
 import { useAuth } from "@/hooks/use-auth";
 import { DataSyncLoading } from "./DataSyncLoading";
+import { PrivateAccessReauthPanel } from "./PrivateAccessReauthPanel";
 
 const POLL_INTERVAL_MS = 2500;
 
@@ -52,6 +53,10 @@ export function DataSyncGate({ children }: DataSyncGateProps) {
         </div>
       </div>
     );
+  }
+
+  if (data?.privateAccessStatus === "needs_reauth") {
+    return <PrivateAccessReauthPanel />;
   }
 
   if (!data || !data.basicData.valid) {

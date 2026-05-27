@@ -151,6 +151,8 @@ export interface Bindings {
   // -------------------- Authentication --------------------
   /** Better Auth Secret */
   BETTER_AUTH_SECRET: string;
+  /** Optional dedicated AES key for OAuth token encryption at rest */
+  TOKEN_ENCRYPTION_KEY?: string;
 
   // -------------------- Stripe --------------------
   /** Stripe Secret Key */

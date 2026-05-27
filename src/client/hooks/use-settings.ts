@@ -13,6 +13,8 @@ import { apiPut } from "@/lib/api-client";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
+import type { PrivateAccessStatus } from "@/shared/types/core/private-access";
+
 /**
  * User settings data structure
  * Note: fetcher extracts `data` from API response, so SWR cache contains this directly
@@ -20,6 +22,8 @@ import { useTranslation } from "react-i18next";
 export interface UserSettings {
   leaderboardVisible: boolean;
   locale: "en" | "zh";
+  includePrivateRepos: boolean;
+  privateAccessStatus: PrivateAccessStatus;
   plan: "free" | "pro";
   // Data version info (PRD: GitHub数据版本管理)
   dataVersionLabel: string | null;
@@ -34,7 +38,7 @@ export interface UserSettings {
  * Partial update payload for settings
  */
 export type SettingsUpdatePayload = Partial<
-  Pick<UserSettings, "leaderboardVisible" | "locale">
+  Pick<UserSettings, "leaderboardVisible" | "locale" | "includePrivateRepos">
 >;
 
 /**

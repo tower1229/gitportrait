@@ -23,9 +23,13 @@ import {
 import type { AnyKVNamespace } from "../cloudflare/kv-service";
 import { githubExtendedDatas, users } from "../db/schema";
 import {
-  createExtendedFetchService,
+  createExtendedFetchServiceFromClient,
+  createExtendedFetchServiceFromPat,
   ExtendedFetchService,
 } from "./extended-fetch";
+import { fetchUserRepositories } from "./github-repo-list";
+import type { GitHubApiClient } from "./github-api-client";
+import { formatGitHubRateLimitError } from "./github-api-client";
 import {
   calculateExpirationTimestamp,
   isExpired,
@@ -55,7 +59,6 @@ import {
 import {
   TimeStatsFetchOrchestrator,
 } from "./time-stats-fetch-orchestrator";
-import type { AnyKVNamespace } from "../cloudflare/kv-service";
 
 function parseStoredJsonArray<T>(value: string | null): T[] {
   if (!value) {
@@ -142,20 +145,26 @@ export class GitHubExtendedService {
   private cacheManager: CacheManager;
   private fetchService: ExtendedFetchService;
   private kv: AnyKVNamespace | undefined;
+  private includePrivateRepos: boolean;
   private timeStatsOrchestrator: TimeStatsFetchOrchestrator;
 
   constructor(
     d1Binding: D1Database,
     kvBinding: AnyKVNamespace | undefined,
-    githubTokens: string
+    fetchServiceOrTokens: ExtendedFetchService | string,
+    includePrivateRepos = false
   ) {
     this.db = drizzle(d1Binding);
     this.kv = kvBinding;
+    this.includePrivateRepos = includePrivateRepos;
     this.cacheManager = createCacheManager(
       kvBinding,
       KV_EXTENDED_CACHE_CONFIG.KEY_PREFIX
     );
-    this.fetchService = createExtendedFetchService(githubTokens);
+    this.fetchService =
+      typeof fetchServiceOrTokens === "string"
+        ? createExtendedFetchServiceFromPat(fetchServiceOrTokens, kvBinding)
+        : fetchServiceOrTokens;
     this.timeStatsOrchestrator = new TimeStatsFetchOrchestrator(
       this.db,
       this.kv,
@@ -626,17 +635,11 @@ export class GitHubExtendedService {
 
       console.log(`👤 [ExtendedService] Found user: ${user.username}`);
 
-      // Step 2: Fetch user repositories
-      const reposUrl = `https://api.github.com/users/${user.username}/repos?per_page=100&sort=pushed`;
-      const reposResponse = await this.fetchService.fetchWithAuth(reposUrl);
-
-      if (!reposResponse.ok) {
-        throw new Error(
-          `Failed to fetch repositories: ${reposResponse.status}`
-        );
-      }
-
-      const repos = (await reposResponse.json()) as any[];
+      const repos = await fetchUserRepositories(
+        this.fetchService.getApiClient(),
+        user.username,
+        this.includePrivateRepos
+      );
       console.log(`📦 [ExtendedService] Found ${repos.length} repositories`);
 
       // Step 3: Get existing commit sync state and commits for incremental update
@@ -722,7 +725,7 @@ export class GitHubExtendedService {
 
       await this.markAsFailed(
         userId,
-        error instanceof Error ? error.message : "Unknown error"
+        formatGitHubRateLimitError(error)
       );
 
       throw error;
@@ -1362,10 +1365,50 @@ export class GitHubExtendedService {
  */
 export { TimeStatsFetchError } from "./time-stats-fetch-orchestrator";
 
+export function createGitHubExtendedServiceFromClient(
+  d1Binding: D1Database,
+  kvBinding: AnyKVNamespace | undefined,
+  apiClient: GitHubApiClient,
+  includePrivateRepos: boolean
+): GitHubExtendedService {
+  return new GitHubExtendedService(
+    d1Binding,
+    kvBinding,
+    createExtendedFetchServiceFromClient(apiClient),
+    includePrivateRepos
+  );
+}
+
+/** @deprecated PAT pool — tests only */
+export function createGitHubExtendedServiceFromPat(
+  d1Binding: D1Database,
+  kvBinding: AnyKVNamespace | undefined,
+  githubTokens: string
+): GitHubExtendedService {
+  return new GitHubExtendedService(
+    d1Binding,
+    kvBinding,
+    createExtendedFetchServiceFromPat(githubTokens, kvBinding),
+    false
+  );
+}
+
 export function createGitHubExtendedService(
   d1Binding: D1Database,
   kvBinding: AnyKVNamespace | undefined,
   githubTokens: string
 ): GitHubExtendedService {
-  return new GitHubExtendedService(d1Binding, kvBinding, githubTokens);
+  return createGitHubExtendedServiceFromPat(d1Binding, kvBinding, githubTokens);
+}
+
+/** DB-only status reads. GitHub API is never invoked. */
+export function createReadOnlyGitHubExtendedService(
+  d1Binding: D1Database,
+  kvBinding: AnyKVNamespace | undefined
+): GitHubExtendedService {
+  return createGitHubExtendedServiceFromPat(
+    d1Binding,
+    kvBinding,
+    "__db_read_only__"
+  );
 }

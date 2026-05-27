@@ -11,7 +11,9 @@ import {
   aiPortraits,
 } from "../../services/db/schema";
 import { createUserDataService } from "../../services/user-data-service";
-import { errorResponse, handleError, HttpStatus } from "../utils/response";
+import { createGitHubServiceFromPat } from "../../services/github/fetch";
+import { errorResponse, handleError, HttpStatus, needsReauthResponse } from "../utils/response";
+import { assertOwnerDataAccess, loadPrivateAccessStatus } from "../../services/github/private-access-gate";
 import { normalizePlanId } from "../../shared/constants/subscription";
 
 const share = new Hono<{ Bindings: Bindings }>();
@@ -19,6 +21,14 @@ const share = new Hono<{ Bindings: Bindings }>();
 // Unified expiration: 30 days for all users
 // Pro users get auto-renewed by daily cron job (see share-link-cleanup.ts)
 const DEFAULT_EXPIRATION_MS = 30 * 24 * 60 * 60 * 1000;
+
+function createShareReadUserDataService(env: Bindings) {
+  return createUserDataService(
+    env.DB,
+    env.KV,
+    createGitHubServiceFromPat(env.GITHUB_TOKENS, env.KV)
+  );
+}
 
 // Helper function to check Pro status (imported from ai.ts pattern)
 
@@ -33,6 +43,13 @@ async function createShareLink(c: any) {
     expiresIn?: number;
     forceUpdate?: boolean;
   };
+
+  const privateAccessStatus = await loadPrivateAccessStatus(c.env.DB, user.id);
+  try {
+    assertOwnerDataAccess(privateAccessStatus);
+  } catch {
+    return needsReauthResponse(c);
+  }
 
   try {
     const db = drizzle(c.env.DB);
@@ -745,11 +762,7 @@ share.get("/:token", optionalAuthMiddleware, async (c) => {
     }
 
     // Get user data using the service
-    const userDataService = createUserDataService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
-    );
+    const userDataService = createShareReadUserDataService(c.env);
 
     const result = await userDataService.getUserDataByShareToken(
       token,
@@ -832,11 +845,7 @@ share.get("/validate/:token", optionalAuthMiddleware, async (c) => {
     }
 
     // Get user data
-    const userDataService = createUserDataService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
-    );
+    const userDataService = createShareReadUserDataService(c.env);
 
     const result = await userDataService.getUserDataByShareToken(
       token,

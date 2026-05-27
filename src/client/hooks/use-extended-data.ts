@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "./use-auth";
 import useSWR from "swr";
-import { apiGet, apiPost } from "@/lib/api-client";
+import { apiGet, apiPost, isNeedsReauthApiError } from "@/lib/api-client";
 import type { GitHubExtendedData } from "@/types";
 
 // 常量定义
@@ -46,6 +46,7 @@ export interface UseExtendedDataReturn {
   status: ExtendedDataStatus | null;
   isLoading: boolean;
   error: string | null;
+  needsReauth: boolean;
   triggerUpdate: () => Promise<void>;
   checkStatus: () => Promise<void>;
   isUpdating: boolean;
@@ -178,7 +179,9 @@ export function useExtendedData(): UseExtendedDataReturn {
       }
     } catch (err) {
       console.error("Failed to trigger extended data update:", err);
-      setError(err instanceof Error ? err.message : "Unknown error");
+      if (!isNeedsReauthApiError(err)) {
+        setError(err instanceof Error ? err.message : "Unknown error");
+      }
       setStatus((prev) => (prev ? { ...prev, updateStatus: "failed" } : null));
       throw err;
     } finally {
@@ -187,10 +190,16 @@ export function useExtendedData(): UseExtendedDataReturn {
     }
   }, [user, isAuthenticated, checkStatus, mutate, isUpdating]);
 
+  const needsReauth =
+    isNeedsReauthApiError(swrError) || isNeedsReauthApiError(error);
+
   return {
     status,
     isLoading: isLoading || swrLoading || authLoading,
-    error: error || swrError?.message || null,
+    error: needsReauth
+      ? null
+      : error || swrError?.message || null,
+    needsReauth,
     triggerUpdate,
     checkStatus,
     data: extendedData || null,

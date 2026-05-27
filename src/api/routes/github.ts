@@ -1,13 +1,17 @@
 import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "@/shared/types/platform/bindings";
-import { createUserDataService } from "../../services/user-data-service";
+import {
+  createUserDataService,
+  createReadOnlyUserDataService,
+} from "../../services/user-data-service";
 import { createSubscriptionService } from "../../services/stripe/subscription";
 import { drizzle } from "drizzle-orm/d1";
 import { normalizePlanId } from "../../shared/constants/subscription";
 import {
-  createGitHubService,
   createGitHubExtendedService,
+  createReadOnlyGitHubExtendedService,
+  createGitHubService,
   TimeStatsFetchError,
 } from "../../services/github";
 import { DataVersionService } from "../../services/data-version-service";
@@ -16,9 +20,35 @@ import {
   errorWithSuccess,
   handleError,
   HttpStatus,
+  needsReauthResponse,
 } from "../utils/response";
+import {
+  loadOwnerFetchAccess,
+  NeedsReauthError,
+} from "../utils/owner-github-access";
+import { loadPrivateAccessStatus } from "../../services/github/private-access-gate";
 
 const github = new Hono<{ Bindings: Bindings }>();
+
+async function resolveOwnerServices(c: { env: Bindings }, userId: string) {
+  const access = await loadOwnerFetchAccess(c.env, userId);
+  return {
+    ...access,
+    userDataService: createUserDataService(
+      c.env.DB,
+      c.env.KV,
+      access.fetchContext.githubService
+    ),
+    extendedService: access.fetchContext.extendedService,
+  };
+}
+
+function handleOwnerAccessError(c: { json: Function }, error: unknown): Response | null {
+  if (error instanceof NeedsReauthError) {
+    return needsReauthResponse(c as any);
+  }
+  return null;
+}
 
 async function assertManualRefreshAllowed(
   c: any,
@@ -71,11 +101,7 @@ github.get("/data", authMiddleware, async (c) => {
   const forceRefresh = c.req.query("refresh") === "true";
 
   try {
-    const userDataService = createUserDataService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
-    );
+    const { userDataService } = await resolveOwnerServices(c, user.id);
 
     if (invalidateCache) {
       await userDataService.invalidateUserCaches(user.id);
@@ -103,6 +129,8 @@ github.get("/data", authMiddleware, async (c) => {
       data: result.data,
     });
   } catch (error) {
+    const reauth = handleOwnerAccessError(c, error);
+    if (reauth) return reauth;
     return handleError(c, error, "Failed to fetch data");
   }
 });
@@ -112,11 +140,11 @@ github.get("/data/status", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
-    const userDataService = createUserDataService(
+    const privateAccessStatus = await loadPrivateAccessStatus(
       c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
+      user.id
     );
+    const userDataService = createReadOnlyUserDataService(c.env.DB, c.env.KV);
 
     const status = await userDataService.checkDataStatus(user.id);
 
@@ -124,6 +152,7 @@ github.get("/data/status", authMiddleware, async (c) => {
       success: true,
       data: {
         userId: user.id,
+        privateAccessStatus,
         ...status,
       },
     });
@@ -143,10 +172,9 @@ github.post("/data", authMiddleware, async (c) => {
     const allowed = await assertManualRefreshAllowed(c, user.id);
     if (allowed instanceof Response) return allowed;
 
-    const userDataService = createUserDataService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
+    const { userDataService, extendedService } = await resolveOwnerServices(
+      c,
+      user.id
     );
 
     // Invalidate caches first
@@ -199,11 +227,6 @@ github.post("/data", authMiddleware, async (c) => {
     // 触发 Extended 数据更新（直接调用 service 层方法，不通过 API，不消耗额外配额）
     // 使用 waitUntil 绑定后台更新任务到请求生命周期
     // 即使任务可能超过 30 秒，至少能确保任务开始执行
-    const extendedService = createGitHubExtendedService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
-    );
 
     // 先标记为 updating（确保状态检查时记录已存在）
     await extendedService.markAsUpdating(user.id);
@@ -239,6 +262,8 @@ github.post("/data", authMiddleware, async (c) => {
       },
     });
   } catch (error) {
+    const reauth = handleOwnerAccessError(c, error);
+    if (reauth) return reauth;
     return handleError(c, error, "Failed to refresh data");
   }
 });
@@ -248,15 +273,14 @@ github.get("/data/validity", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
-    const userDataService = createUserDataService(
+    const privateAccessStatus = await loadPrivateAccessStatus(
       c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
+      user.id
     );
-    const extendedService = createGitHubExtendedService(
+    const userDataService = createReadOnlyUserDataService(c.env.DB, c.env.KV);
+    const extendedService = createReadOnlyGitHubExtendedService(
       c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
+      c.env.KV
     );
 
     // 调用增强后的检测方法获取数据完整性状态
@@ -298,6 +322,7 @@ github.get("/data/validity", authMiddleware, async (c) => {
         },
         isComplete,
         requiresRetry,
+        privateAccessStatus,
       },
     });
   } catch (error) {
@@ -312,15 +337,9 @@ github.post("/data/retry", authMiddleware, async (c) => {
   try {
     const startTime = Date.now();
 
-    const userDataService = createUserDataService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
-    );
-    const extendedService = createGitHubExtendedService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
+    const { userDataService, extendedService } = await resolveOwnerServices(
+      c,
+      user.id
     );
 
     // 先检测数据完整性，获取当前状态
@@ -443,6 +462,8 @@ github.post("/data/retry", authMiddleware, async (c) => {
       },
     });
   } catch (error) {
+    const reauth = handleOwnerAccessError(c, error);
+    if (reauth) return reauth;
     return handleError(c, error, "Failed to retry data fix");
   }
 });
@@ -460,11 +481,7 @@ github.get("/extended", authMiddleware, async (c) => {
     // Normally not needed as cache is auto-invalidated on data updates
     const invalidateCache = c.req.query("invalidateCache") === "true";
 
-    const extendedService = createGitHubExtendedService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
-    );
+    const { extendedService } = await resolveOwnerServices(c, user.id);
 
     // Manual cache invalidation (for debugging purposes)
     if (invalidateCache) {
@@ -525,6 +542,8 @@ github.get("/extended", authMiddleware, async (c) => {
       },
     });
   } catch (error) {
+    const reauth = handleOwnerAccessError(c, error);
+    if (reauth) return reauth;
     console.error("Error fetching extended GitHub data:", error);
     return errorWithSuccess(
       c,
@@ -557,11 +576,7 @@ github.post("/extended", authMiddleware, async (c) => {
       } update for ${user.id}`
     );
 
-    const extendedService = createGitHubExtendedService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
-    );
+    const { extendedService } = await resolveOwnerServices(c, user.id);
 
     if (forceUpdate) {
       const allowed = await assertManualRefreshAllowed(c, user.id);
@@ -593,6 +608,8 @@ github.post("/extended", authMiddleware, async (c) => {
       },
     });
   } catch (error) {
+    const reauth = handleOwnerAccessError(c, error);
+    if (reauth) return reauth;
     console.error("Error updating extended GitHub data:", error);
     return errorWithSuccess(
       c,
@@ -609,10 +626,14 @@ github.get("/extended/status", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
-    const extendedService = createGitHubExtendedService(
+    const privateAccessStatus = await loadPrivateAccessStatus(
       c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
+      user.id
+    );
+
+    const extendedService = createReadOnlyGitHubExtendedService(
+      c.env.DB,
+      c.env.KV
     );
 
     const status = await extendedService.checkExtendedDataStatus(user.id);
@@ -620,6 +641,7 @@ github.get("/extended/status", authMiddleware, async (c) => {
     return c.json({
       success: true,
       status,
+      privateAccessStatus,
     });
   } catch (error) {
     return handleError(c, error, "Failed to check status");
@@ -631,11 +653,7 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
   try {
-    const extendedService = createGitHubExtendedService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
-    );
+    const { extendedService } = await resolveOwnerServices(c, user.id);
 
     const status = await extendedService.checkExtendedDataStatus(user.id);
 
@@ -676,6 +694,8 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
       data: result,
     });
   } catch (error) {
+    const reauth = handleOwnerAccessError(c, error);
+    if (reauth) return reauth;
     console.error("Error triggering time stats update:", error);
 
     if (error instanceof TimeStatsFetchError) {
@@ -713,7 +733,7 @@ github.get("/user/:username", optionalAuthMiddleware, async (c) => {
   const { username } = c.req.param();
 
   try {
-    const githubService = createGitHubService(c.env.GITHUB_TOKENS);
+    const githubService = createGitHubService(c.env.GITHUB_TOKENS, c.env.KV);
 
     const { user: userData, contributions } =
       await githubService.getCompleteUserData(username);

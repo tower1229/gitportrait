@@ -496,6 +496,9 @@ export const userSettings = sqliteTable("user_settings", {
     .notNull()
     .default(true),
   locale: text("locale").notNull().default("en"),
+  includePrivateRepos: integer("include_private_repos", { mode: "boolean" })
+    .notNull()
+    .default(false),
   createdAt: integer("created_at")
     .notNull()
     .default(sql`(unixepoch('now', 'subsec') * 1000)`),

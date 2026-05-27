@@ -31,7 +31,9 @@ import {
   EXTENDED_FETCH_CONFIG,
   SMART_FILTER_CONFIG,
 } from "@/shared/constants/github-extended-cache";
-import { GitHubTokenManager, createTokenManager } from "./token-manager";
+import type { GitHubApiClient } from "./github-api-client";
+import { createPatGitHubApiClient } from "./github-api-client";
+import type { AnyKVNamespace } from "../cloudflare/kv-service";
 import { categorizeRepositoriesForExtendedFetch } from "./smart-repository-filtering";
 
 // ==================== Configuration ====================
@@ -117,11 +119,15 @@ class RepositoryProcessingTracker {
  * Handles all extended data fetching with dependency injection
  */
 export class ExtendedFetchService {
-  private tokenManager: GitHubTokenManager;
+  private apiClient: GitHubApiClient;
   private repositoryTracker = new RepositoryProcessingTracker();
 
-  constructor(githubTokens: string) {
-    this.tokenManager = createTokenManager(githubTokens);
+  constructor(apiClient: GitHubApiClient) {
+    this.apiClient = apiClient;
+  }
+
+  getApiClient(): GitHubApiClient {
+    return this.apiClient;
   }
 
   /**
@@ -131,36 +137,7 @@ export class ExtendedFetchService {
     url: string,
     options: RequestInit = {}
   ): Promise<Response> {
-    const token = this.tokenManager.getBestAvailableToken();
-
-    if (!token) {
-      throw new Error("No available GitHub tokens");
-    }
-
-    const headers = {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github.v3+json",
-      "User-Agent": "gitportrait-app",
-      ...options.headers,
-    };
-
-    try {
-      const response = await fetch(url, { ...options, headers });
-
-      if (response.ok) {
-        this.tokenManager.recordTokenSuccess(token);
-      } else if (response.status === 401 || response.status === 403) {
-        this.tokenManager.recordTokenError(
-          token,
-          new Error(`HTTP ${response.status}: ${response.statusText}`)
-        );
-      }
-
-      return response;
-    } catch (error) {
-      this.tokenManager.recordTokenError(token, error as Error);
-      throw error;
-    }
+    return this.apiClient.fetchWithAuth(url, options);
   }
 
   /**
@@ -1065,8 +1042,23 @@ export class ExtendedFetchService {
 /**
  * Factory function to create ExtendedFetchService
  */
-export function createExtendedFetchService(
-  githubTokens: string
+export function createExtendedFetchServiceFromClient(
+  apiClient: GitHubApiClient
 ): ExtendedFetchService {
-  return new ExtendedFetchService(githubTokens);
+  return new ExtendedFetchService(apiClient);
+}
+
+/** @deprecated PAT pool — tests only */
+export function createExtendedFetchServiceFromPat(
+  githubTokens: string,
+  kv?: AnyKVNamespace
+): ExtendedFetchService {
+  return new ExtendedFetchService(createPatGitHubApiClient(githubTokens, kv));
+}
+
+export function createExtendedFetchService(
+  githubTokens: string,
+  kv?: AnyKVNamespace
+): ExtendedFetchService {
+  return createExtendedFetchServiceFromPat(githubTokens, kv);
 }

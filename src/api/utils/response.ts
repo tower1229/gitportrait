@@ -20,6 +20,10 @@
  */
 
 import type { Context } from "hono";
+import {
+  NEEDS_REAUTH_ERROR_CODE,
+  type PrivateAccessStatus,
+} from "@/shared/types/core/private-access";
 
 /**
  * Standard HTTP status codes for API responses
@@ -34,6 +38,7 @@ export const HttpStatus = {
   NOT_FOUND: 404,
   CONFLICT: 409,
   GONE: 410,
+  PRECONDITION_FAILED: 412,
   TOO_MANY_REQUESTS: 429,
   INTERNAL_SERVER_ERROR: 500,
   SERVICE_UNAVAILABLE: 503,
@@ -159,5 +164,23 @@ export function handleError(
   console.error("API Error:", error);
   const message = getErrorMessage(error, fallback);
   return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, message);
+}
+
+/**
+ * 412 response when private repo access requires GitHub re-authorization.
+ */
+export function needsReauthResponse(
+  c: Context,
+  message = "GitHub re-authorization required for private repository access"
+) {
+  return c.json(
+    {
+      success: false,
+      code: NEEDS_REAUTH_ERROR_CODE,
+      privateAccessStatus: "needs_reauth" satisfies PrivateAccessStatus,
+      message,
+    },
+    HttpStatus.PRECONDITION_FAILED
+  );
 }
 

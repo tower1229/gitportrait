@@ -159,7 +159,8 @@ Checks data integrity for both basic and extended data:
       errorMessage?: string
     },
     isComplete: boolean, // basicData.valid && extendedData.valid
-    requiresRetry: boolean // !isComplete
+    requiresRetry: boolean, // !isComplete
+    privateAccessStatus: "active" | "disabled" | "needs_reauth"
   }
 }
 ```
@@ -672,25 +673,78 @@ User Request → API Route → GitHubExtendedService
                                      Return Data
 ```
 
-## Token Management
+## Private Repository Access
 
-GitHub access tokens are managed securely:
+When a user enables **Include private repositories** in Settings, owner-scoped GitHub fetches use the user's OAuth token—not the shared `GITHUB_TOKENS` PAT pool.
+
+### User OAuth Token Path
+
+Owner data routes resolve a per-user fetch context via `createGitHubFetchContext()`:
 
 ```typescript
-// src/services/github/token-manager.ts
-export async function getGitHubToken(
-  db: DrizzleD1Database,
-  userId: string
-): Promise<string | null> {
-  // Fetch from account table (stored by Better Auth)
-  const account = await db.query.account.findFirst({
-    where: eq(account.userId, userId),
-    columns: { accessToken: true },
-  });
+// src/services/github/github-fetch-context.ts
+const tokenContext = await getUserGitHubTokenContext(env.DB, env, userId);
+const apiClient = createUserGitHubApiClient(tokenContext.accessToken, userId, env.KV);
+```
 
-  return account?.accessToken ?? null;
+- **Owner fetches** (dashboard, refresh, extended data, analysis trigger): user OAuth token via `UserGitHubTokenService` (`getUserGitHubTokenContext`)
+- **PAT pool** (`GITHUB_TOKENS`): deprecated for owner fetches; retained for public username lookup and tests via `createPatGitHubFetchContext()`
+
+Tokens are decrypted at use time, refreshed proactively when `accessTokenExpiresAt` is within 5 minutes, and encrypted at rest (see [Auth System](./auth-system.md)).
+
+### Repository List: GET /user/repos
+
+When `includePrivateRepos` is enabled, repo lists come from the authenticated-user endpoint with pagination and affiliation filtering:
+
+```typescript
+// src/services/github/github-repo-list.ts
+const url =
+  `https://api.github.com/user/repos?per_page=100&page=${page}` +
+  `&sort=pushed&visibility=all&affiliation=${encodeURIComponent("owner,collaborator,organization_member")}`;
+```
+
+When private access is disabled, the same endpoint is called with `visibility=public`, falling back to `GET /users/:username/repos` if the authenticated call fails.
+
+### Private Access Gate and HTTP 412
+
+`PrivateAccessGate` evaluates `user_settings.include_private_repos` against the GitHub account's `repo` scope. Owner routes call `assertOwnerDataAccess()` before fetching; status `needs_reauth` returns **412 Precondition Failed**:
+
+```typescript
+// Response shape (src/api/utils/response.ts)
+{
+  success: false,
+  code: "needs_reauth",
+  privateAccessStatus: "needs_reauth",
+  message: "GitHub re-authorization required for private repository access"
 }
 ```
+
+| `privateAccessStatus` | Meaning |
+| --------------------- | ------- |
+| `disabled` | User has not enabled private repo inclusion |
+| `active` | Setting enabled and GitHub account has `repo` scope |
+| `needs_reauth` | Setting enabled but token missing `repo` scope → owner routes return 412 |
+
+Affected owner routes include `GET/POST /api/github/data`, extended fetch routes, analysis trigger, and share create (when private access is enabled).
+
+### UserGitHubRateLimiter
+
+Per-user GitHub API consumption is tracked in KV to protect shared quota:
+
+| Class | Limit | Window | Applies to |
+| ----- | ----- | ------ | ---------- |
+| `core` | 4,800 | 1 hour | Most REST endpoints |
+| `search` | 30 | 1 minute | URLs containing `/search/` |
+
+`GitHubApiClient.fetchWithAuth()` calls `UserGitHubRateLimiter.consume(userId, endpointClass)` before each request. When exceeded, it throws `GitHubRateLimitExceededError` with `retryAfterMs`.
+
+### Share Response Sanitizer
+
+Share GET responses pass through `sanitizeShareResponse()` before returning to clients. Repository names in `languageStats.languages[].repos` (and `primaryLanguage.repos`) are stripped; aggregate counts may still reflect private-repo activity. See PRD privacy table: share surfaces hide repo names/code but may include private-inclusive numbers.
+
+## Token Management
+
+GitHub OAuth access tokens for owner fetches are stored encrypted in the Better Auth `account` table and loaded via `getUserGitHubTokenContext()` (see [Private Repository Access](#private-repository-access) above). The legacy PAT pool (`GITHUB_TOKENS`) is not used on the owner fetch path.
 
 ## Rate Limiting
 

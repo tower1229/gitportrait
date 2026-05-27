@@ -17,11 +17,17 @@ import { authMiddleware } from "../middleware/auth";
 import type { Bindings } from "@/shared/types/platform/bindings";
 import { AnalysisService } from "../../services/ai-analysis";
 import { AnalysisQuotaService } from "../../services/ai-analysis/analysis-quota-service";
-import { errorResponse, handleError, HttpStatus } from "../utils/response";
+import { errorResponse, handleError, HttpStatus, needsReauthResponse } from "../utils/response";
 import { checkProStatus } from "../utils/pro-status";
 import type { AnalysisPipelineInput } from "@/shared/types/ai/analysis";
-import { createUserDataService } from "../../services/user-data-service";
-import { createGitHubExtendedService } from "../../services/github/extended-service";
+import {
+  createReadOnlyUserDataService,
+} from "../../services/user-data-service";
+import { createReadOnlyGitHubExtendedService } from "../../services/github/extended-service";
+import {
+  assertOwnerRouteAccess,
+  NeedsReauthError,
+} from "../utils/owner-github-access";
 import { userSettings } from "@/services/db/schema";
 
 // =================================================================
@@ -78,6 +84,13 @@ async function getUserLocale(
 
 const analysis = new Hono<{ Bindings: Bindings }>();
 
+function handleOwnerAccessError(c: { json: Function }, error: unknown): Response | null {
+  if (error instanceof NeedsReauthError) {
+    return needsReauthResponse(c as any);
+  }
+  return null;
+}
+
 /**
  * POST /api/ai/analysis/trigger - Trigger analysis
  *
@@ -98,15 +111,12 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     }>().catch(() => ({}));
     console.log(`[Analysis Route] Request body parsed: reason=${body.reason}`);
 
-    const userDataService = createUserDataService(
+    await assertOwnerRouteAccess(c.env, user.id);
+
+    const userDataService = createReadOnlyUserDataService(c.env.DB, c.env.KV);
+    const extendedService = createReadOnlyGitHubExtendedService(
       c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
-    );
-    const extendedService = createGitHubExtendedService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
+      c.env.KV
     );
 
     const extendedStatus = await extendedService.checkExtendedDataStatus(user.id);
@@ -217,6 +227,9 @@ analysis.post("/trigger", authMiddleware, async (c) => {
   } catch (error) {
     console.error("[Analysis Route] Analysis trigger failed:", error);
 
+    const reauth = handleOwnerAccessError(c, error);
+    if (reauth) return reauth;
+
     // 处理并发冲突错误
     if (error instanceof Error && error.message === "Analysis already running") {
       return errorResponse(
@@ -251,6 +264,8 @@ analysis.post("/continue", authMiddleware, async (c) => {
       );
     }
 
+    await assertOwnerRouteAccess(c.env, user.id);
+
     const isPro = await checkProStatus(c.env.DB, user.id);
     if (!isPro) {
       return errorResponse(
@@ -278,6 +293,9 @@ analysis.post("/continue", authMiddleware, async (c) => {
     });
   } catch (error) {
     console.error("[Analysis Route] Continue failed:", error);
+
+    const reauth = handleOwnerAccessError(c, error);
+    if (reauth) return reauth;
 
     if (error instanceof Error) {
       if (error.message === "Analysis already running") {

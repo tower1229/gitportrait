@@ -4,14 +4,14 @@
  * PRD-02: Settings page with Account, Privacy, and Data sections.
  */
 
-import { useAuth } from "../hooks/use-auth";
+import { useAuth, signIn } from "../hooks/use-auth";
 import { useSubscription } from "../hooks/use-subscription";
 import { useSettings } from "../hooks/use-settings";
 import { useQuota } from "../hooks/use-quota";
 import { useDataValidity } from "../hooks/use-data-validity";
 import { useTimeStatsFetch } from "../hooks/use-time-stats-fetch";
 import { useTranslation } from "react-i18next";
-import { apiPost, apiGet } from "@/lib/api-client";
+import { apiPost, apiGet, isNeedsReauthApiError } from "@/lib/api-client";
 import type { APIContracts } from "@/types";
 import { redirectToBillingPortal } from "@/lib/stripe-client";
 import toast from "react-hot-toast";
@@ -63,7 +63,7 @@ export function Settings() {
       setCoreDataValid(true);
     }
   }, [validityData?.extendedData.coreDataValid]);
-  const [isOpeningBilling, setIsOpeningBilling] = useState(false);
+  const [showPrivateReposConfirm, setShowPrivateReposConfirm] = useState(false);
   const [showRetryTooltip, setShowRetryTooltip] = useState(false);
   const retryTooltipRef = useRef<HTMLDivElement>(null);
   const retryButtonRef = useRef<HTMLButtonElement>(null);
@@ -82,6 +82,9 @@ export function Settings() {
       await mutate("/api/github/extended");
       toast.success(t("settings.data.refreshSuccess"));
     } catch (e) {
+      if (isNeedsReauthApiError(e)) {
+        return;
+      }
       const message =
         e instanceof Error ? e.message : t("settings.data.refreshError");
       toast.error(message);
@@ -190,9 +193,38 @@ export function Settings() {
     }
   };
 
-  // Handle toggle changes
-  const handleToggle = async (field: "leaderboardVisible", value: boolean) => {
-    await updateSettings({ [field]: value });
+  const handlePrivateReposToggle = (checked: boolean) => {
+    if (checked) {
+      setShowPrivateReposConfirm(true);
+      return;
+    }
+    void handleToggle("includePrivateRepos", false);
+  };
+
+  const handleConfirmPrivateReposEnable = async () => {
+    setShowPrivateReposConfirm(false);
+    await handleToggle("includePrivateRepos", true);
+  };
+
+  const handleToggle = async (
+    field: "leaderboardVisible" | "includePrivateRepos",
+    value: boolean
+  ) => {
+    const success = await updateSettings({ [field]: value });
+    if (success && field === "includePrivateRepos" && !value) {
+      toast(t("settings.privacy.privateReposDisabledHint"));
+    }
+    if (success) {
+      await mutateValidity();
+      refresh();
+    }
+  };
+
+  const handleReauthorizeGitHub = () => {
+    signIn.social({
+      provider: "github",
+      callbackURL: "/setting",
+    });
   };
 
   // Format last updated timestamp
@@ -804,6 +836,48 @@ export function Settings() {
           {/* Privacy Section */}
           <AdminSection title={t("settings.privacy.title")} icon={<Shield className="w-5 h-5" />}>
 
+              {settings?.privateAccessStatus === "needs_reauth" && (
+                <div className="alert alert-warning mb-4">
+                  <AlertCircle className="w-5 h-5 shrink-0" />
+                  <div className="flex-1">
+                    <p className="font-medium">{t("settings.privacy.needsReauthTitle")}</p>
+                    <p className="text-sm opacity-80">
+                      {t("settings.privacy.needsReauthDescription")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={handleReauthorizeGitHub}
+                  >
+                    {t("settings.privacy.reauthorizeGitHub")}
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+                <div className="flex-1">
+                  <p className="font-medium">{t("settings.privacy.privateRepos")}</p>
+                  <p className="text-base-content/70 text-sm mt-1">
+                    {t("settings.privacy.privateReposDescription")}
+                  </p>
+                </div>
+                <label className="label cursor-pointer gap-2">
+                  <span className="label-text">
+                    {settings?.includePrivateRepos
+                      ? t("settings.privacy.privateReposEnabled")
+                      : t("settings.privacy.privateReposDisabled")}
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="toggle toggle-primary"
+                    checked={settings?.includePrivateRepos ?? false}
+                    onChange={(e) => handlePrivateReposToggle(e.target.checked)}
+                    disabled={isSaving}
+                  />
+                </label>
+              </div>
+
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex-1">
                   <p className="font-medium flex items-center gap-2">
@@ -846,6 +920,39 @@ export function Settings() {
           <span>{t("settings.saving")}</span>
         </div>
       )}
+
+      <div className={`modal ${showPrivateReposConfirm ? "modal-open" : ""}`}>
+        <div className="modal-box">
+          <h3 className="font-bold text-lg">
+            {t("settings.privacy.privateReposEnableConfirmTitle")}
+          </h3>
+          <p className="py-4 text-base-content/70">
+            {t("settings.privacy.privateReposEnableConfirmDescription")}
+          </p>
+          <div className="modal-action">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setShowPrivateReposConfirm(false)}
+            >
+              {t("common.cancel", "Cancel")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void handleConfirmPrivateReposEnable()}
+            >
+              {t("settings.privacy.privateReposEnableConfirmAction")}
+            </button>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="modal-backdrop"
+          aria-label={t("common.close", "Close")}
+          onClick={() => setShowPrivateReposConfirm(false)}
+        />
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import useSWR from "swr";
 import { useAuth } from "./use-auth";
 import { fetcher, swrConfigs } from "@/lib/swr-config";
+import { isNeedsReauthApiError } from "@/lib/api-client";
 import type { GitHubDataResponse } from "@/types/api/responses";
 import type { CompleteUserResponse } from "@/types/core/user";
 
@@ -10,6 +11,7 @@ import type { CompleteUserResponse } from "@/types/core/user";
 interface UseGitHubDataResult {
   data: CompleteUserResponse | null;
   error: string | null;
+  needsReauth: boolean;
   isLoading: boolean;
   refresh: () => void;
   isAuthenticated: boolean;
@@ -29,10 +31,15 @@ export function useGithubData(): UseGitHubDataResult {
     swrConfigs.github
   );
 
+  const needsReauth = isNeedsReauthApiError(error);
+
   return {
     data: data?.success ? data.data : null,
     error:
-      error?.message || (data && !data.success ? data.error : null) || null,
+      needsReauth
+        ? null
+        : error?.message || (data && !data.success ? data.error : null) || null,
+    needsReauth,
     isLoading: authLoading || isLoading,
     refresh: () => mutate(),
     isAuthenticated: isAuthenticated && !!user?.id,

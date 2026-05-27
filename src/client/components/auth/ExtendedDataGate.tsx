@@ -8,6 +8,7 @@ import useSWR from "swr";
 import { apiGet } from "@/lib/api-client";
 import type { APIContracts } from "@/types";
 import { useAuth } from "@/hooks/use-auth";
+import { PrivateAccessReauthPanel } from "./PrivateAccessReauthPanel";
 
 const POLL_INTERVAL_MS = 2500;
 
@@ -38,6 +39,10 @@ export function ExtendedDataGate({ children }: ExtendedDataGateProps) {
         <span className="loading loading-spinner loading-lg text-primary" />
       </div>
     );
+  }
+
+  if (data?.privateAccessStatus === "needs_reauth") {
+    return <PrivateAccessReauthPanel />;
   }
 
   if (!data?.extendedData.valid) {

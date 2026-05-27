@@ -8,6 +8,13 @@ import type { Bindings } from "@/shared/types/platform/bindings";
 import { analysis } from "@/api/routes/analysis";
 
 const mockContinueAnalysis = vi.fn();
+const mockAssertOwnerRouteAccess = vi.fn();
+
+vi.mock("@/api/utils/owner-github-access", () => ({
+  assertOwnerRouteAccess: (...args: unknown[]) =>
+    mockAssertOwnerRouteAccess(...args),
+  NeedsReauthError: class NeedsReauthError extends Error {},
+}));
 
 vi.mock("@/api/middleware/auth", () => ({
   authMiddleware: vi.fn(async (c, next) => {
@@ -70,6 +77,7 @@ describe("POST /api/ai/analysis/continue", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAssertOwnerRouteAccess.mockResolvedValue("active");
     mockContinueAnalysis.mockResolvedValue({
       actionTaken: "continued",
       status: "generating_insight",

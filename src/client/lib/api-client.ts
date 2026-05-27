@@ -6,15 +6,31 @@
  */
 
 import type { APIResponse, BaseErrorResponse } from "@/types";
+import type { PrivateAccessStatus } from "@shared/types/core/private-access";
 
 /**
  * API error with structured information
  */
 export class ApiError extends Error {
-  constructor(message: string, public status: number, public code?: string) {
+  public privateAccessStatus?: PrivateAccessStatus;
+
+  constructor(
+    message: string,
+    public status: number,
+    public code?: string,
+    privateAccessStatus?: PrivateAccessStatus
+  ) {
     super(message);
     this.name = "ApiError";
+    this.privateAccessStatus = privateAccessStatus;
   }
+}
+
+export function isNeedsReauthApiError(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    (error.code === "needs_reauth" || error.privateAccessStatus === "needs_reauth")
+  );
 }
 
 /**
@@ -39,6 +55,51 @@ function extractErrorMessage(
   return "Unknown error";
 }
 
+interface ApiErrorPayload {
+  success?: boolean;
+  code?: string;
+  message?: string;
+  error?: string;
+  privateAccessStatus?: PrivateAccessStatus;
+}
+
+function createApiError(response: Response, data: ApiErrorPayload): ApiError {
+  const message = extractErrorMessage(data);
+  const privateAccessStatus =
+    data.privateAccessStatus ??
+    (data.code === "needs_reauth" ? "needs_reauth" : undefined);
+
+  return new ApiError(message, response.status, data.code, privateAccessStatus);
+}
+
+async function handleErrorResponse(response: Response): Promise<never> {
+  try {
+    const errorData = await parseJson<ApiErrorPayload>(response);
+    throw createApiError(response, errorData);
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    throw new ApiError(
+      `HTTP error! status: ${response.status}`,
+      response.status
+    );
+  }
+}
+
+function assertSuccessResponse<T>(
+  response: Response,
+  data: APIResponse<T>
+): T {
+  if (data.success === false) {
+    throw createApiError(response, data as ApiErrorPayload);
+  }
+
+  return "data" in data && data.data !== undefined
+    ? data.data
+    : (data as unknown as T);
+}
+
 /**
  * Type-safe GET request
  *
@@ -49,28 +110,11 @@ export async function apiGet<T>(url: string): Promise<T> {
   const response = await fetch(url);
 
   if (!response.ok) {
-    let errorMessage = `HTTP error! status: ${response.status}`;
-    try {
-      const errorData = await parseJson<{ error?: string; message?: string }>(
-        response
-      );
-      errorMessage = extractErrorMessage(errorData);
-    } catch {
-      // Use default error message
-    }
-    throw new ApiError(errorMessage, response.status);
+    await handleErrorResponse(response);
   }
 
   const data = await parseJson<APIResponse<T>>(response);
-
-  if (data.success === false) {
-    throw new ApiError(extractErrorMessage(data), response.status);
-  }
-
-  // Return data field if present, otherwise return full response
-  return "data" in data && data.data !== undefined
-    ? data.data
-    : (data as unknown as T);
+  return assertSuccessResponse(response, data);
 }
 
 /**
@@ -90,27 +134,11 @@ export async function apiPost<T, B = unknown>(
   });
 
   if (!response.ok) {
-    let errorMessage = `HTTP error! status: ${response.status}`;
-    try {
-      const errorData = await parseJson<{ error?: string; message?: string }>(
-        response
-      );
-      errorMessage = extractErrorMessage(errorData);
-    } catch {
-      // Use default error message
-    }
-    throw new ApiError(errorMessage, response.status);
+    await handleErrorResponse(response);
   }
 
   const data = await parseJson<APIResponse<T>>(response);
-
-  if (data.success === false) {
-    throw new ApiError(extractErrorMessage(data), response.status);
-  }
-
-  return "data" in data && data.data !== undefined
-    ? data.data
-    : (data as unknown as T);
+  return assertSuccessResponse(response, data);
 }
 
 /**
@@ -130,27 +158,11 @@ export async function apiPut<T, B = unknown>(
   });
 
   if (!response.ok) {
-    let errorMessage = `HTTP error! status: ${response.status}`;
-    try {
-      const errorData = await parseJson<{ error?: string; message?: string }>(
-        response
-      );
-      errorMessage = extractErrorMessage(errorData);
-    } catch {
-      // Use default error message
-    }
-    throw new ApiError(errorMessage, response.status);
+    await handleErrorResponse(response);
   }
 
   const data = await parseJson<APIResponse<T>>(response);
-
-  if (data.success === false) {
-    throw new ApiError(extractErrorMessage(data), response.status);
-  }
-
-  return "data" in data && data.data !== undefined
-    ? data.data
-    : (data as unknown as T);
+  return assertSuccessResponse(response, data);
 }
 
 /**
@@ -171,25 +183,9 @@ export async function apiDelete<T = void, B = unknown>(
   });
 
   if (!response.ok) {
-    let errorMessage = `HTTP error! status: ${response.status}`;
-    try {
-      const errorData = await parseJson<{ error?: string; message?: string }>(
-        response
-      );
-      errorMessage = extractErrorMessage(errorData);
-    } catch {
-      // Use default error message
-    }
-    throw new ApiError(errorMessage, response.status);
+    await handleErrorResponse(response);
   }
 
   const data = await parseJson<APIResponse<T>>(response);
-
-  if (data.success === false) {
-    throw new ApiError(extractErrorMessage(data), response.status);
-  }
-
-  return "data" in data && data.data !== undefined
-    ? data.data
-    : (data as unknown as T);
+  return assertSuccessResponse(response, data);
 }

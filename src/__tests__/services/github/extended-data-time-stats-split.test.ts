@@ -450,6 +450,9 @@ describe("GitHubExtendedService.saveExtendedData (via updateExtendedDataInBackgr
         },
         newSyncState: {},
       }),
+      getApiClient: vi.fn(function (this: { fetchWithAuth: ReturnType<typeof vi.fn> }) {
+        return { fetchWithAuth: this.fetchWithAuth };
+      }),
     };
     (service as any).fetchService = mockFetchService;
   });

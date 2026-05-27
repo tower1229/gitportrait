@@ -42,7 +42,7 @@ export function createAuth(env: Bindings) {
       github: {
         clientId: env.GITHUB_ID,
         clientSecret: env.GITHUB_SECRET,
-        scope: ["read:user", "user:email"],
+        scope: ["read:user", "user:email", "repo"],
       },
     },
 
@@ -232,32 +232,42 @@ Better Auth automatically manages session cookies:
 - **Secure**: Yes (in production)
 - **SameSite**: Lax
 
+## GitHub OAuth Scopes
+
+| Scope | Purpose |
+| ----- | ------- |
+| `read:user` | Profile data |
+| `user:email` | Email address |
+| `repo` | Private repository access when user enables **Include private repositories** |
+
+Users who enabled private repo inclusion before `repo` was added must re-authorize; owner routes return **412** (`needs_reauth`) until scope is granted.
+
+## GitHub Access Token Storage and Refresh
+
+OAuth access and refresh tokens are stored in the Better Auth `account` table, encrypted at rest with AES-GCM via `encryptToken()` / `decryptToken()` (`src/services/github/token-encryption.ts`).
+
+**Encryption key:** `TOKEN_ENCRYPTION_KEY` if set, otherwise `BETTER_AUTH_SECRET` (SHA-256 derived). Ciphertext uses prefix `enc:v1:`.
+
+**Hooks on account create/update (before):** Plaintext tokens from GitHub are encrypted before persisting.
+
+**Proactive refresh:** `getUserGitHubTokenContext()` calls `ensureFreshAccessToken()` when `accessTokenExpiresAt` is within 5 minutes and a refresh token exists. Refresh uses GitHub's `grant_type=refresh_token` endpoint; new tokens are re-encrypted on save.
+
+**Lazy migration:** Existing plaintext tokens are encrypted on first read via `lazyEncryptAccountTokens()`.
+
 ## GitHub Access Token
 
-To access GitHub API on behalf of the user:
+To access GitHub API on behalf of the user (owner fetch path):
 
 ```typescript
-// src/services/github/token-manager.ts
-import { eq } from "drizzle-orm";
-
-export async function getGitHubToken(
-  db: DrizzleD1Database,
-  userId: string
-): Promise<string | null> {
-  const account = await db.query.account.findFirst({
-    where: eq(account.userId, userId),
-    columns: { accessToken: true },
-  });
-
-  return account?.accessToken ?? null;
-}
-
-// Usage in route
-const token = await getGitHubToken(db, session.user.id);
-if (!token) {
+// src/services/github/user-github-token.ts
+const tokenContext = await getUserGitHubTokenContext(db, env, userId);
+if (!tokenContext?.accessToken) {
   return c.json({ success: false, error: "GitHub token not found" }, 401);
 }
+// tokenContext.accessToken is decrypted; tokenContext.privateAccessStatus reflects gate state
 ```
+
+Legacy note: older docs referenced `token-manager.ts`; owner fetches now use `getUserGitHubTokenContext()`.
 
 ## Environment Variables
 
@@ -286,7 +296,7 @@ BETTER_AUTH_SECRET=your_random_secret_key
 1. **Never expose secrets**: Keep `GITHUB_CLIENT_SECRET` and `BETTER_AUTH_SECRET` in environment variables
 2. **Use HTTPS**: Always use HTTPS in production
 3. **Validate sessions**: Always check session validity in protected routes
-4. **Token storage**: Access tokens are stored encrypted in D1
+4. **Token storage**: Access and refresh tokens are encrypted in D1 (`enc:v1:` prefix)
 
 ## Troubleshooting
 
@@ -333,43 +343,21 @@ After a successful GitHub OAuth login, GitPortrait automatically initializes use
 
 ### Implementation
 
+Post-login initialization runs on **session create** and again on **GitHub account update** when private access becomes active (re-auth with `repo` scope):
+
 ```typescript
-// src/auth/index.ts
-export function createAuth(env: Bindings, options: CreateAuthOptions = {}) {
-  const { executionContext } = options;
+// src/auth/index.ts — session.create.after
+executionContext.waitUntil(initializeUserGitHubData(env, session.userId));
 
-  return betterAuth({
-    // ...configuration...
-    databaseHooks: {
-      session: {
-        create: {
-          after: async (session) => {
-            if (executionContext) {
-              // Non-blocking background initialization
-              executionContext.waitUntil(
-                initializeUserGitHubData(env, session.userId)
-              );
-            }
-          },
-        },
-      },
-    },
-  });
-}
-
-async function initializeUserGitHubData(env: Bindings, userId: string) {
-  // Step 1: Basic data (user profile, contributions, scores)
-  const userDataService = createUserDataService(env.DB, env.KV, env.GITHUB_TOKENS);
-  await userDataService.initializeUserDataSilently(userId);
-
-  // Step 2: Extended data (repos, commits, README, tech stack)
-  const extendedService = createGitHubExtendedService(env.DB, env.KV, env.GITHUB_TOKENS);
-  const status = await extendedService.checkExtendedDataStatus(userId);
-  if (!status.exists || status.needsUpdate) {
-    await extendedService.silentCheckAndUpdate(userId);
-  }
+// account.update.after — re-init after successful re-authorization
+if (evaluation.status === "active" && hasRepoScope(accountRecord.scope)) {
+  executionContext.waitUntil(
+    initializeUserGitHubData(env, accountRecord.userId)
+  );
 }
 ```
+
+`initializeUserGitHubData()` skips fetch when `privateAccessStatus === "needs_reauth"` to avoid failing owner routes before re-auth.
 
 ### Independent Data Completeness
 

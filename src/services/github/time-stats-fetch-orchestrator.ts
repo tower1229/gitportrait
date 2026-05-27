@@ -8,6 +8,7 @@ import type { DrizzleD1Database } from "drizzle-orm/d1";
 import type { AnyKVNamespace } from "../cloudflare/kv-service";
 import { githubExtendedDatas } from "../db/schema";
 import type { ExtendedFetchService } from "./extended-fetch";
+import { formatGitHubRateLimitError } from "./github-api-client";
 import {
   DATABASE_CONFIG,
 } from "@/shared/constants/github-extended-cache";
@@ -275,8 +276,7 @@ export class TimeStatsFetchOrchestrator {
 
       await this.saveSyncState(userId, updatedSyncState);
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Unknown fetch error";
+      const message = formatGitHubRateLimitError(error);
       await this.markFetchJobFailed(userId, syncState!, message);
       throw error;
     }

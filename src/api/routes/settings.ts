@@ -21,6 +21,10 @@ import {
   serializeAnalysisQuotaForSettings,
   serializePortraitQuotaForSettings,
 } from "../../shared/types/quota-api";
+import {
+  evaluatePrivateAccess,
+} from "../../services/github/user-github-token";
+import type { PrivateAccessStatus } from "@/shared/types/core/private-access";
 
 const settings = new Hono<{ Bindings: Bindings }>();
 
@@ -36,6 +40,8 @@ function isValidLocale(locale: string): locale is ValidLocale {
 interface SettingsResponse {
   leaderboardVisible: boolean;
   locale: ValidLocale;
+  includePrivateRepos: boolean;
+  privateAccessStatus: PrivateAccessStatus;
   plan: "free" | "pro";
   // Data version info (PRD: GitHub数据版本管理)
   dataVersionLabel: string | null;
@@ -98,6 +104,7 @@ settings.get("/", authMiddleware, async (c) => {
     );
     const canRefresh = refreshQuota.canRefresh;
     const nextRefreshAt = refreshQuota.nextRefreshAt;
+    const privateAccess = await evaluatePrivateAccess(c.env.DB, user.id);
 
     // If settings don't exist, create default settings
     if (existingSettings.length === 0) {
@@ -105,11 +112,14 @@ settings.get("/", authMiddleware, async (c) => {
         userId: user.id,
         leaderboardVisible: true,
         locale: "en",
+        includePrivateRepos: true,
       });
 
       const response: SettingsResponse = {
         leaderboardVisible: true,
         locale: "en",
+        includePrivateRepos: true,
+        privateAccessStatus: privateAccess.status,
         plan,
         dataVersionLabel: contributeData[0]?.dataVersionLabel ?? null,
         lastUpdated: contributeData[0]?.lastUpdated ?? null,
@@ -125,6 +135,8 @@ settings.get("/", authMiddleware, async (c) => {
     const response: SettingsResponse = {
       leaderboardVisible: userSettingsData.leaderboardVisible,
       locale: (userSettingsData.locale as ValidLocale) || "en",
+      includePrivateRepos: userSettingsData.includePrivateRepos,
+      privateAccessStatus: privateAccess.status,
       plan,
       dataVersionLabel: contributeData[0]?.dataVersionLabel ?? null,
       lastUpdated: contributeData[0]?.lastUpdated ?? null,
@@ -150,6 +162,7 @@ settings.put("/", authMiddleware, async (c) => {
     const body = await c.req.json<{
       leaderboardVisible?: boolean;
       locale?: string;
+      includePrivateRepos?: boolean;
     }>();
 
     // Validate locale if provided
@@ -165,6 +178,7 @@ settings.put("/", authMiddleware, async (c) => {
     const updateData: Partial<{
       leaderboardVisible: boolean;
       locale: string;
+      includePrivateRepos: boolean;
       updatedAt: number;
     }> = {
       updatedAt: Date.now(),
@@ -175,6 +189,9 @@ settings.put("/", authMiddleware, async (c) => {
     }
     if (body.locale !== undefined) {
       updateData.locale = body.locale;
+    }
+    if (body.includePrivateRepos !== undefined) {
+      updateData.includePrivateRepos = body.includePrivateRepos;
     }
 
     // Ensure settings row exists (upsert pattern)
@@ -190,6 +207,7 @@ settings.put("/", authMiddleware, async (c) => {
         userId: user.id,
         leaderboardVisible: body.leaderboardVisible ?? true,
         locale: body.locale ?? "en",
+        includePrivateRepos: body.includePrivateRepos ?? true,
       });
     } else {
       // Update existing settings
@@ -242,11 +260,14 @@ settings.put("/", authMiddleware, async (c) => {
     );
     const canRefresh = refreshQuota.canRefresh;
     const nextRefreshAt = refreshQuota.nextRefreshAt;
+    const privateAccess = await evaluatePrivateAccess(c.env.DB, user.id);
 
     const userSettingsData = updatedSettings[0];
     const response: SettingsResponse = {
       leaderboardVisible: userSettingsData.leaderboardVisible,
       locale: (userSettingsData.locale as ValidLocale) || "en",
+      includePrivateRepos: userSettingsData.includePrivateRepos,
+      privateAccessStatus: privateAccess.status,
       plan,
       dataVersionLabel: contributeData[0]?.dataVersionLabel ?? null,
       lastUpdated: contributeData[0]?.lastUpdated ?? null,

@@ -30,6 +30,8 @@ export {
 export {
   GitHubService,
   createGitHubService,
+  createGitHubServiceFromClient,
+  createGitHubServiceFromPat,
   type GitHubUserData,
   type GitHubContributionsData,
   type LanguageStatsSummary,
@@ -37,15 +39,45 @@ export {
   type GitHubRepoResponse,
 } from "./fetch";
 
+export {
+  GitHubApiClient,
+  createUserGitHubApiClient,
+  createPatGitHubApiClient,
+  GitHubRateLimitExceededError,
+} from "./github-api-client";
+
+export { createGitHubFetchContext, createPatGitHubFetchContext } from "./github-fetch-context";
+export { fetchUserRepositories } from "./github-repo-list";
+export {
+  assertOwnerDataAccess,
+  loadPrivateAccessStatus,
+  isNeedsReauthError,
+  NeedsReauthError,
+  NEEDS_REAUTH_ERROR_CODE,
+} from "./private-access-gate";
+export { sanitizeShareResponse } from "./share-data-sanitizer";
+export {
+  evaluatePrivateAccess,
+  getUserGitHubTokenContext,
+  hasRepoScope,
+  parseOAuthScopes,
+} from "./user-github-token";
+export { encryptToken, decryptToken, isEncryptedToken } from "./token-encryption";
+
 // Extended Data Fetching (V5 - Hono DI pattern)
 export {
   ExtendedFetchService,
   createExtendedFetchService,
+  createExtendedFetchServiceFromClient,
+  createExtendedFetchServiceFromPat,
 } from "./extended-fetch";
 
 // Extended Data Service (V5 - Hono DI pattern)
 export {
   GitHubExtendedService,
   createGitHubExtendedService,
+  createGitHubExtendedServiceFromClient,
+  createGitHubExtendedServiceFromPat,
+  createReadOnlyGitHubExtendedService,
   TimeStatsFetchError,
 } from "./extended-service";

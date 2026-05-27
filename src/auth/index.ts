@@ -3,8 +3,15 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../services/db/schema";
 import type { Bindings } from "@/shared/types/platform/bindings";
-import { createUserDataService } from "../services/user-data-service";
-import { createGitHubExtendedService } from "../services/github";
+import {
+  createUserDataService,
+} from "../services/user-data-service";
+import { createGitHubFetchContext } from "../services/github/github-fetch-context";
+import {
+  evaluatePrivateAccess,
+  hasRepoScope,
+} from "../services/github/user-github-token";
+import { encryptToken } from "../services/github/token-encryption";
 
 /**
  * Options for creating auth instance
@@ -29,23 +36,29 @@ async function initializeUserGitHubData(
   console.log(`🔄 [Auth Hook] Initializing GitHub data for user ${userId}`);
 
   try {
+    const privateAccess = await evaluatePrivateAccess(env.DB, userId);
+    if (privateAccess.status === "needs_reauth") {
+      console.warn(
+        `⚠️ [Auth Hook] Skipping GitHub init for ${userId}: needs_reauth`
+      );
+      return;
+    }
+
+    const fetchContext = await createGitHubFetchContext(env, userId);
+
     // Step 1: Initialize basic GitHub data
     console.log(`📊 [Auth Hook] Step 1: Fetching basic GitHub data...`);
     const userDataService = createUserDataService(
       env.DB,
       env.KV,
-      env.GITHUB_TOKENS
+      fetchContext.githubService
     );
     await userDataService.initializeUserDataSilently(userId);
     console.log(`✅ [Auth Hook] Basic GitHub data completed for ${userId}`);
 
     // Step 2: Initialize extended GitHub data (for AI analysis)
     console.log(`📊 [Auth Hook] Step 2: Fetching extended GitHub data...`);
-    const extendedService = createGitHubExtendedService(
-      env.DB,
-      env.KV,
-      env.GITHUB_TOKENS
-    );
+    const extendedService = fetchContext.extendedService;
 
     // Check if extended data needs update
     const extendedStatus = await extendedService.checkExtendedDataStatus(userId);
@@ -90,7 +103,7 @@ export function createAuth(env: Bindings, options: CreateAuthOptions = {}) {
       github: {
         clientId: env.GITHUB_ID,
         clientSecret: env.GITHUB_SECRET,
-        scope: ["read:user", "user:email"],
+        scope: ["read:user", "user:email", "repo"],
         // Map GitHub profile to our user model
         mapProfileToUser: (profile) => {
           return {
@@ -145,6 +158,80 @@ export function createAuth(env: Bindings, options: CreateAuthOptions = {}) {
     ],
     // Database hooks for login event handling
     databaseHooks: {
+      account: {
+        create: {
+          before: async (accountRecord) => {
+            const data = { ...accountRecord };
+            if (accountRecord.accessToken) {
+              data.accessToken = await encryptToken(accountRecord.accessToken, env);
+            }
+            if (accountRecord.refreshToken) {
+              data.refreshToken = await encryptToken(
+                accountRecord.refreshToken,
+                env
+              );
+            }
+            if (
+              data.accessToken !== accountRecord.accessToken ||
+              data.refreshToken !== accountRecord.refreshToken
+            ) {
+              return { data };
+            }
+          },
+        },
+        update: {
+          before: async (accountRecord) => {
+            const data = { ...accountRecord };
+            if (accountRecord.accessToken) {
+              const encrypted = await encryptToken(accountRecord.accessToken, env);
+              if (encrypted !== accountRecord.accessToken) {
+                data.accessToken = encrypted;
+              }
+            }
+            if (accountRecord.refreshToken) {
+              const encrypted = await encryptToken(
+                accountRecord.refreshToken,
+                env
+              );
+              if (encrypted !== accountRecord.refreshToken) {
+                data.refreshToken = encrypted;
+              }
+            }
+            if (
+              data.accessToken !== accountRecord.accessToken ||
+              data.refreshToken !== accountRecord.refreshToken
+            ) {
+              return { data };
+            }
+          },
+          after: async (accountRecord) => {
+            if (
+              accountRecord.providerId !== "github" ||
+              !accountRecord.userId ||
+              !executionContext
+            ) {
+              return;
+            }
+
+            const evaluation = await evaluatePrivateAccess(
+              env.DB,
+              accountRecord.userId
+            );
+
+            if (
+              evaluation.status === "active" &&
+              hasRepoScope(accountRecord.scope)
+            ) {
+              console.log(
+                `🔗 [Auth Hook] GitHub account updated for user ${accountRecord.userId}, triggering data init`
+              );
+              executionContext.waitUntil(
+                initializeUserGitHubData(env, accountRecord.userId)
+              );
+            }
+          },
+        },
+      },
       session: {
         create: {
           after: async (session) => {

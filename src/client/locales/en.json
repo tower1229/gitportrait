@@ -201,7 +201,18 @@
       "leaderboardVisibility": "Leaderboard Visibility",
       "leaderboardDescription": "When disabled, you won't appear on the leaderboard and won't be included in ranking calculations.",
       "visible": "Visible",
-      "hidden": "Hidden"
+      "hidden": "Hidden",
+      "privateRepos": "Include Private Repositories",
+      "privateReposDescription": "When enabled, GitPortrait collects activity from your private repositories using your GitHub OAuth token.",
+      "privateReposEnabled": "Enabled",
+      "privateReposDisabled": "Disabled",
+      "privateReposDisabledHint": "Private repository access is off. Refresh your data to apply public-only collection.",
+      "needsReauthTitle": "GitHub re-authorization required",
+      "needsReauthDescription": "Turning on private repository access requires the repo OAuth scope. Re-authorize GitHub to continue.",
+      "privateReposEnableConfirmTitle": "Enable private repository access?",
+      "privateReposEnableConfirmDescription": "Accessing private repository data requires re-authorizing GitHub with the repo scope.",
+      "privateReposEnableConfirmAction": "Continue",
+      "reauthorizeGitHub": "Re-authorize GitHub"
     },
     "data": {
       "title": "Data Management",

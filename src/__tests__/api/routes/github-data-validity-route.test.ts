@@ -19,12 +19,24 @@ vi.mock("@/services/user-data-service", () => ({
   createUserDataService: vi.fn(() => ({
     checkDataStatus: mockCheckBasicDataStatus,
   })),
+  createReadOnlyUserDataService: vi.fn(() => ({
+    checkDataStatus: mockCheckBasicDataStatus,
+  })),
 }));
 
-vi.mock("@/services/github/extended-service", () => ({
+vi.mock("@/services/github/private-access-gate", () => ({
+  loadPrivateAccessStatus: vi.fn(async () => "disabled"),
+}));
+
+vi.mock("@/services/github", () => ({
   createGitHubExtendedService: vi.fn(() => ({
     checkExtendedDataStatus: mockCheckExtendedDataStatus,
   })),
+  createReadOnlyGitHubExtendedService: vi.fn(() => ({
+    checkExtendedDataStatus: mockCheckExtendedDataStatus,
+  })),
+  createGitHubService: vi.fn(() => ({})),
+  TimeStatsFetchError: class TimeStatsFetchError extends Error {},
 }));
 
 import { github as githubRoutes } from "@/api/routes/github";
@@ -76,5 +88,6 @@ describe("GET /api/github/data/validity", () => {
       currentRepo: "o/r2",
     });
     expect(body.data.extendedData.timeStatsActionRequired).toBe("continue");
+    expect(body.data.privateAccessStatus).toBe("disabled");
   });
 });

@@ -1,8 +1,11 @@
 // GitHub API fetch service for Hono architecture
 // Handles user data and contributions fetching
 
-import { GitHubTokenManager, createTokenManager } from "./token-manager";
+import type { GitHubApiClient } from "./github-api-client";
+import { createPatGitHubApiClient } from "./github-api-client";
+import type { AnyKVNamespace } from "../cloudflare/kv-service";
 import { calculateMultiDimensionScores } from "./score";
+import { fetchUserRepositories } from "./github-repo-list";
 
 // Type definitions
 export interface GitHubUserData {
@@ -71,14 +74,13 @@ export interface GitHubRepoResponse {
 
 /**
  * GitHub API Service
- * Handles all GitHub API interactions with token management
+ * Handles all GitHub API interactions with injected API client
  */
 export class GitHubService {
-  private tokenManager: GitHubTokenManager;
-
-  constructor(githubTokens: string) {
-    this.tokenManager = createTokenManager(githubTokens);
-  }
+  constructor(
+    private apiClient: GitHubApiClient,
+    private includePrivateRepos: boolean
+  ) {}
 
   /**
    * Make authenticated GitHub API request
@@ -87,36 +89,7 @@ export class GitHubService {
     url: string,
     options: RequestInit = {}
   ): Promise<Response> {
-    const token = this.tokenManager.getBestAvailableToken();
-
-    if (!token) {
-      throw new Error("No available GitHub tokens");
-    }
-
-    const headers = {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github.v3+json",
-      "User-Agent": "gitportrait-app",
-      ...options.headers,
-    };
-
-    try {
-      const response = await fetch(url, { ...options, headers });
-
-      if (response.ok) {
-        this.tokenManager.recordTokenSuccess(token);
-      } else if (response.status === 401 || response.status === 403) {
-        this.tokenManager.recordTokenError(
-          token,
-          new Error(`HTTP ${response.status}: ${response.statusText}`)
-        );
-      }
-
-      return response;
-    } catch (error) {
-      this.tokenManager.recordTokenError(token, error as Error);
-      throw error;
-    }
+    return this.apiClient.fetchWithAuth(url, options);
   }
 
   /**
@@ -124,49 +97,9 @@ export class GitHubService {
    */
   private async fetchGraphQL(
     query: string,
-    variables: Record<string, any> = {}
+    variables: Record<string, unknown> = {}
   ): Promise<any> {
-    const token = this.tokenManager.getBestAvailableToken();
-
-    if (!token) {
-      throw new Error("No available GitHub tokens for GraphQL");
-    }
-
-    const response = await fetch("https://api.github.com/graphql", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-        "User-Agent": "gitportrait-app/1.0.0",
-      },
-      body: JSON.stringify({
-        query,
-        variables,
-      }),
-    });
-
-    if (!response.ok) {
-      if (response.status === 401 || response.status === 403) {
-        this.tokenManager.recordTokenError(
-          token,
-          new Error(`GraphQL HTTP ${response.status}: ${response.statusText}`)
-        );
-      }
-      throw new Error(`GraphQL API responded with status ${response.status}`);
-    }
-
-    const data = (await response.json()) as {
-      data?: any;
-      errors?: any[];
-    };
-
-    if (data.errors) {
-      console.warn("GraphQL errors:", data.errors);
-      throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
-    }
-
-    this.tokenManager.recordTokenSuccess(token);
-    return data.data;
+    return this.apiClient.fetchGraphQL(query, variables);
   }
 
   /**
@@ -239,7 +172,9 @@ export class GitHubService {
         }
       `;
 
-      const data = await this.fetchGraphQL(query, { username });
+      const data = (await this.fetchGraphQL(query, { username })) as {
+        user?: { repositoriesContributedTo?: { totalCount?: number } };
+      };
 
       if (!data?.user?.repositoriesContributedTo) {
         return 0;
@@ -361,9 +296,17 @@ export class GitHubService {
    */
   async fetchContributions(username: string): Promise<GitHubContributionsData> {
     try {
-      // Parallel fetch multiple API data
+      const reposData = (await fetchUserRepositories(
+        this.apiClient,
+        username,
+        this.includePrivateRepos
+      )) as GitHubRepoResponse[];
+
+      const tenYearsAgo = new Date(
+        Date.now() - 10 * 365 * 24 * 60 * 60 * 1000
+      ).toISOString();
+
       const [
-        reposResponse,
         commitsResponse,
         prsResponse,
         issuesResponse,
@@ -371,12 +314,7 @@ export class GitHubService {
         userResponse,
       ] = await Promise.all([
         this.fetchWithAuth(
-          `https://api.github.com/users/${username}/repos?per_page=100`
-        ),
-        this.fetchWithAuth(
-          `https://api.github.com/search/commits?q=author:${username}+author-date:>=${new Date(
-            Date.now() - 10 * 365 * 24 * 60 * 60 * 1000
-          ).toISOString()}`
+          `https://api.github.com/search/commits?q=author:${username}+author-date:>=${tenYearsAgo}`
         ),
         this.fetchWithAuth(
           `https://api.github.com/search/issues?q=author:${username}+type:pr`
@@ -390,12 +328,6 @@ export class GitHubService {
         this.fetchWithAuth(`https://api.github.com/users/${username}`),
       ]);
 
-      // Process repos data
-      const reposData: GitHubRepoResponse[] = reposResponse.ok
-        ? await reposResponse.json()
-        : [];
-
-      // Process contributions data
       const commitsData: { total_count: number } = commitsResponse.ok
         ? await commitsResponse.json()
         : { total_count: 0 };
@@ -412,7 +344,6 @@ export class GitHubService {
         ? await reviewsResponse.json()
         : { total_count: 0 };
 
-      // Process user data
       let followers = 0;
       let following = 0;
       let created_at = Date.now();
@@ -423,13 +354,11 @@ export class GitHubService {
         created_at = new Date(userData.created_at).getTime();
       }
 
-      // Calculate basic metrics
       const totalStars = reposData.reduce(
         (sum, repo) => sum + repo.stargazers_count,
         0
       );
 
-      // V4 additional data
       const totalForks = this.calculateTotalForks(reposData);
       const contributedRepos = await this.getContributedReposCount(username);
       const languageStats = await this.getLanguageStatistics(
@@ -437,7 +366,6 @@ export class GitHubService {
         reposData
       );
 
-      // Calculate contribution score
       const { totalScore: contribution_score } = calculateMultiDimensionScores({
         commits: commitsData.total_count,
         contributedRepos,
@@ -488,9 +416,27 @@ export class GitHubService {
   }
 }
 
+export function createGitHubServiceFromClient(
+  apiClient: GitHubApiClient,
+  includePrivateRepos: boolean
+): GitHubService {
+  return new GitHubService(apiClient, includePrivateRepos);
+}
+
+/** @deprecated PAT pool — tests and public username lookup only */
+export function createGitHubServiceFromPat(
+  githubTokens: string,
+  kv?: AnyKVNamespace
+): GitHubService {
+  return new GitHubService(createPatGitHubApiClient(githubTokens, kv), false);
+}
+
 /**
- * Create GitHub service instance
+ * Create GitHub service instance (PAT pool — legacy)
  */
-export function createGitHubService(githubTokens: string): GitHubService {
-  return new GitHubService(githubTokens);
+export function createGitHubService(
+  githubTokens: string,
+  kv?: AnyKVNamespace
+): GitHubService {
+  return createGitHubServiceFromPat(githubTokens, kv);
 }

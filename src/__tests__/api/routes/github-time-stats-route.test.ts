@@ -29,6 +29,19 @@ vi.mock("@/services/github/extended-service", () => ({
   },
 }));
 
+vi.mock("@/api/utils/owner-github-access", () => ({
+  loadOwnerFetchAccess: vi.fn(async () => ({
+    fetchContext: {
+      extendedService: {
+        checkExtendedDataStatus: mockCheckExtendedDataStatus,
+        startOrContinueTimeStatsFetch: mockStartOrContinue,
+      },
+    },
+    privateAccessStatus: "active",
+  })),
+  NeedsReauthError: class NeedsReauthError extends Error {},
+}));
+
 import { github as githubRoutes } from "@/api/routes/github";
 
 describe("POST /api/github/extended/time-stats", () => {

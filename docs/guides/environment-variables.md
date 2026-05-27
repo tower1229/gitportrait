@@ -50,6 +50,7 @@ GitPortrait v2 的环境变量配置指南。所有环境变量在 `src/shared/t
 | `IMAGE_MODEL` | string | `google/gemini-2.5-flash-image` | 图片生成模型 |
 | `IMAGE_GENERATION_TIMEOUT` | string | - | 图片生成超时时间（毫秒） |
 | `REFRESH_CACHE_TOKEN` | string | - | 缓存刷新/管理员操作令牌 |
+| `TOKEN_ENCRYPTION_KEY` | string | `BETTER_AUTH_SECRET` | OAuth access/refresh token 静态加密密钥（AES-GCM） |
 
 ## 变量详细说明
 
@@ -95,6 +96,26 @@ BETTER_AUTH_SECRET=your-generated-secret-key-here
 - 必须使用强随机密钥
 - 生产环境必须使用不同的密钥
 - 密钥泄露会导致会话安全问题
+
+#### TOKEN_ENCRYPTION_KEY
+
+**类型：** string  
+**必需：** 否（未设置时回退到 `BETTER_AUTH_SECRET`）  
+**说明：** GitHub OAuth access/refresh token 在 D1 中静态加密时使用的密钥材料。实现为 AES-GCM，存储格式前缀 `enc:v1:`。
+
+**配置示例：**
+
+```bash
+# 可选：与会话密钥分离（推荐生产环境单独配置）
+TOKEN_ENCRYPTION_KEY=your-token-encryption-key
+openssl rand -base64 32
+```
+
+**注意事项：**
+
+- 未配置时使用 `BETTER_AUTH_SECRET` 的 SHA-256 摘要作为 AES 密钥
+- 更换密钥后已加密 token 需用户重新 OAuth 登录才能解密
+- 与会话 cookie 加密（Better Auth）相互独立
 
 ### GitHub OAuth
 
@@ -396,6 +417,7 @@ openssl rand -base64 32
 # 核心配置
 APP_URL=http://localhost:3000
 BETTER_AUTH_SECRET=your-secret-key-here
+# TOKEN_ENCRYPTION_KEY=optional-separate-key-for-oauth-tokens
 R2_PUBLIC_URL=https://pub-xxx.r2.dev
 
 # GitHub OAuth
