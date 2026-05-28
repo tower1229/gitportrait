@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { computeTimeStatsMaxTotalSteps } from "@/shared/constants/github-extended-cache";
 import {
   advanceJobAfterStep,
   buildActivityStepResult,
@@ -83,6 +84,32 @@ describe("time-stats-job-utils", () => {
     expect(advance.action).toBe("ready_continue");
     expect(job.currentPhase).not.toBe("activity_commits");
     expect(job.repoStates[0].pendingPhases).not.toContain("activity_commits");
+  });
+
+  it("computeTimeStatsMaxTotalSteps budgets all repos (not per-repo cap)", () => {
+    expect(computeTimeStatsMaxTotalSteps(5)).toBe(100);
+    expect(computeTimeStatsMaxTotalSteps(1)).toBe(20);
+  });
+
+  it("advanceJobAfterStep defers code_frequency to phase_check after per-phase retries", () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.currentPhase = "code_frequency";
+    job.repoStates[0].pendingPhases = ["code_frequency"];
+    job.repoStates[0].stepCounts.code_frequency =
+      job.maxStepsPerPhase - 1;
+
+    const advance = advanceJobAfterStep(job, {
+      endpoint: "code_frequency",
+      payload: {},
+      outcome: "pending",
+      httpStatus: 202,
+    });
+
+    expect(advance.action).toBe("phase_check");
+    expect(job.repoStates[0].pendingPhases).toContain("code_frequency");
   });
 
   it("advanceJobAfterStep retries code_frequency on 202 until max steps", () => {
@@ -174,6 +201,20 @@ describe("time-stats-job-utils", () => {
         stored
       )
     ).toEqual(["owner/repo2", "owner/repo3"]);
+  });
+
+  it("createInitialResumeFetchJob resets step budget for remaining repos", () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1", "owner/repo2"],
+    });
+    job.totalStepsCompleted = job.maxTotalSteps;
+
+    const resumeJob = createInitialResumeFetchJob(job, ["owner/repo2"]);
+
+    expect(resumeJob.totalStepsCompleted).toBe(0);
+    expect(resumeJob.maxTotalSteps).toBe(computeTimeStatsMaxTotalSteps(1));
+    expect(resumeJob.repoStates).toHaveLength(1);
   });
 
   it("createInitialResumeFetchJob resumes only unstarted repos", () => {

@@ -68,8 +68,9 @@ export const TIME_STATS_ORCHESTRATOR_CONFIG = {
   STEP_POLL_DELAY_MS: 4000,
   PUNCH_CARD_MAX_POLL_ATTEMPTS: 2,
   PUNCH_CARD_POLL_DELAY_MS: 500,
-  CODE_FREQUENCY_MAX_POLL_ATTEMPTS: 1,
-  CODE_FREQUENCY_POLL_DELAY_MS: 0,
+  /** Match STEP_POLL_* so one waitUntil step can wait out GitHub 202 for code_frequency */
+  CODE_FREQUENCY_MAX_POLL_ATTEMPTS: 6,
+  CODE_FREQUENCY_POLL_DELAY_MS: 4000,
   MAX_STEPS_PER_PHASE: 4,
   PHASE_ORDER: [
     "punch_card",
@@ -90,9 +91,13 @@ export const TIME_STATS_ACTIVITY_COMMITS_CONFIG = {
 } as const;
 
 export function computeTimeStatsMaxTotalSteps(repoCount: number): number {
-  const perRepo =
-    TIME_STATS_ORCHESTRATOR_CONFIG.PHASE_ORDER.length +
-    TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_STEP;
+  const phaseRetries = TIME_STATS_ORCHESTRATOR_CONFIG.MAX_STEPS_PER_PHASE;
+  const phases = TIME_STATS_ORCHESTRATOR_CONFIG.PHASE_ORDER.length;
+  const activitySteps = Math.ceil(
+    TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_REPO /
+      TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_STEP
+  );
+  const perRepo = phases * phaseRetries + activitySteps;
   return Math.max(repoCount * perRepo, 1);
 }
 

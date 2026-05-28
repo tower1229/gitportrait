@@ -136,6 +136,8 @@ export function createRetryPartialFetchJob(
     repoStates,
     currentRepoIndex: 0,
     currentPhase: repoStates[0].pendingPhases[0],
+    totalStepsCompleted: 0,
+    maxTotalSteps: computeTimeStatsMaxTotalSteps(repoStates.length),
     updatedAt: Date.now(),
   };
 }
@@ -156,6 +158,8 @@ export function createInitialResumeFetchJob(
     })),
     currentRepoIndex: 0,
     currentPhase: TIME_STATS_PHASE_ORDER[0],
+    totalStepsCompleted: 0,
+    maxTotalSteps: computeTimeStatsMaxTotalSteps(unstartedRepos.length),
     updatedAt: Date.now(),
   };
 }
@@ -387,6 +391,9 @@ export function advanceJobAfterStep(
         job.status = "ready_continue";
         return { action: "ready_continue" };
       }
+
+      job.status = "ready_continue";
+      return { action: "phase_check" };
     } else {
       repoState.pendingPhases = repoState.pendingPhases.filter(
         (p) => p !== phase

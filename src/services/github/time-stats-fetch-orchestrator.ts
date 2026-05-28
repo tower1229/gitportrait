@@ -320,7 +320,7 @@ export class TimeStatsFetchOrchestrator {
       }
 
       if (advance.action === "finalize") {
-        await this.finalizeTimeStatsJob(userId);
+        await this.handlePhaseCheck(userId, syncState!, job);
         return;
       }
 
@@ -449,11 +449,6 @@ export class TimeStatsFetchOrchestrator {
       return;
     }
 
-    if (job.totalStepsCompleted >= job.maxTotalSteps) {
-      await this.finalizeTimeStatsJob(userId);
-      return;
-    }
-
     const unstartedRepos = listUnstartedTargetRepos(
       job.targetRepos,
       storedTimeStats
@@ -465,13 +460,18 @@ export class TimeStatsFetchOrchestrator {
     }
 
     const retryJob = createRetryPartialFetchJob(job, storedTimeStats);
-    if (!retryJob) {
+    if (retryJob) {
+      syncState.fetchJob = retryJob;
+      await this.saveSyncState(userId, syncState);
+      return;
+    }
+
+    if (job.totalStepsCompleted >= job.maxTotalSteps) {
       await this.finalizeTimeStatsJob(userId);
       return;
     }
 
-    syncState.fetchJob = retryJob;
-    await this.saveSyncState(userId, syncState);
+    await this.finalizeTimeStatsJob(userId);
   }
 
   private async persistMergedRepo(
