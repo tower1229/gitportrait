@@ -43,6 +43,7 @@ interface AnalysisManagerProps {
     canAnalyze: boolean;
     lifetimeRemaining: number;
     monthlyRemaining: number;
+    monthlyTotal?: number;
     isPro: boolean;
     displayText: string;
     showUpgrade?: boolean;

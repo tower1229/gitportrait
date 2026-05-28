@@ -232,7 +232,6 @@ class BackgroundServiceImpl implements BackgroundService {
         `[BackgroundService] Queue ≤ ${QUEUE_THRESHOLD} (${currentQueue.images.length}/${this.config.maxSize}), fetching new images synchronously`
       );
 
-      let lastFetchedImage: QueuedImage | null = null;
       const maxAttempts = this.config.maxSize - currentQueue.images.length;
       let attempts = 0;
 
@@ -244,7 +243,6 @@ class BackgroundServiceImpl implements BackgroundService {
           // Get the newly added image
           const newImage = await this.queryImage(result.imageId);
           if (newImage) {
-            lastFetchedImage = newImage;
             // Return the first successfully fetched image immediately
             // This ensures users get fresh images without waiting for queue to fill
             // Refresh queue to get accurate count
@@ -275,18 +273,7 @@ class BackgroundServiceImpl implements BackgroundService {
         }
       }
 
-      // 5. Fallback: if we fetched at least one image, return it
-      if (lastFetchedImage) {
-        return {
-          success: true,
-          imageId: lastFetchedImage.id,
-          r2Url: lastFetchedImage.r2Url,
-          contentType: lastFetchedImage.contentType,
-          source: "new",
-        };
-      }
-
-      // 6. Final fallback: try to get from queue if fetch failed
+      // 5. Final fallback: try to get from queue if fetch failed
       const randomImage = await this.getRandomImage();
       if (randomImage) {
         console.log(`[BackgroundService] Fallback: returning cached image ${randomImage.id}`);

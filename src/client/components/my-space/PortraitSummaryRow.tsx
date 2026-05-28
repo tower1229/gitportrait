@@ -15,12 +15,16 @@ interface PortraitSummaryRowProps {
   quota: QuotaInfo | null;
   quotaLoading: boolean;
   portraits: PortraitHistoryItem[];
+  pinnedPortrait?: PortraitHistoryItem | null;
+  onOpenPinned?: () => void;
 }
 
 export function PortraitSummaryRow({
   quota,
   quotaLoading,
   portraits,
+  pinnedPortrait: _pinnedPortrait,
+  onOpenPinned: _onOpenPinned,
 }: PortraitSummaryRowProps) {
   const { t } = useTranslation();
 

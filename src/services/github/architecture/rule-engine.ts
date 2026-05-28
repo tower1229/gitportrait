@@ -6,7 +6,12 @@
 
 import type { ArchitectureSignal, RuleEngineResult } from "@/shared/types/core/github";
 import type { ParsedTechStackFile } from "./tech-stack-parser";
-import { loadRulesConfig, validateRulesConfig, type RuleDefinition } from "./rule-loader";
+import {
+  loadRulesConfig,
+  validateRulesConfig,
+  type RuleConditions,
+  type RuleDefinition,
+} from "./rule-loader";
 
 /**
  * 架构规则引擎

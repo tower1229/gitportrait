@@ -42,6 +42,7 @@ import { RepositoryArchitectureService } from "../github/architecture/repository
 import { AnalysisCacheService } from "../github/architecture/analysis-cache-service";
 import { AnalysisComputationService } from "../github/architecture/analysis-computation-service";
 import type { AnyKVNamespace } from "../cloudflare/kv-service";
+import type { ResumeFrom } from "./pipeline/types";
 
 /**
  * Analysis 状态值（四阶段独立 HTTP 触发）
@@ -76,17 +77,6 @@ const ANALYSIS_STALE_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** Lock key prefix */
 const LOCK_KEY_PREFIX = "analysis:generating:";
-
-/**
- * ResumeFrom 类型定义
- * 用于断点续传，标识从哪个阶段继续执行
- */
-interface ResumeFrom {
-  stage: "analyzer" | "insight" | "gaze" | "writer";
-  analyzerResult?: AnalysisAnalyzerOutput;
-  insightText?: string;
-  portraitText?: string;
-}
 
 export type AnalysisContinueAction = "continued" | "already_done" | "in_progress";
 

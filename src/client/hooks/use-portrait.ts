@@ -58,6 +58,7 @@ export interface PortraitHistoryItem {
   hasImage: boolean;
   analysisStatus: AnalysisStatus;
   analysisStage?: AnalysisStage;
+  pinned?: boolean;
 }
 
 /**

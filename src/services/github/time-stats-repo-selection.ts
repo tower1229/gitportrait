@@ -65,17 +65,17 @@ export function selectTimeStatsRepos(
       if (aPrivate !== bPrivate) {
         return bPrivate - aPrivate;
       }
-      return (b.pushedAt ?? 0) - (a.pushedAt ?? 0);
+      return Date.parse(b.pushedAt) - Date.parse(a.pushedAt);
     });
 
-  const result = [...withRecentMetadata];
+  const result: TimeStatsRepoTarget[] = [...withRecentMetadata];
 
   for (const repo of recentCandidates) {
     if (result.length >= maxRepos) break;
     result.push({
       full_name: repo.fullName,
       pushed_at: repo.pushedAt,
-      source: "recent",
+      source: "recent" as const,
     });
     selected.add(repo.fullName);
   }

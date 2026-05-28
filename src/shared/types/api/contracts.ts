@@ -22,6 +22,7 @@ import type {
   TimeStatsSummary,
 } from "../core/github";
 import type { PrivateAccessStatus } from "../core/private-access";
+import type { CompleteUserResponse, UserData } from "../core/user";
 
 // ==================== API 契约命名空间 ====================
 

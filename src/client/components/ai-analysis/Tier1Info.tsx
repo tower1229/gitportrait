@@ -249,7 +249,7 @@ function TimeHabits({
               <div className="text-sm font-medium text-base-content flex items-center gap-2 flex-wrap">
                 {busiestDayDisplay.display}
                 <CommitsEstimateBadge
-                  visible={busiestDayItem.metadata?.dataSource === "commits"}
+                  visible={busiestDayItem?.metadata?.dataSource === "commits"}
                 />
               </div>
             </ValueTooltip>

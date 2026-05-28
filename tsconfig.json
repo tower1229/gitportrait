@@ -68,7 +68,8 @@
     },
     "types": [
       "@cloudflare/workers-types",
-      "vite/client"
+      "vite/client",
+      "vitest/globals"
     ]
   },
   "include": [
@@ -78,6 +79,7 @@
   ],
   "exclude": [
     "node_modules",
-    "dist"
+    "dist",
+    "src/**/__tests__/**"
   ]
 }

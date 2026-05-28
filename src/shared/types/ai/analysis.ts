@@ -221,6 +221,7 @@ export interface AnalysisAnalyzerOutput extends ModuleOutput {
     llmCallCount: number;
     timestamp: number;
     errors?: string[];
+    itemTimings?: Partial<Record<string, number>>;
     summary?: {
       successCount: number;
       totalCount: number;

@@ -6,7 +6,7 @@
  */
 
 import type { APIResponse, BaseErrorResponse } from "@/types";
-import type { PrivateAccessStatus } from "@shared/types/core/private-access";
+import type { PrivateAccessStatus } from "@/shared/types/core/private-access";
 
 /**
  * API error with structured information

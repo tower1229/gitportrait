@@ -188,13 +188,13 @@ export function mergeStatsPhaseIntoRepoData(
     if (punchCard) {
       mergedRaw.punchCard = punchCard;
     }
-    if (commitActivity) {
+    if (Array.isArray(commitActivity)) {
       mergedRaw.commitActivity = commitActivity;
     }
-    if (codeFrequency) {
+    if (Array.isArray(codeFrequency)) {
       mergedRaw.codeFrequency = codeFrequency;
     }
-    if (contributors) {
+    if (Array.isArray(contributors)) {
       mergedRaw.contributors = contributors;
     }
   }

@@ -106,9 +106,9 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     const { user } = c.get("auth");
     console.log(`[Analysis Route] User authenticated: ${user.id}`);
 
-    const body = await c.req.json<{
-      reason?: "data_refresh" | "manual";
-    }>().catch(() => ({}));
+    const body: { reason?: "data_refresh" | "manual" } = await c.req
+      .json<{ reason?: "data_refresh" | "manual" }>()
+      .catch(() => ({}));
     console.log(`[Analysis Route] Request body parsed: reason=${body.reason}`);
 
     await assertOwnerRouteAccess(c.env, user.id);

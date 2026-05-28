@@ -13,7 +13,7 @@ export function createStripeClient(secretKey: string): Stripe {
   }
 
   return new Stripe(secretKey, {
-    apiVersion: "2025-11-17.clover",
+    apiVersion: "2025-12-15.clover",
     typescript: true,
     appInfo: {
       name: "GitPortrait",

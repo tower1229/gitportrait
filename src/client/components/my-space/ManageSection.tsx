@@ -772,7 +772,7 @@ export function PortraitManagerCard({
                   {/* Pin/Unpin */}
                   {canPinThis && (
                     <button
-                      onClick={() => handlePin(portrait.portraitId, portrait.pinned)}
+                      onClick={() => handlePin(portrait.portraitId, portrait.pinned ?? false)}
                       disabled={isPinning}
                       className={`btn btn-ghost btn-xs ${portrait.pinned ? "text-primary" : ""}`}
                       title={portrait.pinned ? t("portrait.mySpace.unpin") : t("portrait.mySpace.pin")}
