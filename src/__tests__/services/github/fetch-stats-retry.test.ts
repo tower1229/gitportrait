@@ -97,4 +97,10 @@ describe("ExtendedFetchService.fetchStatsWithRetry", () => {
     expect(result.httpStatus).toBe(422);
     expect(result.errorMessage).toContain("10,000 commits");
   });
+
+  it("fetchTimeStatsEndpoint rejects legacy commit_activity stats path", async () => {
+    await expect(
+      service.fetchTimeStatsEndpoint("owner/repo", "commit_activity")
+    ).rejects.toThrow(/commit_activity stats endpoint is removed/);
+  });
 });

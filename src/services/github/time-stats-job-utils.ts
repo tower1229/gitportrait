@@ -183,17 +183,19 @@ export function mergeStatsPhaseIntoRepoData(
   };
 
   if (result.outcome === "ready") {
-    if (result.payload.punchCard) {
-      mergedRaw.punchCard = result.payload.punchCard;
+    const { punchCard, commitActivity, codeFrequency, contributors } =
+      result.payload;
+    if (punchCard) {
+      mergedRaw.punchCard = punchCard;
     }
-    if (result.payload.commitActivity) {
-      mergedRaw.commitActivity = result.payload.commitActivity;
+    if (commitActivity) {
+      mergedRaw.commitActivity = commitActivity;
     }
-    if (result.payload.codeFrequency) {
-      mergedRaw.codeFrequency = result.payload.codeFrequency;
+    if (codeFrequency) {
+      mergedRaw.codeFrequency = codeFrequency;
     }
-    if (result.payload.contributors) {
-      mergedRaw.contributors = result.payload.contributors;
+    if (contributors) {
+      mergedRaw.contributors = contributors;
     }
   }
 
@@ -265,19 +267,24 @@ export function mergeParticipationPhaseIntoRepoData(
     contributors: [] as ContributorStats[],
   };
 
-  const merged = {
-    ...base,
+  const mergedRaw = {
     repository,
+    punchCard: base.punchCard,
+    commitActivity: base.commitActivity,
+    codeFrequency: base.codeFrequency,
+    contributors: base.contributors,
     participation: result.participation ?? base.participation,
-    fetchStatus: inferTimeStatsFetchStatus(base),
+    fetchStatus: base.fetchStatus,
+    fetchError: base.fetchError,
     fetchedAt: Date.now(),
-    fetchError:
-      result.outcome === "error"
-        ? (result.errorMessage ?? "Failed to fetch participation")
-        : base.fetchError,
   };
 
-  return normalizeTimeStatsData(merged);
+  if (result.outcome === "error") {
+    mergedRaw.fetchError =
+      result.errorMessage ?? "Failed to fetch participation";
+  }
+
+  return normalizeTimeStatsData(mergedRaw);
 }
 
 /** @deprecated Use mergeStatsPhaseIntoRepoData */
@@ -325,7 +332,7 @@ export function advanceJobAfterStep(
 
   const phase = job.currentPhase;
 
-  if (result.phase === "activity_commits") {
+  if ("phase" in result && result.phase === "activity_commits") {
     const activityResult = result;
 
     if (activityResult.hasMorePages && activityResult.outcome === "ready") {
@@ -349,7 +356,7 @@ export function advanceJobAfterStep(
     repoState.stepCounts.activity_commits = 0;
     delete repoState.activityCommitsBuffer;
     repoState.activityCommitsPage = 1;
-  } else if (result.phase === "participation") {
+  } else if ("phase" in result && result.phase === "participation") {
     if (result.outcome === "ready") {
       repoState.pendingPhases = repoState.pendingPhases.filter(
         (p) => p !== "participation"
@@ -542,9 +549,22 @@ function normalizeStepCounts(
 export function normalizeTimeStatsFetchJob(
   job: TimeStatsFetchJob
 ): TimeStatsFetchJob | null {
+  if (job.currentEndpoint) {
+    const mappedEndpoint = normalizeTimeStatsPhase(
+      job.currentEndpoint as string
+    );
+    if (!mappedEndpoint) {
+      return null;
+    }
+  }
+
   const rawPhase =
+    normalizeTimeStatsPhase(job.currentEndpoint as string | undefined) ??
     job.currentPhase ??
-    normalizeTimeStatsPhase(job.currentEndpoint as string | undefined);
+    normalizeTimeStatsPhase(
+      job.repoStates[0]?.pendingPhases?.[0] ??
+        (job.repoStates[0]?.pendingEndpoints as string[] | undefined)?.[0]
+    );
   if (!rawPhase) {
     return null;
   }

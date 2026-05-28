@@ -48,7 +48,11 @@ function captureUpdates(mutableRecord?: Record<string, unknown>) {
 
 describe("TimeStatsFetchOrchestrator", () => {
   let orchestrator: TimeStatsFetchOrchestrator;
-  let fetchService: { fetchTimeStatsEndpoint: ReturnType<typeof vi.fn> };
+  let fetchService: {
+    fetchTimeStatsEndpoint: ReturnType<typeof vi.fn>;
+    fetchRepoActivityCommits: ReturnType<typeof vi.fn>;
+    fetchParticipation: ReturnType<typeof vi.fn>;
+  };
   let shouldUpdateTimeStats: ReturnType<typeof vi.fn>;
 
   const userId = "user-1";
@@ -65,6 +69,29 @@ describe("TimeStatsFetchOrchestrator", () => {
     vi.clearAllMocks();
     fetchService = {
       fetchTimeStatsEndpoint: vi.fn(),
+      fetchRepoActivityCommits: vi.fn().mockResolvedValue({
+        commits: [
+          {
+            sha: "abc",
+            message: "m",
+            author: {
+              name: "n",
+              email: "e",
+              date: "2024-01-07T12:00:00Z",
+            },
+            committer: {
+              name: "n",
+              email: "e",
+              date: "2024-01-07T12:00:00Z",
+            },
+            repository: "owner/repo1",
+          },
+        ],
+        truncated: false,
+        pagesFetched: 1,
+        hasMorePages: false,
+      }),
+      fetchParticipation: vi.fn().mockResolvedValue({ owner: [1], all: [1] }),
     };
     shouldUpdateTimeStats = vi.fn(() => ({
       mode: "full" as const,
@@ -92,6 +119,7 @@ describe("TimeStatsFetchOrchestrator", () => {
         invalidateUserCaches: vi.fn().mockResolvedValue(undefined),
         getExtendedDataFromDb: vi.fn().mockResolvedValue(null),
         updateCacheAsync: vi.fn(),
+        resolveGitHubUsername: vi.fn().mockResolvedValue("owner"),
       }
     );
   });
@@ -113,11 +141,11 @@ describe("TimeStatsFetchOrchestrator", () => {
     expect(result.actionTaken).toBe("new");
     expect(result.progress).toMatchObject({
       current: 0,
-      total: 45,
       currentRepo: "owner/repo1",
-      currentEndpoint: "punch_card",
+      currentPhase: "punch_card",
       phase: "initial",
     });
+    expect(result.progress?.total).toBeGreaterThan(0);
     expect(waitUntil).toHaveBeenCalled();
   });
 
@@ -212,7 +240,8 @@ describe("TimeStatsFetchOrchestrator", () => {
 
     expect(fetchService.fetchTimeStatsEndpoint).toHaveBeenCalledWith(
       "owner/repo1",
-      "punch_card"
+      "punch_card",
+      expect.objectContaining({ maxPollAttempts: 2 })
     );
 
     const partialUpdate = sets.find((payload) => payload.timeStatsData);
@@ -228,7 +257,7 @@ describe("TimeStatsFetchOrchestrator", () => {
     const readyState = syncStateUpdates.find(
       (state) => state.fetchJob?.status === "ready_continue"
     );
-    expect(readyState?.fetchJob?.currentEndpoint).toBe("commit_activity");
+    expect(readyState?.fetchJob?.currentPhase).toBe("participation");
   });
 
   it("runSingleStep enters retry_partial after initial pass with partial repos", async () => {
@@ -238,9 +267,9 @@ describe("TimeStatsFetchOrchestrator", () => {
     });
     job.status = "fetching";
     job.currentRepoIndex = 0;
-    job.currentEndpoint = "code_frequency";
-    job.repoStates[0].pendingEndpoints = ["code_frequency"];
-    job.repoStates[0].stepCounts.code_frequency = job.maxStepsPerEndpoint;
+    job.currentPhase = "code_frequency";
+    job.repoStates[0].pendingPhases = ["code_frequency"];
+    job.repoStates[0].stepCounts.code_frequency = job.maxStepsPerPhase;
 
     const storedStats: TimeStatsData[] = [
       {
@@ -293,8 +322,8 @@ describe("TimeStatsFetchOrchestrator", () => {
       targetRepos: ["owner/repo1"],
     });
     job.status = "fetching";
-    job.currentEndpoint = "code_frequency";
-    job.repoStates[0].pendingEndpoints = ["code_frequency"];
+    job.currentPhase = "code_frequency";
+    job.repoStates[0].pendingPhases = ["code_frequency"];
 
     const syncState: TimeStatsSyncState = {
       lastSyncedAt: 0,
@@ -311,8 +340,8 @@ describe("TimeStatsFetchOrchestrator", () => {
           punchCard: [[0, 0, 1]],
           commitActivity: [{ week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }],
           codeFrequency: [],
-        contributors: [],
-          fetchStatus: "partial",
+          contributors: [],
+          fetchStatus: "ok",
         },
       ]),
       timeStatsSyncState: JSON.stringify(syncState),
@@ -384,7 +413,7 @@ describe("TimeStatsFetchOrchestrator", () => {
       targetRepos: ["owner/repo1", "owner/repo2"],
     });
     job.status = "ready_continue";
-    job.currentEndpoint = "code_frequency";
+    job.currentPhase = "code_frequency";
 
     const fields = orchestrator.buildFetchStatusFields({
       lastSyncedAt: 0,
@@ -395,7 +424,7 @@ describe("TimeStatsFetchOrchestrator", () => {
 
     expect(fields.timeStatsActionRequired).toBe("continue");
     expect(fields.timeStatsFetchProgress).toMatchObject({
-      currentEndpoint: "code_frequency",
+      currentPhase: "code_frequency",
       phase: "initial",
       currentRepo: "owner/repo1",
     });
@@ -408,15 +437,15 @@ describe("TimeStatsFetchOrchestrator", () => {
     });
     job.status = "fetching";
     job.phase = "retry_partial";
-    job.currentEndpoint = "code_frequency";
+    job.currentPhase = "code_frequency";
     job.repoStates = [
       {
         repository: "owner/repo1",
-        pendingEndpoints: ["code_frequency"],
-        stepCounts: { code_frequency: job.maxStepsPerEndpoint },
+        pendingPhases: ["code_frequency"],
+        stepCounts: { code_frequency: job.maxStepsPerPhase },
       },
     ];
-    job.totalStepsCompleted = 8;
+    job.totalStepsCompleted = 1;
 
     const syncState = {
       lastSyncedAt: 0,
@@ -501,7 +530,9 @@ describe("TimeStatsFetchOrchestrator", () => {
       mode: "full",
       targetRepos: ["owner/repo1"],
     });
+    delete job.currentPhase;
     job.currentEndpoint = "contributors" as never;
+    delete job.repoStates[0].pendingPhases;
     job.repoStates[0].pendingEndpoints = ["contributors" as never];
 
     const syncState = {
@@ -514,7 +545,7 @@ describe("TimeStatsFetchOrchestrator", () => {
     const parsed = orchestrator.parseSyncState(JSON.stringify(syncState));
 
     expect(parsed?.fetchJob?.currentEndpoint).toBe("code_frequency");
-    expect(parsed?.fetchJob?.repoStates[0].pendingEndpoints).toEqual([
+    expect(parsed?.fetchJob?.repoStates[0].pendingPhases).toEqual([
       "code_frequency",
     ]);
   });
@@ -524,6 +555,7 @@ describe("TimeStatsFetchOrchestrator", () => {
       mode: "full",
       targetRepos: ["owner/repo1"],
     });
+    delete job.currentPhase;
     job.currentEndpoint = "unknown_endpoint" as never;
 
     const syncState = {

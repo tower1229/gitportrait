@@ -271,6 +271,8 @@
         "fetchProgress": "进度：{{current}}/{{total}} 步",
         "endpoint": {
           "punch_card": "活跃时段",
+          "activity_commits": "提交活动（同步）",
+          "participation": "周参与统计",
           "commit_activity": "提交活动",
           "code_frequency": "代码行数趋势"
         },

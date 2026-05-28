@@ -22,15 +22,20 @@ import type {
   CommitSyncState,
   CommitSyncHistoryEntry,
   IncrementalUpdateResult,
-  TimeStatsEndpoint,
+  TimeStatsStatsEndpoint,
 } from "../../shared/types";
 import { normalizeTimeStatsData } from "../../shared/types";
 import type { TimeStatsEndpointFetchResult } from "./time-stats-job-utils";
-import { mergeEndpointIntoRepoData } from "./time-stats-job-utils";
+import {
+  buildActivityStepResult,
+  mergeActivityPhaseIntoRepoData,
+  mergeStatsPhaseIntoRepoData,
+} from "./time-stats-job-utils";
 import {
   API_CACHE_CONFIG,
   EXTENDED_FETCH_CONFIG,
   SMART_FILTER_CONFIG,
+  TIME_STATS_ACTIVITY_COMMITS_CONFIG,
   TIME_STATS_ORCHESTRATOR_CONFIG,
 } from "@/shared/constants/github-extended-cache";
 import type { GitHubApiClient } from "./github-api-client";
@@ -991,9 +996,15 @@ export class ExtendedFetchService {
    */
   async fetchTimeStatsEndpoint(
     fullName: string,
-    endpoint: TimeStatsEndpoint,
+    endpoint: TimeStatsStatsEndpoint | "commit_activity",
     options: { maxPollAttempts?: number; pollDelayMs?: number } = {}
   ): Promise<TimeStatsEndpointFetchResult> {
+    if (endpoint === "commit_activity") {
+      throw new Error(
+        "commit_activity stats endpoint is removed; use fetchRepoActivityCommits"
+      );
+    }
+
     const maxPollAttempts =
       options.maxPollAttempts ??
       TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS;
@@ -1056,21 +1067,19 @@ export class ExtendedFetchService {
 
   private getStatsEndpointUrl(
     fullName: string,
-    endpoint: TimeStatsEndpoint
+    endpoint: TimeStatsStatsEndpoint
   ): string {
     const base = `https://api.github.com/repos/${fullName}/stats`;
     switch (endpoint) {
       case "punch_card":
         return `${base}/punch_card`;
-      case "commit_activity":
-        return `${base}/commit_activity`;
       case "code_frequency":
         return `${base}/code_frequency`;
     }
   }
 
   private async parseStatsEndpointPayload(
-    endpoint: TimeStatsEndpoint,
+    endpoint: TimeStatsStatsEndpoint,
     response: Response
   ): Promise<
     Partial<
@@ -1085,13 +1094,6 @@ export class ExtendedFetchService {
     switch (endpoint) {
       case "punch_card":
         return Array.isArray(data) ? { punchCard: data } : {};
-      case "commit_activity":
-        return {
-          commitActivity: data as
-            | CommitActivityWeek[]
-            | Record<string, unknown>
-            | null,
-        };
       case "code_frequency":
         return {
           codeFrequency: Array.isArray(data)
@@ -1101,32 +1103,201 @@ export class ExtendedFetchService {
     }
   }
 
+  async fetchRepoCommitsPage(
+    fullName: string,
+    options: {
+      author: string;
+      since: string;
+      until?: string;
+      page: number;
+      perPage?: number;
+    }
+  ): Promise<CommitDetailData[]> {
+    const perPage =
+      options.perPage ?? TIME_STATS_ACTIVITY_COMMITS_CONFIG.PER_PAGE;
+    const params = new URLSearchParams({
+      author: options.author,
+      since: options.since,
+      per_page: String(perPage),
+      page: String(options.page),
+    });
+    if (options.until) {
+      params.set("until", options.until);
+    }
+
+    const url = `https://api.github.com/repos/${fullName}/commits?${params.toString()}`;
+    const response = await this.fetchWithAuth(url);
+
+    if (!response.ok) {
+      throw new Error(
+        `Failed to list commits for ${fullName} page ${options.page}: HTTP ${response.status}`
+      );
+    }
+
+    const items = (await response.json()) as Array<{
+      sha: string;
+      commit: {
+        message: string;
+        author: { name: string; email: string; date: string };
+        committer: { name: string; email: string; date: string };
+      };
+    }>;
+
+    return items.map((item) => ({
+      sha: item.sha,
+      message: item.commit.message,
+      author: {
+        name: item.commit.author.name,
+        email: item.commit.author.email,
+        date: item.commit.author.date,
+      },
+      committer: {
+        name: item.commit.committer.name,
+        email: item.commit.committer.email,
+        date: item.commit.committer.date,
+      },
+      repository: fullName,
+    }));
+  }
+
+  async fetchRepoActivityCommits(
+    fullName: string,
+    username: string,
+    options: {
+      startPage?: number;
+      maxPages?: number;
+    } = {}
+  ): Promise<{
+    commits: CommitDetailData[];
+    truncated: boolean;
+    pagesFetched: number;
+    hasMorePages: boolean;
+  }> {
+    const startPage = options.startPage ?? 1;
+    const maxPages =
+      options.maxPages ??
+      TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_STEP;
+    const maxPagesPerRepo = TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_REPO;
+    const sinceDate = new Date(
+      Date.now() -
+        TIME_STATS_ACTIVITY_COMMITS_CONFIG.SINCE_DAYS * 24 * 60 * 60 * 1000
+    ).toISOString();
+
+    const commits: CommitDetailData[] = [];
+    let pagesFetched = 0;
+    let truncated = false;
+    let hasMorePages = false;
+
+    for (
+      let page = startPage;
+      page < startPage + maxPages && page <= maxPagesPerRepo;
+      page++
+    ) {
+      if (pagesFetched > 0) {
+        await this.smartDelay(TIME_STATS_ACTIVITY_COMMITS_CONFIG.REQUEST_DELAY_MS);
+      }
+
+      const pageCommits = await this.fetchRepoCommitsPage(fullName, {
+        author: username,
+        since: sinceDate,
+        page,
+      });
+
+      pagesFetched += 1;
+      commits.push(...pageCommits);
+
+      if (pageCommits.length < TIME_STATS_ACTIVITY_COMMITS_CONFIG.PER_PAGE) {
+        hasMorePages = false;
+        break;
+      }
+
+      if (page >= maxPagesPerRepo) {
+        truncated = true;
+        hasMorePages = false;
+        break;
+      }
+
+      if (page === startPage + maxPages - 1) {
+        hasMorePages = true;
+      }
+    }
+
+    return { commits, truncated, pagesFetched, hasMorePages };
+  }
+
+  async fetchParticipation(
+    fullName: string
+  ): Promise<{ owner: number[]; all: number[] } | null> {
+    const url = `https://api.github.com/repos/${fullName}/stats/participation`;
+    const response = await this.fetchWithAuth(url);
+
+    if (response.status === 422) {
+      return null;
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        `Failed to fetch participation for ${fullName}: HTTP ${response.status}`
+      );
+    }
+
+    const data = (await response.json()) as {
+      all?: number[];
+      owner?: number[];
+    };
+
+    if (!Array.isArray(data.owner) || !Array.isArray(data.all)) {
+      return null;
+    }
+
+    return { owner: data.owner, all: data.all };
+  }
+
   /**
-   * Fetch all time statistics for one repository (legacy / deprecated sync path).
-   * Uses the same per-endpoint polling as the orchestrator.
+   * @deprecated Production uses TimeStatsFetchOrchestrator. Stats-only legacy path.
    */
-  async fetchTimeStatsForRepo(fullName: string): Promise<TimeStatsData> {
+  async fetchTimeStatsForRepo(
+    fullName: string,
+    username?: string
+  ): Promise<TimeStatsData> {
     try {
       let merged: TimeStatsData | undefined;
-      const pendingEndpoints: TimeStatsEndpoint[] = [];
+      const pendingStats: TimeStatsStatsEndpoint[] = [];
 
-      for (const endpoint of TIME_STATS_ORCHESTRATOR_CONFIG.ENDPOINT_ORDER) {
+      for (const endpoint of ["punch_card", "code_frequency"] as const) {
         const result = await this.fetchTimeStatsEndpoint(fullName, endpoint, {
-          maxPollAttempts: TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS,
-          pollDelayMs: TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_DELAY_MS,
+          maxPollAttempts:
+            endpoint === "code_frequency"
+              ? TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_MAX_POLL_ATTEMPTS
+              : TIME_STATS_ORCHESTRATOR_CONFIG.PUNCH_CARD_MAX_POLL_ATTEMPTS,
+          pollDelayMs:
+            endpoint === "code_frequency"
+              ? TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_POLL_DELAY_MS
+              : TIME_STATS_ORCHESTRATOR_CONFIG.PUNCH_CARD_POLL_DELAY_MS,
         });
 
         if (result.outcome === "pending") {
-          pendingEndpoints.push(result.endpoint);
+          pendingStats.push(result.endpoint);
         }
 
-        merged = mergeEndpointIntoRepoData(merged, fullName, result);
+        merged = mergeStatsPhaseIntoRepoData(merged, fullName, result);
+      }
+
+      if (username) {
+        const activity = await this.fetchRepoActivityCommits(fullName, username, {
+          maxPages: TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_REPO,
+        });
+        const step = buildActivityStepResult(activity.commits, {
+          hasMorePages: activity.hasMorePages,
+          truncated: activity.truncated,
+        });
+        merged = mergeActivityPhaseIntoRepoData(merged, fullName, step);
       }
 
       const fetchStatus = merged?.fetchStatus ?? "failed";
       const fetchError =
-        fetchStatus === "partial" && pendingEndpoints.length > 0
-          ? `GitHub stats still computing (202): ${pendingEndpoints.join(", ")}`
+        fetchStatus === "partial" && pendingStats.length > 0
+          ? `GitHub stats still computing (202): ${pendingStats.join(", ")}`
           : merged?.fetchError;
 
       return {

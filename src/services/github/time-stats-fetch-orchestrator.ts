@@ -1,6 +1,6 @@
 /**
  * Multi-step time stats fetch orchestration (Portrait-style unified POST).
- * Each HTTP request runs one endpoint poll inside a single waitUntil window.
+ * Each HTTP request runs one phase inside a single waitUntil window.
  */
 
 import { eq } from "drizzle-orm";
@@ -9,7 +9,10 @@ import type { AnyKVNamespace } from "../cloudflare/kv-service";
 import { githubExtendedDatas } from "../db/schema";
 import type { ExtendedFetchService } from "./extended-fetch";
 import { formatGitHubRateLimitError } from "./github-api-client";
-import { DATABASE_CONFIG } from "@/shared/constants/github-extended-cache";
+import {
+  DATABASE_CONFIG,
+  TIME_STATS_ORCHESTRATOR_CONFIG,
+} from "@/shared/constants/github-extended-cache";
 import type {
   TimeStatsData,
   TimeStatsFetchJob,
@@ -20,6 +23,7 @@ import type {
 import { normalizeTimeStatsData } from "../../shared/types";
 import {
   advanceJobAfterStep,
+  buildActivityStepResult,
   buildProgressFromJob,
   createInitialFetchJob,
   createInitialResumeFetchJob,
@@ -27,10 +31,12 @@ import {
   isJobAggregateReady,
   isV11FetchJob,
   listUnstartedTargetRepos,
-  mergeEndpointIntoRepoData,
+  mergeActivityPhaseIntoRepoData,
+  mergeParticipationPhaseIntoRepoData,
+  mergeStatsPhaseIntoRepoData,
   normalizeTimeStatsFetchJob,
-  normalizeTimeStatsEndpoint,
   resolveTimeStatsAggregateState,
+  type TimeStatsStepResult,
 } from "./time-stats-job-utils";
 
 const TIME_STATS_LOCK_KEY_PREFIX = "time_stats:fetching:";
@@ -70,6 +76,7 @@ export class TimeStatsFetchOrchestrator {
         userId: string,
         data: import("../../shared/types").GitHubExtendedData
       ) => void;
+      resolveGitHubUsername: (userId: string) => Promise<string>;
     }
   ) {}
 
@@ -172,7 +179,7 @@ export class TimeStatsFetchOrchestrator {
     const nextSyncState: TimeStatsSyncState = {
       lastSyncedAt: syncState?.lastSyncedAt ?? 0,
       syncedRepositories: syncState?.syncedRepositories ?? [],
-      version: "1.1.0",
+      version: "1.2.0",
       fetchJob,
     };
 
@@ -288,27 +295,23 @@ export class TimeStatsFetchOrchestrator {
     });
 
     try {
-      const endpointResult = await Promise.race([
-        this.fetchService.fetchTimeStatsEndpoint(
-          repoState.repository,
-          job.currentEndpoint
-        ),
-        timeoutPromise,
-      ]);
-
       const existingTimeStats = parseStoredTimeStats(record.timeStatsData);
       const existingRepo = existingTimeStats.find(
         (item) => item.repository === repoState.repository
       );
-      const mergedRepo = mergeEndpointIntoRepoData(
-        existingRepo,
-        repoState.repository,
-        endpointResult
+
+      const stepResult = await Promise.race([
+        this.executePhaseStep(userId, job, repoState.repository, repoState),
+        timeoutPromise,
+      ]);
+
+      await this.persistMergedRepo(
+        userId,
+        this.mergeStepResult(existingRepo, repoState.repository, stepResult),
+        job
       );
 
-      await this.persistMergedRepo(userId, mergedRepo, job);
-
-      const advance = advanceJobAfterStep(job, endpointResult);
+      const advance = advanceJobAfterStep(job, stepResult);
 
       if (advance.action === "ready_continue") {
         syncState!.fetchJob = job;
@@ -326,6 +329,101 @@ export class TimeStatsFetchOrchestrator {
       const message = formatGitHubRateLimitError(error);
       await this.markFetchJobFailed(userId, syncState!, message);
       throw error;
+    }
+  }
+
+  private mergeStepResult(
+    existingRepo: TimeStatsData | undefined,
+    repository: string,
+    stepResult: TimeStatsStepResult
+  ): TimeStatsData {
+    if ("phase" in stepResult) {
+      if (stepResult.phase === "activity_commits") {
+        return mergeActivityPhaseIntoRepoData(
+          existingRepo,
+          repository,
+          stepResult
+        );
+      }
+      if (stepResult.phase === "participation") {
+        return mergeParticipationPhaseIntoRepoData(
+          existingRepo,
+          repository,
+          stepResult
+        );
+      }
+    }
+
+    return mergeStatsPhaseIntoRepoData(existingRepo, repository, stepResult);
+  }
+
+  private async executePhaseStep(
+    userId: string,
+    job: TimeStatsFetchJob,
+    repository: string,
+    repoState: import("../../shared/types").TimeStatsRepoFetchState
+  ) {
+    const phase = job.currentPhase;
+
+    switch (phase) {
+      case "punch_card":
+        return this.fetchService.fetchTimeStatsEndpoint(repository, "punch_card", {
+          maxPollAttempts:
+            TIME_STATS_ORCHESTRATOR_CONFIG.PUNCH_CARD_MAX_POLL_ATTEMPTS,
+          pollDelayMs: TIME_STATS_ORCHESTRATOR_CONFIG.PUNCH_CARD_POLL_DELAY_MS,
+        });
+      case "code_frequency":
+        return this.fetchService.fetchTimeStatsEndpoint(
+          repository,
+          "code_frequency",
+          {
+            maxPollAttempts:
+              TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_MAX_POLL_ATTEMPTS,
+            pollDelayMs:
+              TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_POLL_DELAY_MS,
+          }
+        );
+      case "participation": {
+        try {
+          const participation =
+            await this.fetchService.fetchParticipation(repository);
+          return {
+            phase: "participation" as const,
+            participation: participation ?? undefined,
+            outcome: "ready" as const,
+          };
+        } catch (error) {
+          return {
+            phase: "participation" as const,
+            outcome: "error" as const,
+            errorMessage:
+              error instanceof Error ? error.message : "participation fetch failed",
+          };
+        }
+      }
+      case "activity_commits": {
+        const username = await this.deps.resolveGitHubUsername(userId);
+        const startPage = repoState.activityCommitsPage ?? 1;
+        const fetchResult = await this.fetchService.fetchRepoActivityCommits(
+          repository,
+          username,
+          { startPage }
+        );
+
+        const buffer = [
+          ...(repoState.activityCommitsBuffer ?? []),
+          ...fetchResult.commits,
+        ];
+        repoState.activityCommitsBuffer = buffer;
+        repoState.activityCommitsPage = startPage + fetchResult.pagesFetched;
+
+        return buildActivityStepResult(buffer, {
+          hasMorePages: fetchResult.hasMorePages,
+          truncated: fetchResult.truncated,
+        });
+      }
+      default:
+        throw new Error(`Unknown time stats phase: ${phase}`);
     }
   }
 
@@ -391,13 +489,13 @@ export class TimeStatsFetchOrchestrator {
       throw new Error("Extended data record not found");
     }
 
-    let existingTimeStats = parseStoredTimeStats(record.timeStatsData);
+    const existingTimeStats = parseStoredTimeStats(record.timeStatsData);
     const merged = this.deps.mergeTimeStats(existingTimeStats, [repoData]);
 
     const syncState = this.parseSyncState(record.timeStatsSyncState) ?? {
       lastSyncedAt: 0,
       syncedRepositories: [],
-      version: "1.1.0",
+      version: "1.2.0",
     };
     syncState.fetchJob = job;
 
@@ -449,7 +547,7 @@ export class TimeStatsFetchOrchestrator {
     const finalSyncState: TimeStatsSyncState = {
       lastSyncedAt: Date.now(),
       syncedRepositories: currentRepos,
-      version: syncState?.version ?? "1.1.0",
+      version: "1.2.0",
       fetchJob: completedJob,
     };
 
@@ -550,11 +648,13 @@ export class TimeStatsFetchOrchestrator {
           ...parsed.fetchJob,
           status: "failed",
           updatedAt: Date.now(),
+          errorMessage: "Unsupported job version; retry with force",
         };
         return parsed;
       }
 
       parsed.fetchJob = normalizedJob;
+      parsed.version = "1.2.0";
       return parsed;
     } catch {
       return null;
@@ -672,7 +772,7 @@ export {
   createRetryPartialFetchJob,
   listUnstartedTargetRepos,
   normalizeTimeStatsFetchJob,
-  normalizeTimeStatsEndpoint,
+  mergeStatsPhaseIntoRepoData,
   mergeEndpointIntoRepoData,
   resolveTimeStatsAggregateState,
 } from "./time-stats-job-utils";

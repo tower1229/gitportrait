@@ -334,7 +334,7 @@ Check extended data processing status (lightweight endpoint).
 During a multi-step time stats fetch, `GET /api/github/data/validity` also returns:
 
 - `timeStatsFetchStatus`: `fetching` | `ready_continue` | `completed` | `failed`
-- `timeStatsFetchProgress`: `{ current, total, currentRepo?, currentEndpoint?, phase? }`
+- `timeStatsFetchProgress`: `{ current, total, currentRepo?, currentPhase?, currentEndpoint?, phase? }` (`currentEndpoint` mirrors `currentPhase` for legacy clients)
 - `timeStatsActionRequired`: `"continue"` when the client should POST `/extended/time-stats` again
 
 **Possible `updateStatus` values:**
@@ -346,13 +346,17 @@ During a multi-step time stats fetch, `GET /api/github/data/validity` also retur
 
 ### POST /github/extended/time-stats
 
-Manually trigger time statistics fetch (optional). Uses a **multi-step Portrait-style flow**: each HTTP request polls **one GitHub stats endpoint** (`punch_card`, `commit_activity`, or `code_frequency`) for one repository inside a single `waitUntil` window (~28s). The frontend polls `GET /github/data/validity` and re-POSTs to continue until complete or step budget exhausted.
+Manually trigger time statistics fetch (optional). Uses a **multi-step Portrait-style flow**: each HTTP request runs **one phase** per repository inside a single `waitUntil` window (~28s). The frontend polls `GET /github/data/validity` and re-POSTs to continue until complete or step budget exhausted.
+
+**Phases (v1.2):** `punch_card` (stats) → `participation` (stats, sync) → `activity_commits` (REST list commits, author + since) → `code_frequency` (stats, single poll attempt).
 
 **Notes:**
 
-- `code_frequency` replaces the legacy `contributors` endpoint for repo-level weekly line changes (smaller payload).
-- Repositories with ≥10,000 commits may receive HTTP 422 on `code_frequency`; the job skips that endpoint and the repo may remain `partial` for line metrics.
-- In-flight jobs stored with legacy `contributors` endpoints are remapped to `code_frequency` on load.
+- Per-repo `commitActivity` is built from REST commits, **not** `GET .../stats/commit_activity` (removed from production due to persistent HTTP 202).
+- `code_frequency` replaces the legacy `contributors` endpoint for repo-level weekly line changes.
+- Repositories with ≥10,000 commits may receive HTTP 422 on `code_frequency`; line capability may be `unavailable`.
+- Legacy jobs with `commit_activity` normalize to `activity_commits`; unsupported endpoint names fail the job (retry with `force`).
+- Aggregate `ready` requires at least one repo with **behavior + activity**; lines are optional.
 
 **Authentication:** Required
 
@@ -377,6 +381,7 @@ Manually trigger time statistics fetch (optional). Uses a **multi-step Portrait-
       "current": 0,
       "total": 45,
       "currentRepo": "owner/repo1",
+      "currentPhase": "punch_card",
       "currentEndpoint": "punch_card",
       "phase": "initial"
     },
@@ -393,7 +398,7 @@ When `timeStatsFetchStatus` is `completed`, `aggregateState` reflects `timeStats
 **Validity fields during fetch:**
 
 - `timeStatsFetchStatus`: `fetching` | `ready_continue` | `completed` | `failed`
-- `timeStatsFetchProgress`: `{ current, total, currentRepo?, currentEndpoint?, phase? }`
+- `timeStatsFetchProgress`: `{ current, total, currentRepo?, currentPhase?, currentEndpoint?, phase? }` (`currentEndpoint` mirrors `currentPhase` for legacy clients)
 - `timeStatsActionRequired`: `"continue"` when the client should POST again (same endpoint, no `force`)
 
 **Error Response (400):**

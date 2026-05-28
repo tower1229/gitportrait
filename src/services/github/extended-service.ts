@@ -179,6 +179,17 @@ export class GitHubExtendedService {
         invalidateUserCaches: (userId) => this.invalidateUserCaches(userId),
         getExtendedDataFromDb: (userId) => this.getExtendedDataFromDb(userId),
         updateCacheAsync: (userId, data) => this.updateCacheAsync(userId, data),
+        resolveGitHubUsername: async (userId) => {
+          const user = await this.db
+            .select({ username: users.username })
+            .from(users)
+            .where(eq(users.id, userId))
+            .get();
+          if (!user?.username) {
+            throw new Error(`User not found: ${userId}`);
+          }
+          return user.username;
+        },
       }
     );
   }

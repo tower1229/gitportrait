@@ -649,8 +649,10 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
         timeStatsData: JSON.stringify([
           {
             repository: "test/repo",
-            punchCard: [],
-            commitActivity: [],
+            punchCard: [[0, 0, 1]],
+            commitActivity: [
+              { week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 },
+            ],
             codeFrequency: [[1700000000, 100, 20]],
             contributors: [],
             fetchStatus: "ok",

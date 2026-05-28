@@ -14,6 +14,7 @@ import {
   selectTimeStatsRepos,
   type TimeStatsRepoTarget,
 } from "./time-stats-repo-selection";
+import { tryBuildActivityFromCommitsFallback } from "./time-stats-fallback";
 
 type CapabilityKey = keyof TimeStatsRepoCapabilities;
 
@@ -108,7 +109,7 @@ export function isTimeStatsAggregateValid(timeStats: TimeStatsData[]): boolean {
   return timeStats.some(isTimeStatsRepoUsable);
 }
 
-function isJobActive(job?: TimeStatsFetchJob): boolean {
+function isJobActive(job?: TimeStatsFetchJob): job is TimeStatsFetchJob {
   return job?.status === "fetching" || job?.status === "ready_continue";
 }
 
@@ -149,16 +150,6 @@ function classifyPhaseFetchError(
 
   if (phase === "code_frequency" && fetchError.includes("202")) {
     return "waiting_github";
-  }
-
-  if (phase === "activity_commits") {
-    if (
-      fetchError.includes("truncated") ||
-      fetchError.includes("lookback")
-    ) {
-      return "failed";
-    }
-    return "failed";
   }
 
   return "failed";
@@ -214,10 +205,14 @@ function inferCapabilityStatus(
   const repoJobState = job?.repoStates.find(
     (state) => state.repository === repository
   );
+  const pendingPhases =
+    repoJobState?.pendingPhases ??
+    (repoJobState?.pendingEndpoints as TimeStatsPhase[] | undefined) ??
+    [];
 
   if (
     capability === "lines" &&
-    repoJobState?.pendingPhases.includes("code_frequency") &&
+    pendingPhases.includes("code_frequency") &&
     isJobActive(job)
   ) {
     return "waiting_github";
@@ -231,10 +226,9 @@ function inferCapabilityStatus(
     if (
       capability === "activity" &&
       stored.fetchStatus === "partial" &&
-      (stored.commitActivity?.length ?? 0) > 0 &&
       !repoHasCommitActivityDays(stored)
     ) {
-      return "failed";
+      return "not_started";
     }
   }
 
@@ -260,6 +254,38 @@ function repoSummaryHasReadyCapability(
   return repos.some((repo) => repo.capabilities[capability] === "ready");
 }
 
+function enrichTimeStatsWithCommitsFallback(
+  timeStats: TimeStatsData[],
+  commits: CommitDetailData[]
+): TimeStatsData[] {
+  if (!commits.length) {
+    return timeStats;
+  }
+
+  return timeStats.map((row) => {
+    if (repoHasCommitActivityDays(row)) {
+      return row;
+    }
+
+    const fallback = tryBuildActivityFromCommitsFallback(
+      row.repository,
+      commits
+    );
+    if (!fallback) {
+      return row;
+    }
+
+    return {
+      ...row,
+      ...fallback,
+      fetchStatus: inferTimeStatsFetchStatus({ ...row, ...fallback }),
+      fetchError: row.fetchError
+        ? `${row.fetchError}; activity from search commits (partial)`
+        : "activity from search commits (partial)",
+    };
+  });
+}
+
 export function buildTimeStatsSummary(input: {
   commits: CommitDetailData[];
   recentRepos: RepositoryDetailData[];
@@ -271,8 +297,13 @@ export function buildTimeStatsSummary(input: {
     recentRepos: input.recentRepos,
   });
 
+  const enrichedStats = enrichTimeStatsWithCommitsFallback(
+    input.timeStats,
+    input.commits
+  );
+
   const storedByRepo = new Map(
-    input.timeStats.map((item) => [item.repository, item])
+    enrichedStats.map((item) => [item.repository, item])
   );
 
   const repos = selectedTargets.map((target) =>
@@ -283,7 +314,7 @@ export function buildTimeStatsSummary(input: {
     )
   );
 
-  const state = resolveAggregateState(input.timeStats, repos);
+  const state = resolveAggregateState(enrichedStats, repos);
 
   return {
     state,

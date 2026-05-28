@@ -124,6 +124,32 @@ function aggregateMonthlyDistribution(
   return monthly;
 }
 
+/** Approximate monthly activity from 52-week participation.owner (weaker than day-level). */
+function aggregateMonthlyFromParticipation(
+  timeStats: GitHubExtendedData["timeStats"]
+): number[] {
+  const monthly: number[] = new Array(12).fill(0);
+  if (!timeStats?.length) {
+    return monthly;
+  }
+
+  const now = Date.now();
+  for (const repoStats of timeStats) {
+    const owner = repoStats.participation?.owner;
+    if (!owner?.length) {
+      continue;
+    }
+
+    for (let i = 0; i < owner.length; i++) {
+      const weekMs = now - (owner.length - 1 - i) * 7 * 24 * 60 * 60 * 1000;
+      const monthIndex = new Date(weekMs).getMonth();
+      monthly[monthIndex] += owner[i] ?? 0;
+    }
+  }
+
+  return monthly;
+}
+
 /**
  * 提交一致性分析
  */
@@ -188,11 +214,15 @@ export function analyzeCommitActivityType(
     return "sporadic_updates";
   }
 
-  const monthlyData = aggregateMonthlyDistribution(timeStats);
-  const total = monthlyData.reduce((a, b) => a + b, 0);
+  let monthlyData = aggregateMonthlyDistribution(timeStats);
+  let total = monthlyData.reduce((a, b) => a + b, 0);
 
   if (total === 0) {
-    // 回退逻辑
+    monthlyData = aggregateMonthlyFromParticipation(timeStats);
+    total = monthlyData.reduce((a, b) => a + b, 0);
+  }
+
+  if (total === 0) {
     if (commits > 1000) return "steady_output";
     if (commits > 500) return "early_productive";
     return "sporadic_updates";

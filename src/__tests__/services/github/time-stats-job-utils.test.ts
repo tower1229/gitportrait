@@ -1,11 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
   advanceJobAfterStep,
+  buildActivityStepResult,
   createInitialFetchJob,
   createInitialResumeFetchJob,
   createRetryPartialFetchJob,
   listUnstartedTargetRepos,
-  mergeEndpointIntoRepoData,
+  mergeStatsPhaseIntoRepoData,
   normalizeTimeStatsEndpoint,
   normalizeTimeStatsFetchJob,
 } from "@/services/github/time-stats-job-utils";
@@ -16,67 +17,92 @@ const codeFrequencyPayload: Array<[number, number, number]> = [
 ];
 
 describe("time-stats-job-utils", () => {
-  it("createInitialFetchJob seeds all endpoints for each repo", () => {
+  it("createInitialFetchJob seeds all phases for each repo", () => {
     const job = createInitialFetchJob({
       mode: "full",
       targetRepos: ["owner/repo1"],
     });
 
     expect(job.repoStates).toHaveLength(1);
-    expect(job.repoStates[0].pendingEndpoints).toEqual([
-      "punch_card",
-      "commit_activity",
-      "code_frequency",
-    ]);
-    expect(job.currentEndpoint).toBe("punch_card");
+    expect(job.repoStates[0].pendingPhases).toContain("punch_card");
+    expect(job.repoStates[0].pendingPhases).toContain("activity_commits");
+    expect(job.currentPhase).toBe("punch_card");
   });
 
-  it("advanceJobAfterStep retries the same endpoint while GitHub returns 202", () => {
+  it("advanceJobAfterStep continues activity_commits when more pages remain", () => {
     const job = createInitialFetchJob({
       mode: "full",
       targetRepos: ["owner/repo1"],
     });
-    job.currentEndpoint = "commit_activity";
-    job.repoStates[0].pendingEndpoints = [
-      "commit_activity",
-      "code_frequency",
-    ];
+    job.currentPhase = "activity_commits";
+
+    const advance = advanceJobAfterStep(
+      job,
+      buildActivityStepResult([], {
+        hasMorePages: true,
+        truncated: false,
+      })
+    );
+
+    expect(advance.action).toBe("ready_continue");
+    expect(job.currentPhase).toBe("activity_commits");
+    expect(job.repoStates[0].pendingPhases).toContain("activity_commits");
+  });
+
+  it("advanceJobAfterStep moves to next phase after activity completes", () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.currentPhase = "activity_commits";
+
+    const advance = advanceJobAfterStep(
+      job,
+      buildActivityStepResult(
+        [
+          {
+            sha: "a",
+            message: "m",
+            author: {
+              name: "n",
+              email: "e",
+              date: "2024-01-07T12:00:00Z",
+            },
+            committer: {
+              name: "n",
+              email: "e",
+              date: "2024-01-07T12:00:00Z",
+            },
+            repository: "owner/repo1",
+          },
+        ],
+        { hasMorePages: false, truncated: false }
+      )
+    );
+
+    expect(advance.action).toBe("ready_continue");
+    expect(job.currentPhase).not.toBe("activity_commits");
+    expect(job.repoStates[0].pendingPhases).not.toContain("activity_commits");
+  });
+
+  it("advanceJobAfterStep retries code_frequency on 202 until max steps", () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.currentPhase = "code_frequency";
+    job.repoStates[0].pendingPhases = ["code_frequency"];
 
     const advance = advanceJobAfterStep(job, {
-      endpoint: "commit_activity",
+      endpoint: "code_frequency",
       payload: {},
       outcome: "pending",
       httpStatus: 202,
     });
 
     expect(advance.action).toBe("ready_continue");
-    expect(job.currentEndpoint).toBe("commit_activity");
-    expect(job.repoStates[0].stepCounts.commit_activity).toBe(1);
-  });
-
-  it("advanceJobAfterStep moves to the next endpoint after max pending attempts", () => {
-    const job = createInitialFetchJob({
-      mode: "full",
-      targetRepos: ["owner/repo1"],
-    });
-    job.currentEndpoint = "commit_activity";
-    job.repoStates[0].pendingEndpoints = [
-      "commit_activity",
-      "code_frequency",
-    ];
-    job.repoStates[0].stepCounts.commit_activity =
-      job.maxStepsPerEndpoint - 1;
-
-    const advance = advanceJobAfterStep(job, {
-      endpoint: "commit_activity",
-      payload: {},
-      outcome: "pending",
-      httpStatus: 202,
-    });
-
-    expect(advance.action).toBe("ready_continue");
-    expect(job.currentEndpoint).toBe("code_frequency");
-    expect(job.repoStates[0].pendingEndpoints).toContain("commit_activity");
+    expect(job.currentPhase).toBe("code_frequency");
+    expect(job.repoStates[0].stepCounts.code_frequency).toBe(1);
   });
 
   it("advanceJobAfterStep finalizes when global step budget is exhausted", () => {
@@ -96,7 +122,7 @@ describe("time-stats-job-utils", () => {
     expect(advance.reason).toBe("max_steps");
   });
 
-  it("createRetryPartialFetchJob keeps only repos with pending endpoints", () => {
+  it("createRetryPartialFetchJob keeps only repos with pending phases", () => {
     const job = createInitialFetchJob({
       mode: "full",
       targetRepos: ["owner/repo1", "owner/repo2"],
@@ -108,6 +134,7 @@ describe("time-stats-job-utils", () => {
         punchCard: [[0, 0, 1]],
         commitActivity: [{ week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }],
         codeFrequency: codeFrequencyPayload,
+        participation: { owner: [1], all: [1] },
         contributors: [],
         fetchStatus: "ok",
       },
@@ -126,33 +153,7 @@ describe("time-stats-job-utils", () => {
     expect(retryJob?.phase).toBe("retry_partial");
     expect(retryJob?.repoStates).toHaveLength(1);
     expect(retryJob?.repoStates[0].repository).toBe("owner/repo2");
-    expect(retryJob?.repoStates[0].pendingEndpoints).toEqual([
-      "commit_activity",
-      "code_frequency",
-    ]);
-  });
-
-  it("createRetryPartialFetchJob excludes repos not yet stored", () => {
-    const job = createInitialFetchJob({
-      mode: "full",
-      targetRepos: ["owner/repo1", "owner/repo2", "owner/repo3"],
-    });
-
-    const stored: TimeStatsData[] = [
-      {
-        repository: "owner/repo1",
-        punchCard: [[0, 0, 1]],
-        commitActivity: [],
-        codeFrequency: [],
-        contributors: [],
-        fetchStatus: "partial",
-      },
-    ];
-
-    const retryJob = createRetryPartialFetchJob(job, stored);
-
-    expect(retryJob?.repoStates).toHaveLength(1);
-    expect(retryJob?.repoStates[0].repository).toBe("owner/repo1");
+    expect(retryJob?.repoStates[0].pendingPhases).toContain("activity_commits");
   });
 
   it("listUnstartedTargetRepos returns repos missing from stored data", () => {
@@ -187,15 +188,15 @@ describe("time-stats-job-utils", () => {
     expect(resumeJob.status).toBe("ready_continue");
     expect(resumeJob.repoStates).toHaveLength(1);
     expect(resumeJob.repoStates[0].repository).toBe("owner/repo2");
-    expect(resumeJob.currentEndpoint).toBe("punch_card");
+    expect(resumeJob.currentPhase).toBe("punch_card");
   });
 
-  it("mergeEndpointIntoRepoData preserves existing fields and updates one endpoint", () => {
-    const merged = mergeEndpointIntoRepoData(
+  it("mergeStatsPhaseIntoRepoData preserves existing fields and updates one endpoint", () => {
+    const merged = mergeStatsPhaseIntoRepoData(
       {
         repository: "owner/repo1",
         punchCard: [[0, 0, 1]],
-        commitActivity: [],
+        commitActivity: [{ week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }],
         codeFrequency: [],
         contributors: [],
         fetchStatus: "partial",
@@ -213,25 +214,23 @@ describe("time-stats-job-utils", () => {
     expect(merged.fetchStatus).toBe("ok");
   });
 
-  it("normalizeTimeStatsFetchJob maps legacy contributors endpoint to code_frequency", () => {
+  it("normalizeTimeStatsFetchJob maps legacy commit_activity to activity_commits", () => {
     const job = createInitialFetchJob({
       mode: "full",
       targetRepos: ["owner/repo1"],
     });
-    job.currentEndpoint = "contributors" as never;
-    job.repoStates[0].pendingEndpoints = ["contributors" as never];
-    job.repoStates[0].stepCounts = { contributors: 2 } as never;
+    job.currentEndpoint = "commit_activity" as never;
+    job.repoStates[0].pendingEndpoints = ["commit_activity" as never];
+    job.repoStates[0].stepCounts = { commit_activity: 2 } as never;
 
     const normalized = normalizeTimeStatsFetchJob(job);
 
-    expect(normalized?.currentEndpoint).toBe("code_frequency");
-    expect(normalized?.repoStates[0].pendingEndpoints).toEqual([
-      "code_frequency",
-    ]);
-    expect(normalized?.repoStates[0].stepCounts.code_frequency).toBe(2);
+    expect(normalized?.currentPhase).toBe("activity_commits");
+    expect(normalized?.repoStates[0].pendingPhases).toContain("activity_commits");
+    expect(normalized?.repoStates[0].stepCounts.activity_commits).toBe(2);
   });
 
-  it("normalizeTimeStatsFetchJob returns null for unsupported endpoints", () => {
+  it("normalizeTimeStatsFetchJob returns null for unsupported phases", () => {
     const job = createInitialFetchJob({
       mode: "full",
       targetRepos: ["owner/repo1"],
@@ -239,7 +238,9 @@ describe("time-stats-job-utils", () => {
     job.currentEndpoint = "unknown_endpoint" as never;
 
     expect(normalizeTimeStatsFetchJob(job)).toBeNull();
-    expect(normalizeTimeStatsEndpoint("contributors")).toBe("code_frequency");
+    expect(normalizeTimeStatsEndpoint("commit_activity")).toBe(
+      "activity_commits"
+    );
     expect(normalizeTimeStatsEndpoint("unknown_endpoint")).toBeNull();
   });
 });

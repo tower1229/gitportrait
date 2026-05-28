@@ -63,10 +63,10 @@ export function buildTimeStatsFetchMessage(
     }
 
     if (tier === "behavior_ready") {
-      return "活跃时段等已可用；代码行数仍在等待 GitHub 计算";
+      return "活跃时段与提交活动已可用；部分仓库代码行数仍在等待 GitHub 计算";
     }
 
-    return "时间统计已获取，部分仓库仍在等待 GitHub 统计完成";
+    return "时间统计已获取，部分仓库代码行数不可用或仍在计算";
   }
 
   if (result.actionTaken === "skipped" || result.actionTaken === "already_done") {

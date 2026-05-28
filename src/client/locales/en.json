@@ -269,6 +269,8 @@
         "fetchProgress": "Progress: {{current}}/{{total}} steps",
         "endpoint": {
           "punch_card": "active hours",
+          "activity_commits": "commit activity (sync)",
+          "participation": "weekly participation",
           "commit_activity": "commit activity",
           "code_frequency": "code line stats"
         },

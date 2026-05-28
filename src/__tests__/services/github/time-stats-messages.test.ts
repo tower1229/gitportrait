@@ -97,7 +97,7 @@ describe("buildTimeStatsFetchMessage", () => {
           linesReady: false,
         }
       )
-    ).toBe("活跃时段等已可用；代码行数仍在等待 GitHub 计算");
+    ).toBe("活跃时段与提交活动已可用；部分仓库代码行数仍在等待 GitHub 计算");
   });
 
   it("returns partial message when aggregate is partial without behavior-ready tier", () => {
@@ -114,6 +114,6 @@ describe("buildTimeStatsFetchMessage", () => {
           linesReady: false,
         }
       )
-    ).toBe("时间统计已获取，部分仓库仍在等待 GitHub 统计完成");
+    ).toBe("时间统计已获取，部分仓库代码行数不可用或仍在计算");
   });
 });

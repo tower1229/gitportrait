@@ -452,6 +452,7 @@ export interface RawTimeStatsData {
   codeFrequency?: CodeFrequencyWeek[] | Record<string, unknown> | null;
   /** 贡献者统计（legacy，可能是数组或对象） */
   contributors?: ContributorStats[] | Record<string, unknown> | null;
+  participation?: TimeStatsParticipation | null;
 }
 
 /**
@@ -563,6 +564,15 @@ export function normalizeTimeStatsData(
     contributors: Array.isArray(rawData.contributors)
       ? rawData.contributors.filter(isContributorStats)
       : [],
+    participation:
+      rawData.participation &&
+      Array.isArray(rawData.participation.owner) &&
+      Array.isArray(rawData.participation.all)
+        ? {
+            owner: rawData.participation.owner,
+            all: rawData.participation.all,
+          }
+        : undefined,
     fetchStatus: rawData.fetchStatus,
     fetchError: rawData.fetchError,
     fetchedAt: rawData.fetchedAt,

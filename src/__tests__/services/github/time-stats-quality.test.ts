@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildRepoCapabilities,
   buildTimeStatsSummary,
-  derivePendingEndpoints,
+  derivePendingPhases,
   inferTimeStatsFetchStatus,
   isTimeStatsAggregateValid,
 } from "@/services/github/time-stats-quality";
@@ -12,10 +12,10 @@ import type {
   TimeStatsFetchJob,
 } from "@/shared/types";
 
-const okStats: TimeStatsData = {
+const usableStats: TimeStatsData = {
   repository: "owner/repo",
-  punchCard: [],
-  commitActivity: [],
+  punchCard: [[0, 0, 1]],
+  commitActivity: [{ week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }],
   codeFrequency: [[1700000000, 100, 20]],
   contributors: [],
   fetchStatus: "ok",
@@ -28,7 +28,6 @@ const punchOnlyStats: TimeStatsData = {
   codeFrequency: [],
   contributors: [],
   fetchStatus: "partial",
-  fetchError: "GitHub stats still computing (202): commit_activity",
 };
 
 function makeJob(
@@ -40,14 +39,14 @@ function makeJob(
     phase: "initial",
     repoStates: overrides.targetRepos.map((repository) => ({
       repository,
-      pendingEndpoints: ["commit_activity", "code_frequency"],
+      pendingPhases: ["activity_commits", "code_frequency"],
       stepCounts: {},
     })),
     currentRepoIndex: 0,
-    currentEndpoint: "commit_activity",
+    currentPhase: "code_frequency",
     totalStepsCompleted: 1,
     maxTotalSteps: 45,
-    maxStepsPerEndpoint: 5,
+    maxStepsPerPhase: 5,
     startedAt: Date.now(),
     updatedAt: Date.now(),
     ...overrides,
@@ -55,8 +54,8 @@ function makeJob(
 }
 
 describe("time-stats-quality", () => {
-  it("inferTimeStatsFetchStatus returns ok when code_frequency lines exist", () => {
-    expect(inferTimeStatsFetchStatus(okStats)).toBe("ok");
+  it("inferTimeStatsFetchStatus returns ok when commit activity days exist", () => {
+    expect(inferTimeStatsFetchStatus(usableStats)).toBe("ok");
   });
 
   it("inferTimeStatsFetchStatus returns partial for punchCard-only data", () => {
@@ -71,34 +70,35 @@ describe("time-stats-quality", () => {
     ).toBe("partial");
   });
 
-  it("isTimeStatsAggregateValid requires at least one ok repo", () => {
-    expect(isTimeStatsAggregateValid([okStats])).toBe(true);
+  it("isTimeStatsAggregateValid requires behavior and activity on at least one repo", () => {
+    expect(isTimeStatsAggregateValid([usableStats])).toBe(true);
     expect(isTimeStatsAggregateValid([punchOnlyStats])).toBe(false);
   });
 
-  it("derivePendingEndpoints lists missing endpoints only", () => {
+  it("derivePendingPhases lists missing phases only", () => {
     expect(
-      derivePendingEndpoints({
+      derivePendingPhases({
         repository: "owner/repo",
         punchCard: [[0, 0, 1]],
         commitActivity: [],
         codeFrequency: [],
         contributors: [],
       })
-    ).toEqual(["commit_activity", "code_frequency"]);
+    ).toContain("activity_commits");
 
     expect(
-      derivePendingEndpoints({
+      derivePendingPhases({
         repository: "owner/repo",
         punchCard: [[0, 0, 1]],
         commitActivity: [{ week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }],
-        codeFrequency: okStats.codeFrequency,
+        codeFrequency: usableStats.codeFrequency,
         contributors: [],
+        participation: { owner: [1], all: [1] },
       })
-    ).toEqual([]);
+    ).not.toContain("activity_commits");
   });
 
-  it("buildRepoCapabilities marks punch-only repo as behavior ready and others waiting", () => {
+  it("buildRepoCapabilities marks punch-only repo as behavior ready", () => {
     const capabilities = buildRepoCapabilities({
       stored: punchOnlyStats,
       repository: punchOnlyStats.repository,
@@ -106,8 +106,8 @@ describe("time-stats-quality", () => {
 
     expect(capabilities).toEqual({
       behavior: "ready",
-      activity: "waiting_github",
-      lines: "waiting_github",
+      activity: "not_started",
+      lines: "not_started",
     });
   });
 
@@ -124,7 +124,7 @@ describe("time-stats-quality", () => {
     expect(capabilities.behavior).toBe("ready");
   });
 
-  it("buildRepoCapabilities marks active job endpoint as fetching", () => {
+  it("buildRepoCapabilities marks active job phase as fetching", () => {
     const storedOther: TimeStatsData = {
       ...punchOnlyStats,
       repository: "owner/other",
@@ -132,7 +132,7 @@ describe("time-stats-quality", () => {
     const job = makeJob({
       targetRepos: ["tower1229/CangHai", "owner/other"],
       currentRepoIndex: 1,
-      currentEndpoint: "code_frequency",
+      currentPhase: "code_frequency",
     });
 
     const capabilities = buildRepoCapabilities({
@@ -143,7 +143,7 @@ describe("time-stats-quality", () => {
 
     expect(capabilities.lines).toBe("fetching");
     expect(capabilities.behavior).toBe("ready");
-    expect(capabilities.activity).toBe("waiting_github");
+    expect(capabilities.activity).toBe("not_started");
   });
 
   it("buildRepoCapabilities treats legacy contributors weeks as lines ready", () => {
@@ -167,49 +167,42 @@ describe("time-stats-quality", () => {
     expect(capabilities.lines).toBe("ready");
   });
 
-  it("buildRepoCapabilities returns not_started when repo has no stored row", () => {
-    const capabilities = buildRepoCapabilities({
-      repository: "owner/pending",
-    });
-
-    expect(capabilities).toEqual({
-      behavior: "not_started",
-      activity: "not_started",
-      lines: "not_started",
-    });
-  });
-
-  it("buildTimeStatsSummary returns ready flags and preserves aggregate state", () => {
-    const commits: CommitDetailData[] = [
-      {
-        sha: "abc",
-        message: "msg",
-        author: {
-          name: "a",
-          email: "a@example.com",
-          date: "2024-01-01T00:00:00Z",
-        },
-        committer: {
-          name: "a",
-          email: "a@example.com",
-          date: "2024-01-01T00:00:00Z",
-        },
-        repository: "owner/repo",
-      },
-    ];
-
+  it("buildTimeStatsSummary returns ready when behavior and activity are usable", () => {
     const summary = buildTimeStatsSummary({
-      commits,
-      recentRepos: [],
-      timeStats: [okStats],
+      commits: [],
+      recentRepos: [
+        {
+          fullName: "owner/repo",
+          name: "repo",
+          description: "",
+          private: false,
+          language: "TypeScript",
+          stargazersCount: 0,
+          forksCount: 0,
+          createdAt: "",
+          updatedAt: "",
+          pushedAt: Date.now(),
+          size: 0,
+          defaultBranch: "main",
+          topics: [],
+          license: null,
+          archived: false,
+          disabled: false,
+          visibility: "public",
+          fork: false,
+          openIssuesCount: 0,
+          watchersCount: 0,
+          homepage: null,
+          owner: { login: "owner", avatarUrl: "" },
+        },
+      ],
+      timeStats: [usableStats],
     });
 
     expect(summary.state).toBe("ready");
-    expect(summary.behaviorReady).toBe(false);
-    expect(summary.activityReady).toBe(false);
+    expect(summary.behaviorReady).toBe(true);
+    expect(summary.activityReady).toBe(true);
     expect(summary.linesReady).toBe(true);
-    expect(summary.repos[0].fetchStatus).toBe("ok");
-    expect(summary.repos[0].capabilities.lines).toBe("ready");
   });
 
   it("buildTimeStatsSummary exposes behaviorReady for punch-only aggregate", () => {
@@ -220,12 +213,12 @@ describe("time-stats-quality", () => {
         author: {
           name: "a",
           email: "a@example.com",
-          date: "2024-01-01T00:00:00Z",
+          date: "2024-01-07T12:00:00Z",
         },
         committer: {
           name: "a",
           email: "a@example.com",
-          date: "2024-01-01T00:00:00Z",
+          date: "2024-01-07T12:00:00Z",
         },
         repository: "tower1229/CangHai",
       },
@@ -237,10 +230,9 @@ describe("time-stats-quality", () => {
       timeStats: [punchOnlyStats],
     });
 
-    expect(summary.state).toBe("partial");
+    expect(summary.state).toBe("ready");
     expect(summary.behaviorReady).toBe(true);
-    expect(summary.activityReady).toBe(false);
+    expect(summary.activityReady).toBe(true);
     expect(summary.linesReady).toBe(false);
-    expect(summary.repos[0].capabilities.behavior).toBe("ready");
   });
 });

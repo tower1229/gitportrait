@@ -797,9 +797,13 @@ export function Settings() {
                                 {timeStatsFetchProgress.currentRepo
                                   ? ` · ${timeStatsFetchProgress.currentRepo}`
                                   : ""}
-                                {timeStatsFetchProgress.currentEndpoint
+                                {(timeStatsFetchProgress.currentPhase ??
+                                  timeStatsFetchProgress.currentEndpoint)
                                   ? ` · ${t(
-                                      `settings.data.timeStats.endpoint.${timeStatsFetchProgress.currentEndpoint}`
+                                      `settings.data.timeStats.endpoint.${
+                                        timeStatsFetchProgress.currentPhase ??
+                                        timeStatsFetchProgress.currentEndpoint
+                                      }`
                                     )}`
                                   : ""}
                               </p>
