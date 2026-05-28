@@ -1,19 +1,72 @@
 import type { TimeStatsFetchResult, TimeStatsSummary } from "../../shared/types";
 
+export type TimeStatsCompletionTier =
+  | "full_success"
+  | "behavior_ready"
+  | "partial_waiting";
+
+type TimeStatsCompletionSummary = Pick<
+  TimeStatsSummary,
+  "behaviorReady" | "activityReady" | "linesReady"
+>;
+
+export function resolveTimeStatsCompletionTier(
+  summary?: TimeStatsCompletionSummary
+): TimeStatsCompletionTier {
+  if (!summary) {
+    return "partial_waiting";
+  }
+
+  if (
+    summary.behaviorReady &&
+    summary.activityReady &&
+    summary.linesReady
+  ) {
+    return "full_success";
+  }
+
+  if (summary.behaviorReady && !summary.linesReady) {
+    return "behavior_ready";
+  }
+
+  return "partial_waiting";
+}
+
+const COMPLETION_TOAST_KEYS: Record<TimeStatsCompletionTier, string> = {
+  full_success: "settings.data.timeStats.fetchSuccess",
+  behavior_ready: "settings.data.timeStats.fetchBehaviorReady",
+  partial_waiting: "settings.data.timeStats.fetchPartialSuccess",
+};
+
+export function getTimeStatsCompletionToastKey(
+  summary?: TimeStatsCompletionSummary
+): string {
+  return COMPLETION_TOAST_KEYS[resolveTimeStatsCompletionTier(summary)];
+}
+
+export function needsContinueLinesFetch(
+  summary?: TimeStatsCompletionSummary
+): boolean {
+  return summary?.behaviorReady === true && summary?.linesReady !== true;
+}
+
 export function buildTimeStatsFetchMessage(
   result: TimeStatsFetchResult,
-  aggregateState?: TimeStatsSummary["state"]
+  aggregateState?: TimeStatsSummary["state"],
+  summary?: TimeStatsCompletionSummary
 ): string {
   if (result.timeStatsFetchStatus === "completed") {
-    if (aggregateState === "ready") {
+    const tier = resolveTimeStatsCompletionTier(summary);
+
+    if (tier === "full_success" || aggregateState === "ready") {
       return "时间统计获取成功";
     }
 
-    if (aggregateState === "partial") {
-      return "时间统计已获取，部分仓库仍在等待 GitHub 统计完成";
+    if (tier === "behavior_ready") {
+      return "活跃时段等已可用；代码行数仍在等待 GitHub 计算";
     }
 
-    return "时间统计获取完成";
+    return "时间统计已获取，部分仓库仍在等待 GitHub 统计完成";
   }
 
   if (result.actionTaken === "skipped" || result.actionTaken === "already_done") {

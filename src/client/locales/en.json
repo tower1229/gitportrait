@@ -258,6 +258,8 @@
         "fetchingButton": "Fetching...",
         "fetchSuccess": "Time statistics data fetched successfully",
         "fetchPartialSuccess": "Time statistics fetched; some repositories are still waiting on GitHub stats",
+        "fetchBehaviorReady": "Active hours and related stats are ready; code line stats are still waiting on GitHub",
+        "continueLinesFetch": "Continue fetching code stats",
         "fetchError": "Failed to fetch time statistics data",
         "fetchTimeout": "Fetch timeout, please try again later",
         "coreDataRequired": "Core extended data is required, please fetch core extended data first",
@@ -273,12 +275,30 @@
         "previewTitle": "Repositories to analyze",
         "stateNone": "Not fetched",
         "statePartial": "Partially available",
+        "stateBehaviorReady": "Behavior ready",
         "stateReady": "Ready",
         "repoStatus": {
           "ok": "Ready",
           "partial": "Partial",
           "failed": "Failed",
           "pending": "Pending"
+        },
+        "capabilities": {
+          "behavior": "Behavior",
+          "activity": "Activity",
+          "lines": "Code output",
+          "status": {
+            "ready": "Ready",
+            "fetching": "Fetching",
+            "waiting_github": "Waiting on GitHub",
+            "unavailable": "Unavailable",
+            "not_started": "Not fetched",
+            "failed": "Failed"
+          }
+        },
+        "summaryTooltip": {
+          "partialBehaviorOnly": "Active hours and related stats are ready; code line stats are still waiting on GitHub",
+          "partialWaiting": "{{count}} repositories are still waiting on GitHub stats"
         }
       }
     },
@@ -482,6 +502,9 @@
       "personalityAnalysis": "Personality Analysis",
       "timeStatsRequired": "Time Data Required",
       "timeStatsDescription": "This analysis item depends on optional time statistics data. Please manually fetch time statistics data in Settings to improve analysis accuracy.",
+      "linesStatsPending": "Code line statistics are not ready yet (GitHub is still computing them)",
+      "behaviorStatsReadyHint": "Active hours and related stats are already available",
+      "goToSettings": "Go to Settings",
       "timeStatsAriaLabel": "Time data required",
       "llmDataBasis": "Based on GitHub repository README content, extracting personality traits through AI analysis.",
       "llmDataBasisAriaLabel": "LLM data basis explanation",

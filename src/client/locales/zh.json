@@ -260,6 +260,8 @@
         "fetchingButton": "获取中...",
         "fetchSuccess": "时间统计数据获取成功",
         "fetchPartialSuccess": "时间统计数据已获取，部分仓库仍在等待 GitHub 统计完成",
+        "fetchBehaviorReady": "活跃时段等已可用；代码行数仍在等待 GitHub 计算",
+        "continueLinesFetch": "继续获取代码统计",
         "fetchError": "获取时间统计数据失败",
         "fetchTimeout": "获取超时，请稍后重试",
         "coreDataRequired": "核心扩展数据是必需的，请先获取核心扩展数据",
@@ -275,12 +277,30 @@
         "previewTitle": "将统计以下仓库",
         "stateNone": "未获取",
         "statePartial": "部分可用",
+        "stateBehaviorReady": "行为已就绪",
         "stateReady": "已就绪",
         "repoStatus": {
           "ok": "可用",
           "partial": "部分",
           "failed": "失败",
           "pending": "待获取"
+        },
+        "capabilities": {
+          "behavior": "行为统计",
+          "activity": "提交活动",
+          "lines": "代码产出",
+          "status": {
+            "ready": "已就绪",
+            "fetching": "获取中",
+            "waiting_github": "等待 GitHub",
+            "unavailable": "不可用",
+            "not_started": "未获取",
+            "failed": "失败"
+          }
+        },
+        "summaryTooltip": {
+          "partialBehaviorOnly": "活跃时段等已可用；代码行数仍在等待 GitHub 计算",
+          "partialWaiting": "{{count}} 个仓库仍在等待 GitHub 统计"
         }
       }
     },
@@ -484,6 +504,9 @@
       "personalityAnalysis": "人格分析",
       "timeStatsRequired": "依赖时间数据",
       "timeStatsDescription": "此分析项依赖可选时间统计数据。请在设置页面手动获取时间统计数据以提升分析准确性。",
+      "linesStatsPending": "代码行数统计尚未就绪（GitHub 仍在计算）",
+      "behaviorStatsReadyHint": "活跃时段等分析已可用",
+      "goToSettings": "前往设置",
       "timeStatsAriaLabel": "需要时间数据",
       "llmDataBasis": "基于 GitHub 仓库 README 内容，通过 AI 分析提取人格特质。",
       "llmDataBasisAriaLabel": "LLM 数据依据说明",

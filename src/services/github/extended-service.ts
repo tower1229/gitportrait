@@ -308,12 +308,6 @@ export class GitHubExtendedService {
         record.recentRepositoriesData
       );
 
-      const timeStatsSummary = buildTimeStatsSummary({
-        commits: commitsForSummary,
-        recentRepos: recentReposForSummary,
-        timeStats: parsedTimeStats,
-      });
-
       let syncState = this.timeStatsOrchestrator.parseSyncState(
         record.timeStatsSyncState
       );
@@ -321,6 +315,14 @@ export class GitHubExtendedService {
         userId,
         syncState
       );
+
+      const timeStatsSummary = buildTimeStatsSummary({
+        commits: commitsForSummary,
+        recentRepos: recentReposForSummary,
+        timeStats: parsedTimeStats,
+        fetchJob: syncState?.fetchJob,
+      });
+
       const fetchStatusFields =
         this.timeStatsOrchestrator.buildFetchStatusFields(syncState);
       const fetchJobError = syncState?.fetchJob?.errorMessage;

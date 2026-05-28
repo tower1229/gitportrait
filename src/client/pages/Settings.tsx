@@ -38,6 +38,9 @@ import {
   formatProAiQuotaSummary,
   shouldShowAiQuotaAsProOnly,
 } from "@/lib/format-ai-quota";
+import { TimeStatsCapabilityChips } from "../components/settings/TimeStatsCapabilityChips";
+import { TimeStatsRepoCapabilityRow } from "../components/settings/TimeStatsRepoCapabilityRow";
+import { needsContinueLinesFetch } from "@/services/github/time-stats-messages";
 
 export function Settings() {
   const { user } = useAuth();
@@ -177,7 +180,12 @@ export function Settings() {
       return;
     }
 
-    const force = validityData.extendedData.timeStatsExists === true;
+    const summary = validityData.extendedData.timeStatsSummary;
+    const canContinueLinesFetch =
+      validityData.extendedData.timeStatsExists === true &&
+      needsContinueLinesFetch(summary);
+    const force =
+      validityData.extendedData.timeStatsExists === true && !canContinueLinesFetch;
     await triggerTimeStatsFetch(force);
   };
 
@@ -704,12 +712,45 @@ export function Settings() {
                   const showFetchedAt =
                     timeStatsFetchedAt != null && timeStatsFetchedAt !== 0;
 
+                  const timeStatsExists =
+                    validityData?.extendedData.timeStatsExists === true;
+                  const timeStatsFetchStatus =
+                    validityData?.extendedData.timeStatsFetchStatus;
+                  const canContinueLinesFetch =
+                    timeStatsExists &&
+                    needsContinueLinesFetch(timeStatsSummary) &&
+                    !isFetchingTimeStats &&
+                    timeStatsFetchStatus !== "fetching" &&
+                    timeStatsFetchStatus !== "ready_continue";
+
+                  const hasBehaviorOnlyReady =
+                    timeStatsSummary?.behaviorReady === true &&
+                    timeStatsSummary?.linesReady !== true;
+
                   const stateLabelKey =
                     timeStatsState === "ready"
                       ? "settings.data.timeStats.stateReady"
-                      : timeStatsState === "partial"
-                        ? "settings.data.timeStats.statePartial"
-                        : "settings.data.timeStats.stateNone";
+                      : timeStatsState === "partial" && hasBehaviorOnlyReady
+                        ? "settings.data.timeStats.stateBehaviorReady"
+                        : timeStatsState === "partial"
+                          ? "settings.data.timeStats.statePartial"
+                          : "settings.data.timeStats.stateNone";
+
+                  const waitingRepoCount =
+                    timeStatsSummary?.repos.filter(
+                      (repo) =>
+                        repo.capabilities.activity === "waiting_github" ||
+                        repo.capabilities.lines === "waiting_github"
+                    ).length ?? 0;
+
+                  const summaryTooltip =
+                    timeStatsState === "partial" && hasBehaviorOnlyReady
+                      ? t("settings.data.timeStats.summaryTooltip.partialBehaviorOnly")
+                      : timeStatsState === "partial" && waitingRepoCount > 0
+                        ? t("settings.data.timeStats.summaryTooltip.partialWaiting", {
+                            count: waitingRepoCount,
+                          })
+                        : undefined;
 
                   const repoStatusLabel = (status: string) => {
                     const key = `settings.data.timeStats.repoStatus.${status}`;
@@ -718,11 +759,10 @@ export function Settings() {
                   };
 
                   // Button state logic
-                  const buttonClass = isFetchingTimeStats
-                    ? "btn-primary"
-                    : isTimeStatsValid
-                      ? "btn-outline"
-                      : "btn-primary";
+                  const buttonClass =
+                    isFetchingTimeStats || canContinueLinesFetch || !isTimeStatsValid
+                      ? "btn-primary"
+                      : "btn-outline";
                   const ButtonIcon = isFetchingTimeStats
                     ? RefreshCw
                     : isTimeStatsValid
@@ -730,9 +770,11 @@ export function Settings() {
                       : RefreshCw;
                   const buttonText = isFetchingTimeStats
                     ? t("settings.data.timeStats.fetchingButton")
-                    : isTimeStatsValid
-                      ? t("settings.data.timeStats.refetchButton")
-                      : t("settings.data.timeStats.fetchButton");
+                    : canContinueLinesFetch
+                      ? t("settings.data.timeStats.continueLinesFetch")
+                      : isTimeStatsValid
+                        ? t("settings.data.timeStats.refetchButton")
+                        : t("settings.data.timeStats.fetchButton");
 
                   return (
                     <>
@@ -777,6 +819,11 @@ export function Settings() {
                           )}
                         </div>
                         <div className="divider my-2"></div>
+                        {timeStatsSummary ? (
+                          <div className="mb-3">
+                            <TimeStatsCapabilityChips summary={timeStatsSummary} />
+                          </div>
+                        ) : null}
                         <div className="space-y-2">
                           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                             <p className="text-sm font-medium">
@@ -790,26 +837,36 @@ export function Settings() {
                                     ? "badge-warning"
                                     : "badge-ghost"
                               }`}
+                              title={summaryTooltip}
                             >
                               {t(stateLabelKey)}
                             </span>
                           </div>
                           {timeStatsSummary?.repos?.length ? (
-                            <ul className="space-y-1">
+                            <ul className="space-y-2">
                               {timeStatsSummary.repos.map((repo) => (
                                 <li
                                   key={repo.repository}
-                                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-sm"
+                                  className="text-sm border border-base-content/5 rounded-lg p-2"
                                 >
-                                  <span className="font-mono text-xs sm:text-sm break-all">
-                                    {repo.repository}
-                                    <span className="ml-2 badge badge-ghost badge-xs">
-                                      {repo.source}
+                                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                                    <span className="font-mono text-xs sm:text-sm break-all">
+                                      {repo.repository}
+                                      <span className="ml-2 badge badge-ghost badge-xs">
+                                        {repo.source}
+                                      </span>
                                     </span>
-                                  </span>
-                                  <span className="text-base-content/60 text-xs">
-                                    {repoStatusLabel(repo.fetchStatus)}
-                                  </span>
+                                    <span className="text-base-content/60 text-xs">
+                                      {repoStatusLabel(repo.fetchStatus)}
+                                    </span>
+                                  </div>
+                                  <TimeStatsRepoCapabilityRow
+                                    repo={repo}
+                                    isCurrentRepo={
+                                      timeStatsFetchProgress?.currentRepo ===
+                                      repo.repository
+                                    }
+                                  />
                                 </li>
                               ))}
                             </ul>

@@ -308,11 +308,20 @@ Check extended data processing status (lightweight endpoint).
     "timeStatsExists": true,
     "timeStatsSummary": {
       "state": "ready",
+      "behaviorReady": true,
+      "activityReady": false,
+      "linesReady": true,
+      "selectedRepos": ["owner/repo"],
       "repos": [
         {
           "repository": "owner/repo",
           "fetchStatus": "ok",
-          "source": "commits_top_n"
+          "source": "commits",
+          "capabilities": {
+            "behavior": "ready",
+            "activity": "waiting_github",
+            "lines": "ready"
+          }
         }
       ]
     }
@@ -320,7 +329,7 @@ Check extended data processing status (lightweight endpoint).
 }
 ```
 
-**Note:** `timeStatsSummary` mirrors `checkExtendedDataStatus()` and is also returned by `GET /api/github/data/validity`.
+**Note:** `timeStatsSummary` mirrors `checkExtendedDataStatus()` and is also returned by `GET /api/github/data/validity`. Capability fields (`behaviorReady`, `activityReady`, `linesReady`, and per-repo `capabilities`) power the Settings tiered status UI and Git Insights partial hints when line metrics still return `requires_time_stats`; legacy clients can ignore them and continue using `state` / `fetchStatus`.
 
 During a multi-step time stats fetch, `GET /api/github/data/validity` also returns:
 

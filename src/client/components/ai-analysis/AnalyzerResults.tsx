@@ -14,6 +14,7 @@ import { Tier1Info } from "./Tier1Info";
 import { Tier2Info } from "./Tier2Info";
 import { Tier3Info } from "./Tier3Info";
 import { getDisplayText } from "@/lib/utils/analyzer-formatter";
+import { useDataValidity } from "@/hooks/use-data-validity";
 
 interface AnalyzerResultsProps {
   items: AnalysisItem[];
@@ -29,6 +30,8 @@ export function AnalyzerResults({
 }: AnalyzerResultsProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
+  const { data: validityData } = useDataValidity();
+  const timeStatsSummary = validityData?.extendedData?.timeStatsSummary;
 
   // Filter valid items (exclude personality_analysis which is displayed separately)
   const validItems = useMemo(() => {
@@ -60,7 +63,11 @@ export function AnalyzerResults({
       <div className="space-y-4">
         {/* Tier 1: Core Information (default expanded) - includes open source contribution for better layout */}
         {validItems.length > 0 && (
-          <Tier1Info items={validItems} lightMode={lightMode} />
+          <Tier1Info
+            items={validItems}
+            lightMode={lightMode}
+            timeStatsSummary={timeStatsSummary}
+          />
         )}
 
         {/* Personality Analysis (LLM Analysis, displayed separately) */}
@@ -84,7 +91,11 @@ export function AnalyzerResults({
 
         {/* Tier 2: Medium Importance Information (default collapsed) */}
         {validItems.length > 0 && (
-          <Tier2Info items={validItems} lightMode={lightMode} />
+          <Tier2Info
+            items={validItems}
+            lightMode={lightMode}
+            timeStatsSummary={timeStatsSummary}
+          />
         )}
 
         {/* Tier 3: Detailed Information (default collapsed) - moved to bottom */}

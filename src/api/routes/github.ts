@@ -679,9 +679,14 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
     );
 
     let aggregateState = result.aggregateState;
-    if (result.timeStatsFetchStatus === "completed" && !aggregateState) {
+    let timeStatsSummary: Awaited<
+      ReturnType<typeof extendedService.checkExtendedDataStatus>
+    >["timeStatsSummary"];
+
+    if (result.timeStatsFetchStatus === "completed") {
       const refreshed = await extendedService.checkExtendedDataStatus(user.id);
-      aggregateState = refreshed.timeStatsSummary?.state;
+      aggregateState = refreshed.timeStatsSummary?.state ?? aggregateState;
+      timeStatsSummary = refreshed.timeStatsSummary;
     }
 
     const responseData =
@@ -689,7 +694,11 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
         ? { ...result, aggregateState }
         : result;
 
-    const message = buildTimeStatsFetchMessage(responseData, aggregateState);
+    const message = buildTimeStatsFetchMessage(
+      responseData,
+      aggregateState,
+      timeStatsSummary
+    );
 
     return c.json({
       success: true,

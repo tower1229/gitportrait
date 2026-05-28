@@ -374,6 +374,21 @@ export type CodeFrequencyWeek = [number, number, number];
  */
 export type TimeStatsFetchStatus = "ok" | "partial" | "failed" | "pending";
 
+/** Per-endpoint capability status for Settings UI (behavior / activity / lines) */
+export type TimeStatsCapabilityStatus =
+  | "not_started"
+  | "ready"
+  | "fetching"
+  | "waiting_github"
+  | "unavailable"
+  | "failed";
+
+export interface TimeStatsRepoCapabilities {
+  behavior: TimeStatsCapabilityStatus;
+  activity: TimeStatsCapabilityStatus;
+  lines: TimeStatsCapabilityStatus;
+}
+
 export interface TimeStatsData {
   /** 仓库名称 */
   repository: string;
@@ -398,11 +413,19 @@ export interface TimeStatsRepoSummary {
   source: "commits" | "recent";
   fetchStatus: TimeStatsFetchStatus;
   fetchedAt?: number;
+  capabilities: TimeStatsRepoCapabilities;
+  fetchError?: string;
 }
 
 export interface TimeStatsSummary {
   state: "none" | "partial" | "ready";
   selectedRepos: string[];
+  /** At least one selected repo has punch_card data */
+  behaviorReady: boolean;
+  /** At least one selected repo has commit_activity days */
+  activityReady: boolean;
+  /** At least one selected repo has code_frequency (or legacy contributors) lines */
+  linesReady: boolean;
   repos: TimeStatsRepoSummary[];
 }
 

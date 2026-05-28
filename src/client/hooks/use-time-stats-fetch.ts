@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { apiPost } from "@/lib/api-client";
 import type { APIContracts } from "@/types";
 import type { TimeStatsFetchResult } from "@/shared/types/core/github";
+import { getTimeStatsCompletionToastKey } from "@/services/github/time-stats-messages";
 
 const VALIDITY_POLL_MS = 3000;
 const CONTINUE_STALE_MS = 40000;
@@ -61,19 +62,8 @@ export function useTimeStatsFetch({
     const fresh = await mutate<APIContracts.DataValidity.Response["data"]>(
       "/api/github/data/validity"
     );
-    const state = fresh?.extendedData?.timeStatsSummary?.state;
-
-    if (state === "ready") {
-      toast.success(t("settings.data.timeStats.fetchSuccess"));
-      return;
-    }
-
-    if (state === "partial") {
-      toast.success(t("settings.data.timeStats.fetchPartialSuccess"));
-      return;
-    }
-
-    toast.success(t("settings.data.timeStats.fetchSuccess"));
+    const summary = fresh?.extendedData?.timeStatsSummary;
+    toast.success(t(getTimeStatsCompletionToastKey(summary)));
   }, [mutateValidity, t]);
 
   const trigger = useCallback(
