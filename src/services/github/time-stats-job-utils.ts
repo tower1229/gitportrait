@@ -1,4 +1,8 @@
-import { TIME_STATS_ORCHESTRATOR_CONFIG } from "@/shared/constants/github-extended-cache";
+import {
+  TIME_STATS_ACTIVITY_COMMITS_CONFIG,
+  TIME_STATS_ORCHESTRATOR_CONFIG,
+  computeTimeStatsMaxTotalSteps,
+} from "@/shared/constants/github-extended-cache";
 import type {
   CommitActivityWeek,
   ContributorStats,
@@ -7,20 +11,26 @@ import type {
   TimeStatsEndpoint,
   TimeStatsFetchJob,
   TimeStatsFetchProgress,
+  TimeStatsPhase,
   TimeStatsRepoFetchState,
+  TimeStatsStatsEndpoint,
 } from "../../shared/types";
 import { normalizeTimeStatsData } from "../../shared/types";
 import {
-  derivePendingEndpoints,
+  buildCommitActivityFromCommits,
+  repoHasCommitActivityFromWeeks,
+} from "./commit-activity-aggregator";
+import {
+  derivePendingPhases,
   inferTimeStatsFetchStatus,
   isTimeStatsAggregateValid,
-  TIME_STATS_ENDPOINT_ORDER,
+  TIME_STATS_PHASE_ORDER,
 } from "./time-stats-quality";
 
 export type TimeStatsEndpointFetchOutcome = "ready" | "pending" | "error";
 
 export interface TimeStatsEndpointFetchResult {
-  endpoint: TimeStatsEndpoint;
+  endpoint: TimeStatsStatsEndpoint;
   payload: Partial<
     Pick<
       RawTimeStatsData,
@@ -32,10 +42,31 @@ export interface TimeStatsEndpointFetchResult {
   errorMessage?: string;
 }
 
+export interface TimeStatsActivityStepResult {
+  phase: "activity_commits";
+  commitActivity: CommitActivityWeek[];
+  hasMorePages: boolean;
+  truncated: boolean;
+  outcome: "ready" | "error";
+  errorMessage?: string;
+}
+
+export interface TimeStatsParticipationStepResult {
+  phase: "participation";
+  participation?: { owner: number[]; all: number[] };
+  outcome: "ready" | "error";
+  errorMessage?: string;
+}
+
+export type TimeStatsStepResult =
+  | TimeStatsEndpointFetchResult
+  | TimeStatsActivityStepResult
+  | TimeStatsParticipationStepResult;
+
 export function isV11FetchJob(
   job: TimeStatsFetchJob | undefined
 ): job is TimeStatsFetchJob {
-  return Boolean(job?.repoStates?.length);
+  return Boolean(job?.repoStates?.length && job.currentPhase);
 }
 
 export function createInitialFetchJob(input: {
@@ -44,23 +75,25 @@ export function createInitialFetchJob(input: {
   force?: boolean;
 }): TimeStatsFetchJob {
   const now = Date.now();
+  const targetRepos = input.targetRepos;
 
   return {
     status: "fetching",
     mode: input.mode,
-    targetRepos: input.targetRepos,
+    targetRepos,
     force: input.force,
     phase: "initial",
-    repoStates: input.targetRepos.map((repository) => ({
+    repoStates: targetRepos.map((repository) => ({
       repository,
-      pendingEndpoints: [...TIME_STATS_ORCHESTRATOR_CONFIG.ENDPOINT_ORDER],
+      pendingPhases: [...TIME_STATS_ORCHESTRATOR_CONFIG.PHASE_ORDER],
       stepCounts: {},
+      activityCommitsPage: 1,
     })),
     currentRepoIndex: 0,
-    currentEndpoint: TIME_STATS_ORCHESTRATOR_CONFIG.ENDPOINT_ORDER[0],
+    currentPhase: TIME_STATS_ORCHESTRATOR_CONFIG.PHASE_ORDER[0],
     totalStepsCompleted: 0,
-    maxTotalSteps: TIME_STATS_ORCHESTRATOR_CONFIG.MAX_TOTAL_JOB_STEPS,
-    maxStepsPerEndpoint: TIME_STATS_ORCHESTRATOR_CONFIG.MAX_STEPS_PER_ENDPOINT,
+    maxTotalSteps: computeTimeStatsMaxTotalSteps(targetRepos.length),
+    maxStepsPerPhase: TIME_STATS_ORCHESTRATOR_CONFIG.MAX_STEPS_PER_PHASE,
     startedAt: now,
     updatedAt: now,
   };
@@ -79,15 +112,16 @@ export function createRetryPartialFetchJob(
       continue;
     }
 
-    const pendingEndpoints = derivePendingEndpoints(stored);
-    if (pendingEndpoints.length === 0) {
+    const pendingPhases = derivePendingPhases(stored);
+    if (pendingPhases.length === 0) {
       continue;
     }
 
     repoStates.push({
       repository,
-      pendingEndpoints,
+      pendingPhases,
       stepCounts: {},
+      activityCommitsPage: 1,
     });
   }
 
@@ -101,7 +135,7 @@ export function createRetryPartialFetchJob(
     phase: "retry_partial",
     repoStates,
     currentRepoIndex: 0,
-    currentEndpoint: repoStates[0].pendingEndpoints[0],
+    currentPhase: repoStates[0].pendingPhases[0],
     updatedAt: Date.now(),
   };
 }
@@ -116,11 +150,12 @@ export function createInitialResumeFetchJob(
     phase: "initial",
     repoStates: unstartedRepos.map((repository) => ({
       repository,
-      pendingEndpoints: [...TIME_STATS_ENDPOINT_ORDER],
+      pendingPhases: [...TIME_STATS_PHASE_ORDER],
       stepCounts: {},
+      activityCommitsPage: 1,
     })),
     currentRepoIndex: 0,
-    currentEndpoint: TIME_STATS_ENDPOINT_ORDER[0],
+    currentPhase: TIME_STATS_PHASE_ORDER[0],
     updatedAt: Date.now(),
   };
 }
@@ -133,7 +168,7 @@ export function listUnstartedTargetRepos(
   return targetRepos.filter((repository) => !storedRepos.has(repository));
 }
 
-export function mergeEndpointIntoRepoData(
+export function mergeStatsPhaseIntoRepoData(
   existing: TimeStatsData | undefined,
   repository: string,
   result: TimeStatsEndpointFetchResult
@@ -144,6 +179,7 @@ export function mergeEndpointIntoRepoData(
     commitActivity: existing?.commitActivity ?? [],
     codeFrequency: existing?.codeFrequency ?? [],
     contributors: existing?.contributors ?? [],
+    participation: existing?.participation,
   };
 
   if (result.outcome === "ready") {
@@ -179,6 +215,83 @@ export function mergeEndpointIntoRepoData(
   };
 }
 
+export function mergeActivityPhaseIntoRepoData(
+  existing: TimeStatsData | undefined,
+  repository: string,
+  result: TimeStatsActivityStepResult
+): TimeStatsData {
+  const mergedRaw = {
+    repository,
+    punchCard: existing?.punchCard ?? [],
+    commitActivity: result.commitActivity,
+    codeFrequency: existing?.codeFrequency ?? [],
+    contributors: existing?.contributors ?? [],
+    participation: existing?.participation,
+  };
+
+  const normalized = normalizeTimeStatsData(mergedRaw);
+  const fetchStatus = inferTimeStatsFetchStatus(normalized);
+
+  let fetchError: string | undefined;
+  if (result.outcome === "error") {
+    fetchError = result.errorMessage ?? "Failed to fetch activity commits";
+  } else if (
+    result.truncated ||
+    !repoHasCommitActivityFromWeeks(result.commitActivity)
+  ) {
+    fetchError = result.truncated
+      ? "Activity commits truncated at page limit"
+      : "No commit activity in lookback window";
+  }
+
+  return {
+    ...normalized,
+    fetchStatus,
+    fetchError,
+    fetchedAt: Date.now(),
+  };
+}
+
+export function mergeParticipationPhaseIntoRepoData(
+  existing: TimeStatsData | undefined,
+  repository: string,
+  result: TimeStatsParticipationStepResult
+): TimeStatsData {
+  const base = existing ?? {
+    repository,
+    punchCard: [],
+    commitActivity: [],
+    codeFrequency: [],
+    contributors: [] as ContributorStats[],
+  };
+
+  const merged = {
+    ...base,
+    repository,
+    participation: result.participation ?? base.participation,
+    fetchStatus: inferTimeStatsFetchStatus(base),
+    fetchedAt: Date.now(),
+    fetchError:
+      result.outcome === "error"
+        ? (result.errorMessage ?? "Failed to fetch participation")
+        : base.fetchError,
+  };
+
+  return normalizeTimeStatsData(merged);
+}
+
+/** @deprecated Use mergeStatsPhaseIntoRepoData */
+export function mergeEndpointIntoRepoData(
+  existing: TimeStatsData | undefined,
+  repository: string,
+  result: TimeStatsEndpointFetchResult & { endpoint: TimeStatsEndpoint }
+): TimeStatsData {
+  return mergeStatsPhaseIntoRepoData(existing, repository, {
+    ...result,
+    endpoint: result.endpoint as TimeStatsStatsEndpoint,
+  });
+}
+
 export type StepAdvanceResult =
   | { action: "ready_continue" }
   | { action: "phase_check" }
@@ -196,7 +309,7 @@ export function resolveTimeStatsAggregateState(
 
 export function advanceJobAfterStep(
   job: TimeStatsFetchJob,
-  endpointResult: TimeStatsEndpointFetchResult
+  result: TimeStatsStepResult
 ): StepAdvanceResult {
   job.totalStepsCompleted += 1;
   job.updatedAt = Date.now();
@@ -210,28 +323,73 @@ export function advanceJobAfterStep(
     return { action: "phase_check" };
   }
 
-  if (endpointResult.outcome === "ready") {
-    repoState.pendingEndpoints = repoState.pendingEndpoints.filter(
-      (endpoint) => endpoint !== job.currentEndpoint
-    );
-    repoState.stepCounts[job.currentEndpoint] = 0;
-  } else if (endpointResult.outcome === "pending") {
-    const nextCount = (repoState.stepCounts[job.currentEndpoint] ?? 0) + 1;
-    repoState.stepCounts[job.currentEndpoint] = nextCount;
+  const phase = job.currentPhase;
 
-    if (nextCount < job.maxStepsPerEndpoint) {
+  if (result.phase === "activity_commits") {
+    const activityResult = result;
+
+    if (activityResult.hasMorePages && activityResult.outcome === "ready") {
       job.status = "ready_continue";
       return { action: "ready_continue" };
     }
-  } else {
-    repoState.pendingEndpoints = repoState.pendingEndpoints.filter(
-      (endpoint) => endpoint !== job.currentEndpoint
+
+    if (activityResult.outcome === "error") {
+      const nextCount = (repoState.stepCounts.activity_commits ?? 0) + 1;
+      repoState.stepCounts.activity_commits = nextCount;
+      if (nextCount < job.maxStepsPerPhase) {
+        repoState.activityCommitsPage = repoState.activityCommitsPage ?? 1;
+        job.status = "ready_continue";
+        return { action: "ready_continue" };
+      }
+    }
+
+    repoState.pendingPhases = repoState.pendingPhases.filter(
+      (p) => p !== "activity_commits"
     );
+    repoState.stepCounts.activity_commits = 0;
+    delete repoState.activityCommitsBuffer;
+    repoState.activityCommitsPage = 1;
+  } else if (result.phase === "participation") {
+    if (result.outcome === "ready") {
+      repoState.pendingPhases = repoState.pendingPhases.filter(
+        (p) => p !== "participation"
+      );
+    } else {
+      const nextCount = (repoState.stepCounts.participation ?? 0) + 1;
+      repoState.stepCounts.participation = nextCount;
+      if (nextCount < job.maxStepsPerPhase) {
+        job.status = "ready_continue";
+        return { action: "ready_continue" };
+      }
+      repoState.pendingPhases = repoState.pendingPhases.filter(
+        (p) => p !== "participation"
+      );
+    }
+  } else if ("endpoint" in result) {
+    const statsResult = result;
+    if (statsResult.outcome === "ready") {
+      repoState.pendingPhases = repoState.pendingPhases.filter(
+        (p) => p !== phase
+      );
+      repoState.stepCounts[phase] = 0;
+    } else if (statsResult.outcome === "pending") {
+      const nextCount = (repoState.stepCounts[phase] ?? 0) + 1;
+      repoState.stepCounts[phase] = nextCount;
+
+      if (nextCount < job.maxStepsPerPhase) {
+        job.status = "ready_continue";
+        return { action: "ready_continue" };
+      }
+    } else {
+      repoState.pendingPhases = repoState.pendingPhases.filter(
+        (p) => p !== phase
+      );
+    }
   }
 
-  const nextEndpoint = getNextEndpointForRepo(repoState, job.currentEndpoint);
-  if (nextEndpoint) {
-    job.currentEndpoint = nextEndpoint;
+  const nextPhase = getNextPhaseForRepo(repoState, phase);
+  if (nextPhase) {
+    job.currentPhase = nextPhase;
     job.status = "ready_continue";
     return { action: "ready_continue" };
   }
@@ -239,19 +397,19 @@ export function advanceJobAfterStep(
   return moveToNextRepo(job);
 }
 
-function getNextEndpointForRepo(
+function getNextPhaseForRepo(
   repoState: TimeStatsRepoFetchState,
-  currentEndpoint: TimeStatsEndpoint
-): TimeStatsEndpoint | undefined {
-  const orderedPending = TIME_STATS_ENDPOINT_ORDER.filter((endpoint) =>
-    repoState.pendingEndpoints.includes(endpoint)
+  currentPhase: TimeStatsPhase
+): TimeStatsPhase | undefined {
+  const orderedPending = TIME_STATS_PHASE_ORDER.filter((p) =>
+    repoState.pendingPhases.includes(p)
   );
 
   if (orderedPending.length === 0) {
     return undefined;
   }
 
-  const currentIndex = orderedPending.indexOf(currentEndpoint);
+  const currentIndex = orderedPending.indexOf(currentPhase);
   if (currentIndex === -1) {
     return orderedPending[0];
   }
@@ -264,10 +422,10 @@ function moveToNextRepo(job: TimeStatsFetchJob): StepAdvanceResult {
 
   while (job.currentRepoIndex < job.repoStates.length) {
     const nextRepo = job.repoStates[job.currentRepoIndex];
-    const nextEndpoint = getNextEndpointForRepo(nextRepo, job.currentEndpoint);
+    const nextPhase = getNextPhaseForRepo(nextRepo, job.currentPhase);
 
-    if (nextEndpoint) {
-      job.currentEndpoint = nextEndpoint;
+    if (nextPhase) {
+      job.currentPhase = nextPhase;
       job.status = "ready_continue";
       return { action: "ready_continue" };
     }
@@ -291,8 +449,24 @@ export function buildProgressFromJob(
     current: job.totalStepsCompleted,
     total: job.maxTotalSteps,
     currentRepo,
-    currentEndpoint: job.currentEndpoint,
+    currentPhase: job.currentPhase,
+    currentEndpoint: job.currentPhase as TimeStatsEndpoint,
     phase: job.phase,
+  };
+}
+
+export function buildActivityStepResult(
+  commits: import("../../shared/types").CommitDetailData[],
+  options: { hasMorePages: boolean; truncated: boolean; errorMessage?: string }
+): TimeStatsActivityStepResult {
+  const commitActivity = buildCommitActivityFromCommits(commits);
+  return {
+    phase: "activity_commits",
+    commitActivity,
+    hasMorePages: options.hasMorePages,
+    truncated: options.truncated,
+    outcome: options.errorMessage ? "error" : "ready",
+    errorMessage: options.errorMessage,
   };
 }
 
@@ -300,47 +474,63 @@ export function isJobAggregateReady(storedTimeStats: TimeStatsData[]): boolean {
   return isTimeStatsAggregateValid(storedTimeStats);
 }
 
-const LEGACY_TIME_STATS_ENDPOINT_MAP: Record<string, TimeStatsEndpoint> = {
+const LEGACY_ENDPOINT_TO_PHASE: Record<string, TimeStatsPhase> = {
   contributors: "code_frequency",
+  commit_activity: "activity_commits",
 };
 
-export function normalizeTimeStatsEndpoint(
-  endpoint: string | undefined
-): TimeStatsEndpoint | null {
-  if (!endpoint) {
+export function normalizeTimeStatsPhase(
+  phase: string | undefined
+): TimeStatsPhase | null {
+  if (!phase) {
     return null;
   }
 
-  const legacy = LEGACY_TIME_STATS_ENDPOINT_MAP[endpoint];
+  const legacy = LEGACY_ENDPOINT_TO_PHASE[phase];
   if (legacy) {
     return legacy;
   }
 
-  if (TIME_STATS_ENDPOINT_ORDER.includes(endpoint as TimeStatsEndpoint)) {
-    return endpoint as TimeStatsEndpoint;
+  if (TIME_STATS_PHASE_ORDER.includes(phase as TimeStatsPhase)) {
+    return phase as TimeStatsPhase;
   }
 
   return null;
 }
 
-function normalizePendingEndpoints(endpoints: string[]): TimeStatsEndpoint[] {
-  const normalized = endpoints
-    .map((endpoint) => normalizeTimeStatsEndpoint(endpoint))
-    .filter((endpoint): endpoint is TimeStatsEndpoint => endpoint !== null);
+/** @deprecated Use normalizeTimeStatsPhase */
+export function normalizeTimeStatsEndpoint(
+  endpoint: string | undefined
+): TimeStatsEndpoint | null {
+  const phase = normalizeTimeStatsPhase(endpoint);
+  if (!phase) {
+    return null;
+  }
+  return phase as TimeStatsEndpoint;
+}
 
-  return [...new Set(normalized)];
+function normalizePendingPhases(
+  phases: string[],
+  fallback: TimeStatsPhase
+): TimeStatsPhase[] {
+  const normalized = phases
+    .map((p) => normalizeTimeStatsPhase(p))
+    .filter((p): p is TimeStatsPhase => p !== null);
+
+  const unique = [...new Set(normalized)];
+  return unique.length > 0 ? unique : [fallback];
 }
 
 function normalizeStepCounts(
   stepCounts: Partial<Record<string, number>> | undefined
-): Partial<Record<TimeStatsEndpoint, number>> {
+): Partial<Record<TimeStatsPhase, number>> {
   if (!stepCounts) {
     return {};
   }
 
-  const normalized: Partial<Record<TimeStatsEndpoint, number>> = {};
-  for (const [endpoint, count] of Object.entries(stepCounts)) {
-    const mapped = normalizeTimeStatsEndpoint(endpoint);
+  const normalized: Partial<Record<TimeStatsPhase, number>> = {};
+  for (const [key, count] of Object.entries(stepCounts)) {
+    const mapped = normalizeTimeStatsPhase(key);
     if (mapped === null || count === undefined) {
       continue;
     }
@@ -349,38 +539,48 @@ function normalizeStepCounts(
   return normalized;
 }
 
-/**
- * Remap legacy fetch job endpoints (e.g. contributors → code_frequency).
- * Returns null when the job references an unsupported endpoint.
- */
 export function normalizeTimeStatsFetchJob(
   job: TimeStatsFetchJob
 ): TimeStatsFetchJob | null {
-  const currentEndpoint = normalizeTimeStatsEndpoint(job.currentEndpoint);
-  if (!currentEndpoint) {
+  const rawPhase =
+    job.currentPhase ??
+    normalizeTimeStatsPhase(job.currentEndpoint as string | undefined);
+  if (!rawPhase) {
     return null;
   }
 
+  const maxStepsPerPhase =
+    job.maxStepsPerPhase ?? job.maxStepsPerEndpoint ?? 4;
+
   const repoStates = job.repoStates.map((repoState) => {
-    const pendingEndpoints = normalizePendingEndpoints(
-      repoState.pendingEndpoints as string[]
-    );
+    const pendingSource =
+      repoState.pendingPhases ??
+      (repoState.pendingEndpoints as string[] | undefined) ??
+      [];
+    const pendingPhases = normalizePendingPhases(pendingSource, rawPhase);
 
     return {
-      ...repoState,
-      pendingEndpoints:
-        pendingEndpoints.length > 0
-          ? pendingEndpoints
-          : [currentEndpoint],
+      repository: repoState.repository,
+      pendingPhases,
       stepCounts: normalizeStepCounts(
         repoState.stepCounts as Partial<Record<string, number>>
       ),
+      activityCommitsPage: repoState.activityCommitsPage ?? 1,
+      activityCommitsBuffer: repoState.activityCommitsBuffer,
     };
   });
 
+  const targetRepos = job.targetRepos;
+
   return {
     ...job,
-    currentEndpoint,
+    currentPhase: rawPhase,
+    currentEndpoint: rawPhase as TimeStatsEndpoint,
+    maxStepsPerPhase,
+    maxTotalSteps:
+      job.maxTotalSteps >= computeTimeStatsMaxTotalSteps(targetRepos.length)
+        ? job.maxTotalSteps
+        : computeTimeStatsMaxTotalSteps(targetRepos.length),
     repoStates,
   };
 }

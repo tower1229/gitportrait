@@ -42,7 +42,7 @@ export const DATABASE_CONFIG = {
   /** Single-repo fetch step timeout (same as UPDATE_TIMEOUT_MS) */
   TIME_STATS_STEP_TIMEOUT_MS: 28000,
   /** Mark fetching job stale after waitUntil window + buffer */
-  TIME_STATS_FETCH_STALE_MS: 35000,
+  TIME_STATS_FETCH_STALE_MS: 120_000,
   /** KV lock TTL for time stats fetch (seconds) */
   TIME_STATS_LOCK_TTL_SECONDS: 60,
   /** 后台更新延迟（毫秒） */
@@ -61,15 +61,40 @@ export const TIME_STATS_GITHUB_STATS_CONFIG = {
 } as const;
 
 /**
- * Multi-step orchestrator: one waitUntil step polls a single stats endpoint.
+ * Multi-step orchestrator: one waitUntil step runs one phase per repo.
  */
 export const TIME_STATS_ORCHESTRATOR_CONFIG = {
   STEP_POLL_ATTEMPTS: 6,
   STEP_POLL_DELAY_MS: 4000,
-  MAX_STEPS_PER_ENDPOINT: 4,
-  MAX_TOTAL_JOB_STEPS: 45,
-  ENDPOINT_ORDER: ["punch_card", "commit_activity", "code_frequency"] as const,
+  PUNCH_CARD_MAX_POLL_ATTEMPTS: 2,
+  PUNCH_CARD_POLL_DELAY_MS: 500,
+  CODE_FREQUENCY_MAX_POLL_ATTEMPTS: 1,
+  CODE_FREQUENCY_POLL_DELAY_MS: 0,
+  MAX_STEPS_PER_PHASE: 4,
+  PHASE_ORDER: [
+    "punch_card",
+    "participation",
+    "activity_commits",
+    "code_frequency",
+  ] as const,
+  /** @deprecated Use PHASE_ORDER */
+  ENDPOINT_ORDER: ["punch_card", "activity_commits", "code_frequency"] as const,
 } as const;
+
+export const TIME_STATS_ACTIVITY_COMMITS_CONFIG = {
+  SINCE_DAYS: 365,
+  PER_PAGE: 100,
+  MAX_PAGES_PER_STEP: 3,
+  MAX_PAGES_PER_REPO: 10,
+  REQUEST_DELAY_MS: 100,
+} as const;
+
+export function computeTimeStatsMaxTotalSteps(repoCount: number): number {
+  const perRepo =
+    TIME_STATS_ORCHESTRATOR_CONFIG.PHASE_ORDER.length +
+    TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_STEP;
+  return Math.max(repoCount * perRepo, 1);
+}
 
 /**
  * KV缓存层配置

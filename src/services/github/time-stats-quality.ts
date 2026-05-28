@@ -3,12 +3,13 @@ import type {
   RepositoryDetailData,
   TimeStatsCapabilityStatus,
   TimeStatsData,
-  TimeStatsEndpoint,
   TimeStatsFetchJob,
   TimeStatsFetchStatus,
+  TimeStatsPhase,
   TimeStatsRepoCapabilities,
   TimeStatsSummary,
 } from "@/shared/types";
+import { TIME_STATS_ORCHESTRATOR_CONFIG } from "@/shared/constants/github-extended-cache";
 import {
   selectTimeStatsRepos,
   type TimeStatsRepoTarget,
@@ -16,9 +17,9 @@ import {
 
 type CapabilityKey = keyof TimeStatsRepoCapabilities;
 
-const CAPABILITY_ENDPOINT: Record<CapabilityKey, TimeStatsEndpoint> = {
+const CAPABILITY_PHASE: Record<CapabilityKey, TimeStatsPhase> = {
   behavior: "punch_card",
-  activity: "commit_activity",
+  activity: "activity_commits",
   lines: "code_frequency",
 };
 
@@ -45,7 +46,7 @@ export function repoHasCodeFrequencyLines(
   return repoHasContributorWeeks(repoStats as TimeStatsData);
 }
 
-function repoHasCommitActivityDays(repoStats: TimeStatsData): boolean {
+export function repoHasCommitActivityDays(repoStats: TimeStatsData): boolean {
   for (const week of repoStats.commitActivity ?? []) {
     if (week.days?.some((day) => day > 0)) {
       return true;
@@ -78,10 +79,6 @@ export function inferTimeStatsFetchStatus(
     "punchCard" | "commitActivity" | "codeFrequency" | "contributors"
   >
 ): TimeStatsFetchStatus {
-  if (repoHasCodeFrequencyLines(repoStats)) {
-    return "ok";
-  }
-
   if (repoHasCommitActivityDays(repoStats as TimeStatsData)) {
     return "ok";
   }
@@ -90,11 +87,17 @@ export function inferTimeStatsFetchStatus(
     return "partial";
   }
 
+  if (repoHasCodeFrequencyLines(repoStats)) {
+    return "ok";
+  }
+
   return "failed";
 }
 
 export function isTimeStatsRepoUsable(repoStats: TimeStatsData): boolean {
-  return inferTimeStatsFetchStatus(repoStats) === "ok";
+  return (
+    repoHasBehaviorData(repoStats) && repoHasCommitActivityDays(repoStats)
+  );
 }
 
 export function isTimeStatsAggregateValid(timeStats: TimeStatsData[]): boolean {
@@ -109,50 +112,74 @@ function isJobActive(job?: TimeStatsFetchJob): boolean {
   return job?.status === "fetching" || job?.status === "ready_continue";
 }
 
-function fetchErrorMentionsEndpoint(
+function fetchErrorMentionsPhase(
   fetchError: string | undefined,
-  endpoint: TimeStatsEndpoint
+  phase: TimeStatsPhase
 ): boolean {
   if (!fetchError) {
     return false;
   }
 
-  if (fetchError.includes(endpoint)) {
+  if (fetchError.includes(phase)) {
     return true;
   }
 
-  if (endpoint === "code_frequency" && fetchError.includes("contributors")) {
+  if (phase === "code_frequency" && fetchError.includes("contributors")) {
+    return true;
+  }
+
+  if (
+    phase === "activity_commits" &&
+    (fetchError.includes("commit_activity") ||
+      fetchError.includes("activity commits"))
+  ) {
     return true;
   }
 
   return false;
 }
 
-function classifyEndpointFetchError(
-  fetchError: string
+function classifyPhaseFetchError(
+  fetchError: string,
+  phase: TimeStatsPhase
 ): Exclude<TimeStatsCapabilityStatus, "ready" | "fetching" | "not_started"> {
   if (fetchError.includes("422")) {
     return "unavailable";
   }
 
-  if (fetchError.includes("202")) {
+  if (phase === "code_frequency" && fetchError.includes("202")) {
     return "waiting_github";
+  }
+
+  if (phase === "activity_commits") {
+    if (
+      fetchError.includes("truncated") ||
+      fetchError.includes("lookback")
+    ) {
+      return "failed";
+    }
+    return "failed";
   }
 
   return "failed";
 }
 
-function isCurrentlyFetchingEndpoint(
+function isCurrentlyFetchingPhase(
   job: TimeStatsFetchJob | undefined,
   repository: string,
-  endpoint: TimeStatsEndpoint
+  phase: TimeStatsPhase
 ): boolean {
   if (!isJobActive(job)) {
     return false;
   }
 
-  const currentRepo = job.targetRepos[job.currentRepoIndex];
-  return currentRepo === repository && job.currentEndpoint === endpoint;
+  const repoState = job.repoStates.find((s) => s.repository === repository);
+  if (!repoState) {
+    return false;
+  }
+
+  const currentRepo = job.repoStates[job.currentRepoIndex]?.repository;
+  return currentRepo === repository && job.currentPhase === phase;
 }
 
 function inferCapabilityStatus(
@@ -163,40 +190,51 @@ function inferCapabilityStatus(
     repository: string;
   }
 ): TimeStatsCapabilityStatus {
-  const endpoint = CAPABILITY_ENDPOINT[capability];
+  const phase = CAPABILITY_PHASE[capability];
   const { stored, job, repository } = input;
 
   if (stored && capabilityHasReadyData(capability, stored)) {
     return "ready";
   }
 
-  if (isCurrentlyFetchingEndpoint(job, repository, endpoint)) {
+  if (isCurrentlyFetchingPhase(job, repository, phase)) {
     return "fetching";
   }
 
-  if (stored?.fetchError && fetchErrorMentionsEndpoint(stored.fetchError, endpoint)) {
-    return classifyEndpointFetchError(stored.fetchError);
+  if (stored?.fetchError && fetchErrorMentionsPhase(stored.fetchError, phase)) {
+    if (
+      capability === "activity" &&
+      repoHasCommitActivityDays(stored)
+    ) {
+      return "ready";
+    }
+    return classifyPhaseFetchError(stored.fetchError, phase);
   }
 
   const repoJobState = job?.repoStates.find(
     (state) => state.repository === repository
   );
 
-  if (repoJobState?.pendingEndpoints.includes(endpoint) && isJobActive(job)) {
+  if (
+    capability === "lines" &&
+    repoJobState?.pendingPhases.includes("code_frequency") &&
+    isJobActive(job)
+  ) {
     return "waiting_github";
   }
 
   if (stored) {
-    if (stored.fetchStatus === "partial" && capability !== "behavior") {
-      return "waiting_github";
-    }
-
     if (stored.fetchStatus === "failed") {
       return "failed";
     }
 
-    if (stored.fetchStatus === "ok" && !capabilityHasReadyData(capability, stored)) {
-      return "waiting_github";
+    if (
+      capability === "activity" &&
+      stored.fetchStatus === "partial" &&
+      (stored.commitActivity?.length ?? 0) > 0 &&
+      !repoHasCommitActivityDays(stored)
+    ) {
+      return "failed";
     }
   }
 
@@ -304,26 +342,39 @@ function resolveAggregateState(
   return hasStoredRows ? "partial" : "none";
 }
 
-export const TIME_STATS_ENDPOINT_ORDER: TimeStatsEndpoint[] = [
-  "punch_card",
-  "commit_activity",
-  "code_frequency",
+export const TIME_STATS_PHASE_ORDER: TimeStatsPhase[] = [
+  ...TIME_STATS_ORCHESTRATOR_CONFIG.PHASE_ORDER,
 ];
 
-export function derivePendingEndpoints(stats: TimeStatsData): TimeStatsEndpoint[] {
-  const pending: TimeStatsEndpoint[] = [];
+/** @deprecated Use TIME_STATS_PHASE_ORDER */
+export const TIME_STATS_ENDPOINT_ORDER = TIME_STATS_PHASE_ORDER.map(
+  (p) => p as import("@/shared/types").TimeStatsEndpoint
+);
+
+export function derivePendingPhases(stats: TimeStatsData): TimeStatsPhase[] {
+  const pending: TimeStatsPhase[] = [];
 
   if ((stats.punchCard?.length ?? 0) === 0) {
     pending.push("punch_card");
   }
+  if (!stats.participation?.owner?.length) {
+    pending.push("participation");
+  }
   if (!repoHasCommitActivityDays(stats)) {
-    pending.push("commit_activity");
+    pending.push("activity_commits");
   }
   if (!repoHasCodeFrequencyLines(stats)) {
     pending.push("code_frequency");
   }
 
   return pending;
+}
+
+/** @deprecated Use derivePendingPhases */
+export function derivePendingEndpoints(
+  stats: TimeStatsData
+): import("@/shared/types").TimeStatsEndpoint[] {
+  return derivePendingPhases(stats) as import("@/shared/types").TimeStatsEndpoint[];
 }
 
 export function hasCodeFrequencyLines(

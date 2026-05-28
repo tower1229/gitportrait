@@ -389,6 +389,12 @@ export interface TimeStatsRepoCapabilities {
   lines: TimeStatsCapabilityStatus;
 }
 
+/** 52-week participation from GET /stats/participation (P1) */
+export interface TimeStatsParticipation {
+  owner: number[];
+  all: number[];
+}
+
 export interface TimeStatsData {
   /** 仓库名称 */
   repository: string;
@@ -398,6 +404,8 @@ export interface TimeStatsData {
   commitActivity: CommitActivityWeek[];
   /** 仓库级每周行数变更（code_frequency） */
   codeFrequency: CodeFrequencyWeek[];
+  /** Weekly commit counts (owner vs all); optional P1 */
+  participation?: TimeStatsParticipation;
   /** 贡献者统计（legacy；新 fetch 不再拉取） */
   contributors: ContributorStats[];
   /** Per-repo fetch quality (optional for legacy rows) */
@@ -573,17 +581,34 @@ export function normalizeTimeStatsDataArray(
   return rawDataArray.map(normalizeTimeStatsData);
 }
 
-/** GitHub /stats/* endpoint polled by the time stats orchestrator */
-export type TimeStatsEndpoint =
+/** Orchestrator phase (per-repo step) */
+export type TimeStatsPhase =
   | "punch_card"
-  | "commit_activity"
-  | "code_frequency";
+  | "activity_commits"
+  | "code_frequency"
+  | "participation";
+
+/** GitHub /stats/* endpoints still used in production (no commit_activity) */
+export type TimeStatsStatsEndpoint = "punch_card" | "code_frequency";
+
+/**
+ * @deprecated Use TimeStatsPhase for jobs; commit_activity is legacy-only in normalize.
+ */
+export type TimeStatsEndpoint =
+  | TimeStatsStatsEndpoint
+  | "commit_activity";
 
 /** Per-repo fetch progress within a multi-step job */
 export interface TimeStatsRepoFetchState {
   repository: string;
-  pendingEndpoints: TimeStatsEndpoint[];
-  stepCounts: Partial<Record<TimeStatsEndpoint, number>>;
+  pendingPhases: TimeStatsPhase[];
+  stepCounts: Partial<Record<TimeStatsPhase, number>>;
+  /** Next page for activity_commits (1-based) */
+  activityCommitsPage?: number;
+  /** Commits accumulated across activity_commits steps */
+  activityCommitsBuffer?: CommitDetailData[];
+  /** @deprecated Read via pendingPhases after normalize */
+  pendingEndpoints?: TimeStatsEndpoint[];
 }
 
 /** Multi-step time stats fetch job status */
@@ -613,10 +638,14 @@ export interface TimeStatsFetchJob {
   phase: "initial" | "retry_partial";
   repoStates: TimeStatsRepoFetchState[];
   currentRepoIndex: number;
-  currentEndpoint: TimeStatsEndpoint;
+  currentPhase: TimeStatsPhase;
+  /** @deprecated Use currentPhase; normalized from legacy jobs */
+  currentEndpoint?: TimeStatsEndpoint;
   totalStepsCompleted: number;
   maxTotalSteps: number;
-  maxStepsPerEndpoint: number;
+  maxStepsPerPhase: number;
+  /** @deprecated Use maxStepsPerPhase */
+  maxStepsPerEndpoint?: number;
   startedAt: number;
   updatedAt: number;
   errorMessage?: string;
@@ -626,6 +655,8 @@ export interface TimeStatsFetchProgress {
   current: number;
   total: number;
   currentRepo?: string;
+  currentPhase?: TimeStatsPhase;
+  /** @deprecated Use currentPhase */
   currentEndpoint?: TimeStatsEndpoint;
   phase?: "initial" | "retry_partial";
 }
