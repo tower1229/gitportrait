@@ -353,7 +353,7 @@ Manually trigger time statistics fetch (optional). Uses a **multi-step Portrait-
 **Notes:**
 
 - Per-repo `commitActivity` is built from REST commits, **not** `GET .../stats/commit_activity` (removed from production due to persistent HTTP 202).
-- **Commit output** (`commit_output` / `commitOutputReady`) uses `participation` and/or `commitActivity`; production does **not** fetch `code_frequency`.
+- **Commit output** (`commit_output` / `commitOutputReady`) requires stored `participation.owner` with at least one commit week (from `GET .../stats/participation`, with 202 polling). `commitActivity` alone does **not** satisfy fetch readiness or Settings chips; production does **not** fetch `code_frequency` or synthesize participation from search commits.
 - Legacy jobs with `commit_activity` normalize to `activity_commits`; legacy `contributors` / `code_frequency` phases normalize to `participation`.
 - Aggregate `ready` requires at least one repo with **behavior + activity + commit_output**.
 

@@ -14,8 +14,6 @@ import {
   selectTimeStatsRepos,
   type TimeStatsRepoTarget,
 } from "./time-stats-repo-selection";
-import { tryBuildActivityFromCommitsFallback } from "./time-stats-fallback";
-
 type CapabilityKey = keyof TimeStatsRepoCapabilities;
 
 const CAPABILITY_PHASE: Record<CapabilityKey, TimeStatsPhase> = {
@@ -24,11 +22,15 @@ const CAPABILITY_PHASE: Record<CapabilityKey, TimeStatsPhase> = {
   commit_output: "participation",
 };
 
+/** Participation from GET /stats/participation (stored JSON only). */
+export function repoHasParticipationData(repoStats: TimeStatsData): boolean {
+  const owner = repoStats.participation?.owner;
+  return Array.isArray(owner) && owner.length > 0 && owner.some((c) => c > 0);
+}
+
+/** Commit-output capability for fetch/UI — requires participation API data, not activity substitute. */
 export function repoHasCommitOutput(repoStats: TimeStatsData): boolean {
-  const hasParticipation =
-    Array.isArray(repoStats.participation?.owner) &&
-    repoStats.participation.owner.some((c) => c > 0);
-  return hasParticipation || repoHasCommitActivityDays(repoStats);
+  return repoHasParticipationData(repoStats);
 }
 
 /** @deprecated Line stats removed from production fetch; always false after normalize. */
@@ -84,6 +86,33 @@ export function inferTimeStatsFetchStatus(
   return "failed";
 }
 
+/** Row label in Settings: in-progress while job still has phases for this repo. */
+export function inferRepoSummaryFetchStatus(input: {
+  stored: TimeStatsData;
+  fetchJob?: TimeStatsFetchJob;
+  repository: string;
+}): TimeStatsFetchStatus {
+  const { stored, fetchJob, repository } = input;
+
+  if (
+    fetchJob &&
+    (fetchJob.status === "fetching" || fetchJob.status === "ready_continue") &&
+    fetchJob.targetRepos.includes(repository)
+  ) {
+    const repoState = fetchJob.repoStates.find(
+      (state) => state.repository === repository
+    );
+    if (repoState && repoState.pendingPhases.length > 0) {
+      return "in_progress";
+    }
+    if (isTimeStatsRepoReady(stored)) {
+      return "ok";
+    }
+  }
+
+  return inferTimeStatsFetchStatus(stored);
+}
+
 /** Behavior + activity — partial analysis / commits fallback bar. */
 export function isTimeStatsRepoUsable(repoStats: TimeStatsData): boolean {
   return (
@@ -106,6 +135,25 @@ export function isTimeStatsAggregateValid(timeStats: TimeStatsData[]): boolean {
   }
 
   return timeStats.some(isTimeStatsRepoReady);
+}
+
+/** Every repo in the fetch job target list has all three capabilities ready. */
+export function areAllJobTargetReposReady(
+  targetRepos: string[],
+  storedTimeStats: TimeStatsData[]
+): boolean {
+  if (!targetRepos.length) {
+    return false;
+  }
+
+  const storedByRepo = new Map(
+    storedTimeStats.map((item) => [item.repository, item])
+  );
+
+  return targetRepos.every((repository) => {
+    const stored = storedByRepo.get(repository);
+    return stored !== undefined && isTimeStatsRepoReady(stored);
+  });
 }
 
 function isJobActive(job?: TimeStatsFetchJob): job is TimeStatsFetchJob {
@@ -192,10 +240,10 @@ function inferCapabilityStatus(
 
   if (stored?.fetchError && fetchErrorMentionsPhase(stored.fetchError, phase)) {
     if (
-      capability !== "behavior" &&
-      capabilityHasReadyData(capability, stored)
+      stored.fetchError.includes("202") ||
+      stored.fetchError.includes("still computing")
     ) {
-      return "ready";
+      return "waiting_github";
     }
     return classifyPhaseFetchError(stored.fetchError);
   }
@@ -236,38 +284,6 @@ function repoSummaryHasReadyCapability(
   return repos.some((repo) => repo.capabilities[capability] === "ready");
 }
 
-function enrichTimeStatsWithCommitsFallback(
-  timeStats: TimeStatsData[],
-  commits: CommitDetailData[]
-): TimeStatsData[] {
-  if (!commits.length) {
-    return timeStats;
-  }
-
-  return timeStats.map((row) => {
-    if (repoHasCommitActivityDays(row)) {
-      return row;
-    }
-
-    const fallback = tryBuildActivityFromCommitsFallback(
-      row.repository,
-      commits
-    );
-    if (!fallback) {
-      return row;
-    }
-
-    return {
-      ...row,
-      ...fallback,
-      fetchStatus: inferTimeStatsFetchStatus({ ...row, ...fallback }),
-      fetchError: row.fetchError
-        ? `${row.fetchError}; activity from search commits (partial)`
-        : "activity from search commits (partial)",
-    };
-  });
-}
-
 export function buildTimeStatsSummary(input: {
   commits: CommitDetailData[];
   recentRepos: RepositoryDetailData[];
@@ -279,13 +295,8 @@ export function buildTimeStatsSummary(input: {
     recentRepos: input.recentRepos,
   });
 
-  const enrichedStats = enrichTimeStatsWithCommitsFallback(
-    input.timeStats,
-    input.commits
-  );
-
   const storedByRepo = new Map(
-    enrichedStats.map((item) => [item.repository, item])
+    input.timeStats.map((item) => [item.repository, item])
   );
 
   const repos = selectedTargets.map((target) =>
@@ -296,7 +307,7 @@ export function buildTimeStatsSummary(input: {
     )
   );
 
-  const state = resolveAggregateState(enrichedStats, repos);
+  const state = resolveAggregateState(input.timeStats, repos);
 
   return {
     state,
@@ -328,7 +339,11 @@ function toRepoStatus(
   return {
     repository: target.full_name,
     source: target.source,
-    fetchStatus: inferTimeStatsFetchStatus(stored),
+    fetchStatus: inferRepoSummaryFetchStatus({
+      stored,
+      fetchJob,
+      repository: target.full_name,
+    }),
     fetchedAt: stored.fetchedAt,
     fetchError: stored.fetchError,
     capabilities: buildRepoCapabilities({
@@ -367,17 +382,17 @@ export const TIME_STATS_ENDPOINT_ORDER = TIME_STATS_PHASE_ORDER.map(
 export function derivePendingPhases(stats: TimeStatsData): TimeStatsPhase[] {
   const pending: TimeStatsPhase[] = [];
 
-  if ((stats.punchCard?.length ?? 0) === 0) {
+  if (!repoHasBehaviorData(stats)) {
     pending.push("punch_card");
-  }
-  if (!stats.participation?.owner?.length) {
-    pending.push("participation");
   }
   if (!repoHasCommitActivityDays(stats)) {
     pending.push("activity_commits");
   }
+  if (!repoHasParticipationData(stats)) {
+    pending.push("participation");
+  }
 
-  return pending;
+  return TIME_STATS_PHASE_ORDER.filter((phase) => pending.includes(phase));
 }
 
 /** @deprecated Use derivePendingPhases */

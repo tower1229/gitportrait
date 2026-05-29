@@ -282,7 +282,8 @@
           "ok": "可用",
           "partial": "部分",
           "failed": "失败",
-          "pending": "待获取"
+          "pending": "待获取",
+          "in_progress": "获取中"
         },
         "capabilities": {
           "behavior": "行为统计",

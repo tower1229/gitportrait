@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { computeTimeStatsMaxTotalSteps } from "@/shared/constants/github-extended-cache";
+import {
+  computeTimeStatsMaxStepsPerRepo,
+  computeTimeStatsMaxTotalSteps,
+  TIME_STATS_ORCHESTRATOR_CONFIG,
+} from "@/shared/constants/github-extended-cache";
 import {
   advanceJobAfterStep,
   buildActivityStepResult,
@@ -48,6 +52,27 @@ describe("time-stats-job-utils", () => {
     expect(advance.action).toBe("ready_continue");
     expect(job.currentPhase).toBe("activity_commits");
     expect(job.repoStates[0].pendingPhases).toContain("activity_commits");
+    expect(job.repoStates[0].stepCounts.activity_commits).toBe(1);
+  });
+
+  it("advanceJobAfterStep completes activity after max per-phase steps with hasMorePages", () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.currentPhase = "activity_commits";
+    job.repoStates[0].stepCounts.activity_commits = job.maxStepsPerPhase - 1;
+
+    const advance = advanceJobAfterStep(
+      job,
+      buildActivityStepResult([], {
+        hasMorePages: true,
+        truncated: false,
+      })
+    );
+
+    expect(advance.action).toBe("ready_continue");
+    expect(job.repoStates[0].pendingPhases).not.toContain("activity_commits");
   });
 
   it("advanceJobAfterStep moves to next phase after activity completes", () => {
@@ -87,8 +112,31 @@ describe("time-stats-job-utils", () => {
   });
 
   it("computeTimeStatsMaxTotalSteps budgets all repos (not per-repo cap)", () => {
+    const perRepo = computeTimeStatsMaxStepsPerRepo();
+    expect(perRepo).toBe(16);
     expect(computeTimeStatsMaxTotalSteps(5)).toBe(80);
-    expect(computeTimeStatsMaxTotalSteps(1)).toBe(16);
+    expect(computeTimeStatsMaxTotalSteps(1)).toBe(perRepo);
+  });
+
+  it("advanceJobAfterStep moves to next repo only when per-repo budget exceeded while still pending", () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1", "owner/repo2"],
+    });
+    job.currentPhase = "participation";
+    job.repoStates[0].pendingPhases = ["punch_card", "participation"];
+    job.repoStates[0].stepsCompleted = computeTimeStatsMaxStepsPerRepo() - 1;
+
+    const advance = advanceJobAfterStep(job, {
+      phase: "participation",
+      participation: { owner: [1], all: [1] },
+      outcome: "ready",
+    });
+
+    expect(advance.action).toBe("ready_continue");
+    expect(job.currentRepoIndex).toBe(1);
+    expect(job.currentPhase).toBe("punch_card");
+    expect(job.totalStepsCompleted).toBeLessThan(computeTimeStatsMaxTotalSteps(2));
   });
 
   it("advanceJobAfterStep defers punch_card to phase_check after per-phase retries", () => {
@@ -202,7 +250,28 @@ describe("time-stats-job-utils", () => {
     ).toEqual(["owner/repo2", "owner/repo3"]);
   });
 
-  it("createInitialResumeFetchJob resets step budget for remaining repos", () => {
+  it("createRetryPartialFetchJob returns null after max retry rounds", () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.retryRound = TIME_STATS_ORCHESTRATOR_CONFIG.MAX_RETRY_PARTIAL_ROUNDS;
+
+    const stored: TimeStatsData[] = [
+      {
+        repository: "owner/repo1",
+        punchCard: [[0, 0, 1]],
+        commitActivity: [],
+        codeFrequency: [],
+        contributors: [],
+        fetchStatus: "partial",
+      },
+    ];
+
+    expect(createRetryPartialFetchJob(job, stored, [])).toBeNull();
+  });
+
+  it("createInitialResumeFetchJob preserves global progress for remaining repos", () => {
     const job = createInitialFetchJob({
       mode: "full",
       targetRepos: ["owner/repo1", "owner/repo2"],
@@ -211,8 +280,8 @@ describe("time-stats-job-utils", () => {
 
     const resumeJob = createInitialResumeFetchJob(job, ["owner/repo2"]);
 
-    expect(resumeJob.totalStepsCompleted).toBe(0);
-    expect(resumeJob.maxTotalSteps).toBe(computeTimeStatsMaxTotalSteps(1));
+    expect(resumeJob.totalStepsCompleted).toBe(job.totalStepsCompleted);
+    expect(resumeJob.maxTotalSteps).toBe(job.maxTotalSteps);
     expect(resumeJob.repoStates).toHaveLength(1);
   });
 

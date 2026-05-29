@@ -372,7 +372,12 @@ export type CodeFrequencyWeek = [number, number, number];
  * contributors 为 legacy 字段（新 fetch 使用 code_frequency）。
  * 使用 normalizeTimeStatsData 函数来验证和规范化数据。
  */
-export type TimeStatsFetchStatus = "ok" | "partial" | "failed" | "pending";
+export type TimeStatsFetchStatus =
+  | "ok"
+  | "partial"
+  | "failed"
+  | "pending"
+  | "in_progress";
 
 /** Per-endpoint capability status for Settings UI (behavior / activity / lines) */
 export type TimeStatsCapabilityStatus =
@@ -613,6 +618,8 @@ export interface TimeStatsRepoFetchState {
   activityCommitsPage?: number;
   /** Commits accumulated across activity_commits steps */
   activityCommitsBuffer?: CommitDetailData[];
+  /** Steps consumed on this repo in the current job (enforces per-repo budget) */
+  stepsCompleted?: number;
   /** @deprecated Read via pendingPhases after normalize */
   pendingEndpoints?: TimeStatsEndpoint[];
 }
@@ -655,6 +662,8 @@ export interface TimeStatsFetchJob {
   startedAt: number;
   updatedAt: number;
   errorMessage?: string;
+  /** Incremented when phase_check spawns retry_partial (prevents infinite loops) */
+  retryRound?: number;
 }
 
 export interface TimeStatsFetchProgress {

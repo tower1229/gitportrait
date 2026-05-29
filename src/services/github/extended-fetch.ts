@@ -43,6 +43,15 @@ import { createPatGitHubApiClient } from "./github-api-client";
 import type { AnyKVNamespace } from "../cloudflare/kv-service";
 import { categorizeRepositoriesForExtendedFetch } from "./smart-repository-filtering";
 
+export type ParticipationFetchResult =
+  | {
+      outcome: "ready";
+      participation: { owner: number[]; all: number[] };
+    }
+  | { outcome: "pending"; httpStatus: 202 }
+  | { outcome: "unavailable"; httpStatus: number; message: string }
+  | { outcome: "invalid"; message: string };
+
 // ==================== Configuration ====================
 
 const DATA_FETCH_CONSTANTS = {
@@ -1227,18 +1236,31 @@ export class ExtendedFetchService {
 
   async fetchParticipation(
     fullName: string
-  ): Promise<{ owner: number[]; all: number[] } | null> {
+  ): Promise<ParticipationFetchResult> {
     const url = `https://api.github.com/repos/${fullName}/stats/participation`;
-    const response = await this.fetchWithAuth(url);
+    const response = await this.fetchStatsWithRetry(url, {
+      maxAttempts: TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS,
+      retryDelayMs: TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_DELAY_MS,
+    });
+
+    if (response.status === 202) {
+      return { outcome: "pending", httpStatus: 202 };
+    }
 
     if (response.status === 422) {
-      return null;
+      return {
+        outcome: "unavailable",
+        httpStatus: 422,
+        message: `Participation stats unavailable for ${fullName} (HTTP 422)`,
+      };
     }
 
     if (!response.ok) {
-      throw new Error(
-        `Failed to fetch participation for ${fullName}: HTTP ${response.status}`
-      );
+      return {
+        outcome: "unavailable",
+        httpStatus: response.status,
+        message: `Failed to fetch participation for ${fullName}: HTTP ${response.status}`,
+      };
     }
 
     const data = (await response.json()) as {
@@ -1247,10 +1269,23 @@ export class ExtendedFetchService {
     };
 
     if (!Array.isArray(data.owner) || !Array.isArray(data.all)) {
-      return null;
+      return {
+        outcome: "invalid",
+        message: `Participation response missing owner/all arrays for ${fullName}`,
+      };
     }
 
-    return { owner: data.owner, all: data.all };
+    if (!data.owner.some((count) => count > 0)) {
+      return {
+        outcome: "invalid",
+        message: `Participation owner series has no commits for ${fullName}`,
+      };
+    }
+
+    return {
+      outcome: "ready",
+      participation: { owner: data.owner, all: data.all },
+    };
   }
 
   /**

@@ -12,7 +12,7 @@ import type { TimeStatsFetchResult } from "@/shared/types/core/github";
 import { getTimeStatsCompletionToastKey } from "@/services/github/time-stats-messages";
 
 const VALIDITY_POLL_MS = 3000;
-const CONTINUE_STALE_MS = 40000;
+const CONTINUE_STALE_MS = 600_000;
 
 interface UseTimeStatsFetchOptions {
   validityData: APIContracts.DataValidity.Response["data"] | null;
@@ -26,17 +26,26 @@ export function useTimeStatsFetch({
   const { t } = useTranslation();
   const [isTriggering, setIsTriggering] = useState(false);
   const continueInFlightRef = useRef(false);
-  const readyContinueSinceRef = useRef<number | null>(null);
+  const fetchStartedAtRef = useRef<number | null>(null);
 
   const extended = validityData?.extendedData;
   const fetchStatus = extended?.timeStatsFetchStatus;
-  const actionRequired = extended?.timeStatsActionRequired;
   const progress = extended?.timeStatsFetchProgress;
 
-  const isFetching =
-    isTriggering ||
-    fetchStatus === "fetching" ||
-    fetchStatus === "ready_continue";
+  const isActiveJob =
+    fetchStatus === "fetching" || fetchStatus === "ready_continue";
+
+  const isFetching = isTriggering || isActiveJob;
+
+  useEffect(() => {
+    if (isActiveJob) {
+      if (fetchStartedAtRef.current === null) {
+        fetchStartedAtRef.current = Date.now();
+      }
+    } else {
+      fetchStartedAtRef.current = null;
+    }
+  }, [isActiveJob]);
 
   useEffect(() => {
     if (!isFetching) {
@@ -114,50 +123,49 @@ export function useTimeStatsFetch({
   );
 
   useEffect(() => {
-    if (fetchStatus === "ready_continue") {
-      if (readyContinueSinceRef.current === null) {
-        readyContinueSinceRef.current = Date.now();
+    if (!isActiveJob || isTriggering) {
+      return;
+    }
+
+    const runContinue = () => {
+      if (continueInFlightRef.current) {
+        return;
       }
-    } else {
-      readyContinueSinceRef.current = null;
-    }
-  }, [fetchStatus]);
 
-  useEffect(() => {
-    if (actionRequired !== "continue" || fetchStatus !== "ready_continue") {
-      return;
-    }
+      if (
+        fetchStartedAtRef.current !== null &&
+        Date.now() - fetchStartedAtRef.current > CONTINUE_STALE_MS
+      ) {
+        return;
+      }
 
-    if (continueInFlightRef.current) {
-      return;
-    }
+      continueInFlightRef.current = true;
+      postTimeStats(false)
+        .then(async (response) => {
+          await mutateValidity();
+          if (response.data?.timeStatsFetchStatus === "completed") {
+            await showCompletionToast();
+          }
+        })
+        .catch((e) => {
+          const message =
+            e instanceof Error
+              ? e.message
+              : t("settings.data.timeStats.fetchError");
+          toast.error(message);
+        })
+        .finally(() => {
+          continueInFlightRef.current = false;
+        });
+    };
 
-    if (
-      readyContinueSinceRef.current !== null &&
-      Date.now() - readyContinueSinceRef.current > CONTINUE_STALE_MS
-    ) {
-      return;
-    }
+    runContinue();
+    const intervalId = setInterval(runContinue, VALIDITY_POLL_MS);
 
-    continueInFlightRef.current = true;
-    postTimeStats(false)
-      .then(async (response) => {
-        await mutateValidity();
-        if (response.data?.timeStatsFetchStatus === "completed") {
-          await showCompletionToast();
-        }
-      })
-      .catch((e) => {
-        const message =
-          e instanceof Error ? e.message : t("settings.data.timeStats.fetchError");
-        toast.error(message);
-      })
-      .finally(() => {
-        continueInFlightRef.current = false;
-      });
+    return () => clearInterval(intervalId);
   }, [
-    actionRequired,
-    fetchStatus,
+    isActiveJob,
+    isTriggering,
     mutateValidity,
     postTimeStats,
     showCompletionToast,
@@ -169,5 +177,6 @@ export function useTimeStatsFetch({
     isFetching,
     fetchStatus,
     progress,
+    fetchError: extended?.errorMessage,
   };
 }

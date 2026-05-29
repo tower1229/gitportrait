@@ -68,6 +68,10 @@ export const TIME_STATS_ORCHESTRATOR_CONFIG = {
   PUNCH_CARD_MAX_POLL_ATTEMPTS: 2,
   PUNCH_CARD_POLL_DELAY_MS: 500,
   MAX_STEPS_PER_PHASE: 4,
+  /** Stop creating retry_partial jobs after this many phase_check cycles */
+  MAX_RETRY_PARTIAL_ROUNDS: 2,
+  /** One orchestrator step per POST so Settings progress advances by 1 per continue */
+  STEPS_PER_REQUEST_BURST: 1,
   PHASE_ORDER: ["punch_card", "participation", "activity_commits"] as const,
   /** @deprecated Use PHASE_ORDER */
   ENDPOINT_ORDER: ["punch_card", "activity_commits"] as const,
@@ -82,14 +86,18 @@ export const TIME_STATS_ACTIVITY_COMMITS_CONFIG = {
 } as const;
 
 export function computeTimeStatsMaxTotalSteps(repoCount: number): number {
+  return Math.max(repoCount * computeTimeStatsMaxStepsPerRepo(), 1);
+}
+
+/** Worst-case steps for one repository (shared global budget is repoCount × this). */
+export function computeTimeStatsMaxStepsPerRepo(): number {
   const phaseRetries = TIME_STATS_ORCHESTRATOR_CONFIG.MAX_STEPS_PER_PHASE;
   const phases = TIME_STATS_ORCHESTRATOR_CONFIG.PHASE_ORDER.length;
   const activitySteps = Math.ceil(
     TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_REPO /
       TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_STEP
   );
-  const perRepo = phases * phaseRetries + activitySteps;
-  return Math.max(repoCount * perRepo, 1);
+  return phases * phaseRetries + activitySteps;
 }
 
 /**

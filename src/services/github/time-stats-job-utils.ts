@@ -1,6 +1,7 @@
 import {
   TIME_STATS_ACTIVITY_COMMITS_CONFIG,
   TIME_STATS_ORCHESTRATOR_CONFIG,
+  computeTimeStatsMaxStepsPerRepo,
   computeTimeStatsMaxTotalSteps,
 } from "@/shared/constants/github-extended-cache";
 import type {
@@ -21,11 +22,17 @@ import {
   repoHasCommitActivityFromWeeks,
 } from "./commit-activity-aggregator";
 import {
+  areAllJobTargetReposReady,
   derivePendingPhases,
   inferTimeStatsFetchStatus,
   isTimeStatsAggregateValid,
+  isTimeStatsRepoReady,
+  repoHasParticipationData,
   TIME_STATS_PHASE_ORDER,
 } from "./time-stats-quality";
+import type { CommitDetailData } from "../../shared/types";
+
+export { areAllJobTargetReposReady };
 
 export type TimeStatsEndpointFetchOutcome = "ready" | "pending" | "error";
 
@@ -54,7 +61,8 @@ export interface TimeStatsActivityStepResult {
 export interface TimeStatsParticipationStepResult {
   phase: "participation";
   participation?: { owner: number[]; all: number[] };
-  outcome: "ready" | "error";
+  outcome: "ready" | "pending" | "error";
+  httpStatus?: number;
   errorMessage?: string;
 }
 
@@ -88,6 +96,7 @@ export function createInitialFetchJob(input: {
       pendingPhases: [...TIME_STATS_ORCHESTRATOR_CONFIG.PHASE_ORDER],
       stepCounts: {},
       activityCommitsPage: 1,
+      stepsCompleted: 0,
     })),
     currentRepoIndex: 0,
     currentPhase: TIME_STATS_ORCHESTRATOR_CONFIG.PHASE_ORDER[0],
@@ -96,23 +105,36 @@ export function createInitialFetchJob(input: {
     maxStepsPerPhase: TIME_STATS_ORCHESTRATOR_CONFIG.MAX_STEPS_PER_PHASE,
     startedAt: now,
     updatedAt: now,
+    retryRound: 0,
   };
 }
 
 export function createRetryPartialFetchJob(
   job: TimeStatsFetchJob,
-  storedTimeStats: TimeStatsData[]
+  storedTimeStats: TimeStatsData[],
+  commits: CommitDetailData[] = []
 ): TimeStatsFetchJob | null {
-  const storedByRepo = new Map(storedTimeStats.map((item) => [item.repository, item]));
+  const nextRound = (job.retryRound ?? 0) + 1;
+  if (nextRound > TIME_STATS_ORCHESTRATOR_CONFIG.MAX_RETRY_PARTIAL_ROUNDS) {
+    return null;
+  }
+
+  if (areAllJobTargetReposReady(job.targetRepos, storedTimeStats)) {
+    return null;
+  }
+
+  const storedByRepo = new Map(
+    storedTimeStats.map((item) => [item.repository, item])
+  );
   const repoStates: TimeStatsRepoFetchState[] = [];
 
   for (const repository of job.targetRepos) {
-    const stored = storedByRepo.get(repository);
-    if (!stored) {
+    const storedRow = storedByRepo.get(repository);
+    if (!storedRow) {
       continue;
     }
 
-    const pendingPhases = derivePendingPhases(stored);
+    const pendingPhases = derivePendingPhases(storedRow);
     if (pendingPhases.length === 0) {
       continue;
     }
@@ -122,6 +144,7 @@ export function createRetryPartialFetchJob(
       pendingPhases,
       stepCounts: {},
       activityCommitsPage: 1,
+      stepsCompleted: 0,
     });
   }
 
@@ -136,8 +159,9 @@ export function createRetryPartialFetchJob(
     repoStates,
     currentRepoIndex: 0,
     currentPhase: repoStates[0].pendingPhases[0],
-    totalStepsCompleted: 0,
-    maxTotalSteps: computeTimeStatsMaxTotalSteps(repoStates.length),
+    totalStepsCompleted: job.totalStepsCompleted,
+    maxTotalSteps: job.maxTotalSteps,
+    retryRound: nextRound,
     updatedAt: Date.now(),
   };
 }
@@ -155,11 +179,12 @@ export function createInitialResumeFetchJob(
       pendingPhases: [...TIME_STATS_PHASE_ORDER],
       stepCounts: {},
       activityCommitsPage: 1,
+      stepsCompleted: 0,
     })),
     currentRepoIndex: 0,
     currentPhase: TIME_STATS_PHASE_ORDER[0],
-    totalStepsCompleted: 0,
-    maxTotalSteps: computeTimeStatsMaxTotalSteps(unstartedRepos.length),
+    totalStepsCompleted: job.totalStepsCompleted,
+    maxTotalSteps: job.maxTotalSteps,
     updatedAt: Date.now(),
   };
 }
@@ -277,18 +302,44 @@ export function mergeParticipationPhaseIntoRepoData(
     commitActivity: base.commitActivity,
     codeFrequency: base.codeFrequency,
     contributors: base.contributors,
-    participation: result.participation ?? base.participation,
+    participation: base.participation,
     fetchStatus: base.fetchStatus,
     fetchError: base.fetchError,
     fetchedAt: Date.now(),
   };
 
-  if (result.outcome === "error") {
-    mergedRaw.fetchError =
-      result.errorMessage ?? "Failed to fetch participation";
+  let fetchError: string | undefined = base.fetchError;
+
+  if (result.outcome === "ready") {
+    if (
+      result.participation &&
+      repoHasParticipationData({
+        ...mergedRaw,
+        participation: result.participation,
+      } as TimeStatsData)
+    ) {
+      mergedRaw.participation = result.participation;
+    } else {
+      fetchError =
+        result.errorMessage ??
+        "Participation fetch reported ready without owner commit data";
+    }
+  } else if (result.outcome === "pending") {
+    fetchError =
+      result.errorMessage ?? "GitHub participation still computing (202)";
+  } else if (result.outcome === "error") {
+    fetchError = result.errorMessage ?? "Failed to fetch participation";
   }
 
-  return normalizeTimeStatsData(mergedRaw);
+  const normalized = normalizeTimeStatsData(mergedRaw);
+  const fetchStatus = inferTimeStatsFetchStatus(normalized);
+
+  return {
+    ...normalized,
+    fetchStatus,
+    fetchError,
+    fetchedAt: Date.now(),
+  };
 }
 
 /** @deprecated Use mergeStatsPhaseIntoRepoData */
@@ -308,6 +359,34 @@ export type StepAdvanceResult =
   | { action: "phase_check" }
   | { action: "finalize"; reason: "max_steps" };
 
+function clearRepoFetchWork(repoState: TimeStatsRepoFetchState): void {
+  repoState.pendingPhases = [];
+  repoState.stepCounts = {};
+  delete repoState.activityCommitsBuffer;
+  repoState.activityCommitsPage = 1;
+}
+
+/** Skip API work when stored row already satisfies fetch readiness (no synthetic fill-ins). */
+export function skipCurrentRepoIfStoredReady(
+  job: TimeStatsFetchJob,
+  stored: TimeStatsData | undefined,
+  _commits: CommitDetailData[] = []
+): StepAdvanceResult | null {
+  if (!stored || !isTimeStatsRepoReady(stored)) {
+    return null;
+  }
+
+  const repoState = job.repoStates[job.currentRepoIndex];
+  if (!repoState) {
+    return null;
+  }
+
+  clearRepoFetchWork(repoState);
+  job.totalStepsCompleted += 1;
+  job.updatedAt = Date.now();
+  return moveToNextRepo(job);
+}
+
 export function resolveTimeStatsAggregateState(
   timeStats: TimeStatsData[]
 ): "ready" | "partial" | "none" {
@@ -325,13 +404,18 @@ export function advanceJobAfterStep(
   job.totalStepsCompleted += 1;
   job.updatedAt = Date.now();
 
-  if (job.totalStepsCompleted >= job.maxTotalSteps) {
-    return { action: "finalize", reason: "max_steps" };
-  }
-
   const repoState = job.repoStates[job.currentRepoIndex];
   if (!repoState) {
+    if (job.totalStepsCompleted >= job.maxTotalSteps) {
+      return { action: "finalize", reason: "max_steps" };
+    }
     return { action: "phase_check" };
+  }
+
+  repoState.stepsCompleted = (repoState.stepsCompleted ?? 0) + 1;
+
+  if (job.totalStepsCompleted >= job.maxTotalSteps) {
+    return { action: "finalize", reason: "max_steps" };
   }
 
   const phase = job.currentPhase;
@@ -340,8 +424,13 @@ export function advanceJobAfterStep(
     const activityResult = result;
 
     if (activityResult.hasMorePages && activityResult.outcome === "ready") {
-      job.status = "ready_continue";
-      return { action: "ready_continue" };
+      const nextCount = (repoState.stepCounts.activity_commits ?? 0) + 1;
+      repoState.stepCounts.activity_commits = nextCount;
+
+      if (nextCount < job.maxStepsPerPhase) {
+        job.status = "ready_continue";
+        return { action: "ready_continue" };
+      }
     }
 
     if (activityResult.outcome === "error") {
@@ -365,6 +454,18 @@ export function advanceJobAfterStep(
       repoState.pendingPhases = repoState.pendingPhases.filter(
         (p) => p !== "participation"
       );
+      repoState.stepCounts.participation = 0;
+    } else if (result.outcome === "pending") {
+      const nextCount = (repoState.stepCounts.participation ?? 0) + 1;
+      repoState.stepCounts.participation = nextCount;
+
+      if (nextCount < job.maxStepsPerPhase) {
+        job.status = "ready_continue";
+        return { action: "ready_continue" };
+      }
+
+      job.status = "ready_continue";
+      return { action: "phase_check" };
     } else {
       const nextCount = (repoState.stepCounts.participation ?? 0) + 1;
       repoState.stepCounts.participation = nextCount;
@@ -399,6 +500,19 @@ export function advanceJobAfterStep(
         (p) => p !== phase
       );
     }
+  }
+
+  const maxStepsPerRepo = computeTimeStatsMaxStepsPerRepo();
+  if (
+    repoState.pendingPhases.length > 0 &&
+    repoState.stepsCompleted >= maxStepsPerRepo
+  ) {
+    clearRepoFetchWork(repoState);
+    const forcedNext = moveToNextRepo(job);
+    if (job.totalStepsCompleted < job.maxTotalSteps) {
+      return forcedNext;
+    }
+    return { action: "finalize", reason: "max_steps" };
   }
 
   const nextPhase = getNextPhaseForRepo(repoState, phase);
@@ -436,10 +550,12 @@ function moveToNextRepo(job: TimeStatsFetchJob): StepAdvanceResult {
 
   while (job.currentRepoIndex < job.repoStates.length) {
     const nextRepo = job.repoStates[job.currentRepoIndex];
-    const nextPhase = getNextPhaseForRepo(nextRepo, job.currentPhase);
+    const orderedPending = TIME_STATS_PHASE_ORDER.filter((phase) =>
+      nextRepo.pendingPhases.includes(phase)
+    );
 
-    if (nextPhase) {
-      job.currentPhase = nextPhase;
+    if (orderedPending.length > 0) {
+      job.currentPhase = orderedPending[0];
       job.status = "ready_continue";
       return { action: "ready_continue" };
     }
@@ -595,6 +711,7 @@ export function normalizeTimeStatsFetchJob(
       ),
       activityCommitsPage: repoState.activityCommitsPage ?? 1,
       activityCommitsBuffer: repoState.activityCommitsBuffer,
+      stepsCompleted: repoState.stepsCompleted ?? 0,
     };
   });
 

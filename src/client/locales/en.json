@@ -280,7 +280,8 @@
           "ok": "Ready",
           "partial": "Partial",
           "failed": "Failed",
-          "pending": "Pending"
+          "pending": "Pending",
+          "in_progress": "Fetching"
         },
         "capabilities": {
           "behavior": "Behavior",

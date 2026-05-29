@@ -738,20 +738,23 @@ export function Settings() {
                   };
 
                   // Button state logic
+                  const fetchFailed = timeStatsFetchStatus === "failed";
                   const buttonClass =
-                    isFetchingTimeStats || !isTimeStatsValid
+                    isFetchingTimeStats || !isTimeStatsValid || fetchFailed
                       ? "btn-primary"
                       : "btn-outline";
                   const ButtonIcon = isFetchingTimeStats
                     ? RefreshCw
-                    : isTimeStatsValid
+                    : isTimeStatsValid && !fetchFailed
                       ? Check
                       : RefreshCw;
                   const buttonText = isFetchingTimeStats
                     ? t("settings.data.timeStats.fetchingButton")
-                    : isTimeStatsValid
-                      ? t("settings.data.timeStats.refetchButton")
-                      : t("settings.data.timeStats.fetchButton");
+                    : fetchFailed
+                      ? t("settings.data.timeStats.fetchButton")
+                      : isTimeStatsValid
+                        ? t("settings.data.timeStats.refetchButton")
+                        : t("settings.data.timeStats.fetchButton");
 
                   return (
                     <>
@@ -765,6 +768,12 @@ export function Settings() {
                             <p className="text-sm text-base-content/70">
                               {t("settings.data.timeStats.description")}
                             </p>
+                            {timeStatsFetchStatus === "failed" ? (
+                              <p className="text-xs text-warning mt-2">
+                                {validityData?.extendedData?.errorMessage ??
+                                  t("settings.data.timeStats.fetchError")}
+                              </p>
+                            ) : null}
                             {isFetchingTimeStats && timeStatsFetchProgress ? (
                               <p className="text-xs text-base-content/60 mt-2">
                                 {t("settings.data.timeStats.fetchProgress", {
@@ -790,7 +799,7 @@ export function Settings() {
                             <button
                               className={`btn ${buttonClass} btn-sm gap-2`}
                               onClick={handleFetchTimeStats}
-                              disabled={isFetchingTimeStats}
+                              disabled={isFetchingTimeStats && !fetchFailed}
                             >
                               <ButtonIcon
                                 className={`w-4 h-4 ${isFetchingTimeStats ? "animate-spin" : ""}`}

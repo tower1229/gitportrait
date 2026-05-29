@@ -91,7 +91,10 @@ describe("TimeStatsFetchOrchestrator", () => {
         pagesFetched: 1,
         hasMorePages: false,
       }),
-      fetchParticipation: vi.fn().mockResolvedValue({ owner: [1], all: [1] }),
+      fetchParticipation: vi.fn().mockResolvedValue({
+        outcome: "ready",
+        participation: { owner: [1], all: [1] },
+      }),
     };
     shouldUpdateTimeStats = vi.fn(() => ({
       mode: "full" as const,
@@ -147,6 +150,52 @@ describe("TimeStatsFetchOrchestrator", () => {
     });
     expect(result.progress?.total).toBeGreaterThan(0);
     expect(waitUntil).toHaveBeenCalled();
+  });
+
+  it("finalizes active job when all target repos are already ready in storage", async () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1", "owner/repo2"],
+    });
+    job.status = "ready_continue";
+    job.currentRepoIndex = 1;
+    job.currentPhase = "activity_commits";
+    job.totalStepsCompleted = 31;
+
+    const syncState: TimeStatsSyncState = {
+      lastSyncedAt: 0,
+      syncedRepositories: [],
+      version: "1.2.0",
+      fetchJob: job,
+    };
+
+    const readyRepo = {
+      repository: "owner/repo1",
+      punchCard: [[0, 0, 1]],
+      commitActivity: [{ week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }],
+      codeFrequency: [],
+      participation: { owner: [1], all: [1] },
+      contributors: [],
+      fetchStatus: "ok" as const,
+    };
+
+    const record = mockMutableRecord({
+      ...baseRecord,
+      timeStatsData: JSON.stringify([
+        readyRepo,
+        { ...readyRepo, repository: "owner/repo2" },
+      ]),
+      timeStatsSyncState: JSON.stringify(syncState),
+    });
+    const sets = captureUpdates(record);
+
+    const result = await orchestrator.startOrContinueTimeStatsFetch(userId, {});
+
+    expect(result.actionTaken).toBe("already_done");
+    expect(result.timeStatsFetchStatus).toBe("completed");
+
+    const finalizeUpdate = sets.find((payload) => payload.timeStatsFetchedAt);
+    expect(finalizeUpdate).toBeDefined();
   });
 
   it("returns in_progress when job is fetching", async () => {
@@ -296,7 +345,11 @@ describe("TimeStatsFetchOrchestrator", () => {
     }));
     const sets = captureUpdates();
 
-    fetchService.fetchParticipation.mockResolvedValue(null);
+    fetchService.fetchParticipation.mockResolvedValue({
+      outcome: "unavailable",
+      httpStatus: 422,
+      message: "Participation stats unavailable for owner/repo1 (HTTP 422)",
+    });
 
     await orchestrator.runSingleStep(userId);
 
@@ -344,8 +397,8 @@ describe("TimeStatsFetchOrchestrator", () => {
     const sets = captureUpdates(record);
 
     fetchService.fetchParticipation.mockResolvedValue({
-      owner: [1, 2, 3],
-      all: [1, 2, 3],
+      outcome: "ready",
+      participation: { owner: [1, 2, 3], all: [1, 2, 3] },
     });
 
     await orchestrator.runSingleStep(userId);
@@ -359,7 +412,7 @@ describe("TimeStatsFetchOrchestrator", () => {
     expect(finalSyncState.fetchJob?.status).toBe("completed");
   });
 
-  it("resolveStaleFetchJob marks stale fetching jobs as failed", async () => {
+  it("resolveStaleFetchJob recovers stale fetching jobs to ready_continue", async () => {
     const staleUpdatedAt =
       Date.now() - DATABASE_CONFIG.TIME_STATS_FETCH_STALE_MS - 1000;
     const job = createInitialFetchJob({
@@ -396,7 +449,7 @@ describe("TimeStatsFetchOrchestrator", () => {
 
     const resolved = await orchestrator.resolveStaleFetchJob(userId, syncState);
 
-    expect(resolved?.fetchJob?.status).toBe("failed");
+    expect(resolved?.fetchJob?.status).toBe("ready_continue");
   });
 
   it("buildFetchStatusFields exposes endpoint progress for v1.1 jobs", () => {
@@ -462,7 +515,10 @@ describe("TimeStatsFetchOrchestrator", () => {
     });
     const sets = captureUpdates(record);
 
-    fetchService.fetchParticipation.mockResolvedValue(null);
+    fetchService.fetchParticipation.mockResolvedValue({
+      outcome: "invalid",
+      message: "Participation owner series has no commits for owner/repo1",
+    });
 
     await orchestrator.runSingleStep(userId);
 
