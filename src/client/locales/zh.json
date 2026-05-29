@@ -550,6 +550,12 @@
           "peakWeek": "峰值周",
           "viewDetails": "查看详情"
         },
+        "commitOutput": {
+          "title": "提交产出概览",
+          "totalCommits": "总提交数",
+          "activeWeeks": "活跃周数",
+          "peakWeek": "峰值周"
+        },
         "repoContribution": {
           "title": "仓库贡献概览",
           "topRepo": "主要贡献仓库",
@@ -571,10 +577,10 @@
           }
         },
         "codeDetails": {
-          "title": "代码产出详情",
-          "added": "添加代码",
-          "deleted": "删除代码",
-          "net": "净增代码",
+          "title": "提交产出详情",
+          "added": "新增提交",
+          "deleted": "减少提交",
+          "net": "净提交",
           "longestBreak": "最长休息期",
           "requiresTimeStats": "需要时间数据"
         },

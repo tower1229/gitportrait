@@ -274,10 +274,10 @@ function isAnalyzerOutputStale(items: AnalysisItem[]): boolean {
 
 ### Acceptance checklist (release)
 
-- [ ] No production call to `stats/code_frequency` in orchestrator.
-- [ ] Settings third badge: **提交产出** / Commit output; no “continue line stats” CTA.
-- [ ] Fetch success requires three capabilities ready on ≥1 repo.
-- [ ] Migration + normalize remove `codeFrequency` and `contributors` from stored JSON.
-- [ ] New analyses emit only `total_commit_output`, `weekly_commit_trend`, `monthly_commit_stats`.
-- [ ] Old analyses trigger re-analysis when opened or triggered.
-- [ ] Unit tests updated and passing.
+- [x] No production call to `stats/code_frequency` in orchestrator.
+- [x] Settings third badge: **提交产出** / Commit output; no “continue line stats” CTA.
+- [x] Fetch success requires three capabilities ready on ≥1 repo.
+- [x] Migration + normalize remove `codeFrequency` and `contributors` from stored JSON.
+- [x] New analyses emit only `total_commit_output`, `weekly_commit_trend`, `monthly_commit_stats`.
+- [x] Old analyses: `analyzerStale` + no partial resume; regenerate via trigger.
+- [x] Unit tests updated and passing (PR1 committed; PR2 pending merge).

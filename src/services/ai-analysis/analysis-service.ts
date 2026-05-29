@@ -329,6 +329,12 @@ export class AnalysisService {
       throw new Error(`Cannot continue from status: ${status}`);
     }
 
+    if (isAnalyzerOutputStaleFromJson(analysis.analyzerOutput)) {
+      throw new Error(
+        "Analyzer output is outdated; regenerate analysis to refresh commit metrics"
+      );
+    }
+
     const lockAcquired = await this.acquireLock(userId);
     if (!lockAcquired) {
       throw new Error("Analysis already running");
@@ -538,18 +544,23 @@ export class AnalysisService {
       };
     }
 
+    const analyzerStale = isAnalyzerOutputStaleFromJson(
+      analysis.analyzerOutput
+    );
     const progress = getAnalysisProgress(status, stage);
     return {
       status,
       stage,
       analysisId: analysis.id,
-      canRegenerate: false,
+      canRegenerate: analyzerStale,
+      analyzerStale,
       analysisDataVersion: analysis.analysisDataVersion || null,
       currentDataVersion: currentDataVersion || null,
       progress,
-      actionRequired: analysisStatusRequiresContinue(status)
-        ? "continue"
-        : undefined,
+      actionRequired:
+        analyzerStale || !analysisStatusRequiresContinue(status)
+          ? undefined
+          : "continue",
     };
   }
 
@@ -1387,6 +1398,13 @@ export class AnalysisService {
 
       // 数据校验并构建 ResumeFrom
       const resumeFrom: ResumeFrom = { stage: "analyzer" };
+
+      if (isAnalyzerOutputStaleFromJson(analysis.analyzerOutput)) {
+        console.log(
+          `[AnalysisService] Stale analyzer output for analysis ${analysisId}, cannot resume partial`
+        );
+        return null;
+      }
 
       // 校验 analyzerOutput
       if (analysis.analyzerOutput) {

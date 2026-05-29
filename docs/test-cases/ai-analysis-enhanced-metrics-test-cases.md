@@ -7,6 +7,8 @@
 | Date    | 2025-12-31                                            |
 | Scope   | 7 个新分析项（3 commits + 4 timeStats）× 前端 Tooltip |
 
+> **2026-05 更新（Commit output）**：行数类分析项已更名为 `total_commit_output`、`weekly_commit_trend`、`monthly_commit_stats`；JSON 使用 `commits` 字段。下文若仍出现 `total_lines_of_code` / `analyzeTotalLinesOfCode` 等，请按新 ID 与 `docs/prd/2026-05-28-time-stats-commit-output-prd.md` 对照执行。
+
 ---
 
 ## 1. 测试环境与前置条件

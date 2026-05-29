@@ -548,6 +548,12 @@
           "peakWeek": "Peak week",
           "viewDetails": "View Details"
         },
+        "commitOutput": {
+          "title": "Commit Output Overview",
+          "totalCommits": "Total commits",
+          "activeWeeks": "Active weeks",
+          "peakWeek": "Peak week"
+        },
         "repoContribution": {
           "title": "Repository Contribution Overview",
           "topRepo": "Top Contributing Repository",
@@ -569,10 +575,10 @@
           }
         },
         "codeDetails": {
-          "title": "Code Output Details",
-          "added": "Lines Added",
-          "deleted": "Lines Deleted",
-          "net": "Net Lines",
+          "title": "Commit Output Details",
+          "added": "Commits Added",
+          "deleted": "Commits Removed",
+          "net": "Net Commits",
           "longestBreak": "Longest Break",
           "requiresTimeStats": "Requires time data"
         },

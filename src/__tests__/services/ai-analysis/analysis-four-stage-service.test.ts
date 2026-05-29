@@ -87,6 +87,17 @@ describe("AnalysisService four-stage flow", () => {
   let updatedSets: Record<string, unknown>[];
 
   const userId = "user-1";
+  const freshCommitAnalyzerOutput = JSON.stringify([
+    { name: "total_commit_output", value: '{"totalCommits":10,"activeWeeks":2,"peakWeekCommits":5,"source":"participation"}' },
+    { name: "weekly_commit_trend", value: "[]" },
+    { name: "monthly_commit_stats", value: "[]" },
+    { name: "busiest_day", value: '{"date":"2024-01-01","commits":1}' },
+  ]);
+  const legacyLineAnalyzerOutput = JSON.stringify([
+    { name: "total_lines_of_code", value: '{"added":1,"deleted":0,"net":1}' },
+    { name: "weekly_code_trend", value: "[]" },
+    { name: "monthly_code_stats", value: "[]" },
+  ]);
   const mockInput: AnalysisPipelineInput = {
     userData: { login: "testuser" } as UserData,
     extendedData: {} as GitHubExtendedData,
@@ -179,7 +190,7 @@ describe("AnalysisService four-stage flow", () => {
       id: "analysis-old",
       userId,
       status: "failed",
-      analyzerOutput: JSON.stringify([{ name: "x", value: "1" }]),
+      analyzerOutput: freshCommitAnalyzerOutput,
       insightText: null,
       portraitText: null,
       analysisDataVersion: "v2026-01",
@@ -212,6 +223,36 @@ describe("AnalysisService four-stage flow", () => {
     });
   });
 
+  it("trigger does not resume failed analysis with legacy line analyzer keys", async () => {
+    const legacyFailed = {
+      id: "analysis-legacy-lines",
+      userId,
+      status: "failed",
+      analyzerOutput: legacyLineAnalyzerOutput,
+      insightText: "partial insight",
+      portraitText: null,
+      analysisDataVersion: "v2026-01",
+    };
+
+    selectResults = [[], [legacyFailed], [legacyFailed]];
+
+    const result = await service.trigger(
+      userId,
+      mockInput,
+      "manual",
+      true,
+      undefined,
+      true
+    );
+
+    expect(result.resumed).toBeUndefined();
+    expect(result.status).toBe("generating_analyzer");
+    expect(insertedValues).toMatchObject({
+      userId,
+      status: "generating_analyzer",
+    });
+  });
+
   it("continueAnalysis runs insight from ready_insight", async () => {
     selectResults = [
       [
@@ -220,7 +261,7 @@ describe("AnalysisService four-stage flow", () => {
           userId,
           status: "ready_insight",
           stage: "analyzer",
-          analyzerOutput: JSON.stringify([{ name: "x", value: "1" }]),
+          analyzerOutput: freshCommitAnalyzerOutput,
         },
       ],
     ];
@@ -287,6 +328,7 @@ describe("AnalysisService four-stage flow", () => {
           finalText: null,
           errorMessage: null,
           analysisDataVersion: "v2026-01",
+          analyzerOutput: freshCommitAnalyzerOutput,
           analyzerStartedAt: null,
           insightStartedAt: null,
           gazeStartedAt: null,
@@ -393,5 +435,62 @@ describe("AnalysisService four-stage flow", () => {
     expect(status.error).toContain("no stage continuation");
     expect(updatedSets.some((s) => s.status === "failed")).toBe(true);
     expect(quotaRefund).toHaveBeenCalledWith(userId, true);
+  });
+
+  it("getStatus sets analyzerStale on done when legacy line keys are present", async () => {
+    selectResults = [
+      [
+        {
+          id: "analysis-done",
+          status: "done",
+          stage: "writer",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          finalText: "final",
+          errorMessage: null,
+          analysisDataVersion: "v2026-01",
+          analyzerOutput: legacyLineAnalyzerOutput,
+          analyzerStartedAt: null,
+          insightStartedAt: null,
+          gazeStartedAt: null,
+          writerStartedAt: null,
+        },
+      ],
+    ];
+
+    const status = await service.getStatus(userId, true);
+
+    expect(status.status).toBe("done");
+    expect(status.analyzerStale).toBe(true);
+    expect(status.canRegenerate).toBe(true);
+  });
+
+  it("getStatus blocks continue when ready_insight has stale analyzer output", async () => {
+    selectResults = [
+      [
+        {
+          id: "analysis-ready",
+          status: "ready_insight",
+          stage: "analyzer",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          finalText: null,
+          errorMessage: null,
+          analysisDataVersion: "v2026-01",
+          analyzerOutput: legacyLineAnalyzerOutput,
+          analyzerStartedAt: Date.now(),
+          insightStartedAt: null,
+          gazeStartedAt: null,
+          writerStartedAt: null,
+        },
+      ],
+    ];
+
+    const status = await service.getStatus(userId, true);
+
+    expect(status.status).toBe("ready_insight");
+    expect(status.analyzerStale).toBe(true);
+    expect(status.canRegenerate).toBe(true);
+    expect(status.actionRequired).toBeUndefined();
   });
 });

@@ -240,14 +240,14 @@ async checkExtendedDataStatus(userId: string): Promise<ExtendedDataStatusInfo> {
 - Target repos = commits Top-N (N=5, sorted by commit count) + recent-repo fill up to N.
 - GitHub stats endpoints retry 202 Accepted up to 3 times (5s delay).
 - Each repo stores `fetchStatus` (`ok` | `partial` | `failed`) and `fetchedAt`.
-- Line metrics use `codeFrequency` (`GET /stats/code_frequency`: weekly `[timestamp, additions, deletions]`). Legacy `contributors` rows remain readable for analyzers.
-- Legacy fetch jobs with endpoint `contributors` are remapped to `code_frequency` when loading sync state; unsupported endpoints mark the job `failed`.
-- Repositories with ≥10,000 commits may get HTTP 422 on `code_frequency` (endpoint skipped; line metrics may show `requires_time_stats`).
-- Legacy rows without line or commit activity were invalidated by migration `0051_invalidate_legacy_time_stats`.
+- **Commit output** (2026-05): production fetch uses `participation` + REST `commitActivity` only; orchestrator does **not** call `code_frequency`. Stored JSON strips `codeFrequency` / `contributors` on read; optional `yarn db:strip-time-stats-lines --apply`.
+- Legacy fetch jobs may still remap old endpoint names (`contributors` / `code_frequency`) to `participation` when loading sync state.
+- Aggregate **ready** requires `behaviorReady`, `activityReady`, and `commitOutputReady` on at least one representative repo.
 
 **Analyzer commits fallback:**
 
-- `busiest_day` and `weekly_code_trend` fall back to commits when time stats are missing or invalid.
+- `busiest_day` and `weekly_commit_trend` fall back to commits when time stats are missing or invalid.
+- Analyzer IDs: `total_commit_output`, `weekly_commit_trend`, `monthly_commit_stats` (commit counts, not lines). Stale outputs containing legacy line keys are not resumed; UI shows **Outdated** and requires regenerate.
 - Analysis UI shows a lightweight “commits estimate” badge when `metadata.dataSource === "commits"`.
 
 #### 6. POST /api/github/extended/time-stats API
