@@ -124,10 +124,8 @@ function parseArgs(argv: string[]) {
       warmAllStats = true;
     } else if (arg === "--simulate-production-step") {
       simulateProductionStep = true;
-      maxAttempts =
-        TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_MAX_POLL_ATTEMPTS;
-      intervalMs =
-        TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_POLL_DELAY_MS;
+      maxAttempts = TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS;
+      intervalMs = TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_DELAY_MS;
       firstDelayMs = 200;
       warmup = false;
     } else if (arg === "--help" || arg === "-h") {
@@ -141,7 +139,7 @@ Options:
   --no-warmup                     Skip punch_card warm-up
   --max-attempts <n>              Stop after n polls (default: unlimited)
   --simulate-orchestrator-35      Old bug pattern: 35× single-shot GET, ~200ms apart
-  --simulate-production-step      One orchestrator step (CODE_FREQUENCY_* config)
+  --simulate-production-step      One orchestrator step (STEP_POLL_* config)
   --warm-all-stats                Prime punch_card + commit_activity + contributors caches first
 `);
       process.exit(0);
@@ -388,7 +386,7 @@ async function main() {
   console.log(`dev user: ${args.userId}`);
   console.log(`repo: ${args.repo}`);
   console.log(
-    `production config: CODE_FREQUENCY_MAX_POLL_ATTEMPTS=${TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_MAX_POLL_ATTEMPTS}, CODE_FREQUENCY_POLL_DELAY_MS=${TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_POLL_DELAY_MS}`
+    `production poll config: STEP_POLL_ATTEMPTS=${TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS}, STEP_POLL_DELAY_MS=${TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_DELAY_MS}`
   );
   console.log(
     `orchestrator per-phase retries: MAX_STEPS_PER_PHASE=${TIME_STATS_ORCHESTRATOR_CONFIG.MAX_STEPS_PER_PHASE}`
@@ -430,10 +428,8 @@ async function main() {
     });
   } else if (args.simulateProductionStep) {
     const r = await pollViaFetchService(service, args.repo, {
-      maxPollAttempts:
-        TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_MAX_POLL_ATTEMPTS,
-      pollDelayMs:
-        TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_POLL_DELAY_MS,
+      maxPollAttempts: TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS,
+      pollDelayMs: TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_DELAY_MS,
       label: "Single production waitUntil step (current config)",
     });
     results.push({

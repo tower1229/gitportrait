@@ -5,6 +5,7 @@ import {
   derivePendingPhases,
   inferTimeStatsFetchStatus,
   isTimeStatsAggregateValid,
+  repoHasCommitOutput,
 } from "@/services/github/time-stats-quality";
 import type {
   CommitDetailData,
@@ -16,8 +17,9 @@ const usableStats: TimeStatsData = {
   repository: "owner/repo",
   punchCard: [[0, 0, 1]],
   commitActivity: [{ week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }],
-  codeFrequency: [[1700000000, 100, 20]],
+  codeFrequency: [],
   contributors: [],
+  participation: { owner: [1, 0], all: [1, 0] },
   fetchStatus: "ok",
 };
 
@@ -39,11 +41,11 @@ function makeJob(
     phase: "initial",
     repoStates: overrides.targetRepos.map((repository) => ({
       repository,
-      pendingPhases: ["activity_commits", "code_frequency"],
+      pendingPhases: ["activity_commits", "participation"],
       stepCounts: {},
     })),
     currentRepoIndex: 0,
-    currentPhase: "code_frequency",
+    currentPhase: "participation",
     totalStepsCompleted: 1,
     maxTotalSteps: 45,
     maxStepsPerPhase: 5,
@@ -64,15 +66,24 @@ describe("time-stats-quality", () => {
         repository: "owner/repo",
         punchCard: [[0, 0, 1]],
         commitActivity: [],
-        codeFrequency: [],
-        contributors: [],
       })
     ).toBe("partial");
   });
 
-  it("isTimeStatsAggregateValid requires behavior and activity on at least one repo", () => {
+  it("isTimeStatsAggregateValid requires behavior, activity, and commit output", () => {
     expect(isTimeStatsAggregateValid([usableStats])).toBe(true);
     expect(isTimeStatsAggregateValid([punchOnlyStats])).toBe(false);
+  });
+
+  it("repoHasCommitOutput is true with participation or activity days", () => {
+    expect(repoHasCommitOutput(usableStats)).toBe(true);
+    expect(
+      repoHasCommitOutput({
+        ...punchOnlyStats,
+        participation: { owner: [2], all: [2] },
+      })
+    ).toBe(true);
+    expect(repoHasCommitOutput(punchOnlyStats)).toBe(false);
   });
 
   it("derivePendingPhases lists missing phases only", () => {
@@ -91,11 +102,20 @@ describe("time-stats-quality", () => {
         repository: "owner/repo",
         punchCard: [[0, 0, 1]],
         commitActivity: [{ week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }],
-        codeFrequency: usableStats.codeFrequency,
+        codeFrequency: [],
         contributors: [],
         participation: { owner: [1], all: [1] },
       })
     ).not.toContain("activity_commits");
+    expect(
+      derivePendingPhases({
+        repository: "owner/repo",
+        punchCard: [[0, 0, 1]],
+        commitActivity: [{ week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 }],
+        codeFrequency: [],
+        contributors: [],
+      })
+    ).toContain("participation");
   });
 
   it("buildRepoCapabilities marks punch-only repo as behavior ready", () => {
@@ -107,20 +127,20 @@ describe("time-stats-quality", () => {
     expect(capabilities).toEqual({
       behavior: "ready",
       activity: "not_started",
-      lines: "not_started",
+      commit_output: "not_started",
     });
   });
 
-  it("buildRepoCapabilities maps 422 fetchError to unavailable for lines", () => {
+  it("buildRepoCapabilities maps 422 fetchError to unavailable for commit_output", () => {
     const capabilities = buildRepoCapabilities({
       stored: {
         ...punchOnlyStats,
-        fetchError: "HTTP 422 Unprocessable Entity: code_frequency",
+        fetchError: "HTTP 422 Unprocessable Entity: participation",
       },
       repository: punchOnlyStats.repository,
     });
 
-    expect(capabilities.lines).toBe("unavailable");
+    expect(capabilities.commit_output).toBe("unavailable");
     expect(capabilities.behavior).toBe("ready");
   });
 
@@ -132,7 +152,7 @@ describe("time-stats-quality", () => {
     const job = makeJob({
       targetRepos: ["tower1229/CangHai", "owner/other"],
       currentRepoIndex: 1,
-      currentPhase: "code_frequency",
+      currentPhase: "participation",
     });
 
     const capabilities = buildRepoCapabilities({
@@ -141,33 +161,28 @@ describe("time-stats-quality", () => {
       repository: "owner/other",
     });
 
-    expect(capabilities.lines).toBe("fetching");
+    expect(capabilities.commit_output).toBe("fetching");
     expect(capabilities.behavior).toBe("ready");
     expect(capabilities.activity).toBe("not_started");
   });
 
-  it("buildRepoCapabilities treats legacy contributors weeks as lines ready", () => {
+  it("buildRepoCapabilities treats participation as commit_output ready", () => {
     const capabilities = buildRepoCapabilities({
       stored: {
         repository: "owner/repo",
         punchCard: [],
         commitActivity: [],
         codeFrequency: [],
-        contributors: [
-          {
-            author: { login: "dev", id: 1, avatarUrl: "https://example.com/a.png" },
-            total: 10,
-            weeks: [{ w: 1, a: 5, d: 1, c: 2 }],
-          },
-        ],
+        contributors: [],
+        participation: { owner: [3], all: [3] },
       },
       repository: "owner/repo",
     });
 
-    expect(capabilities.lines).toBe("ready");
+    expect(capabilities.commit_output).toBe("ready");
   });
 
-  it("buildTimeStatsSummary returns ready when behavior and activity are usable", () => {
+  it("buildTimeStatsSummary returns ready when all three capabilities are usable", () => {
     const summary = buildTimeStatsSummary({
       commits: [],
       recentRepos: [
@@ -202,10 +217,10 @@ describe("time-stats-quality", () => {
     expect(summary.state).toBe("ready");
     expect(summary.behaviorReady).toBe(true);
     expect(summary.activityReady).toBe(true);
-    expect(summary.linesReady).toBe(true);
+    expect(summary.commitOutputReady).toBe(true);
   });
 
-  it("buildTimeStatsSummary exposes behaviorReady for punch-only aggregate", () => {
+  it("buildTimeStatsSummary marks commitOutputReady when activity fallback fills gap", () => {
     const commits: CommitDetailData[] = [
       {
         sha: "abc",
@@ -233,6 +248,6 @@ describe("time-stats-quality", () => {
     expect(summary.state).toBe("ready");
     expect(summary.behaviorReady).toBe(true);
     expect(summary.activityReady).toBe(true);
-    expect(summary.linesReady).toBe(false);
+    expect(summary.commitOutputReady).toBe(true);
   });
 });

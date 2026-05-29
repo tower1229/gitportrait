@@ -1268,11 +1268,11 @@ export class ExtendedFetchService {
         const result = await this.fetchTimeStatsEndpoint(fullName, endpoint, {
           maxPollAttempts:
             endpoint === "code_frequency"
-              ? TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_MAX_POLL_ATTEMPTS
+              ? TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS
               : TIME_STATS_ORCHESTRATOR_CONFIG.PUNCH_CARD_MAX_POLL_ATTEMPTS,
           pollDelayMs:
             endpoint === "code_frequency"
-              ? TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_POLL_DELAY_MS
+              ? TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_DELAY_MS
               : TIME_STATS_ORCHESTRATOR_CONFIG.PUNCH_CARD_POLL_DELAY_MS,
         });
 

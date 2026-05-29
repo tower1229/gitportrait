@@ -309,8 +309,8 @@ Check extended data processing status (lightweight endpoint).
     "timeStatsSummary": {
       "state": "ready",
       "behaviorReady": true,
-      "activityReady": false,
-      "linesReady": true,
+      "activityReady": true,
+      "commitOutputReady": true,
       "selectedRepos": ["owner/repo"],
       "repos": [
         {
@@ -319,8 +319,8 @@ Check extended data processing status (lightweight endpoint).
           "source": "commits",
           "capabilities": {
             "behavior": "ready",
-            "activity": "waiting_github",
-            "lines": "ready"
+            "activity": "ready",
+            "commit_output": "ready"
           }
         }
       ]
@@ -329,7 +329,7 @@ Check extended data processing status (lightweight endpoint).
 }
 ```
 
-**Note:** `timeStatsSummary` mirrors `checkExtendedDataStatus()` and is also returned by `GET /api/github/data/validity`. Capability fields (`behaviorReady`, `activityReady`, `linesReady`, and per-repo `capabilities`) power the Settings tiered status UI and Git Insights partial hints when line metrics still return `requires_time_stats`; legacy clients can ignore them and continue using `state` / `fetchStatus`.
+**Note:** `timeStatsSummary` mirrors `checkExtendedDataStatus()` and is also returned by `GET /api/github/data/validity`. Capability fields (`behaviorReady`, `activityReady`, `commitOutputReady`, and per-repo `capabilities.commit_output`) power the Settings tiered status UI; legacy clients can ignore them and continue using `state` / `fetchStatus`.
 
 During a multi-step time stats fetch, `GET /api/github/data/validity` also returns:
 
@@ -348,15 +348,14 @@ During a multi-step time stats fetch, `GET /api/github/data/validity` also retur
 
 Manually trigger time statistics fetch (optional). Uses a **multi-step Portrait-style flow**: each HTTP request runs **one phase** per repository inside a single `waitUntil` window (~28s). The frontend polls `GET /github/data/validity` and re-POSTs to continue until complete or step budget exhausted.
 
-**Phases (v1.2):** `punch_card` (stats) → `participation` (stats, sync) → `activity_commits` (REST list commits, author + since) → `code_frequency` (stats, single poll attempt).
+**Phases (v1.2):** `punch_card` (stats) → `participation` (stats, sync) → `activity_commits` (REST list commits, author + since).
 
 **Notes:**
 
 - Per-repo `commitActivity` is built from REST commits, **not** `GET .../stats/commit_activity` (removed from production due to persistent HTTP 202).
-- `code_frequency` replaces the legacy `contributors` endpoint for repo-level weekly line changes.
-- Repositories with ≥10,000 commits may receive HTTP 422 on `code_frequency`; line capability may be `unavailable`.
-- Legacy jobs with `commit_activity` normalize to `activity_commits`; unsupported endpoint names fail the job (retry with `force`).
-- Aggregate `ready` requires at least one repo with **behavior + activity**; lines are optional.
+- **Commit output** (`commit_output` / `commitOutputReady`) uses `participation` and/or `commitActivity`; production does **not** fetch `code_frequency`.
+- Legacy jobs with `commit_activity` normalize to `activity_commits`; legacy `contributors` / `code_frequency` phases normalize to `participation`.
+- Aggregate `ready` requires at least one repo with **behavior + activity + commit_output**.
 
 **Authentication:** Required
 

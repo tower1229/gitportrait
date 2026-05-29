@@ -51,8 +51,7 @@ export const DATABASE_CONFIG = {
 
 /**
  * GitHub /stats/* polling — endpoints often return 202 while computing.
- * Budget must fit within DATABASE_CONFIG.TIME_STATS_STEP_TIMEOUT_MS (~28s):
- * punch_card (fast) + commit_activity + code_frequency (repo-level line stats).
+ * Production orchestrator uses punch_card + participation only (activity via REST commits).
  */
 export const TIME_STATS_GITHUB_STATS_CONFIG = {
   MAX_ATTEMPTS: 5,
@@ -68,18 +67,10 @@ export const TIME_STATS_ORCHESTRATOR_CONFIG = {
   STEP_POLL_DELAY_MS: 4000,
   PUNCH_CARD_MAX_POLL_ATTEMPTS: 2,
   PUNCH_CARD_POLL_DELAY_MS: 500,
-  /** Match STEP_POLL_* so one waitUntil step can wait out GitHub 202 for code_frequency */
-  CODE_FREQUENCY_MAX_POLL_ATTEMPTS: 6,
-  CODE_FREQUENCY_POLL_DELAY_MS: 4000,
   MAX_STEPS_PER_PHASE: 4,
-  PHASE_ORDER: [
-    "punch_card",
-    "participation",
-    "activity_commits",
-    "code_frequency",
-  ] as const,
+  PHASE_ORDER: ["punch_card", "participation", "activity_commits"] as const,
   /** @deprecated Use PHASE_ORDER */
-  ENDPOINT_ORDER: ["punch_card", "activity_commits", "code_frequency"] as const,
+  ENDPOINT_ORDER: ["punch_card", "activity_commits"] as const,
 } as const;
 
 export const TIME_STATS_ACTIVITY_COMMITS_CONFIG = {

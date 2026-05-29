@@ -257,9 +257,7 @@
         "refetchButton": "Update Data",
         "fetchingButton": "Fetching...",
         "fetchSuccess": "Time statistics data fetched successfully",
-        "fetchPartialSuccess": "Time statistics fetched; some repositories are still waiting on GitHub stats",
-        "fetchBehaviorReady": "Active hours and related stats are ready; code line stats are still waiting on GitHub",
-        "continueLinesFetch": "Continue fetching code stats",
+        "fetchPartialSuccess": "Time statistics fetched; some repositories still need more data",
         "fetchError": "Failed to fetch time statistics data",
         "fetchTimeout": "Fetch timeout, please try again later",
         "coreDataRequired": "Core extended data is required, please fetch core extended data first",
@@ -277,7 +275,6 @@
         "previewTitle": "Repositories to analyze",
         "stateNone": "Not fetched",
         "statePartial": "Partially available",
-        "stateBehaviorReady": "Behavior ready",
         "stateReady": "Ready",
         "repoStatus": {
           "ok": "Ready",
@@ -288,7 +285,7 @@
         "capabilities": {
           "behavior": "Behavior",
           "activity": "Activity",
-          "lines": "Code output",
+          "commit_output": "Commit output",
           "status": {
             "ready": "Ready",
             "fetching": "Fetching",
@@ -299,7 +296,6 @@
           }
         },
         "summaryTooltip": {
-          "partialBehaviorOnly": "Active hours and related stats are ready; code line stats are still waiting on GitHub",
           "partialWaiting": "{{count}} repositories are still waiting on GitHub stats"
         }
       }

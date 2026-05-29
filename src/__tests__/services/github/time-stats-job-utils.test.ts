@@ -87,49 +87,48 @@ describe("time-stats-job-utils", () => {
   });
 
   it("computeTimeStatsMaxTotalSteps budgets all repos (not per-repo cap)", () => {
-    expect(computeTimeStatsMaxTotalSteps(5)).toBe(100);
-    expect(computeTimeStatsMaxTotalSteps(1)).toBe(20);
+    expect(computeTimeStatsMaxTotalSteps(5)).toBe(80);
+    expect(computeTimeStatsMaxTotalSteps(1)).toBe(16);
   });
 
-  it("advanceJobAfterStep defers code_frequency to phase_check after per-phase retries", () => {
+  it("advanceJobAfterStep defers punch_card to phase_check after per-phase retries", () => {
     const job = createInitialFetchJob({
       mode: "full",
       targetRepos: ["owner/repo1"],
     });
-    job.currentPhase = "code_frequency";
-    job.repoStates[0].pendingPhases = ["code_frequency"];
-    job.repoStates[0].stepCounts.code_frequency =
-      job.maxStepsPerPhase - 1;
+    job.currentPhase = "punch_card";
+    job.repoStates[0].pendingPhases = ["punch_card"];
+    job.repoStates[0].stepCounts.punch_card = job.maxStepsPerPhase - 1;
 
     const advance = advanceJobAfterStep(job, {
-      endpoint: "code_frequency",
+      endpoint: "punch_card",
       payload: {},
       outcome: "pending",
       httpStatus: 202,
     });
 
     expect(advance.action).toBe("phase_check");
-    expect(job.repoStates[0].pendingPhases).toContain("code_frequency");
+    expect(job.repoStates[0].pendingPhases).toContain("punch_card");
   });
 
-  it("advanceJobAfterStep retries code_frequency on 202 until max steps", () => {
+  it("advanceJobAfterStep retries punch_card on 202 until max steps", () => {
     const job = createInitialFetchJob({
       mode: "full",
       targetRepos: ["owner/repo1"],
     });
-    job.currentPhase = "code_frequency";
-    job.repoStates[0].pendingPhases = ["code_frequency"];
+    job.currentPhase = "punch_card";
+    job.repoStates[0].pendingPhases = ["punch_card"];
 
     const advance = advanceJobAfterStep(job, {
-      endpoint: "code_frequency",
+      endpoint: "punch_card",
       payload: {},
       outcome: "pending",
       httpStatus: 202,
     });
 
     expect(advance.action).toBe("ready_continue");
-    expect(job.currentPhase).toBe("code_frequency");
-    expect(job.repoStates[0].stepCounts.code_frequency).toBe(1);
+    expect(job.currentPhase).toBe("punch_card");
+    expect(job.repoStates[0].stepCounts.punch_card).toBe(1);
   });
 
   it("advanceJobAfterStep finalizes when global step budget is exhausted", () => {
@@ -251,7 +250,7 @@ describe("time-stats-job-utils", () => {
     );
 
     expect(merged.punchCard).toHaveLength(1);
-    expect(merged.codeFrequency).toHaveLength(1);
+    expect(merged.codeFrequency).toHaveLength(0);
     expect(merged.fetchStatus).toBe("ok");
   });
 

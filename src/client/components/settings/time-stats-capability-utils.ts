@@ -1,11 +1,11 @@
 import type { TimeStatsCapabilityStatus } from "@/shared/types";
 
-export type CapabilityKey = "behavior" | "activity" | "lines";
+export type CapabilityKey = "behavior" | "activity" | "commit_output";
 
 export const CAPABILITY_KEYS: CapabilityKey[] = [
   "behavior",
   "activity",
-  "lines",
+  "commit_output",
 ];
 
 export function getCapabilityBadgeClass(

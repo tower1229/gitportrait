@@ -12,7 +12,7 @@ import {
 interface TimeStatsCapabilityChipsProps {
   summary: Pick<
     import("@/shared/types").TimeStatsSummary,
-    "behaviorReady" | "activityReady" | "linesReady" | "repos"
+    "behaviorReady" | "activityReady" | "commitOutputReady" | "repos"
   >;
 }
 
@@ -25,11 +25,11 @@ const AGGREGATE_STATUS_PRIORITY: TimeStatsCapabilityStatus[] = [
 
 const READY_FLAG_BY_CAPABILITY: Record<
   CapabilityKey,
-  "behaviorReady" | "activityReady" | "linesReady"
+  "behaviorReady" | "activityReady" | "commitOutputReady"
 > = {
   behavior: "behaviorReady",
   activity: "activityReady",
-  lines: "linesReady",
+  commit_output: "commitOutputReady",
 };
 
 function resolveAggregateCapabilityStatus(

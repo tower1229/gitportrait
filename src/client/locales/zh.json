@@ -259,9 +259,7 @@
         "refetchButton": "更新数据",
         "fetchingButton": "获取中...",
         "fetchSuccess": "时间统计数据获取成功",
-        "fetchPartialSuccess": "时间统计数据已获取，部分仓库仍在等待 GitHub 统计完成",
-        "fetchBehaviorReady": "活跃时段等已可用；代码行数仍在等待 GitHub 计算",
-        "continueLinesFetch": "继续获取代码统计",
+        "fetchPartialSuccess": "时间统计数据已获取，部分仓库数据仍不完整",
         "fetchError": "获取时间统计数据失败",
         "fetchTimeout": "获取超时，请稍后重试",
         "coreDataRequired": "核心扩展数据是必需的，请先获取核心扩展数据",
@@ -279,7 +277,6 @@
         "previewTitle": "将统计以下仓库",
         "stateNone": "未获取",
         "statePartial": "部分可用",
-        "stateBehaviorReady": "行为已就绪",
         "stateReady": "已就绪",
         "repoStatus": {
           "ok": "可用",
@@ -290,7 +287,7 @@
         "capabilities": {
           "behavior": "行为统计",
           "activity": "提交活动",
-          "lines": "代码产出",
+          "commit_output": "提交产出",
           "status": {
             "ready": "已就绪",
             "fetching": "获取中",
@@ -301,7 +298,6 @@
           }
         },
         "summaryTooltip": {
-          "partialBehaviorOnly": "活跃时段等已可用；代码行数仍在等待 GitHub 计算",
           "partialWaiting": "{{count}} 个仓库仍在等待 GitHub 统计"
         }
       }

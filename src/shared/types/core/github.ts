@@ -386,7 +386,7 @@ export type TimeStatsCapabilityStatus =
 export interface TimeStatsRepoCapabilities {
   behavior: TimeStatsCapabilityStatus;
   activity: TimeStatsCapabilityStatus;
-  lines: TimeStatsCapabilityStatus;
+  commit_output: TimeStatsCapabilityStatus;
 }
 
 /** 52-week participation from GET /stats/participation (P1) */
@@ -432,8 +432,8 @@ export interface TimeStatsSummary {
   behaviorReady: boolean;
   /** At least one selected repo has commit_activity days */
   activityReady: boolean;
-  /** At least one selected repo has code_frequency (or legacy contributors) lines */
-  linesReady: boolean;
+  /** At least one selected repo has participation or activity-based commit output */
+  commitOutputReady: boolean;
   repos: TimeStatsRepoSummary[];
 }
 
@@ -558,12 +558,8 @@ export function normalizeTimeStatsData(
     commitActivity: Array.isArray(rawData.commitActivity)
       ? rawData.commitActivity.filter(isCommitActivityWeek)
       : [],
-    codeFrequency: Array.isArray(rawData.codeFrequency)
-      ? rawData.codeFrequency.filter(isCodeFrequencyWeek)
-      : [],
-    contributors: Array.isArray(rawData.contributors)
-      ? rawData.contributors.filter(isContributorStats)
-      : [],
+    codeFrequency: [],
+    contributors: [],
     participation:
       rawData.participation &&
       Array.isArray(rawData.participation.owner) &&

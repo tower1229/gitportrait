@@ -39,6 +39,7 @@
     "db:reset-data": "npx tsx scripts/reset-dev-db.ts",
     "db:reset-user": "npx tsx scripts/reset-dev-db.ts --user",
     "db:clear-extended": "npx tsx scripts/clear-extended-data.ts",
+    "db:strip-time-stats-lines": "npx tsx scripts/strip-time-stats-line-fields.ts",
     "db:clear-extended:prod": "npx tsx scripts/clear-extended-data.ts --remote --user-id 188b48c6-f65f-440b-979d-28d03fd8737e",
     "db:fix-stuck-status": "npx tsx scripts/fix-stuck-update-status.ts",
     "sub:status": "npx tsx scripts/switch-subscription.ts status",

@@ -489,8 +489,9 @@ export function isJobAggregateReady(storedTimeStats: TimeStatsData[]): boolean {
 }
 
 const LEGACY_ENDPOINT_TO_PHASE: Record<string, TimeStatsPhase> = {
-  contributors: "code_frequency",
+  contributors: "participation",
   commit_activity: "activity_commits",
+  code_frequency: "participation",
 };
 
 export function normalizeTimeStatsPhase(

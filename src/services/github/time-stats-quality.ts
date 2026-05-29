@@ -21,20 +21,17 @@ type CapabilityKey = keyof TimeStatsRepoCapabilities;
 const CAPABILITY_PHASE: Record<CapabilityKey, TimeStatsPhase> = {
   behavior: "punch_card",
   activity: "activity_commits",
-  lines: "code_frequency",
+  commit_output: "participation",
 };
 
-function repoHasContributorWeeks(repoStats: TimeStatsData): boolean {
-  for (const contributor of repoStats.contributors ?? []) {
-    for (const week of contributor.weeks ?? []) {
-      if ((week.a ?? 0) > 0 || (week.d ?? 0) > 0) {
-        return true;
-      }
-    }
-  }
-  return false;
+export function repoHasCommitOutput(repoStats: TimeStatsData): boolean {
+  const hasParticipation =
+    Array.isArray(repoStats.participation?.owner) &&
+    repoStats.participation.owner.some((c) => c > 0);
+  return hasParticipation || repoHasCommitActivityDays(repoStats);
 }
 
+/** @deprecated Line stats removed from production fetch; always false after normalize. */
 export function repoHasCodeFrequencyLines(
   repoStats: Pick<TimeStatsData, "codeFrequency" | "contributors">
 ): boolean {
@@ -43,8 +40,7 @@ export function repoHasCodeFrequencyLines(
       return true;
     }
   }
-
-  return repoHasContributorWeeks(repoStats as TimeStatsData);
+  return false;
 }
 
 export function repoHasCommitActivityDays(repoStats: TimeStatsData): boolean {
@@ -69,16 +65,13 @@ function capabilityHasReadyData(
       return repoHasBehaviorData(repoStats);
     case "activity":
       return repoHasCommitActivityDays(repoStats);
-    case "lines":
-      return repoHasCodeFrequencyLines(repoStats);
+    case "commit_output":
+      return repoHasCommitOutput(repoStats);
   }
 }
 
 export function inferTimeStatsFetchStatus(
-  repoStats: Pick<
-    TimeStatsData,
-    "punchCard" | "commitActivity" | "codeFrequency" | "contributors"
-  >
+  repoStats: Pick<TimeStatsData, "punchCard" | "commitActivity">
 ): TimeStatsFetchStatus {
   if (repoHasCommitActivityDays(repoStats as TimeStatsData)) {
     return "ok";
@@ -88,16 +81,22 @@ export function inferTimeStatsFetchStatus(
     return "partial";
   }
 
-  if (repoHasCodeFrequencyLines(repoStats)) {
-    return "ok";
-  }
-
   return "failed";
 }
 
+/** Behavior + activity — partial analysis / commits fallback bar. */
 export function isTimeStatsRepoUsable(repoStats: TimeStatsData): boolean {
   return (
     repoHasBehaviorData(repoStats) && repoHasCommitActivityDays(repoStats)
+  );
+}
+
+/** All three capabilities — matches fetch success and TimeStatsSummary.state ready. */
+export function isTimeStatsRepoReady(repoStats: TimeStatsData): boolean {
+  return (
+    capabilityHasReadyData("behavior", repoStats) &&
+    capabilityHasReadyData("activity", repoStats) &&
+    capabilityHasReadyData("commit_output", repoStats)
   );
 }
 
@@ -106,7 +105,7 @@ export function isTimeStatsAggregateValid(timeStats: TimeStatsData[]): boolean {
     return false;
   }
 
-  return timeStats.some(isTimeStatsRepoUsable);
+  return timeStats.some(isTimeStatsRepoReady);
 }
 
 function isJobActive(job?: TimeStatsFetchJob): job is TimeStatsFetchJob {
@@ -125,7 +124,11 @@ function fetchErrorMentionsPhase(
     return true;
   }
 
-  if (phase === "code_frequency" && fetchError.includes("contributors")) {
+  if (
+    (phase === "participation" || phase === "code_frequency") &&
+    (fetchError.includes("contributors") ||
+      fetchError.includes("code_frequency"))
+  ) {
     return true;
   }
 
@@ -141,15 +144,10 @@ function fetchErrorMentionsPhase(
 }
 
 function classifyPhaseFetchError(
-  fetchError: string,
-  phase: TimeStatsPhase
+  fetchError: string
 ): Exclude<TimeStatsCapabilityStatus, "ready" | "fetching" | "not_started"> {
   if (fetchError.includes("422")) {
     return "unavailable";
-  }
-
-  if (phase === "code_frequency" && fetchError.includes("202")) {
-    return "waiting_github";
   }
 
   return "failed";
@@ -194,28 +192,12 @@ function inferCapabilityStatus(
 
   if (stored?.fetchError && fetchErrorMentionsPhase(stored.fetchError, phase)) {
     if (
-      capability === "activity" &&
-      repoHasCommitActivityDays(stored)
+      capability !== "behavior" &&
+      capabilityHasReadyData(capability, stored)
     ) {
       return "ready";
     }
-    return classifyPhaseFetchError(stored.fetchError, phase);
-  }
-
-  const repoJobState = job?.repoStates.find(
-    (state) => state.repository === repository
-  );
-  const pendingPhases =
-    repoJobState?.pendingPhases ??
-    (repoJobState?.pendingEndpoints as TimeStatsPhase[] | undefined) ??
-    [];
-
-  if (
-    capability === "lines" &&
-    pendingPhases.includes("code_frequency") &&
-    isJobActive(job)
-  ) {
-    return "waiting_github";
+    return classifyPhaseFetchError(stored.fetchError);
   }
 
   if (stored) {
@@ -243,7 +225,7 @@ export function buildRepoCapabilities(input: {
   return {
     behavior: inferCapabilityStatus("behavior", input),
     activity: inferCapabilityStatus("activity", input),
-    lines: inferCapabilityStatus("lines", input),
+    commit_output: inferCapabilityStatus("commit_output", input),
   };
 }
 
@@ -321,7 +303,7 @@ export function buildTimeStatsSummary(input: {
     selectedRepos: repos.map((repo) => repo.repository),
     behaviorReady: repoSummaryHasReadyCapability(repos, "behavior"),
     activityReady: repoSummaryHasReadyCapability(repos, "activity"),
-    linesReady: repoSummaryHasReadyCapability(repos, "lines"),
+    commitOutputReady: repoSummaryHasReadyCapability(repos, "commit_output"),
     repos,
   };
 }
@@ -394,9 +376,6 @@ export function derivePendingPhases(stats: TimeStatsData): TimeStatsPhase[] {
   if (!repoHasCommitActivityDays(stats)) {
     pending.push("activity_commits");
   }
-  if (!repoHasCodeFrequencyLines(stats)) {
-    pending.push("code_frequency");
-  }
 
   return pending;
 }
@@ -408,6 +387,7 @@ export function derivePendingEndpoints(
   return derivePendingPhases(stats) as import("@/shared/types").TimeStatsEndpoint[];
 }
 
+/** @deprecated Line stats removed; use repoHasCommitOutput. */
 export function hasCodeFrequencyLines(
   timeStats: TimeStatsData[] | undefined
 ): boolean {
@@ -418,7 +398,7 @@ export function hasCodeFrequencyLines(
   return timeStats.some(repoHasCodeFrequencyLines);
 }
 
-/** @deprecated Use hasCodeFrequencyLines — kept for legacy imports */
+/** @deprecated Use hasCodeFrequencyLines */
 export function hasContributorWeekStats(
   timeStats: TimeStatsData[] | undefined
 ): boolean {

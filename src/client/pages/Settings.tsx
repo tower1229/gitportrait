@@ -40,7 +40,6 @@ import {
 } from "@/lib/format-ai-quota";
 import { TimeStatsCapabilityChips } from "../components/settings/TimeStatsCapabilityChips";
 import { TimeStatsRepoCapabilityRow } from "../components/settings/TimeStatsRepoCapabilityRow";
-import { needsContinueLinesFetch } from "@/services/github/time-stats-messages";
 
 export function Settings() {
   const { user } = useAuth();
@@ -180,12 +179,7 @@ export function Settings() {
       return;
     }
 
-    const summary = validityData.extendedData.timeStatsSummary;
-    const canContinueLinesFetch =
-      validityData.extendedData.timeStatsExists === true &&
-      needsContinueLinesFetch(summary);
-    const force =
-      validityData.extendedData.timeStatsExists === true && !canContinueLinesFetch;
+    const force = validityData.extendedData.timeStatsExists === true;
     await triggerTimeStatsFetch(force);
   };
 
@@ -716,41 +710,26 @@ export function Settings() {
                     validityData?.extendedData.timeStatsExists === true;
                   const timeStatsFetchStatus =
                     validityData?.extendedData.timeStatsFetchStatus;
-                  const canContinueLinesFetch =
-                    timeStatsExists &&
-                    needsContinueLinesFetch(timeStatsSummary) &&
-                    !isFetchingTimeStats &&
-                    timeStatsFetchStatus !== "fetching" &&
-                    timeStatsFetchStatus !== "ready_continue";
-
-                  const hasBehaviorOnlyReady =
-                    timeStatsSummary?.behaviorReady === true &&
-                    timeStatsSummary?.linesReady !== true;
-
                   const stateLabelKey =
                     timeStatsState === "ready"
                       ? "settings.data.timeStats.stateReady"
-                      : timeStatsState === "partial" && hasBehaviorOnlyReady
-                        ? "settings.data.timeStats.stateBehaviorReady"
-                        : timeStatsState === "partial"
-                          ? "settings.data.timeStats.statePartial"
-                          : "settings.data.timeStats.stateNone";
+                      : timeStatsState === "partial"
+                        ? "settings.data.timeStats.statePartial"
+                        : "settings.data.timeStats.stateNone";
 
                   const waitingRepoCount =
                     timeStatsSummary?.repos.filter(
                       (repo) =>
                         repo.capabilities.activity === "waiting_github" ||
-                        repo.capabilities.lines === "waiting_github"
+                        repo.capabilities.commit_output === "waiting_github"
                     ).length ?? 0;
 
                   const summaryTooltip =
-                    timeStatsState === "partial" && hasBehaviorOnlyReady
-                      ? t("settings.data.timeStats.summaryTooltip.partialBehaviorOnly")
-                      : timeStatsState === "partial" && waitingRepoCount > 0
-                        ? t("settings.data.timeStats.summaryTooltip.partialWaiting", {
-                            count: waitingRepoCount,
-                          })
-                        : undefined;
+                    timeStatsState === "partial" && waitingRepoCount > 0
+                      ? t("settings.data.timeStats.summaryTooltip.partialWaiting", {
+                          count: waitingRepoCount,
+                        })
+                      : undefined;
 
                   const repoStatusLabel = (status: string) => {
                     const key = `settings.data.timeStats.repoStatus.${status}`;
@@ -760,7 +739,7 @@ export function Settings() {
 
                   // Button state logic
                   const buttonClass =
-                    isFetchingTimeStats || canContinueLinesFetch || !isTimeStatsValid
+                    isFetchingTimeStats || !isTimeStatsValid
                       ? "btn-primary"
                       : "btn-outline";
                   const ButtonIcon = isFetchingTimeStats
@@ -770,11 +749,9 @@ export function Settings() {
                       : RefreshCw;
                   const buttonText = isFetchingTimeStats
                     ? t("settings.data.timeStats.fetchingButton")
-                    : canContinueLinesFetch
-                      ? t("settings.data.timeStats.continueLinesFetch")
-                      : isTimeStatsValid
-                        ? t("settings.data.timeStats.refetchButton")
-                        : t("settings.data.timeStats.fetchButton");
+                    : isTimeStatsValid
+                      ? t("settings.data.timeStats.refetchButton")
+                      : t("settings.data.timeStats.fetchButton");
 
                   return (
                     <>

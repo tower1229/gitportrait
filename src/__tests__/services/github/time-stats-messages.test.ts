@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   buildTimeStatsFetchMessage,
   getTimeStatsCompletionToastKey,
-  needsContinueLinesFetch,
   resolveTimeStatsCompletionTier,
 } from "@/services/github/time-stats-messages";
 
@@ -12,19 +11,19 @@ describe("resolveTimeStatsCompletionTier", () => {
       resolveTimeStatsCompletionTier({
         behaviorReady: true,
         activityReady: true,
-        linesReady: true,
+        commitOutputReady: true,
       })
     ).toBe("full_success");
   });
 
-  it("returns behavior_ready when behavior is ready but lines are not", () => {
+  it("returns partial_waiting when commit output is not ready", () => {
     expect(
       resolveTimeStatsCompletionTier({
         behaviorReady: true,
-        activityReady: false,
-        linesReady: false,
+        activityReady: true,
+        commitOutputReady: false,
       })
-    ).toBe("behavior_ready");
+    ).toBe("partial_waiting");
   });
 
   it("returns partial_waiting when no behavior data is ready", () => {
@@ -32,7 +31,7 @@ describe("resolveTimeStatsCompletionTier", () => {
       resolveTimeStatsCompletionTier({
         behaviorReady: false,
         activityReady: false,
-        linesReady: false,
+        commitOutputReady: false,
       })
     ).toBe("partial_waiting");
   });
@@ -41,27 +40,10 @@ describe("resolveTimeStatsCompletionTier", () => {
     expect(
       getTimeStatsCompletionToastKey({
         behaviorReady: true,
-        activityReady: false,
-        linesReady: false,
-      })
-    ).toBe("settings.data.timeStats.fetchBehaviorReady");
-  });
-
-  it("detects continue-lines fetch state", () => {
-    expect(
-      needsContinueLinesFetch({
-        behaviorReady: true,
-        activityReady: false,
-        linesReady: false,
-      })
-    ).toBe(true);
-    expect(
-      needsContinueLinesFetch({
-        behaviorReady: true,
         activityReady: true,
-        linesReady: true,
+        commitOutputReady: false,
       })
-    ).toBe(false);
+    ).toBe("settings.data.timeStats.fetchPartialSuccess");
   });
 });
 
@@ -77,13 +59,13 @@ describe("buildTimeStatsFetchMessage", () => {
         {
           behaviorReady: true,
           activityReady: true,
-          linesReady: true,
+          commitOutputReady: true,
         }
       )
     ).toBe("时间统计获取成功");
   });
 
-  it("returns behavior-ready message when lines are still pending", () => {
+  it("returns partial message when aggregate is incomplete", () => {
     expect(
       buildTimeStatsFetchMessage(
         {
@@ -94,26 +76,9 @@ describe("buildTimeStatsFetchMessage", () => {
         {
           behaviorReady: true,
           activityReady: false,
-          linesReady: false,
+          commitOutputReady: false,
         }
       )
-    ).toBe("活跃时段与提交活动已可用；部分仓库代码行数仍在等待 GitHub 计算");
-  });
-
-  it("returns partial message when aggregate is partial without behavior-ready tier", () => {
-    expect(
-      buildTimeStatsFetchMessage(
-        {
-          actionTaken: "new",
-          timeStatsFetchStatus: "completed",
-        },
-        "partial",
-        {
-          behaviorReady: false,
-          activityReady: true,
-          linesReady: false,
-        }
-      )
-    ).toBe("时间统计已获取，部分仓库代码行数不可用或仍在计算");
+    ).toBe("时间统计已获取，部分仓库数据仍不完整");
   });
 });

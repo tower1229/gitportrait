@@ -372,17 +372,6 @@ export class TimeStatsFetchOrchestrator {
             TIME_STATS_ORCHESTRATOR_CONFIG.PUNCH_CARD_MAX_POLL_ATTEMPTS,
           pollDelayMs: TIME_STATS_ORCHESTRATOR_CONFIG.PUNCH_CARD_POLL_DELAY_MS,
         });
-      case "code_frequency":
-        return this.fetchService.fetchTimeStatsEndpoint(
-          repository,
-          "code_frequency",
-          {
-            maxPollAttempts:
-              TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_MAX_POLL_ATTEMPTS,
-            pollDelayMs:
-              TIME_STATS_ORCHESTRATOR_CONFIG.CODE_FREQUENCY_POLL_DELAY_MS,
-          }
-        );
       case "participation": {
         try {
           const participation =
