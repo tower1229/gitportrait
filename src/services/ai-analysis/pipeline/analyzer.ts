@@ -247,7 +247,7 @@ export class AnalysisAnalyzerModule extends AnalysisBaseModule<
 
           if (
             itemName === "busiest_day" ||
-            itemName === "weekly_code_trend"
+            itemName === "weekly_commit_trend"
           ) {
             const dataSource = resolveTimeDependentDataSource(
               itemName,

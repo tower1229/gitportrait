@@ -147,30 +147,30 @@ export const ANALYZER_MAP: AnalyzerConfigMap = {
     requiresLLM: false,
     values: ["{number}", "insufficient_data"],
   },
-  total_lines_of_code: {
+  total_commit_output: {
     source: "extendedData.timeStats",
-    extractor: "累计代码量统计（添加、删除、净增行数）",
+    extractor: "累计提交产出（总提交数、活跃周数；participation 或 activity）",
     requiresLLM: false,
     values: [
-      'JSON格式: {"added": 158432, "deleted": 42156, "net": 116276}',
+      'JSON格式: {"totalCommits": 1200, "activeWeeks": 48, "peakWeekCommits": 42, "source": "participation"}',
       "requires_time_stats",
     ],
   },
-  weekly_code_trend: {
+  weekly_commit_trend: {
     source: "extendedData.timeStats",
-    extractor: "52周代码行数趋势",
+    extractor: "52周提交趋势（按周 commit 数）",
     requiresLLM: false,
     values: [
-      'JSON格式: [{"week": "2024-01-07", "added": 1523, "deleted": 342}, ...]',
+      'JSON格式: [{"week": "2024-01-07", "commits": 12, "source": "activity"}, ...]',
       "requires_time_stats",
     ],
   },
-  monthly_code_stats: {
+  monthly_commit_stats: {
     source: "extendedData.timeStats",
-    extractor: "最近12个月每月代码量统计",
+    extractor: "最近12个月每月提交统计",
     requiresLLM: false,
     values: [
-      'JSON格式: [{"month": "2024-01", "added": 12345, "deleted": 3456}, ...]',
+      'JSON格式: [{"month": "2024-01", "commits": 123}, ...]',
       "requires_time_stats",
     ],
   },

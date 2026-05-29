@@ -42,6 +42,7 @@ interface AnalysisSectionProps {
   // Data version info
   analysisDataVersion?: string | null;
   currentDataVersion?: string | null;
+  analyzerStale?: boolean;
   // Progress
   progress?: number;
 }
@@ -221,6 +222,7 @@ function ReadyState({
   onRegenerate,
   analysisDataVersion,
   currentDataVersion,
+  analyzerStale,
 }: {
   result: AnalysisResult;
   canRegenerate: boolean;
@@ -229,6 +231,7 @@ function ReadyState({
   onRegenerate?: () => void;
   analysisDataVersion?: string | null;
   currentDataVersion?: string | null;
+  analyzerStale?: boolean;
 }) {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<
@@ -339,6 +342,7 @@ function ReadyState({
       <AnalysisHeader
         analysisDataVersion={analysisDataVersion}
         currentDataVersion={currentDataVersion}
+        analyzerStale={analyzerStale}
         canRegenerate={canRegenerate}
         isPro={isPro}
         isTriggering={isTriggering}
@@ -420,6 +424,7 @@ export function AnalysisSection({
   onRegenerate,
   analysisDataVersion,
   currentDataVersion,
+  analyzerStale,
   progress,
 }: AnalysisSectionProps) {
   const { t } = useTranslation();
@@ -460,6 +465,7 @@ export function AnalysisSection({
           onRegenerate={onRegenerate}
           analysisDataVersion={analysisDataVersion}
           currentDataVersion={currentDataVersion}
+          analyzerStale={analyzerStale}
         />
       )}
 

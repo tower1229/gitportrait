@@ -207,29 +207,30 @@ export function getDisplayText(
   // Handle new JSON format fields with mode support
   if (
     name === "top_repositories" ||
-    name === "total_lines_of_code" ||
-    name === "weekly_code_trend" ||
-    name === "monthly_code_stats" ||
+    name === "total_commit_output" ||
+    name === "weekly_commit_trend" ||
+    name === "monthly_commit_stats" ||
     name === "busiest_day"
   ) {
     try {
       const parsed = JSON.parse(value);
 
-      // total_lines_of_code: overview mode shows only net, detail mode shows all
-      if (name === "total_lines_of_code" && typeof parsed === "object") {
+      if (name === "total_commit_output" && typeof parsed === "object") {
+        const total = Number(parsed.totalCommits) || 0;
+        const label = locale.startsWith("zh") ? " 次提交" : " commits";
         if (mode === "overview") {
-          const netFormatted = (parsed.net || 0).toLocaleString();
-          const label = locale.startsWith("zh") ? "行代码" : " lines of code";
           return {
-            display: `${netFormatted}${label}`,
-            raw: value,
-          };
-        } else {
-          return {
-            display: `Added: ${parsed.added?.toLocaleString() || 0}, Deleted: ${parsed.deleted?.toLocaleString() || 0}, Net: ${parsed.net?.toLocaleString() || 0}`,
+            display: `${total.toLocaleString()}${label}`,
             raw: value,
           };
         }
+        const activeWeeks = Number(parsed.activeWeeks) || 0;
+        return {
+          display: locale.startsWith("zh")
+            ? `总提交 ${total.toLocaleString()}，活跃 ${activeWeeks} 周`
+            : `${total.toLocaleString()} commits, ${activeWeeks} active weeks`,
+          raw: value,
+        };
       }
 
       // top_repositories: overview mode shows only first repo, detail mode shows all
@@ -259,8 +260,8 @@ export function getDisplayText(
         }
       }
 
-      // weekly_code_trend: show summary in both modes (chart handles visualization)
-      if (name === "weekly_code_trend" && Array.isArray(parsed)) {
+      // weekly_commit_trend: show summary in both modes (chart handles visualization)
+      if (name === "weekly_commit_trend" && Array.isArray(parsed)) {
         const weeksLabel = locale.startsWith("zh") ? "周" : "weeks";
         return {
           display: `${parsed.length} ${weeksLabel}`,
@@ -268,8 +269,8 @@ export function getDisplayText(
         };
       }
 
-      // monthly_code_stats: show summary in both modes (chart handles visualization)
-      if (name === "monthly_code_stats" && Array.isArray(parsed)) {
+      // monthly_commit_stats: show summary in both modes (chart handles visualization)
+      if (name === "monthly_commit_stats" && Array.isArray(parsed)) {
         const monthsLabel = locale.startsWith("zh") ? "个月" : "months";
         return {
           display: `${parsed.length} ${monthsLabel}`,

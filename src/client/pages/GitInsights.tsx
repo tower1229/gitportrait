@@ -247,6 +247,7 @@ export default function GitInsightsPage() {
               onRegenerate={handleRegenerateAnalysis}
               analysisDataVersion={aiAnalysis.status?.analysisDataVersion ?? null}
               currentDataVersion={settings?.dataVersionLabel ?? null}
+              analyzerStale={aiAnalysis.status?.analyzerStale}
               progress={aiAnalysis.status?.progress}
             />
           </div>

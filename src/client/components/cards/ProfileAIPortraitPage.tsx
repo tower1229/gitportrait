@@ -325,17 +325,18 @@ export function ProfileAIPortraitPage({
         return "-";
     };
 
-    // 从 total_lines_of_code 值中提取新增代码行数
-    const extractTotalLinesOfCode = (): string => {
-        const item = getAnalysisItem("total_lines_of_code");
-        if (!item || !item.value) return "-";
+    const extractTotalCommitOutput = (): string => {
+        const item = getAnalysisItem("total_commit_output");
+        if (!item || !item.value || item.value === "requires_time_stats") {
+            return "-";
+        }
         try {
             const parsed = JSON.parse(item.value);
-            if (typeof parsed === "object" && parsed.added !== undefined) {
-                return parsed.added.toLocaleString();
+            if (typeof parsed === "object" && parsed.totalCommits !== undefined) {
+                return Number(parsed.totalCommits).toLocaleString();
             }
         } catch {
-            // 如果解析失败，返回原始值
+            // Ignore parse errors
         }
         return "-";
     };
@@ -449,7 +450,7 @@ export function ProfileAIPortraitPage({
                                 {t("portrait.analyzer.totalLinesOfCode", "新增代码")}
                             </div>
                             <div className="text-sm font-medium text-base-content">
-                                {extractTotalLinesOfCode()} Lines
+                                {extractTotalCommitOutput()} commits
                             </div>
                         </div>
 

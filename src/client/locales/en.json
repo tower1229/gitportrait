@@ -541,8 +541,11 @@
           }
         },
         "codeOutput": {
-          "title": "Code Output Overview",
-          "totalLines": "Net Lines of Code",
+          "title": "Commit Output Overview",
+          "totalLines": "Total Commits",
+          "totalCommits": "Total commits",
+          "activeWeeks": "Active weeks",
+          "peakWeek": "Peak week",
           "viewDetails": "View Details"
         },
         "repoContribution": {
@@ -574,9 +577,9 @@
           "requiresTimeStats": "Requires time data"
         },
         "codeTrend": {
-          "title": "Code Trend Analysis",
-          "weeklyTrend": "Weekly Code Trend",
-          "monthlyStats": "Monthly Code Stats",
+          "title": "Commit Trend Analysis",
+          "weeklyTrend": "Weekly Commit Trend",
+          "monthlyStats": "Monthly Commit Stats",
           "weeks": "weeks",
           "months": "months"
         }
@@ -608,10 +611,11 @@
         "added": "Added",
         "deleted": "Deleted",
         "net": "Net",
-        "lines": "lines"
+        "lines": "lines",
+        "commits": "commits"
       },
       "label": {
-        "linesOfCode": "Lines of Code"
+        "linesOfCode": "Commits"
       },
       "noData": "No trend data available"
     },

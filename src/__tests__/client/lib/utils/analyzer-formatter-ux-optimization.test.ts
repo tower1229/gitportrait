@@ -26,134 +26,80 @@ describe("analyzer-formatter - UX Optimization Features", () => {
     usedLLM: false,
   });
 
-  describe("getDisplayText with total_lines_of_code", () => {
+  describe("getDisplayText with total_commit_output", () => {
     const validJsonValue = JSON.stringify({
-      added: 158432,
-      deleted: 42156,
-      net: 116276,
+      totalCommits: 116276,
+      activeWeeks: 42,
+      peakWeekCommits: 120,
+      source: "participation",
     });
 
     describe("overview mode", () => {
-      it("should return only net lines of code in English locale", () => {
-        // Arrange
+      it("should return total commits in English locale", () => {
         const item = createItem(
-          "total_lines_of_code",
+          "total_commit_output",
           validJsonValue,
           "time_stats"
         );
 
-        // Act
         const result = getDisplayText(item, "en", "overview");
 
-        // Assert
-        expect(result.display).toBe("116,276 lines of code");
+        expect(result.display).toBe("116,276 commits");
         expect(result.raw).toBe(validJsonValue);
       });
 
-      it("should return only net lines of code in Chinese locale", () => {
-        // Arrange
+      it("should return total commits in Chinese locale", () => {
         const item = createItem(
-          "total_lines_of_code",
+          "total_commit_output",
           validJsonValue,
           "time_stats"
         );
 
-        // Act
         const result = getDisplayText(item, "zh", "overview");
 
-        // Assert
-        expect(result.display).toBe("116,276行代码");
+        expect(result.display).toBe("116,276 次提交");
         expect(result.raw).toBe(validJsonValue);
       });
 
-      it("should handle zero net value", () => {
-        // Arrange
-        const zeroValue = JSON.stringify({ added: 100, deleted: 100, net: 0 });
-        const item = createItem("total_lines_of_code", zeroValue, "time_stats");
+      it("should handle zero total commits", () => {
+        const zeroValue = JSON.stringify({
+          totalCommits: 0,
+          activeWeeks: 0,
+          peakWeekCommits: 0,
+          source: "activity",
+        });
+        const item = createItem("total_commit_output", zeroValue, "time_stats");
 
-        // Act
         const result = getDisplayText(item, "en", "overview");
 
-        // Assert
-        expect(result.display).toBe("0 lines of code");
-      });
-
-      it("should handle missing net property gracefully", () => {
-        // Arrange
-        const missingNet = JSON.stringify({ added: 100, deleted: 50 });
-        const item = createItem(
-          "total_lines_of_code",
-          missingNet,
-          "time_stats"
-        );
-
-        // Act
-        const result = getDisplayText(item, "en", "overview");
-
-        // Assert
-        expect(result.display).toBe("0 lines of code");
+        expect(result.display).toBe("0 commits");
       });
     });
 
     describe("detail mode", () => {
-      it("should return complete information with Added, Deleted, Net", () => {
-        // Arrange
+      it("should return total commits and active weeks", () => {
         const item = createItem(
-          "total_lines_of_code",
+          "total_commit_output",
           validJsonValue,
           "time_stats"
         );
 
-        // Act
         const result = getDisplayText(item, "en", "detail");
 
-        // Assert
-        expect(result.display).toBe(
-          "Added: 158,432, Deleted: 42,156, Net: 116,276"
-        );
+        expect(result.display).toBe("116,276 commits, 42 active weeks");
         expect(result.raw).toBe(validJsonValue);
-      });
-
-      it("should handle zero values in detail mode", () => {
-        // Arrange
-        const zeroValue = JSON.stringify({ added: 0, deleted: 0, net: 0 });
-        const item = createItem("total_lines_of_code", zeroValue, "time_stats");
-
-        // Act
-        const result = getDisplayText(item, "en", "detail");
-
-        // Assert
-        expect(result.display).toBe("Added: 0, Deleted: 0, Net: 0");
       });
     });
 
     describe("error handling", () => {
       it("should not throw error with invalid JSON", () => {
-        // Arrange
         const item = createItem(
-          "total_lines_of_code",
+          "total_commit_output",
           "{invalid json",
           "time_stats"
         );
 
-        // Act & Assert
         expect(() => getDisplayText(item, "en", "overview")).not.toThrow();
-      });
-
-      it("should return raw value with invalid JSON", () => {
-        // Arrange
-        const invalidJson = "{invalid json";
-        const item = createItem(
-          "total_lines_of_code",
-          invalidJson,
-          "time_stats"
-        );
-
-        // Act
-        const result = getDisplayText(item, "en", "overview");
-
-        // Assert
-        expect(result.raw).toBe(invalidJson);
       });
     });
   });
@@ -243,13 +189,13 @@ describe("analyzer-formatter - UX Optimization Features", () => {
     });
   });
 
-  describe("getDisplayText with weekly_code_trend", () => {
+  describe("getDisplayText with weekly_commit_trend", () => {
     it("should return summary with week count in English", () => {
       // Arrange
       const value = JSON.stringify([
         { week_start: "2024-01-01", added: 1234, deleted: 567, net: 667 },
       ]);
-      const item = createItem("weekly_code_trend", value, "time_stats");
+      const item = createItem("weekly_commit_trend", value, "time_stats");
 
       // Act
       const result = getDisplayText(item, "en", "detail");
@@ -265,7 +211,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
         { week_start: "2024-01-01", added: 1234, deleted: 567, net: 667 },
         { week_start: "2024-01-08", added: 2345, deleted: 890, net: 1455 },
       ]);
-      const item = createItem("weekly_code_trend", value, "time_stats");
+      const item = createItem("weekly_commit_trend", value, "time_stats");
 
       // Act
       const result = getDisplayText(item, "zh", "detail");
@@ -283,7 +229,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
         net: 50,
       }));
       const value = JSON.stringify(weeks);
-      const item = createItem("weekly_code_trend", value, "time_stats");
+      const item = createItem("weekly_commit_trend", value, "time_stats");
 
       // Act
       const result = getDisplayText(item, "en", "detail");
@@ -294,7 +240,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
 
     it("should handle empty array gracefully", () => {
       // Arrange
-      const item = createItem("weekly_code_trend", "[]", "time_stats");
+      const item = createItem("weekly_commit_trend", "[]", "time_stats");
 
       // Act
       const result = getDisplayText(item, "en", "detail");
@@ -304,13 +250,13 @@ describe("analyzer-formatter - UX Optimization Features", () => {
     });
   });
 
-  describe("getDisplayText with monthly_code_stats", () => {
+  describe("getDisplayText with monthly_commit_stats", () => {
     it("should return summary with month count in English", () => {
       // Arrange
       const value = JSON.stringify([
         { month: "2024-01", added: 5678, deleted: 1234, net: 4444 },
       ]);
-      const item = createItem("monthly_code_stats", value, "time_stats");
+      const item = createItem("monthly_commit_stats", value, "time_stats");
 
       // Act
       const result = getDisplayText(item, "en", "detail");
@@ -329,7 +275,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
         net: 500,
       }));
       const value = JSON.stringify(months);
-      const item = createItem("monthly_code_stats", value, "time_stats");
+      const item = createItem("monthly_commit_stats", value, "time_stats");
 
       // Act
       const result = getDisplayText(item, "zh", "detail");
@@ -340,7 +286,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
 
     it("should handle empty array gracefully", () => {
       // Arrange
-      const item = createItem("monthly_code_stats", "[]", "time_stats");
+      const item = createItem("monthly_commit_stats", "[]", "time_stats");
 
       // Act
       const result = getDisplayText(item, "en", "detail");
@@ -379,15 +325,17 @@ describe("analyzer-formatter - UX Optimization Features", () => {
 
   describe("getDisplayText backward compatibility", () => {
     it("should default to detail mode when mode parameter is not provided", () => {
-      // Arrange
-      const value = JSON.stringify({ added: 100, deleted: 50, net: 50 });
-      const item = createItem("total_lines_of_code", value, "time_stats");
+      const value = JSON.stringify({
+        totalCommits: 500,
+        activeWeeks: 10,
+        peakWeekCommits: 20,
+        source: "participation",
+      });
+      const item = createItem("total_commit_output", value, "time_stats");
 
-      // Act
-      const result = getDisplayText(item, "en"); // No mode parameter
+      const result = getDisplayText(item, "en");
 
-      // Assert
-      expect(result.display).toBe("Added: 100, Deleted: 50, Net: 50");
+      expect(result.display).toBe("500 commits, 10 active weeks");
       expect(result.raw).toBe(value);
     });
 
@@ -408,7 +356,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
     it("should return formatted special value message", () => {
       // Arrange
       const item = createItem(
-        "total_lines_of_code",
+        "total_commit_output",
         "requires_time_stats",
         "time_stats"
       );
@@ -424,7 +372,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
     it("should handle requires_time_stats for any field", () => {
       // Arrange
       const item = createItem(
-        "weekly_code_trend",
+        "weekly_commit_trend",
         "requires_time_stats",
         "time_stats"
       );

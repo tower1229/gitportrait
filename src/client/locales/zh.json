@@ -543,8 +543,11 @@
           }
         },
         "codeOutput": {
-          "title": "代码产出概览",
-          "totalLines": "净增代码量",
+          "title": "提交产出概览",
+          "totalLines": "总提交数",
+          "totalCommits": "总提交数",
+          "activeWeeks": "活跃周数",
+          "peakWeek": "峰值周",
           "viewDetails": "查看详情"
         },
         "repoContribution": {
@@ -576,9 +579,9 @@
           "requiresTimeStats": "需要时间数据"
         },
         "codeTrend": {
-          "title": "代码趋势分析",
-          "weeklyTrend": "周代码趋势",
-          "monthlyStats": "月代码统计",
+          "title": "提交趋势分析",
+          "weeklyTrend": "周提交趋势",
+          "monthlyStats": "月提交统计",
           "weeks": "周",
           "months": "个月"
         }
@@ -610,10 +613,11 @@
         "added": "添加",
         "deleted": "删除",
         "net": "净增",
-        "lines": "行"
+        "lines": "行",
+        "commits": "次提交"
       },
       "label": {
-        "linesOfCode": "代码行数"
+        "linesOfCode": "提交数"
       },
       "noData": "暂无趋势数据"
     },

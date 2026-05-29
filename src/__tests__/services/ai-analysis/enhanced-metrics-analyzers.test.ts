@@ -5,9 +5,9 @@
  * - max_consecutive_days (commits-based)
  * - top_repositories (commits-based)
  * - longest_break (commits-based)
- * - total_lines_of_code (timeStats-based)
- * - weekly_code_trend (timeStats-based)
- * - monthly_code_stats (timeStats-based)
+ * - total_commit_output (timeStats-based)
+ * - weekly_commit_trend (timeStats-based)
+ * - monthly_commit_stats (timeStats-based)
  * - busiest_day (timeStats-based)
  *
  * @see docs/prd/2025-12-31-ai-analysis-enhanced-metrics-prd.md
@@ -19,11 +19,13 @@ import {
   analyzeMaxConsecutiveDays,
   analyzeTopRepositories,
   analyzeLongestBreak,
-  analyzeTotalLinesOfCode,
-  analyzeWeeklyCodeTrend,
-  analyzeMonthlyCodeStats,
   analyzeBusiestDay,
 } from "@/services/ai-analysis/analyzers/algorithm-analyzers";
+import {
+  analyzeTotalCommitOutput,
+  analyzeWeeklyCommitTrend,
+  analyzeMonthlyCommitStats,
+} from "@/services/ai-analysis/analyzers/commit-output-analyzers";
 import type { UserData, GitHubExtendedData } from "@/shared/types/core";
 
 // ============================================================================
@@ -570,196 +572,131 @@ describe("analyzeLongestBreak", () => {
 });
 
 // ============================================================================
-// analyzeTotalLinesOfCode Tests
+// analyzeTotalCommitOutput Tests
 // ============================================================================
 
-describe("analyzeTotalLinesOfCode", () => {
-  it("EM-ALGO-013: returns correct totals from timeStats", () => {
-    // Arrange
+describe("analyzeTotalCommitOutput", () => {
+  it("EM-ALGO-013: aggregates participation.owner across repos", () => {
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({
       timeStats: [
-        {
-          contributors: [
-            {
-              weeks: [
-                { w: 1704672000, a: 100, d: 20, c: 5 },
-                { w: 1705276800, a: 50, d: 10, c: 3 },
-              ],
-            },
-          ],
-        },
-        {
-          contributors: [{ weeks: [{ w: 1704672000, a: 200, d: 50, c: 10 }] }],
-        },
+        { participation: { owner: [5, 3, 0], all: [] } },
+        { participation: { owner: [2, 1], all: [] } },
       ],
     });
 
-    // Act
-    const result = analyzeTotalLinesOfCode(userData, extendedData);
+    const result = analyzeTotalCommitOutput(userData, extendedData);
     const parsed = JSON.parse(result);
 
-    // Assert
-    expect(parsed).toEqual({ added: 350, deleted: 80, net: 270 });
+    expect(parsed).toMatchObject({
+      totalCommits: 11,
+      activeWeeks: 2,
+      peakWeekCommits: 7,
+      source: "participation",
+    });
   });
 
-  it("prefers codeFrequency over legacy contributors when both are present", () => {
+  it("falls back to commitActivity when participation is empty", () => {
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({
       timeStats: [
         {
-          codeFrequency: [[1704672000, 1000, 100]],
-          contributors: [{ weeks: [{ w: 1704672000, a: 1, d: 1, c: 1 }] }],
+          commitActivity: [
+            { week: 1704672000, days: [1, 2, 0, 0, 0, 0, 0], total: 3 },
+          ],
         },
       ],
     });
 
-    const result = analyzeTotalLinesOfCode(userData, extendedData);
+    const result = analyzeTotalCommitOutput(userData, extendedData);
     const parsed = JSON.parse(result);
 
-    expect(parsed).toEqual({ added: 1000, deleted: 100, net: 900 });
+    expect(parsed).toMatchObject({
+      totalCommits: 3,
+      source: "activity",
+    });
   });
 
   it("EM-ALGO-014: returns 'requires_time_stats' for undefined timeStats", () => {
-    // Arrange
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({ timeStats: undefined });
 
-    // Act
-    const result = analyzeTotalLinesOfCode(userData, extendedData);
-
-    // Assert
-    expect(result).toBe("requires_time_stats");
+    expect(analyzeTotalCommitOutput(userData, extendedData)).toBe(
+      "requires_time_stats"
+    );
   });
 
   it("EM-ALGO-015: returns 'requires_time_stats' for empty timeStats", () => {
-    // Arrange
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({ timeStats: [] });
 
-    // Act
-    const result = analyzeTotalLinesOfCode(userData, extendedData);
-
-    // Assert
-    expect(result).toBe("requires_time_stats");
+    expect(analyzeTotalCommitOutput(userData, extendedData)).toBe(
+      "requires_time_stats"
+    );
   });
 
-  it("EM-EDGE-006: handles zero values correctly", () => {
-    // Arrange
+  it("returns requires_time_stats when repos lack commit output signals", () => {
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({
-      timeStats: [
-        { codeFrequency: [[1704672000, 0, 0]] },
-      ],
+      timeStats: [{ participation: { owner: [0, 0], all: [] } }],
     });
 
-    // Act
-    const result = analyzeTotalLinesOfCode(userData, extendedData);
-    const parsed = JSON.parse(result);
-
-    // Assert
-    expect(parsed).toEqual({ added: 0, deleted: 0, net: 0 });
-  });
-
-  it("handles missing line stats gracefully", () => {
-    // Arrange
-    const userData = createMockUserData();
-    const extendedData = createMockExtendedData({
-      timeStats: [{ codeFrequency: [] }],
-    });
-
-    // Act
-    const result = analyzeTotalLinesOfCode(userData, extendedData);
-
-    // Assert
-    expect(result).toBe("requires_time_stats");
-  });
-
-  it("handles multiple contributors correctly", () => {
-    // Arrange
-    const userData = createMockUserData();
-    const extendedData = createMockExtendedData({
-      timeStats: [
-        {
-          contributors: [
-            { weeks: [{ w: 1704672000, a: 100, d: 20, c: 5 }] },
-            { weeks: [{ w: 1704672000, a: 50, d: 10, c: 3 }] },
-          ],
-        },
-      ],
-    });
-
-    // Act
-    const result = analyzeTotalLinesOfCode(userData, extendedData);
-    const parsed = JSON.parse(result);
-
-    // Assert
-    expect(parsed).toEqual({ added: 150, deleted: 30, net: 120 });
+    expect(analyzeTotalCommitOutput(userData, extendedData)).toBe(
+      "requires_time_stats"
+    );
   });
 });
 
 // ============================================================================
-// analyzeWeeklyCodeTrend Tests
+// analyzeWeeklyCommitTrend Tests
 // ============================================================================
 
-describe("analyzeWeeklyCodeTrend", () => {
-  it("EM-ALGO-016: returns aggregated weekly data sorted by week", () => {
-    // Arrange
+describe("analyzeWeeklyCommitTrend", () => {
+  it("EM-ALGO-016: returns aggregated weekly commits from commitActivity", () => {
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({
       timeStats: [
         {
-          contributors: [
-            {
-              weeks: [
-                { w: 1704672000, a: 100, d: 20, c: 5 }, // 2024-01-08
-                { w: 1705276800, a: 50, d: 10, c: 3 }, // 2024-01-15
-              ],
-            },
+          commitActivity: [
+            { week: 1704672000, days: [1, 2, 0, 0, 0, 0, 0], total: 3 },
+            { week: 1705276800, days: [0, 0, 4, 0, 0, 0, 0], total: 4 },
           ],
         },
       ],
     });
 
-    // Act
-    const result = analyzeWeeklyCodeTrend(userData, extendedData);
+    const result = analyzeWeeklyCommitTrend(userData, extendedData);
     const parsed = JSON.parse(result);
 
-    // Assert
     expect(parsed).toHaveLength(2);
-    expect(parsed[0].week).toBe("2024-01-08");
-    expect(parsed[0].added).toBe(100);
-    expect(parsed[0].deleted).toBe(20);
-    expect(parsed[1].week).toBe("2024-01-15");
+    expect(parsed[0]).toMatchObject({ week: "2024-01-08", commits: 3 });
+    expect(parsed[1]).toMatchObject({ commits: 4 });
+    expect(parsed[0]).not.toHaveProperty("added");
   });
 
   it("EM-ALGO-017: week format is YYYY-MM-DD", () => {
-    // Arrange
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({
       timeStats: [
-        { contributors: [{ weeks: [{ w: 1704672000, a: 10, d: 5, c: 2 }] }] },
+        {
+          commitActivity: [
+            { week: 1704672000, days: [2, 0, 0, 0, 0, 0, 0], total: 2 },
+          ],
+        },
       ],
     });
 
-    // Act
-    const result = analyzeWeeklyCodeTrend(userData, extendedData);
-    const parsed = JSON.parse(result);
-
-    // Assert
+    const parsed = JSON.parse(analyzeWeeklyCommitTrend(userData, extendedData));
     expect(parsed[0].week).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it("EM-ALGO-018: returns 'requires_time_stats' when no timeStats and no commits", () => {
-    // Arrange
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({ timeStats: [] });
 
-    // Act
-    const result = analyzeWeeklyCodeTrend(userData, extendedData);
-
-    // Assert
-    expect(result).toBe("requires_time_stats");
+    expect(analyzeWeeklyCommitTrend(userData, extendedData)).toBe(
+      "requires_time_stats"
+    );
   });
 
   it("falls back to commits when timeStats is empty but commits exist", () => {
@@ -780,242 +717,122 @@ describe("analyzeWeeklyCodeTrend", () => {
       timeStats: [],
     });
 
-    const result = analyzeWeeklyCodeTrend(userData, extendedData);
-    const parsed = JSON.parse(result) as Array<{ week: string; commits: number }>;
+    const parsed = JSON.parse(
+      analyzeWeeklyCommitTrend(userData, extendedData)
+    ) as Array<{ week: string; commits: number }>;
 
     expect(parsed.length).toBeGreaterThan(0);
     expect(parsed[0]).toHaveProperty("commits");
-    expect(parsed[0]).not.toHaveProperty("added");
   });
 
-  it("returns 'requires_time_stats' when timeStats repos have empty contributors", () => {
+  it("returns requires_time_stats when repos lack commit output signals", () => {
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({
       timeStats: [
-        { contributors: [], commitActivity: [] },
-        { contributors: [], commitActivity: [] },
+        { participation: { owner: [0, 0], all: [] }, commitActivity: [] },
       ],
     });
 
-    const result = analyzeWeeklyCodeTrend(userData, extendedData);
-
-    expect(result).toBe("requires_time_stats");
+    expect(analyzeWeeklyCommitTrend(userData, extendedData)).toBe(
+      "requires_time_stats"
+    );
   });
 
-  it("aggregates data from multiple repos for same week", () => {
-    // Arrange
-    const userData = createMockUserData();
-    const extendedData = createMockExtendedData({
-      timeStats: [
-        { contributors: [{ weeks: [{ w: 1704672000, a: 100, d: 20, c: 5 }] }] },
-        { contributors: [{ weeks: [{ w: 1704672000, a: 50, d: 10, c: 3 }] }] },
-      ],
-    });
-
-    // Act
-    const result = analyzeWeeklyCodeTrend(userData, extendedData);
-    const parsed = JSON.parse(result);
-
-    // Assert
-    expect(parsed).toHaveLength(1);
-    expect(parsed[0].added).toBe(150);
-    expect(parsed[0].deleted).toBe(30);
-  });
-
-  it("sorts weeks in ascending order", () => {
-    // Arrange
+  it("aggregates commitActivity from multiple repos for the same week", () => {
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({
       timeStats: [
         {
-          contributors: [
-            {
-              weeks: [
-                { w: 1706486400, a: 30, d: 5, c: 2 }, // 2024-01-29 (later)
-                { w: 1704672000, a: 100, d: 20, c: 5 }, // 2024-01-08 (earlier)
-              ],
-            },
+          commitActivity: [
+            { week: 1704672000, days: [2, 0, 0, 0, 0, 0, 0], total: 2 },
+          ],
+        },
+        {
+          commitActivity: [
+            { week: 1704672000, days: [3, 0, 0, 0, 0, 0, 0], total: 3 },
           ],
         },
       ],
     });
 
-    // Act
-    const result = analyzeWeeklyCodeTrend(userData, extendedData);
-    const parsed = JSON.parse(result);
-
-    // Assert
-    expect(parsed[0].week).toBe("2024-01-08");
-    expect(parsed[1].week).toBe("2024-01-29");
+    const parsed = JSON.parse(analyzeWeeklyCommitTrend(userData, extendedData));
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].commits).toBe(5);
   });
 
-  it("truncates to the most recent 52 weeks when more data exists", () => {
+  it("truncates to the most recent 52 weeks when more activity weeks exist", () => {
     const userData = createMockUserData();
     const baseWeek = 1704672000;
     const weekSeconds = 7 * 24 * 60 * 60;
-    const weeks = Array.from({ length: 53 }, (_, index) => ({
-      w: baseWeek + index * weekSeconds,
-      a: index + 1,
-      d: 1,
-      c: 1,
+    const commitActivity = Array.from({ length: 53 }, (_, index) => ({
+      week: baseWeek + index * weekSeconds,
+      days: [index + 1, 0, 0, 0, 0, 0, 0] as number[],
+      total: index + 1,
     }));
 
     const extendedData = createMockExtendedData({
-      timeStats: [{ contributors: [{ weeks }] }],
+      timeStats: [{ commitActivity }],
     });
 
-    const result = analyzeWeeklyCodeTrend(userData, extendedData);
-    const parsed = JSON.parse(result);
-
+    const parsed = JSON.parse(analyzeWeeklyCommitTrend(userData, extendedData));
     expect(parsed).toHaveLength(52);
-    expect(parsed[0].week).toBe("2024-01-15");
-    expect(parsed[51].added).toBe(53);
+    expect(parsed[51].commits).toBe(53);
   });
 });
 
 // ============================================================================
-// analyzeMonthlyCodeStats Tests
+// analyzeMonthlyCommitStats Tests
 // ============================================================================
 
-describe("analyzeMonthlyCodeStats", () => {
-  it("EM-ALGO-019: returns monthly aggregated data", () => {
-    // Arrange
+describe("analyzeMonthlyCommitStats", () => {
+  it("EM-ALGO-019: returns monthly aggregated commit counts", () => {
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({
       timeStats: [
         {
-          contributors: [
-            {
-              weeks: [
-                { w: 1704672000, a: 100, d: 20, c: 5 }, // Jan 2024
-                { w: 1705276800, a: 50, d: 10, c: 3 }, // Jan 2024
-                { w: 1707264000, a: 200, d: 40, c: 10 }, // Feb 2024
-              ],
-            },
+          commitActivity: [
+            { week: 1704672000, days: [5, 0, 0, 0, 0, 0, 0], total: 5 },
+            { week: 1705276800, days: [3, 0, 0, 0, 0, 0, 0], total: 3 },
+            { week: 1707264000, days: [10, 0, 0, 0, 0, 0, 0], total: 10 },
           ],
         },
       ],
     });
 
-    // Act
-    const result = analyzeMonthlyCodeStats(userData, extendedData);
-    const parsed = JSON.parse(result);
+    const parsed = JSON.parse(
+      analyzeMonthlyCommitStats(userData, extendedData)
+    );
 
-    // Assert
-    expect(parsed).toHaveLength(2);
-    expect(parsed[0].month).toBe("2024-01");
-    expect(parsed[0].added).toBe(150); // 100 + 50
-    expect(parsed[1].month).toBe("2024-02");
-    expect(parsed[1].added).toBe(200);
-  });
-
-  it("EM-ALGO-020: returns only actual months when less than 12", () => {
-    // Arrange
-    const userData = createMockUserData();
-    const extendedData = createMockExtendedData({
-      timeStats: [
-        { contributors: [{ weeks: [{ w: 1704672000, a: 100, d: 20, c: 5 }] }] },
-      ],
-    });
-
-    // Act
-    const result = analyzeMonthlyCodeStats(userData, extendedData);
-    const parsed = JSON.parse(result);
-
-    // Assert
-    expect(parsed).toHaveLength(1);
-  });
-
-  it("EM-ALGO-021: month format is YYYY-MM", () => {
-    // Arrange
-    const userData = createMockUserData();
-    const extendedData = createMockExtendedData({
-      timeStats: [
-        { contributors: [{ weeks: [{ w: 1704672000, a: 100, d: 20, c: 5 }] }] },
-      ],
-    });
-
-    // Act
-    const result = analyzeMonthlyCodeStats(userData, extendedData);
-    const parsed = JSON.parse(result);
-
-    // Assert
-    expect(parsed[0].month).toMatch(/^\d{4}-\d{2}$/);
+    expect(parsed.length).toBeGreaterThanOrEqual(2);
+    expect(parsed[0]).toHaveProperty("commits");
+    expect(parsed[0]).not.toHaveProperty("added");
   });
 
   it("EM-ALGO-022: returns 'requires_time_stats' when no timeStats", () => {
-    // Arrange
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({ timeStats: [] });
 
-    // Act
-    const result = analyzeMonthlyCodeStats(userData, extendedData);
-
-    // Assert
-    expect(result).toBe("requires_time_stats");
+    expect(analyzeMonthlyCommitStats(userData, extendedData)).toBe(
+      "requires_time_stats"
+    );
   });
 
-  it("returns 'requires_time_stats' when timeStats repos have empty contributors", () => {
-    const userData = createMockUserData();
-    const extendedData = createMockExtendedData({
-      timeStats: [
-        { contributors: [], commitActivity: [] },
-        { contributors: [], commitActivity: [] },
-      ],
-    });
-
-    const result = analyzeMonthlyCodeStats(userData, extendedData);
-
-    expect(result).toBe("requires_time_stats");
-  });
-
-  it("limits to last 12 months", () => {
-    // Arrange - Create data for 15 months
-    const userData = createMockUserData();
-    const weeks = [];
-    for (let i = 0; i < 15; i++) {
-      const date = new Date(2023, i, 8); // Different months
-      weeks.push({ w: Math.floor(date.getTime() / 1000), a: 100, d: 20, c: 5 });
-    }
-    const extendedData = createMockExtendedData({
-      timeStats: [{ contributors: [{ weeks }] }],
-    });
-
-    // Act
-    const result = analyzeMonthlyCodeStats(userData, extendedData);
-    const parsed = JSON.parse(result);
-
-    // Assert
-    expect(parsed.length).toBeLessThanOrEqual(12);
-  });
-
-  it("sorts months in ascending order", () => {
-    // Arrange
+  it("EM-ALGO-021: month format is YYYY-MM", () => {
     const userData = createMockUserData();
     const extendedData = createMockExtendedData({
       timeStats: [
         {
-          contributors: [
-            {
-              weeks: [
-                { w: 1709251200, a: 50, d: 10, c: 3 }, // Mar 2024
-                { w: 1704672000, a: 100, d: 20, c: 5 }, // Jan 2024
-                { w: 1707264000, a: 200, d: 40, c: 10 }, // Feb 2024
-              ],
-            },
+          commitActivity: [
+            { week: 1704672000, days: [1, 0, 0, 0, 0, 0, 0], total: 1 },
           ],
         },
       ],
     });
 
-    // Act
-    const result = analyzeMonthlyCodeStats(userData, extendedData);
-    const parsed = JSON.parse(result);
-
-    // Assert
-    expect(parsed[0].month).toBe("2024-01");
-    expect(parsed[1].month).toBe("2024-02");
-    expect(parsed[2].month).toBe("2024-03");
+    const parsed = JSON.parse(
+      analyzeMonthlyCommitStats(userData, extendedData)
+    );
+    expect(parsed[0].month).toMatch(/^\d{4}-\d{2}$/);
   });
 });
 

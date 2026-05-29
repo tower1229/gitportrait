@@ -39,6 +39,7 @@ export interface AnalysisStatusData {
   currentDataVersion?: string | null;
   progress?: number;
   actionRequired?: "continue";
+  analyzerStale?: boolean;
 }
 
 /**
@@ -99,6 +100,7 @@ export function useAIAnalysis(
         currentDataVersion: response.currentDataVersion ?? null,
         progress: response.progress,
         actionRequired: response.actionRequired,
+        analyzerStale: response.analyzerStale,
       };
       const isGenerating = isAnalysisInProgress(status.status);
       setIsGeneratingState(isGenerating);

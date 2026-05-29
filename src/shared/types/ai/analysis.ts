@@ -452,6 +452,8 @@ export interface AnalysisStatusResponse {
   progress?: number;
   /** Frontend should call POST /continue when set */
   actionRequired?: "continue";
+  /** Analyzer output uses legacy line-metric keys or lacks commit-output keys */
+  analyzerStale?: boolean;
 }
 
 /**

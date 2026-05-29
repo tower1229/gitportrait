@@ -12,6 +12,7 @@ import { RefreshCw } from "lucide-react";
 interface AnalysisHeaderProps {
   analysisDataVersion?: string | null;
   currentDataVersion?: string | null;
+  analyzerStale?: boolean;
   canRegenerate: boolean;
   isPro?: boolean;
   isTriggering: boolean;
@@ -21,6 +22,7 @@ interface AnalysisHeaderProps {
 export function AnalysisHeader({
   analysisDataVersion,
   currentDataVersion,
+  analyzerStale = false,
   canRegenerate,
   isPro,
   isTriggering,
@@ -30,9 +32,10 @@ export function AnalysisHeader({
 
   // Check if data version is outdated
   const isOutdated =
-    analysisDataVersion &&
-    currentDataVersion &&
-    analysisDataVersion !== currentDataVersion;
+    analyzerStale ||
+    (analysisDataVersion &&
+      currentDataVersion &&
+      analysisDataVersion !== currentDataVersion);
 
   // Tooltip when regenerate is disabled
   const quotaBlockedTooltip = !isPro

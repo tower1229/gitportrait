@@ -2,7 +2,7 @@
  * Tier2Info Component
  *
  * Displays tier 2 information (default collapsed):
- * - Code Trend Analysis (monthly_code_stats with charts)
+ * - Commit Trend Analysis (monthly_commit_stats with charts)
  */
 
 import { useTranslation } from "react-i18next";
@@ -59,7 +59,9 @@ function ChartTooltip({
         return (
           <div key={idx} className="text-sm font-medium">
             {name}: {value.toLocaleString()}{" "}
-            {t("portrait.chart.tooltip.lines", "lines")}
+            {entry.dataKey === "commits"
+              ? t("portrait.chart.tooltip.commits", "commits")
+              : t("portrait.chart.tooltip.lines", "lines")}
           </div>
         );
       })}
@@ -67,7 +69,7 @@ function ChartTooltip({
   );
 }
 
-function WeeklyCodeTrendSummary({
+function WeeklyCommitTrendSummary({
   items,
   lightMode,
   timeStatsSummary,
@@ -77,7 +79,9 @@ function WeeklyCodeTrendSummary({
   timeStatsSummary?: TimeStatsSummary;
 }) {
   const { t } = useTranslation();
-  const weeklyTrendItem = items.find((item) => item.name === "weekly_code_trend");
+  const weeklyTrendItem = items.find(
+    (item) => item.name === "weekly_commit_trend"
+  );
 
   if (!weeklyTrendItem) {
     return null;
@@ -124,7 +128,7 @@ function CodeTrendAnalysis({
   const { t } = useTranslation();
 
   const monthlyStatsItem = items.find(
-    (item) => item.name === "monthly_code_stats"
+    (item) => item.name === "monthly_commit_stats"
   );
 
   const monthlyData = useMemo(() => {
@@ -134,11 +138,9 @@ function CodeTrendAnalysis({
     try {
       const parsed = JSON.parse(monthlyStatsItem.value);
       if (Array.isArray(parsed)) {
-        return parsed.map((item: { month?: string; net?: number; added?: number; deleted?: number }) => ({
+        return parsed.map((item: { month?: string; commits?: number }) => ({
           month: item.month || "",
-          net: item.net || 0,
-          added: item.added || 0,
-          deleted: item.deleted || 0,
+          commits: item.commits || 0,
         }));
       }
     } catch {
@@ -204,11 +206,11 @@ function CodeTrendAnalysis({
                 <Tooltip content={<ChartTooltip labelKey="month" />} />
                 <Area
                   type="monotone"
-                  dataKey="added"
+                  dataKey="commits"
                   stroke="var(--color-success)"
                   fill="var(--color-success)"
                   fillOpacity={0.6}
-                  name={t("portrait.chart.tooltip.added", "Added")}
+                  name={t("portrait.chart.tooltip.commits", "Commits")}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -229,7 +231,8 @@ export function Tier2Info({
   const trendItems = useMemo(() => {
     return items.filter(
       (item) =>
-        item.name === "monthly_code_stats" || item.name === "weekly_code_trend"
+        item.name === "monthly_commit_stats" ||
+        item.name === "weekly_commit_trend"
     );
   }, [items]);
 
@@ -247,7 +250,7 @@ export function Tier2Info({
         </summary>
         <div className="collapse-content">
           <div className="pt-2 space-y-4">
-            <WeeklyCodeTrendSummary
+            <WeeklyCommitTrendSummary
               items={items}
               lightMode={lightMode}
               timeStatsSummary={timeStatsSummary}

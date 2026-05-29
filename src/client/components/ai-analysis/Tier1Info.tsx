@@ -348,9 +348,9 @@ function ProjectDirection({
 }
 
 /**
- * Total Lines Of Code Component
+ * Total commit output (Tier1 overview)
  */
-function TotalLinesOfCode({
+function TotalCommitOutput({
   items,
   lightMode,
   timeStatsSummary,
@@ -359,23 +359,26 @@ function TotalLinesOfCode({
   lightMode?: boolean;
   timeStatsSummary?: TimeStatsSummary;
 }) {
-  const { t, i18n } = useTranslation();
-  const locale = i18n.language;
+  const { t } = useTranslation();
 
-  const totalLinesItem = items.find(
-    (item) => item.name === "total_lines_of_code"
-  );
+  const outputItem = items.find((item) => item.name === "total_commit_output");
 
-  // Parse total_lines_of_code for detailed display
-  let codeStats: { added: number; deleted: number; net: number } | null = null;
-  if (totalLinesItem && totalLinesItem.value !== "requires_time_stats") {
+  let stats: {
+    totalCommits: number;
+    activeWeeks: number;
+    peakWeekCommits?: number;
+    source?: string;
+  } | null = null;
+
+  if (outputItem && outputItem.value !== "requires_time_stats") {
     try {
-      const parsed = JSON.parse(totalLinesItem.value);
+      const parsed = JSON.parse(outputItem.value);
       if (typeof parsed === "object" && parsed !== null) {
-        codeStats = {
-          added: parsed.added || 0,
-          deleted: parsed.deleted || 0,
-          net: parsed.net || 0,
+        stats = {
+          totalCommits: Number(parsed.totalCommits) || 0,
+          activeWeeks: Number(parsed.activeWeeks) || 0,
+          peakWeekCommits: Number(parsed.peakWeekCommits) || undefined,
+          source: typeof parsed.source === "string" ? parsed.source : undefined,
         };
       }
     } catch {
@@ -383,8 +386,7 @@ function TotalLinesOfCode({
     }
   }
 
-  // If missing, show no data
-  if (!totalLinesItem) {
+  if (!outputItem) {
     return (
       <div
         className={
@@ -400,7 +402,7 @@ function TotalLinesOfCode({
     );
   }
 
-  const isRequiresTimeStats = totalLinesItem.value === "requires_time_stats";
+  const isRequiresTimeStats = outputItem.value === "requires_time_stats";
 
   return (
     <div
@@ -412,37 +414,37 @@ function TotalLinesOfCode({
     >
       <div className="space-y-1">
         <div className="text-xs text-base-content/50 mb-1 flex items-center gap-1">
-          <span>{t("portrait.panel.tier1.totalLinesOfCode.title", "Total Lines Of Code")}</span>
+          <span>
+            {t(
+              "portrait.panel.tier1.commitOutput.totalCommits",
+              "Total commits"
+            )}
+          </span>
           <TimeStatsDependencyIcon timeStatsSummary={timeStatsSummary} />
         </div>
         {isRequiresTimeStats ? (
           <TimeStatsRequiresHint timeStatsSummary={timeStatsSummary} />
-        ) : codeStats ? (
+        ) : stats ? (
           <>
-            <div className="text-sm">
-              <span className="text-base-content/70">
-                {t("portrait.panel.tier2.codeDetails.added")}:
-              </span>{" "}
-              <span className="font-medium text-base-content">
-                {codeStats.added.toLocaleString()}
-              </span>
+            <div className="text-2xl font-semibold text-base-content">
+              {stats.totalCommits.toLocaleString()}
             </div>
-            <div className="text-sm">
-              <span className="text-base-content/70">
-                {t("portrait.panel.tier2.codeDetails.deleted")}:
-              </span>{" "}
-              <span className="font-medium text-base-content">
-                {codeStats.deleted.toLocaleString()}
-              </span>
+            <div className="text-sm text-base-content/70">
+              {t(
+                "portrait.panel.tier1.commitOutput.activeWeeks",
+                "Active weeks"
+              )}
+              : {stats.activeWeeks.toLocaleString()}
             </div>
-            <div className="text-sm">
-              <span className="text-base-content/70">
-                {t("portrait.panel.tier2.codeDetails.net")}:
-              </span>{" "}
-              <span className="font-medium text-base-content">
-                {codeStats.net.toLocaleString()}
-              </span>
-            </div>
+            {stats.peakWeekCommits != null && stats.peakWeekCommits > 0 ? (
+              <div className="text-xs text-base-content/60">
+                {t(
+                  "portrait.panel.tier1.commitOutput.peakWeek",
+                  "Peak week"
+                )}
+                : {stats.peakWeekCommits.toLocaleString()}
+              </div>
+            ) : null}
           </>
         ) : null}
       </div>
@@ -640,7 +642,7 @@ export function Tier1Info({
       />
       <ProjectDirection items={items} lightMode={lightMode} />
       <OpenSourceContribution items={items} lightMode={lightMode} />
-      <TotalLinesOfCode
+      <TotalCommitOutput
         items={items}
         lightMode={lightMode}
         timeStatsSummary={timeStatsSummary}

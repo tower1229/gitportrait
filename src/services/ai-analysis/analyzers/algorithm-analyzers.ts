@@ -23,7 +23,13 @@ import {
 import {
   hasCommitActivityDays,
 } from "@/services/github/time-stats-quality";
-import type { TimeStatsData } from "@/shared/types/core/github";
+import {
+  analyzeMonthlyCommitStats,
+  analyzeTotalCommitOutput,
+  analyzeWeeklyCommitTrend,
+  analyzeWeeklyCommitTrendFromCommits,
+  resolveCommitTrendDataSource,
+} from "./commit-output-analyzers";
 
 /**
  * 提交密度分析
@@ -694,76 +700,6 @@ export function analyzeLongestBreak(
   return String(maxBreak);
 }
 
-/**
- * Aggregate weekly line changes from code_frequency (preferred) or legacy contributors.
- */
-function aggregateWeeklyLineStatsFromRepo(
-  repoStats: TimeStatsData
-): Map<number, { added: number; deleted: number }> {
-  const weekMap = new Map<number, { added: number; deleted: number }>();
-
-  if (Array.isArray(repoStats.codeFrequency) && repoStats.codeFrequency.length > 0) {
-    for (const week of repoStats.codeFrequency) {
-      if (!Array.isArray(week) || week.length < 3) {
-        continue;
-      }
-      const [weekTimestamp, added, deleted] = week;
-      const existing = weekMap.get(weekTimestamp) || { added: 0, deleted: 0 };
-      weekMap.set(weekTimestamp, {
-        added: existing.added + (added || 0),
-        deleted: existing.deleted + (deleted || 0),
-      });
-    }
-    return weekMap;
-  }
-
-  const contributors = Array.isArray(repoStats.contributors)
-    ? repoStats.contributors
-    : [];
-
-  for (const contributor of contributors) {
-    if (!contributor.weeks?.length) {
-      continue;
-    }
-
-    for (const week of contributor.weeks) {
-      const weekTimestamp = week.w;
-      const existing = weekMap.get(weekTimestamp) || { added: 0, deleted: 0 };
-      weekMap.set(weekTimestamp, {
-        added: existing.added + (week.a || 0),
-        deleted: existing.deleted + (week.d || 0),
-      });
-    }
-  }
-
-  return weekMap;
-}
-
-function repoHasLineStats(repoStats: TimeStatsData): boolean {
-  if (Array.isArray(repoStats.codeFrequency) && repoStats.codeFrequency.length > 0) {
-    return true;
-  }
-
-  const contributors = Array.isArray(repoStats.contributors)
-    ? repoStats.contributors
-    : [];
-
-  return contributors.some((contributor) => Array.isArray(contributor.weeks));
-}
-
-/**
- * Returns true when timeStats contains weekly line-change data.
- */
-function hasLineStatsData(
-  timeStats: GitHubExtendedData["timeStats"]
-): boolean {
-  if (!timeStats?.length) {
-    return false;
-  }
-
-  return timeStats.some(repoHasLineStats);
-}
-
 function getIsoWeekStart(dateStr: string): string {
   const date = new Date(dateStr);
   const utc = new Date(
@@ -811,36 +747,8 @@ function analyzeBusiestDayFromCommits(
   });
 }
 
-function analyzeWeeklyCodeTrendFromCommits(
-  commits: CommitDetailData[]
-): string | null {
-  if (!commits.length) {
-    return null;
-  }
-
-  const weekMap = new Map<string, number>();
-
-  for (const commit of commits) {
-    const date = commit.author?.date || commit.committer?.date;
-    if (!date) continue;
-    const week = getIsoWeekStart(date);
-    weekMap.set(week, (weekMap.get(week) ?? 0) + 1);
-  }
-
-  const trend = Array.from(weekMap.entries())
-    .map(([week, commitCount]) => ({ week, commits: commitCount }))
-    .sort((a, b) => a.week.localeCompare(b.week))
-    .slice(-52);
-
-  if (trend.length === 0) {
-    return null;
-  }
-
-  return JSON.stringify(trend);
-}
-
 export function resolveTimeDependentDataSource(
-  itemName: "busiest_day" | "weekly_code_trend",
+  itemName: "busiest_day" | "weekly_commit_trend",
   value: string,
   extendedData: GitHubExtendedData
 ): "commits" | "time_stats" | undefined {
@@ -852,22 +760,8 @@ export function resolveTimeDependentDataSource(
     return undefined;
   }
 
-  if (itemName === "weekly_code_trend") {
-    try {
-      const parsed = JSON.parse(value);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const first = parsed[0] as Record<string, unknown>;
-        if ("commits" in first && !("added" in first)) {
-          return "commits";
-        }
-        if ("added" in first || "deleted" in first || "net" in first) {
-          return "time_stats";
-        }
-      }
-    } catch {
-      return undefined;
-    }
-    return undefined;
+  if (itemName === "weekly_commit_trend") {
+    return resolveCommitTrendDataSource(itemName, value, extendedData);
   }
 
   if (hasCommitActivityDays(extendedData.timeStats)) {
@@ -881,196 +775,14 @@ export function resolveTimeDependentDataSource(
   return undefined;
 }
 
-/**
- * 累计代码量分析
- */
-export function analyzeTotalLinesOfCode(
-  userData: UserData,
-  extendedData: GitHubExtendedData
-): string {
-  const timeStats = extendedData.timeStats;
-
-  if (!timeStats || timeStats.length === 0) {
-    return "requires_time_stats";
-  }
-
-  let totalAdded = 0;
-  let totalDeleted = 0;
-  let hasLineStats = false;
-
-  for (const repoStats of timeStats) {
-    if (!repoHasLineStats(repoStats)) {
-      continue;
-    }
-
-    hasLineStats = true;
-    const weekMap = aggregateWeeklyLineStatsFromRepo(repoStats);
-    for (const { added, deleted } of weekMap.values()) {
-      totalAdded += added;
-      totalDeleted += deleted;
-    }
-  }
-
-  if (!hasLineStats) {
-    return "requires_time_stats";
-  }
-
-  const net = totalAdded - totalDeleted;
-
-  return JSON.stringify({
-    added: totalAdded,
-    deleted: totalDeleted,
-    net: net,
-  });
-}
-
-/**
- * 52 周代码趋势分析
- */
-export function analyzeWeeklyCodeTrend(
-  userData: UserData,
-  extendedData: GitHubExtendedData
-): string {
-  const timeStats = extendedData.timeStats;
-
-  if (!timeStats || timeStats.length === 0) {
-    const commitsTrend = analyzeWeeklyCodeTrendFromCommits(extendedData.commits);
-    return commitsTrend ?? "requires_time_stats";
-  }
-
-  if (!hasLineStatsData(timeStats)) {
-    const commitsTrend = analyzeWeeklyCodeTrendFromCommits(extendedData.commits);
-    return commitsTrend ?? "requires_time_stats";
-  }
-
-  const weekMap = new Map<number, { added: number; deleted: number }>();
-
-  for (const repoStats of timeStats) {
-    const repoWeekMap = aggregateWeeklyLineStatsFromRepo(repoStats);
-    for (const [weekTimestamp, data] of repoWeekMap.entries()) {
-      const existing = weekMap.get(weekTimestamp) || { added: 0, deleted: 0 };
-      weekMap.set(weekTimestamp, {
-        added: existing.added + data.added,
-        deleted: existing.deleted + data.deleted,
-      });
-    }
-  }
-
-  // 转换为数组并按周时间戳升序排序
-  const trend = Array.from(weekMap.entries())
-    .map(([weekTimestamp, data]) => {
-      const added = data.added;
-      const deleted = data.deleted;
-      const net = added - deleted;
-      return {
-        week: new Date(weekTimestamp * 1000).toISOString().split("T")[0],
-        weekTimestamp: weekTimestamp,
-        added: added,
-        deleted: deleted,
-        net: net,
-      };
-    })
-    .sort((a, b) => a.week.localeCompare(b.week))
-    .slice(-52);
-
-  if (trend.length === 0) {
-    return "requires_time_stats";
-  }
-
-  return JSON.stringify(trend);
-}
-
-/**
- * 最近 12 个月代码量统计
- */
-export function analyzeMonthlyCodeStats(
-  userData: UserData,
-  extendedData: GitHubExtendedData
-): string {
-  const timeStats = extendedData.timeStats;
-
-  if (!timeStats || timeStats.length === 0) {
-    return "requires_time_stats";
-  }
-
-  if (!hasLineStatsData(timeStats)) {
-    return "requires_time_stats";
-  }
-
-  const monthMap = new Map<string, { added: number; deleted: number }>();
-
-  for (const repoStats of timeStats) {
-    const weekMap = aggregateWeeklyLineStatsFromRepo(repoStats);
-    for (const [weekTimestamp, data] of weekMap.entries()) {
-      const date = new Date(weekTimestamp * 1000);
-      const monthStr = `${date.getUTCFullYear()}-${String(
-        date.getUTCMonth() + 1
-      ).padStart(2, "0")}`;
-
-      const existing = monthMap.get(monthStr) || { added: 0, deleted: 0 };
-      monthMap.set(monthStr, {
-        added: existing.added + data.added,
-        deleted: existing.deleted + data.deleted,
-      });
-    }
-  }
-
-  // 转换为数组，按月份升序排序，并计算 net
-  const allStats = Array.from(monthMap.entries())
-    .map(([month, data]) => ({
-      month,
-      added: data.added,
-      deleted: data.deleted,
-      net: data.added - data.deleted,
-    }))
-    .sort((a, b) => a.month.localeCompare(b.month));
-
-  if (allStats.length === 0) {
-    return "requires_time_stats";
-  }
-
-  // 找到第一个非0的月份（只考虑 added > 0）
-  const firstNonZeroIndex = allStats.findIndex((stat) => stat.added > 0);
-  if (firstNonZeroIndex === -1) {
-    return "requires_time_stats";
-  }
-
-  // 获取第一个非0月份和最新月份
-  const firstNonZeroMonth = allStats[firstNonZeroIndex].month;
-  const latestMonth = allStats[allStats.length - 1].month;
-
-  // 解析月份并创建数据映射
-  const [firstYear, firstMonthNum] = firstNonZeroMonth.split("-").map(Number);
-  const [latestYear, latestMonthNum] = latestMonth.split("-").map(Number);
-  const statsMap = new Map(allStats.map((stat) => [stat.month, stat]));
-
-  // 生成从第一个非0月份到最新月份的所有月份，并填充数据
-  const stats: Array<{
-    month: string;
-    added: number;
-    deleted: number;
-    net: number;
-  }> = [];
-  const currentDate = new Date(firstYear, firstMonthNum - 1, 1);
-  const latestDate = new Date(latestYear, latestMonthNum - 1, 1);
-
-  while (currentDate <= latestDate) {
-    const monthStr = `${currentDate.getFullYear()}-${String(
-      currentDate.getMonth() + 1
-    ).padStart(2, "0")}`;
-    const data = statsMap.get(monthStr) || {
-      added: 0,
-      deleted: 0,
-      net: 0,
-    };
-    stats.push({ month: monthStr, ...data });
-    currentDate.setMonth(currentDate.getMonth() + 1);
-  }
-
-  const limitedStats = stats.length > 12 ? stats.slice(-12) : stats;
-
-  return JSON.stringify(limitedStats);
-}
+/** @deprecated Use analyzeTotalCommitOutput */
+export const analyzeTotalLinesOfCode = analyzeTotalCommitOutput;
+/** @deprecated Use analyzeWeeklyCommitTrend */
+export const analyzeWeeklyCodeTrend = analyzeWeeklyCommitTrend;
+/** @deprecated Use analyzeMonthlyCommitStats */
+export const analyzeMonthlyCodeStats = analyzeMonthlyCommitStats;
+/** @deprecated Use analyzeWeeklyCommitTrendFromCommits */
+export const analyzeWeeklyCodeTrendFromCommits = analyzeWeeklyCommitTrendFromCommits;
 
 /**
  * 最繁忙的一天分析
@@ -1163,9 +875,9 @@ export const ALGORITHM_ANALYZERS: Record<
   max_consecutive_days: analyzeMaxConsecutiveDays,
   top_repositories: analyzeTopRepositories,
   longest_break: analyzeLongestBreak,
-  total_lines_of_code: analyzeTotalLinesOfCode,
-  weekly_code_trend: analyzeWeeklyCodeTrend,
-  monthly_code_stats: analyzeMonthlyCodeStats,
+  total_commit_output: analyzeTotalCommitOutput,
+  weekly_commit_trend: analyzeWeeklyCommitTrend,
+  monthly_commit_stats: analyzeMonthlyCommitStats,
   busiest_day: analyzeBusiestDay,
   // LLM 分析项设为 null
   personality_analysis: null,

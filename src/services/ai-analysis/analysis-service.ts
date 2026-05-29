@@ -30,6 +30,7 @@ import {
   getAnalysisStageFromStatus,
   isAnalysisInProgress,
 } from "@/shared/types/ai/analysis";
+import { isAnalyzerOutputStaleFromJson } from "./analyzer-output-staleness";
 import { resolveAiStageModelsFromBindings } from "@/shared/constants/ai-models";
 import type { AiStageModels } from "@/shared/constants/ai-models";
 import { AnalysisPipelineOrchestrator } from "./pipeline/orchestrator";
@@ -396,6 +397,7 @@ export class AnalysisService {
         insightStartedAt: aiAnalyses.insightStartedAt,
         gazeStartedAt: aiAnalyses.gazeStartedAt,
         writerStartedAt: aiAnalyses.writerStartedAt,
+        analyzerOutput: aiAnalyses.analyzerOutput,
       })
       .from(aiAnalyses)
       .where(
@@ -424,6 +426,7 @@ export class AnalysisService {
           insightStartedAt: aiAnalyses.insightStartedAt,
           gazeStartedAt: aiAnalyses.gazeStartedAt,
           writerStartedAt: aiAnalyses.writerStartedAt,
+          analyzerOutput: aiAnalyses.analyzerOutput,
         })
         .from(aiAnalyses)
         .where(eq(aiAnalyses.userId, userId))
@@ -510,6 +513,10 @@ export class AnalysisService {
     }
 
     if (status === "done") {
+      const analyzerStale = isAnalyzerOutputStaleFromJson(
+        analysis.analyzerOutput
+      );
+
       return {
         status: "done",
         analysisId: analysis.id,
@@ -518,6 +525,7 @@ export class AnalysisService {
         analysisDataVersion: analysis.analysisDataVersion || null,
         currentDataVersion: currentDataVersion || null,
         progress: 100,
+        analyzerStale,
       };
     } else if (status === "failed") {
       return {

@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   analyzeBusiestDay,
-  analyzeWeeklyCodeTrend,
   resolveTimeDependentDataSource,
 } from "@/services/ai-analysis/analyzers/algorithm-analyzers";
+import { analyzeWeeklyCommitTrend } from "@/services/ai-analysis/analyzers/commit-output-analyzers";
 import type { CommitDetailData, GitHubExtendedData, UserData } from "@/shared/types";
 
 const userData = {} as UserData;
@@ -50,7 +50,7 @@ describe("commits fallback analyzers", () => {
     });
   });
 
-  it("derives weekly_code_trend commit counts from commits when line stats are empty", () => {
+  it("derives weekly_commit_trend commit counts from commits when time stats are empty", () => {
     const extendedData: GitHubExtendedData = {
       fetchedAt: Date.now(),
       username: "test",
@@ -66,7 +66,7 @@ describe("commits fallback analyzers", () => {
       timeStats: [],
     };
 
-    const result = analyzeWeeklyCodeTrend(userData, extendedData);
+    const result = analyzeWeeklyCommitTrend(userData, extendedData);
     const parsed = JSON.parse(result) as Array<{ week: string; commits: number }>;
     expect(parsed.length).toBeGreaterThan(0);
     expect(parsed[0]).toHaveProperty("commits");
@@ -85,10 +85,10 @@ describe("commits fallback analyzers", () => {
       timeStats: [],
     };
 
-    const weeklyValue = analyzeWeeklyCodeTrend(userData, extendedData);
+    const weeklyValue = analyzeWeeklyCommitTrend(userData, extendedData);
     expect(
       resolveTimeDependentDataSource(
-        "weekly_code_trend",
+        "weekly_commit_trend",
         weeklyValue,
         extendedData
       )
@@ -114,7 +114,7 @@ describe("commits fallback analyzers", () => {
 
     expect(
       resolveTimeDependentDataSource(
-        "weekly_code_trend",
+        "weekly_commit_trend",
         "requires_time_stats",
         extendedData
       )
