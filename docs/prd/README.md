@@ -3,6 +3,7 @@
 | 版本 | 日期       | 更新内容 |
 | ---- | ---------- | -------- |
 | 1.0  | 2025-12-30 | 初始版本 |
+| 1.3  | 2026-05-28 | 新增 Time Stats 提交产出 PRD（替代 code_frequency / lines） |
 | 1.2  | 2026-05-26 | 新增私有仓库数据接入 PRD（Grill 对齐） |
 | 1.1  | 2026-05-26 | 补齐 2025-12-31~2026-01-06 PRD，并按实现/测试证据更新状态 |
 
@@ -59,6 +60,7 @@ GitPortrait v2 产品需求文档（PRD）索引，按创建日期排序。
 | 35 | AI Analysis 并发控制优化 | 已完成 | 2026-01-05 | - | [2026-01-05-ai-analysis-concurrency-control-improvement-prd.md](./2026-01-05-ai-analysis-concurrency-control-improvement-prd.md) |
 | 36 | Dynamic Cover Image | 已完成 | 2026-01-06 | - | [2026-01-06-dynamic-cover-image-prd.md](./2026-01-06-dynamic-cover-image-prd.md) |
 | 37 | 私有仓库数据接入（多租户 OAuth + 隐私边界） | 已审查 | 2026-05-26 | - | [2026-05-26-private-repository-data-access-prd.md](./2026-05-26-private-repository-data-access-prd.md) |
+| 38 | Time Stats 提交产出（替代 lines / code_frequency） | 已审查 | 2026-05-28 | - | [2026-05-28-time-stats-commit-output-prd.md](./2026-05-28-time-stats-commit-output-prd.md) |
 
 ## 按状态分类
 
@@ -77,6 +79,7 @@ GitPortrait v2 产品需求文档（PRD）索引，按创建日期排序。
 
 ### 已审查
 
+- [Time Stats 提交产出（替代 lines / code_frequency）](./2026-05-28-time-stats-commit-output-prd.md)
 - [文档完善度优化](./2025-12-30-documentation-improvement-prd.md)
 - [私有仓库数据接入（多租户 OAuth + 隐私边界）](./2026-05-26-private-repository-data-access-prd.md)
 
