@@ -77,6 +77,10 @@ export function isV11FetchJob(
   return Boolean(job?.repoStates?.length && job.currentPhase);
 }
 
+export function isTimeStatsStepBudgetExhausted(job: TimeStatsFetchJob): boolean {
+  return job.totalStepsCompleted >= job.maxTotalSteps;
+}
+
 export function createInitialFetchJob(input: {
   mode: "full" | "incremental";
   targetRepos: string[];
@@ -114,6 +118,10 @@ export function createRetryPartialFetchJob(
   storedTimeStats: TimeStatsData[],
   commits: CommitDetailData[] = []
 ): TimeStatsFetchJob | null {
+  if (isTimeStatsStepBudgetExhausted(job)) {
+    return null;
+  }
+
   const nextRound = (job.retryRound ?? 0) + 1;
   if (nextRound > TIME_STATS_ORCHESTRATOR_CONFIG.MAX_RETRY_PARTIAL_ROUNDS) {
     return null;
@@ -169,7 +177,11 @@ export function createRetryPartialFetchJob(
 export function createInitialResumeFetchJob(
   job: TimeStatsFetchJob,
   unstartedRepos: string[]
-): TimeStatsFetchJob {
+): TimeStatsFetchJob | null {
+  if (unstartedRepos.length === 0 || isTimeStatsStepBudgetExhausted(job)) {
+    return null;
+  }
+
   return {
     ...job,
     status: "ready_continue",
@@ -381,9 +393,18 @@ export function skipCurrentRepoIfStoredReady(
     return null;
   }
 
+  if (isTimeStatsStepBudgetExhausted(job)) {
+    return { action: "finalize", reason: "max_steps" };
+  }
+
   clearRepoFetchWork(repoState);
   job.totalStepsCompleted += 1;
   job.updatedAt = Date.now();
+
+  if (isTimeStatsStepBudgetExhausted(job)) {
+    return { action: "finalize", reason: "max_steps" };
+  }
+
   return moveToNextRepo(job);
 }
 
@@ -576,7 +597,7 @@ export function buildProgressFromJob(
   const currentRepo = job.repoStates[job.currentRepoIndex]?.repository;
 
   return {
-    current: job.totalStepsCompleted,
+    current: Math.min(job.totalStepsCompleted, job.maxTotalSteps),
     total: job.maxTotalSteps,
     currentRepo,
     currentPhase: job.currentPhase,

@@ -30,6 +30,7 @@ import {
   createInitialResumeFetchJob,
   areAllJobTargetReposReady,
   createRetryPartialFetchJob,
+  isTimeStatsStepBudgetExhausted,
   isV11FetchJob,
   skipCurrentRepoIfStoredReady,
   listUnstartedTargetRepos,
@@ -115,6 +116,21 @@ export class TimeStatsFetchOrchestrator {
       const storedTimeStats = parseStoredTimeStats(record.timeStatsData);
       const commits = parseCommitsData(record.commitsData);
       if (areAllJobTargetReposReady(activeJob.targetRepos, storedTimeStats)) {
+        await this.finalizeTimeStatsJob(userId);
+        const refreshed = await this.db
+          .select()
+          .from(githubExtendedDatas)
+          .where(eq(githubExtendedDatas.userId, userId))
+          .get();
+        const completedJob = this.parseSyncState(
+          refreshed?.timeStatsSyncState ?? null
+        )?.fetchJob;
+        if (completedJob) {
+          return this.buildResult(completedJob, "already_done");
+        }
+      }
+
+      if (isTimeStatsStepBudgetExhausted(activeJob)) {
         await this.finalizeTimeStatsJob(userId);
         const refreshed = await this.db
           .select()
@@ -587,14 +603,22 @@ export class TimeStatsFetchOrchestrator {
       return;
     }
 
+    if (isTimeStatsStepBudgetExhausted(job)) {
+      await this.finalizeTimeStatsJob(userId);
+      return;
+    }
+
     const unstartedRepos = listUnstartedTargetRepos(
       job.targetRepos,
       storedTimeStats
     );
     if (unstartedRepos.length > 0) {
-      syncState.fetchJob = createInitialResumeFetchJob(job, unstartedRepos);
-      await this.saveSyncState(userId, syncState);
-      return;
+      const resumeJob = createInitialResumeFetchJob(job, unstartedRepos);
+      if (resumeJob) {
+        syncState.fetchJob = resumeJob;
+        await this.saveSyncState(userId, syncState);
+        return;
+      }
     }
 
     const retryJob = createRetryPartialFetchJob(job, storedTimeStats, commits);

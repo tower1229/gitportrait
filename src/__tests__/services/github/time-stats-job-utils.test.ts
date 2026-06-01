@@ -271,18 +271,35 @@ describe("time-stats-job-utils", () => {
     expect(createRetryPartialFetchJob(job, stored, [])).toBeNull();
   });
 
-  it("createInitialResumeFetchJob preserves global progress for remaining repos", () => {
+  it("createInitialResumeFetchJob returns null when global step budget is exhausted", () => {
     const job = createInitialFetchJob({
       mode: "full",
       targetRepos: ["owner/repo1", "owner/repo2"],
     });
     job.totalStepsCompleted = job.maxTotalSteps;
 
-    const resumeJob = createInitialResumeFetchJob(job, ["owner/repo2"]);
+    expect(createInitialResumeFetchJob(job, ["owner/repo2"])).toBeNull();
+  });
 
-    expect(resumeJob.totalStepsCompleted).toBe(job.totalStepsCompleted);
-    expect(resumeJob.maxTotalSteps).toBe(job.maxTotalSteps);
-    expect(resumeJob.repoStates).toHaveLength(1);
+  it("createRetryPartialFetchJob returns null when global step budget is exhausted", () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1"],
+    });
+    job.totalStepsCompleted = job.maxTotalSteps;
+
+    const stored: TimeStatsData[] = [
+      {
+        repository: "owner/repo1",
+        punchCard: [[0, 0, 1]],
+        commitActivity: [],
+        codeFrequency: [],
+        contributors: [],
+        fetchStatus: "partial",
+      },
+    ];
+
+    expect(createRetryPartialFetchJob(job, stored, [])).toBeNull();
   });
 
   it("createInitialResumeFetchJob resumes only unstarted repos", () => {

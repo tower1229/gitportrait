@@ -35,6 +35,11 @@ export function useTimeStatsFetch({
   const isActiveJob =
     fetchStatus === "fetching" || fetchStatus === "ready_continue";
 
+  const isStepBudgetExhausted =
+    progress != null &&
+    progress.total > 0 &&
+    progress.current >= progress.total;
+
   const isFetching = isTriggering || isActiveJob;
 
   useEffect(() => {
@@ -160,11 +165,17 @@ export function useTimeStatsFetch({
     };
 
     runContinue();
+
+    if (isStepBudgetExhausted) {
+      return;
+    }
+
     const intervalId = setInterval(runContinue, VALIDITY_POLL_MS);
 
     return () => clearInterval(intervalId);
   }, [
     isActiveJob,
+    isStepBudgetExhausted,
     isTriggering,
     mutateValidity,
     postTimeStats,

@@ -99,12 +99,18 @@ export function inferRepoSummaryFetchStatus(input: {
     (fetchJob.status === "fetching" || fetchJob.status === "ready_continue") &&
     fetchJob.targetRepos.includes(repository)
   ) {
-    const repoState = fetchJob.repoStates.find(
-      (state) => state.repository === repository
-    );
-    if (repoState && repoState.pendingPhases.length > 0) {
-      return "in_progress";
+    const currentRepo =
+      fetchJob.repoStates[fetchJob.currentRepoIndex]?.repository;
+
+    if (repository === currentRepo) {
+      const repoState = fetchJob.repoStates.find(
+        (state) => state.repository === repository
+      );
+      if (repoState && repoState.pendingPhases.length > 0) {
+        return "in_progress";
+      }
     }
+
     if (isTimeStatsRepoReady(stored)) {
       return "ok";
     }

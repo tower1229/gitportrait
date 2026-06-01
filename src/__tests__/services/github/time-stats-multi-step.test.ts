@@ -198,6 +198,43 @@ describe("TimeStatsFetchOrchestrator", () => {
     expect(finalizeUpdate).toBeDefined();
   });
 
+  it("finalizes active job when global step budget is exhausted", async () => {
+    const job = createInitialFetchJob({
+      mode: "full",
+      targetRepos: ["owner/repo1", "owner/repo2"],
+    });
+    job.status = "ready_continue";
+    job.totalStepsCompleted = job.maxTotalSteps;
+
+    const syncState: TimeStatsSyncState = {
+      lastSyncedAt: 0,
+      syncedRepositories: [],
+      version: "1.2.0",
+      fetchJob: job,
+    };
+
+    const record = mockMutableRecord({
+      ...baseRecord,
+      timeStatsData: JSON.stringify([
+        {
+          repository: "owner/repo1",
+          punchCard: [[0, 0, 1]],
+          commitActivity: [],
+          codeFrequency: [],
+          contributors: [],
+          fetchStatus: "partial",
+        },
+      ]),
+      timeStatsSyncState: JSON.stringify(syncState),
+    });
+    const sets = captureUpdates(record);
+
+    const result = await orchestrator.startOrContinueTimeStatsFetch(userId, {});
+
+    expect(result.timeStatsFetchStatus).toBe("completed");
+    expect(sets.find((payload) => payload.timeStatsFetchedAt)).toBeDefined();
+  });
+
   it("returns in_progress when job is fetching", async () => {
     const job = createInitialFetchJob({
       mode: "full",

@@ -63,12 +63,17 @@ describe("time-stats-quality", () => {
     expect(inferTimeStatsFetchStatus(usableStats)).toBe("ok");
   });
 
-  it("inferRepoSummaryFetchStatus returns in_progress while job has pending phases", () => {
+  it("inferRepoSummaryFetchStatus returns in_progress only for the current repo", () => {
     const job = makeJob({
-      targetRepos: ["tower1229/CangHai"],
+      targetRepos: ["tower1229/CangHai", "tower1229/other"],
       currentPhase: "participation",
     });
     job.repoStates[0].pendingPhases = ["participation", "activity_commits"];
+    job.repoStates[1].pendingPhases = [
+      "punch_card",
+      "participation",
+      "activity_commits",
+    ];
 
     expect(
       inferRepoSummaryFetchStatus({
@@ -77,6 +82,17 @@ describe("time-stats-quality", () => {
         repository: "tower1229/CangHai",
       })
     ).toBe("in_progress");
+
+    expect(
+      inferRepoSummaryFetchStatus({
+        stored: {
+          ...punchOnlyStats,
+          repository: "tower1229/other",
+        },
+        fetchJob: job,
+        repository: "tower1229/other",
+      })
+    ).toBe("partial");
   });
 
   it("inferTimeStatsFetchStatus returns partial for punchCard-only data", () => {
