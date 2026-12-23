@@ -123,7 +123,7 @@ export default defineConfig(({ mode }) => {
       port: 3000,
       open: true,
       fs: {
-        deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/prototypes/**", "**/scripts/wallpapers/**"],
+        deny: ["**/.wallpaper-refill/**", "**/.dev.vars", "**/.dev.vars.*", ".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/prototypes/**", "**/scripts/wallpapers/**"],
       },
       proxy: {
         "/api": {

@@ -123,7 +123,8 @@ function manifest(items: Pick<ReviewedItem, "path" | "move">[]): string {
 export function prepareRelease(catalog: string, output: string, projectRoot: string): number {
   const root = realpathSync(projectRoot);
   const target = join(realpathSync(dirname(resolve(output))), basename(resolve(output)));
-  if (target === root || ["public", "dist", "prototypes"].some((dir) => isInside(join(root, dir), target))) {
+  const privateSources = ["prototypes", ".wallpaper-refill"];
+  if (target === root || ["public", "dist", ...privateSources].some((dir) => isInside(join(root, dir), target))) {
     throw new Error("发布包应放在独立目录");
   }
 
@@ -134,7 +135,7 @@ export function prepareRelease(catalog: string, output: string, projectRoot: str
       const metadata = reviewMetadata(entry);
       const file = realpathSync(resolve(dirname(catalog), nonEmptyString(entry.file)));
       const expectedHash = nonEmptyString(entry.sha256);
-      if (isInside(join(root, "prototypes"), file) || !hashPattern.test(expectedHash) ||
+      if (privateSources.some(dir => isInside(join(root, dir), file)) || !hashPattern.test(expectedHash) ||
           typeof entry.move !== "boolean") {
         throw new Error("需要独立于实验室的已审核图片、SHA-256 和 move");
       }

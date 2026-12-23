@@ -94,6 +94,17 @@ describe("poster wallpaper asset validation", () => {
     expect(existsSync(target)).toBe(false);
   });
 
+  it("keeps the refill queue separate from approved sources and build outputs", () => {
+    const file = write(".wallpaper-refill/raw/original.png", png);
+    const target = join(root, "bundle");
+    expect(() => prepareRelease(catalog([{ ...entry, file }]), target, root)).toThrow();
+    symlinkSync(file, join(root, "original.png"));
+    expect(() => prepareRelease(catalog(), target, root)).toThrow();
+    expect(() => prepareRelease(catalog(), join(root, ".wallpaper-refill", "release"), root))
+      .toThrow(/独立目录/);
+    expect(existsSync(target)).toBe(false);
+  });
+
   it("refuses lab exports, path escapes, symlinks and changed lab bytes", () => {
     const file = seedLab();
     const source = catalog([{ ...entry, file, sha256: digest(jpeg) }]);

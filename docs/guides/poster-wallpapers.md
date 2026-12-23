@@ -6,7 +6,54 @@
 
 没有原型目录，或清单不可用时，客户端从首页现有的四张摄影 WebP 中抽取。每轮无放回，换图对当前候选最多尝试两张。未取到新图时由海报保留已显示的构图，首次加载则显示渐变。
 
-原型的 32 选 4 流程继续用于本地选图。下面的发布命令处理已人工选定、已有审批记录的本地图片，全程离线。
+## 本地多图源补货
+
+在仓库根目录运行，建议 Node 22 或 24。补货自动运行到冻结候选批次为止。构图、复核、建立本地储备和发布相互独立。实验数据保存在 Git 忽略的 `.wallpaper-refill/`，不会更换上述演示池。原图、批次、样图和复核记录都用于复验，保留储备期间请一并保留。
+
+```sh
+npm run wallpapers:refill -- status
+npm run wallpapers:refill -- cycle
+npm run wallpapers:refill -- watch
+```
+
+- `status` 离线列出可用库存、各源退避状态和待审批次。库存不足 32 张或构不成合规批次时，`cycle` 开始向 40 张补足，有完整批次就冻结 32 张。已有可用批次时直接冻结，不再请求。只补不取用 `fill`，只取不补用 `freeze`。不足时保留进度，不放宽质量要求。
+- `watch` 在前台立即执行一次 `cycle`，每轮结束 6 小时后再检查。Ctrl+C 退出，无系统定时任务。积压两批未审时暂停取图，复核后下轮继续。单次默认最多 80 次检索和下载操作，`cycle` 和 `fill` 可传 `--limit 1` 到 `--limit 96`。各源独立限速、退避，断点保存在 `state.json`，运行记录见 `runs/`。
+- 自动取图使用项目内置 Bing 随机源和 Wikimedia Commons 的 CC-Zero 分类。Commons 轮换 16 类题材的 48 个查询，缓存 24 小时，下次轮转时按同词文件名推进，最多 8 页后回到起点。Bing 不依据随机接口猜测题材。每批未知题材至多 12 张，Commons 至多 20 张，其余单源至多 16 张。已知查询类别每类至多 4 张，至少覆盖 6 类。某一来源长期不可用时，另一来源可能无法单独凑满一批，需查看 `gap` 和 `sources`。
+- 人工小样检查才使用 `cycle --samples` 或 `fill --samples`。设置环境变量或在本机 `.dev.vars` 中提供 `PEXELS_API_KEY` 和／或 `PIXABAY_API_KEY`，每次分别最多 6 和 5 次操作。缺少凭据会跳过对应来源。请先核对 [Pexels 使用条件](https://help.pexels.com/hc/en-us/articles/900005880463-What-are-the-Terms-and-Conditions) 和 [Pixabay API 说明](https://pixabay.com/api/docs/)，不要将小样检查设为定时任务。
+- 跨批次按来源 ID、文件 SHA-256、视觉差异哈希和同系列文件名去重。已有实验可预先将历史索引放入 `history.json`，结构为 `{"ids":[],"hashes":[],"visuals":[]}`，依次是带来源前缀的 ID、64 位小写十六进制 SHA-256 和 16 位小写十六进制 dHash。没有该文件时仍对当前库存及已冻结批次去重。
+
+### 逐批构图与复核
+
+将 `BATCH` 设为 `status` 中的完整待审 ID。先启动 `screen`，用本机浏览器打开命令打印的临时地址。页面对每图按 540 和 1800 两种宽度运行客户端渲染器，结束后本地服务自动关闭。
+
+```sh
+BATCH=替换为完整批次ID
+npm run wallpapers:refill -- screen "$BATCH"
+```
+
+评审先看 `screen/<批次ID>/blind.jpg`，按编号写入独立 JSON 文件。下例仅展示一行，实际 `items` 必须按顺序包含 32 项。`hash` 使用同目录 `input.json` 的 `hash`。A 代表精品，B 代表可用，C 代表明显差图。题材按实际画面统一命名，重复场景标记为 `sameScene: true`。
+
+```json
+{
+  "batch": "完整批次ID",
+  "hash": "本批构图输入摘要",
+  "reviewer": "评审标识",
+  "items": [{ "grade": "A", "topic": "海岸", "sameScene": false }]
+}
+```
+
+```sh
+npm run wallpapers:refill -- rank "$BATCH"
+npm run wallpapers:refill -- review "$BATCH" ".wallpaper-refill/$BATCH.json"
+npm run wallpapers:refill -- reserve
+npm run test:refill
+```
+
+将评审文件保存到上例路径，或改用实际路径。默认排序在本地完成。若有同批次、同构图输入的 Decision 六问回执，可对 `rank` 和 `review` 同时附加 `--decision 文件路径`。命令不调用在线模型。已写入的评审和排序证据只允许原样复用。
+
+`review` 记录该批前四名和复核结果，`status.preliminary` 仅统计单批初选。`reserve` 重新校验原图、构图和评审证据，从所有已审候选中跨批次择优，每批至多 4 张。排除低对比度、重复场景和 C，优先 A，B 占比不超过 10%，优先补缺少的题材并交错排列。没有足够好图时允许少选。以 `reserve.json` 为准。该比例来自参与选图的评审，评估真实精品率需另做独立盲评。
+
+本地储备仅用于个人实验。下方发布命令全程离线，需另行审核素材用途，不能直接从补货目录打包。
 
 ## 准备已审批素材
 

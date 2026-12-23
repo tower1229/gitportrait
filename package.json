@@ -51,7 +51,9 @@
     "cleanup:portrait-images": "npx tsx scripts/cleanup-portrait-images.ts",
     "cleanup:portrait-images:prod": "npx tsx scripts/cleanup-portrait-images.ts --remote",
     "lx:uninstall": "node scripts/lx-uninstall.mjs",
-    "benchmark:code-frequency": "npx tsx scripts/benchmark-code-frequency.ts"
+    "benchmark:code-frequency": "npx tsx scripts/benchmark-code-frequency.ts",
+    "wallpapers:refill": "node --import tsx scripts/wallpapers/refill/cli.ts",
+    "test:refill": "tsc -p scripts/wallpapers/refill && node --import tsx --test scripts/wallpapers/refill/*.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-dropdown-menu": "^2.1.16",
@@ -107,11 +109,13 @@
     "autoprefixer": "^10.4.23",
     "concurrently": "^9.2.1",
     "drizzle-kit": "^0.31.8",
+    "esbuild": "0.25.12",
     "eslint": "^9.39.2",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.26",
     "globals": "^17.0.0",
     "postcss": "^8.5.6",
+    "sharp": "0.34.5",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.53.0",
