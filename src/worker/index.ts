@@ -8,12 +8,11 @@ import {
   TitleRewriter,
 } from "../services/share-meta";
 import {
-  getProfileCacheKey,
+  getCachedProfile,
   normalizeGitHubUsername,
 } from "../services/github/graphql-profile-fetcher";
 import { getCachedSoulPortrait } from "../services/soul/soul-service";
 import { getPublicLatestPortraitByUsername } from "../services/portrait/free-portrait-service";
-import type { ProfileDataResponse } from "../shared/types/profile";
 import { processExpiredShareLinks } from "../services/share-link-cleanup";
 import { cleanupOrphanedPortraitImages } from "../services/portrait/portrait-image-cleanup";
 
@@ -50,15 +49,12 @@ app.get("/p/:username", async (c) => {
   let found = false;
 
   try {
-    const [profileRaw, soul, portrait] = await Promise.all([
-      c.env.KV?.get(getProfileCacheKey(username, false)),
+    const [profile, soul, portrait] = await Promise.all([
+      getCachedProfile(c.env.KV, username, false),
       getCachedSoulPortrait(c.env.KV, username, "zh"),
       getPublicLatestPortraitByUsername(c.env.DB, username),
     ]);
 
-    const profile = profileRaw
-      ? (JSON.parse(profileRaw) as ProfileDataResponse)
-      : null;
     found = Boolean(profile || soul);
 
     if (soul) {

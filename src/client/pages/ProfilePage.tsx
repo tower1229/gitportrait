@@ -3,42 +3,81 @@ import { useParams } from "react-router-dom";
 import { Aperture } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ProfileDataResponse } from "@/shared/types/profile";
+import { createWallpaperPool, type Wallpaper } from "@/lib/poster/pool";
+import toast from "react-hot-toast";
 import { fetchProfile, requestMessage } from "@/lib/profile";
 import { ProfileSearch } from "@/components/profile/ProfileSearch";
 import { Archive } from "@/components/profile/Archive";
-import { SoulPosterCard } from "@/components/profile/SoulPosterCard";
+import { SoulPosterCard, type PosterHandle } from "@/components/profile/SoulPosterCard";
 import { SoulReading } from "@/components/profile/SoulReading";
 import { PosterActions } from "@/components/profile/PosterActions";
 import { PortraitAction } from "@/components/profile/PortraitAction";
 
-function Stage({ profile }: { profile: ProfileDataResponse }) {
-  const card = useRef<HTMLElement>(null);
+// Keep one draw bag for this route. Picture requests run alongside GitHub,
+// independently of soul streaming, portrait generation and metric selection.
+function useWallpaper() {
+  const { t } = useTranslation();
+  const [pool] = useState(createWallpaperPool);
+  const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
+  const [request, setRequest] = useState(0);
+  const [finished, setFinished] = useState(-1);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    void pool.next(signal).then((candidate) => {
+      if (signal.aborted) return;
+      if (candidate) setWallpaper(candidate);
+      else if (request) toast.error(t("cinema.photoFailed"));
+      setFinished(request);
+    });
+    return () => controller.abort();
+  }, [pool, request, t]);
+
+  return {
+    wallpaper,
+    changing: finished !== request,
+    onChange: () => setRequest((n) => n + 1),
+  };
+}
+
+function Stage({
+  profile,
+  wallpaper,
+  changing,
+  onChange,
+}: { profile: ProfileDataResponse } & ReturnType<typeof useWallpaper>) {
+  const card = useRef<PosterHandle>(null);
   const [metrics, setMetrics] = useState(profile.defaultPrideKeys);
   const [soul, setSoul] = useState(profile.cachedSoul);
   const [portrait, setPortrait] = useState(profile.portraitImage?.imageUrl);
 
   return (
     <>
-      {!soul && <SoulReading profile={profile} onReady={setSoul} />}
-      <SoulPosterCard
-        ref={card}
-        profile={profile}
-        soul={soul}
-        metrics={metrics}
-        portrait={portrait}
-      />
-      <PosterActions
-        card={card}
-        profile={profile}
-        metrics={metrics}
-        onMetrics={setMetrics}
-      />
-      <PortraitAction
-        profile={profile}
-        ready={!!soul}
-        onPortrait={setPortrait}
-      />
-      <Archive profile={profile} soul={soul} />
+      <div className="gp-print">
+        <SoulPosterCard
+          ref={card}
+          wallpaper={wallpaper}
+          profile={profile}
+          soul={soul}
+          metrics={metrics}
+          portrait={portrait}
+        />
+        <PosterActions
+          card={card}
+          changing={changing}
+          onChange={onChange}
+          profile={profile}
+          metrics={metrics}
+          onMetrics={setMetrics}
+        />
+        {!soul && <SoulReading profile={profile} onReady={setSoul} />}
+        <PortraitAction
+          profile={profile}
+          ready={!!soul}
+          onPortrait={setPortrait}
+        />
+      </div>
+      <Archive profile={profile} soul={soul} metrics={metrics} />
     </>
   );
 }
@@ -47,6 +86,7 @@ function Profile({ login }: { login: string }) {
   const { t } = useTranslation();
   const [profile, setProfile] = useState<ProfileDataResponse>();
   const [error, setError] = useState("");
+  const background = useWallpaper();
 
   useEffect(() => {
     if (error) return;
@@ -68,7 +108,7 @@ function Profile({ login }: { login: string }) {
     return () => controller.abort();
   }, [login, error]);
 
-  if (profile) return <Stage profile={profile} />;
+  if (profile) return <Stage profile={profile} {...background} />;
   return (
     <div role="status" className="gp-wait">
       <Aperture className={error ? "" : "gp-spin"} size={32} />

@@ -1,65 +1,25 @@
 import { useState, type RefObject } from "react";
-import { ChevronDown, Download, Link2, SlidersHorizontal } from "lucide-react";
+import { Download, Link2, LoaderCircle, Shuffle, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import type {
   PrideMetricKey,
   ProfileDataResponse,
 } from "@/shared/types/profile";
-
-// Use the desktop composition at 2× even when saving from a phone. The live
-// card can continue to receive stream updates while this snapshot renders.
-async function downloadPoster(card: HTMLElement, login: string) {
-  const { toPng } = await import("html-to-image");
-  const snapshot = card.cloneNode(true) as HTMLElement;
-  snapshot.classList.add("film-print");
-  const original = card.querySelector("img");
-  const image = snapshot.querySelector("img");
-  if (image && original) {
-    // Embed the already decoded CORS image. The initials underneath also work
-    // offline, on a failed image request, or if the canvas is not readable.
-    const timeout = AbortSignal.timeout(3000);
-    try {
-      await Promise.race([
-        original.decode(),
-        new Promise((_, reject) =>
-          timeout.addEventListener("abort", reject, { once: true })
-        ),
-      ]);
-      const canvas = document.createElement("canvas");
-      canvas.width = original.naturalWidth;
-      canvas.height = original.naturalHeight;
-      canvas.getContext("2d")!.drawImage(original, 0, 0);
-      image.src = canvas.toDataURL();
-      await image.decode();
-    } catch {
-      image.remove();
-    }
-  }
-  const holder = document.createElement("div");
-  holder.style.cssText =
-    "position:fixed;left:-10000px;top:0;width:900px;pointer-events:none";
-  holder.setAttribute("aria-hidden", "true");
-  holder.appendChild(snapshot);
-  document.body.appendChild(holder);
-  try {
-    const url = await toPng(snapshot, { pixelRatio: 2, skipFonts: true });
-    const link = document.createElement("a");
-    link.download = `gitportrait-${login}.png`;
-    link.href = url;
-    link.click();
-  } finally {
-    holder.remove();
-  }
-}
+import type { PosterHandle } from "./SoulPosterCard";
+import { downloadPoster } from "./poster-frame";
 
 export function PosterActions({
   card,
+  changing,
+  onChange,
   profile,
   metrics,
   onMetrics,
 }: {
-  card: RefObject<HTMLElement | null>;
+  card: RefObject<PosterHandle | null>;
+  changing: boolean;
+  onChange: () => void;
   profile: ProfileDataResponse;
   metrics: PrideMetricKey[];
   onMetrics: (keys: PrideMetricKey[]) => void;
@@ -75,10 +35,15 @@ export function PosterActions({
     if (keys.length === 4) onMetrics(keys);
   }
   async function save() {
-    if (!card.current || saving) return;
+    if (saving) return;
+    const snapshot = card.current?.snapshot();
+    if (!snapshot) {
+      toast.error(t("cinema.saveFailed"));
+      return;
+    }
     setSaving(true);
     try {
-      await downloadPoster(card.current, login);
+      await downloadPoster(snapshot);
     } catch {
       toast.error(t("cinema.saveFailed"));
     } finally {
@@ -86,7 +51,7 @@ export function PosterActions({
     }
   }
   async function copy() {
-    const url = new URL(window.location.pathname, window.location.origin).href;
+    const url = new URL(`/p/${encodeURIComponent(login)}`, window.location.origin).href;
     try {
       await navigator.clipboard.writeText(url);
       toast.success(t("cinema.copied"));
@@ -101,13 +66,9 @@ export function PosterActions({
         <p className="gp-private">{t("cinema.privateExport")}</p>
       )}
       <div className="gp-actions">
-        <button className="gp-save" onClick={save} disabled={saving}>
-          <Download size={17} />
-          {t(saving ? "cinema.saving" : "cinema.save")}
-        </button>
-        <button onClick={copy}>
-          <Link2 size={18} />
-          {t("cinema.copy")}
+        <button onClick={onChange} aria-busy={changing}>
+          {changing ? <LoaderCircle className="gp-spin" size={17} /> : <Shuffle size={17} />}
+          {t("cinema.shuffle")}
         </button>
         <button
           aria-expanded={choosing}
@@ -119,7 +80,14 @@ export function PosterActions({
         >
           <SlidersHorizontal size={16} />
           {t("cinema.choose")}
-          <ChevronDown size={15} />
+        </button>
+        <button onClick={copy} title={t("cinema.publicLink")}>
+          <Link2 size={18} />
+          {t("cinema.copy")}
+        </button>
+        <button className="gp-save" onClick={save} disabled={saving} title="PNG · 1800 × 2304">
+          <Download size={17} />
+          {t(saving ? "cinema.saving" : "cinema.save")}
         </button>
         <div className="gp-choose" id="pride-picker" hidden={!choosing}>
           <header>

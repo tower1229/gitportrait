@@ -1,4 +1,4 @@
-import { ArrowUpRight, Film } from "lucide-react";
+import { ArrowUpRight, Aperture } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { FEATURED_DEVELOPERS } from "@/shared/types/profile";
@@ -21,7 +21,7 @@ export default function Home() {
     <div className="gp-home">
       <section className="gp-hero">
         <div className="gp-kicker">
-          <Film size={16} /> 代码放映厅
+          <Aperture size={16} /> {t("cinema.kicker")}
         </div>
         <h1>
           {t("cinema.headline")}
@@ -40,10 +40,11 @@ export default function Home() {
             ({ login, label, hintZh }, index) => (
               <Link to={`/p/${login}`} key={login}>
                 <img src={covers[login]} alt="" />
-                <span className="gp-frame">第 0{index + 1} 幕</span>
+                <span className="gp-frame">0{index + 1}</span>
                 <ArrowUpRight size={18} />
                 <strong>{label}</strong>
                 <small>{hintZh}</small>
+                <span className="gp-handle">@{login}</span>
               </Link>
             )
           )}

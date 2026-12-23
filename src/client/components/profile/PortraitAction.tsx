@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Clapperboard, Github, LoaderCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
@@ -57,18 +57,30 @@ export function PortraitAction({
     };
   }, [ready, path, state, onPortrait]);
 
+  // A submitted draw may finish after the viewer has opened another profile.
+  const currentDraw = useRef<symbol | null>(null);
+  useEffect(() => {
+    return () => {
+      currentDraw.current = null;
+    };
+  }, [path]);
+
   async function draw(turnstileToken?: string) {
+    const request = Symbol();
+    currentDraw.current = request;
     setState("drawing");
     try {
       const result = await apiPost<DrawResult>(path + "/generate", {
         locale: "zh",
         turnstileToken,
       });
+      if (currentDraw.current !== request) return;
       onPortrait(result.imageUrl);
       setQuota(result.quota);
       setState("idle");
       toast.success(t("cinema.drawn"));
     } catch (error) {
+      if (currentDraw.current !== request) return;
       toast.error(
         t(
           error instanceof ApiError && error.code === "TURNSTILE_REQUIRED"

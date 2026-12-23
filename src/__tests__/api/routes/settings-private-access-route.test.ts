@@ -193,7 +193,7 @@ describe("Settings private access API", () => {
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ ...patch, locale: "zh" }));
     if (invalidate) {
       expect(deleteKey).toHaveBeenCalledTimes(2);
-      expect(deleteKey).toHaveBeenCalledWith("profile_v4:pub:octocat");
+      expect(deleteKey).toHaveBeenCalledWith("profile_v5:pub:octocat");
       expect(deleteKey).toHaveBeenCalledWith("profile_v4:priv:octocat");
     } else {
       expect(deleteKey).not.toHaveBeenCalled();

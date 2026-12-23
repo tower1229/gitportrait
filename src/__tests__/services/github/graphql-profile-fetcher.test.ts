@@ -92,7 +92,7 @@ describe("fetchGitHubProfileV4", () => {
     vi.restoreAllMocks();
   });
 
-  it("复用旧版数据缓存时重建中文指标，不向 GitHub 重新取数", async () => {
+  it("可信缓存含旧版字段时重建中文指标，不向 GitHub 重新取数", async () => {
     queueSuccess();
     const fresh = await fetchGitHubProfileV4(params);
     const legacy = {
@@ -109,13 +109,36 @@ describe("fetchGitHubProfileV4", () => {
         displayValue: "10y",
       })),
     };
-    await kv.put("profile_v4:pub:octocat", JSON.stringify(legacy));
+    await kv.put("profile_v5:pub:octocat", JSON.stringify(legacy));
     fetchMock.mockClear();
 
     const cached = await fetchGitHubProfileV4({ ...params, kv });
     expect(cached).toEqual({ ...fresh, meta: { ...fresh.meta, cached: true } });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(kv.delete).not.toHaveBeenCalled();
+  });
+
+  it.each([false, undefined])("私有选项为 %s 时忽略 OAuth，即使旧公开键标为公开也不回读", async (includePrivate) => {
+    await kv.put("profile_v4:pub:octocat", JSON.stringify({ meta: { includesPrivate: false } }));
+    queueSuccess();
+    const result = await fetchGitHubProfileV4({
+      ...params, kv, includePrivate, userOAuthToken: "owner-token",
+    });
+
+    expect(authorizations()).toEqual(["Bearer pat-one", "Bearer pat-one"]);
+    expect(result.meta).toMatchObject({ cached: false, includesPrivate: false });
+    expect(kv.get).not.toHaveBeenCalledWith("profile_v4:pub:octocat");
+    expect(await kv.get("profile_v5:pub:octocat")).toBe(JSON.stringify(result));
+  });
+
+  it("无公开凭据时不回退到本人 OAuth 或误存的私有快照", async () => {
+    await kv.put("profile_v5:pub:octocat", JSON.stringify({ meta: { includesPrivate: true } }));
+    kv.put.mockClear();
+    await expect(fetchGitHubProfileV4({
+      username: user.login, kv, userOAuthToken: "owner-token", includePrivate: false,
+    })).rejects.toMatchObject({ code: "GITHUB_TOKEN_UNCONFIGURED" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(kv.put).not.toHaveBeenCalled();
   });
 
   it("serves case-insensitive cache hits offline until the 24h TTL expires", async () => {
@@ -129,7 +152,7 @@ describe("fetchGitHubProfileV4", () => {
       yearsPartial: false,
     });
     expect(kv.put).toHaveBeenCalledWith(
-      "profile_v4:pub:octocat",
+      "profile_v5:pub:octocat",
       JSON.stringify(fresh),
       { expirationTtl: 86400 }
     );
@@ -253,7 +276,7 @@ describe("fetchGitHubProfileV4", () => {
     for (const [key] of kv.put.mock.calls) {
       expect(key).toMatch(/^gh_pat_cooldown:/);
     }
-    expect(await kv.get("profile_v4:pub:octocat")).toBeNull();
+    expect(await kv.get("profile_v5:pub:octocat")).toBeNull();
   });
 
   it("preserves a valid snapshot when a forced refresh fails on every PAT", async () => {
@@ -268,7 +291,7 @@ describe("fetchGitHubProfileV4", () => {
       fetchGitHubProfileV4({ ...params, kv, forceRefresh: true })
     ).rejects.toBeInstanceOf(GitHubUpstreamError);
     expect(kv.put).not.toHaveBeenCalled();
-    expect(await kv.get("profile_v4:pub:octocat")).toBe(JSON.stringify(fresh));
+    expect(await kv.get("profile_v5:pub:octocat")).toBe(JSON.stringify(fresh));
   });
 
   it("rejects an empty PAT pool without a fetch or any KV writes", async () => {

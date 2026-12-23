@@ -45,9 +45,9 @@ afterEach(() => {
 });
 
 describe("中文灵魂卡缓存", () => {
-  it.each([undefined, "zh", "en"])("忽略旧版语言参数 %s，统一使用 v6 中文键", (locale) => {
-    expect(getSoulCacheKey(username, locale)).toBe("soul_v6:zh:octocat");
-    expect(getSoulLockKey(username, locale)).toBe("soul_lock_v6:zh:octocat");
+  it.each([undefined, "zh", "en"])("忽略旧版语言参数 %s，统一使用 v7 中文键", (locale) => {
+    expect(getSoulCacheKey(username, locale)).toBe("soul_v7:zh:octocat");
+    expect(getSoulLockKey(username, locale)).toBe("soul_lock_v7:zh:octocat");
   });
 
   it("未命中时不回读或删除旧缓存，也不返回误存的英文结果", async () => {
@@ -57,7 +57,7 @@ describe("中文灵魂卡缓存", () => {
     );
     expect(await getCachedSoulPortrait(kv, username, "en")).toBeNull();
     expect(await getCachedSoulPortrait(kv, username)).toBeNull();
-    expect(kv.get.mock.calls).toEqual([["soul_v6:zh:octocat"], ["soul_v6:zh:octocat"]]);
+    expect(kv.get.mock.calls).toEqual([["soul_v7:zh:octocat"], ["soul_v7:zh:octocat"]]);
     expect(kv.delete).not.toHaveBeenCalled();
   });
 });
@@ -108,13 +108,23 @@ describe("normalizeSoulResponse", () => {
 });
 
 describe("generateSoulPortraitStream", () => {
-  const profile = { identity: { login: username } } as ProfileDataResponse;
+  const profile = { identity: { login: username }, meta: { includesPrivate: false } } as ProfileDataResponse;
   const kv = { put: vi.fn(), delete: vi.fn() };
   const env = { DEEPSEEK_API_KEY: "test-key", KV: kv as unknown as KVNamespace };
 
   function event(delta: Record<string, string>) {
     return "data: " + JSON.stringify({ choices: [{ delta }] }) + "\n\n";
   }
+
+  it.each([true, undefined])("生成前拒绝非公开或未知来源的档案 (includesPrivate=%s)", async (includesPrivate) => {
+    const unsafe = { ...profile, meta: { includesPrivate } } as ProfileDataResponse;
+    await expect(generateSoulPortraitStream(env, unsafe, "zh", vi.fn())).rejects.toThrow(
+      "requires a public profile"
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(kv.put).not.toHaveBeenCalled();
+    expect(kv.delete).not.toHaveBeenCalled();
+  });
 
   it("发送 Task 5 的 v6 提示词原文及真实证据", async () => {
     fetchMock.mockResolvedValueOnce(new Response(event({ content: JSON.stringify(soul) })));
@@ -163,11 +173,11 @@ describe("generateSoulPortraitStream", () => {
       { type: "done", result },
     ]);
     expect(result).toMatchObject(soul);
-    expect(kv.put).toHaveBeenCalledWith("soul_lock_v6:zh:octocat", "1", { expirationTtl: 75 });
-    expect(kv.put).toHaveBeenCalledWith("soul_v6:zh:octocat", JSON.stringify(result), {
+    expect(kv.put).toHaveBeenCalledWith("soul_lock_v7:zh:octocat", "1", { expirationTtl: 75 });
+    expect(kv.put).toHaveBeenCalledWith("soul_v7:zh:octocat", JSON.stringify(result), {
       expirationTtl: 604800,
     });
-    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v6:zh:octocat");
+    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v7:zh:octocat");
   });
 
   it("releases the lock without caching an incomplete narrative", async () => {
@@ -177,7 +187,7 @@ describe("generateSoulPortraitStream", () => {
       "missing required narrative fields"
     );
     expect(kv.put).toHaveBeenCalledTimes(1);
-    expect(kv.put).toHaveBeenCalledWith("soul_lock_v6:zh:octocat", "1", expect.anything());
-    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v6:zh:octocat");
+    expect(kv.put).toHaveBeenCalledWith("soul_lock_v7:zh:octocat", "1", expect.anything());
+    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v7:zh:octocat");
   });
 });

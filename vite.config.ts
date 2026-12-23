@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import build from "@hono/vite-build/cloudflare-workers";
 import path from "path";
+import { localWallpaperPlugin, releaseWallpaperPlugin } from "./scripts/wallpapers/vite";
 
 export default defineConfig(({ mode }) => {
   if (mode === "worker") {
@@ -61,7 +62,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react()],
+    plugins: [react(), localWallpaperPlugin(), releaseWallpaperPlugin()],
     resolve: {
       alias: [
         // More specific paths must come first
@@ -121,6 +122,9 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 3000,
       open: true,
+      fs: {
+        deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/prototypes/**", "**/scripts/wallpapers/**"],
+      },
       proxy: {
         "/api": {
           target: "http://127.0.0.1:8797",

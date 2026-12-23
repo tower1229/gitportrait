@@ -362,17 +362,35 @@ export function getProfileCacheKey(
   username: string,
   includesPrivate: boolean
 ): string {
+  // v4 public snapshots may have used owner OAuth even with private stats off.
   const normalized = username.toLowerCase();
   return includesPrivate
     ? `profile_v4:priv:${normalized}`
-    : `profile_v4:pub:${normalized}`;
+    : `profile_v5:pub:${normalized}`;
+}
+
+export async function getCachedProfile(
+  kv: KVNamespaceLike | undefined,
+  username: string,
+  includesPrivate: boolean
+): Promise<ProfileDataResponse | null> {
+  if (!kv) return null;
+  try {
+    const raw = await kv.get(getProfileCacheKey(username, includesPrivate));
+    if (!raw) return null;
+    const profile = JSON.parse(raw) as ProfileDataResponse;
+    if (!includesPrivate && profile.meta?.includesPrivate !== false) return null;
+    return profile;
+  } catch {
+    return null;
+  }
 }
 
 async function resolveCandidateTokens(
   params: FetchGraphQLProfileParams
 ): Promise<Array<{ token: string; isUserOAuth: boolean }>> {
   const candidates: Array<{ token: string; isUserOAuth: boolean }> = [];
-  if (params.userOAuthToken) {
+  if (params.includePrivate && params.userOAuthToken) {
     candidates.push({ token: params.userOAuthToken, isUserOAuth: true });
   }
 
@@ -414,13 +432,11 @@ export async function fetchGitHubProfileV4(
   }
 
   const includesPrivate = Boolean(params.userOAuthToken && params.includePrivate);
-  const cacheKey = getProfileCacheKey(username, includesPrivate);
 
   if (!params.forceRefresh && params.kv) {
-    try {
-      const cachedRaw = await params.kv.get(cacheKey);
-      if (cachedRaw) {
-        const parsed = JSON.parse(cachedRaw) as ProfileDataResponse;
+    const parsed = await getCachedProfile(params.kv, username, includesPrivate);
+    if (parsed) {
+      try {
         // 复用旧版 24 小时数据缓存，仅重建展示字段，避免再次请求 GitHub。
         if (parsed.rhythm && "rhythmTypeEn" in parsed.rhythm) {
           delete parsed.rhythm.rhythmTypeEn;
@@ -432,9 +448,9 @@ export async function fetchGitHubProfileV4(
           ...parsed,
           meta: { ...parsed.meta, cached: true },
         };
+      } catch {
+        // Ignore corrupt cache entry and refetch
       }
-    } catch {
-      // Ignore corrupt cache entry and refetch
     }
   }
 
@@ -534,6 +550,7 @@ export async function fetchGitHubProfileV4(
 
   if (params.kv) {
     try {
+      const cacheKey = getProfileCacheKey(username, includesPrivate);
       await params.kv.put(cacheKey, JSON.stringify(profile), {
         expirationTtl: PROFILE_CACHE_TTL_SECONDS,
       });

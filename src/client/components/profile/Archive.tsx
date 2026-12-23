@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronDown, Star } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { selectedRepos } from "@/lib/profile";
 import type {
+  PrideMetricKey,
   ProfileDataResponse,
   ProfileRepoItem,
   SoulPortraitResult,
@@ -32,6 +33,15 @@ function Projects({
           <Star size={13} />
           {repo.stars.toLocaleString("zh-CN")}
           <ArrowUpRight size={16} />
+          <span>
+            {repo.language && (
+              <>
+                <i style={{ backgroundColor: repo.languageColor || "#aaa" }} />
+                {repo.language} ·{" "}
+              </>
+            )}
+            {repo.spanYears} 年
+          </span>
           {repo.description && <span>{repo.description}</span>}
         </a>
       ))}
@@ -41,10 +51,23 @@ function Projects({
 
 function Contributions({ profile }: { profile: ProfileDataResponse }) {
   const { t } = useTranslation();
-  const [selected, setSelected] = useState("");
   const { yearlyTrend, peakYear, calendarWeeks, rhythm } = profile;
   const maxYear = Math.max(1, ...yearlyTrend.map((y) => y.total));
   const maxDay = Math.max(1, rhythm.peakDay.count);
+  const days = calendarWeeks.flatMap((week) => week.days);
+  const [day, setDay] = useState(days.length - 1);
+  const current = days[day];
+  const hint = current
+    ? current.date + " · " + t("cinema.contributions", { n: current.count })
+    : "";
+  const movement: Record<string, number> = {
+    ArrowLeft: -7,
+    ArrowRight: 7,
+    ArrowUp: -1,
+    ArrowDown: 1,
+    Home: -days.length,
+    End: days.length,
+  };
   return (
     <>
       <section>
@@ -74,30 +97,65 @@ function Contributions({ profile }: { profile: ProfileDataResponse }) {
             })}
           </span>
         </h3>
-        <div className="gp-calendar" onPointerLeave={() => setSelected("")}>
-          {calendarWeeks.map((week, i) => (
-            <div key={i}>
-              {week.days.map(({ date, count, weekday }) => {
-                const hint =
-                  date + " · " + t("cinema.contributions", { n: count });
-                return (
-                  <i
-                    key={date}
-                    title={hint}
-                    onPointerEnter={() => setSelected(hint)}
-                    style={{
-                      gridRow: weekday + 1,
-                      opacity: count
-                        ? 0.24 + 0.76 * Math.sqrt(count / maxDay)
-                        : 0.1,
-                    }}
-                  />
-                );
-              })}
-            </div>
-          ))}
+        {current ? (
+          <div
+            className="gp-calendar"
+            tabIndex={0}
+            role="slider"
+            aria-label={t("cinema.calendar")}
+            aria-valuemin={0}
+            aria-valuemax={days.length - 1}
+            aria-valuenow={day}
+            aria-valuetext={hint}
+            onKeyDown={(event) => {
+              const delta = movement[event.key];
+              if (!delta) return;
+              event.preventDefault();
+              setDay(Math.max(0, Math.min(day + delta, days.length - 1)));
+            }}
+          >
+            {calendarWeeks.map((week, i) => (
+              <div key={i}>
+                {week.days.map((entry) => {
+                  const { date, count, weekday } = entry;
+                  const hint =
+                    date + " · " + t("cinema.contributions", { n: count });
+                  return (
+                    <i
+                      key={date}
+                      title={hint}
+                      data-current={entry === current}
+                      onPointerEnter={() => setDay(days.indexOf(entry))}
+                      style={{
+                        gridRow: weekday + 1,
+                        opacity: count
+                          ? 0.24 + 0.76 * Math.sqrt(count / maxDay)
+                          : 0.1,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        ) : <p>{t("cinema.empty")}</p>}
+        {current && <output>{hint}</output>}
+        <h3>
+          {t("cinema.rhythm")}
+          <span>{rhythm.rhythmTypeZh}</span>
+        </h3>
+        <div className="gp-legend">
+          <span>{t("cinema.streak")} <b>{rhythm.longestStreak} 天</b></span>
+          <span>
+            {t("cinema.peak")}{" "}
+            <b>
+              {rhythm.peakDay.date
+                ? `${rhythm.peakDay.date} (${rhythm.peakDay.count})`
+                : "—"}
+            </b>
+          </span>
+          <span>{t("cinema.weekend")} <b>{rhythm.weekendRatioPct}%</b></span>
         </div>
-        <output>{selected}</output>
       </section>
     </>
   );
@@ -106,12 +164,14 @@ function Contributions({ profile }: { profile: ProfileDataResponse }) {
 export function Archive({
   profile,
   soul,
+  metrics,
 }: {
+  metrics: PrideMetricKey[];
   profile: ProfileDataResponse;
   soul?: SoulPortraitResult | null;
 }) {
   const { t } = useTranslation();
-  const { scores } = profile;
+  const { identity, scores, languages } = profile;
   const dimensions = [
     { name: "commit", score: scores.commitScore },
     { name: "collab", score: scores.collaborationScore },
@@ -124,21 +184,81 @@ export function Archive({
         {t("cinema.archive")}
         <ChevronDown size={20} />
       </summary>
+      <section className="gp-record">
+        <h3>
+          {identity.name || identity.login}
+          <span>@{identity.login}</span>
+        </h3>
+        <p>
+          {identity.createdAt.slice(0, 10)} {t("cinema.since")} ·{" "}
+          {identity.followers.toLocaleString("zh-CN")} {t("cinema.followers")}
+        </p>
+        <blockquote>{soul?.tagline || profile.stats.influenceArchetypeZh}</blockquote>
+        <dl>
+          {metrics.map((key) => {
+            const metric = profile.prideMetrics.find((m) => m.key === key);
+            return metric && (
+              <div key={key}>
+                <dt>{metric.labelZh}</dt>
+                <dd>
+                  {metric.key === "accountYears" || metric.key === "longestStreak"
+                    ? metric.displayValue
+                    : metric.value.toLocaleString("zh-CN")}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      </section>
       {soul && (
-        <section>
-          <h3>{t("cinema.gaze")}</h3>
-          <p>{soul.gazeParagraph}</p>
-          {soul.roleReason && (
-            <>
-              <h3>{t("cinema.reason")}</h3>
-              <p>{soul.roleReason}</p>
-            </>
-          )}
-        </section>
+        <>
+          <section>
+            <h3>{soul.archetypeTitle}<span>{t("cinema.gaze")}</span></h3>
+            <p>{soul.gazeParagraph}</p>
+            <h3>{t("cinema.reason")}</h3>
+            <strong>{soul.movieWork} · {soul.movieRole}</strong>
+            {soul.roleReason && <p>{soul.roleReason}</p>}
+          </section>
+          <section>
+            <h3>{t("cinema.traits")}</h3>
+            {soul.traits.map(({ label, evidence }, index) => (
+              <div className="gp-trait" key={index}>
+                <strong>{label}</strong>
+                <p>{evidence}</p>
+              </div>
+            ))}
+          </section>
+        </>
       )}
+      <section>
+        <h3>{t("cinema.languages")}</h3>
+        {languages.length ? (
+          <>
+            <div className="gp-languages" aria-hidden="true">
+              {languages.map((lang) => (
+                <i
+                  key={lang.name}
+                  style={{ width: lang.percentage + "%", backgroundColor: lang.color }}
+                />
+              ))}
+            </div>
+            <div className="gp-legend">
+              {languages.map((lang) => (
+                <span key={lang.name}>
+                  <i style={{ backgroundColor: lang.color }} />
+                  {lang.name} <b>{lang.percentage}%</b>
+                </span>
+              ))}
+            </div>
+          </>
+        ) : <p>{t("cinema.empty")}</p>}
+      </section>
       <Contributions profile={profile} />
       <section className="gp-skills">
-        <h3>{t("cinema.dimensions")}</h3>
+        <h3>
+          {t("cinema.dimensions")}
+          <span>{t("cinema.rating")} {scores.overallGrade} · {scores.totalScore.toFixed(1)}</span>
+        </h3>
         {dimensions.map(({ name, score }) => (
           <div key={name}>
             {t("cinema." + name)}

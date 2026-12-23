@@ -85,7 +85,6 @@ profileRoutes.get("/:username", async (c) => {
   );
 
   let userOAuthToken: string | null = null;
-  let includePrivate = false;
 
   if (isOwner && sessionUser) {
     try {
@@ -94,11 +93,12 @@ profileRoutes.get("/:username", async (c) => {
         c.env,
         sessionUser.id
       );
-      if (tokenCtx?.accessToken) {
+      if (
+        tokenCtx?.accessToken &&
+        tokenCtx.includePrivateRepos &&
+        tokenCtx.privateAccessStatus === "active"
+      ) {
         userOAuthToken = tokenCtx.accessToken;
-        includePrivate =
-          tokenCtx.includePrivateRepos &&
-          tokenCtx.privateAccessStatus === "active";
       }
     } catch {
       // Fallback to public PAT pool
@@ -106,7 +106,8 @@ profileRoutes.get("/:username", async (c) => {
   }
 
   const forceRefresh = wantsRefresh && isOwner;
-  const cacheKey = getProfileCacheKey(username, Boolean(userOAuthToken && includePrivate));
+  const includePrivate = Boolean(userOAuthToken);
+  const cacheKey = getProfileCacheKey(username, includePrivate);
   const hasCache = !forceRefresh && c.env.KV ? Boolean(await c.env.KV.get(cacheKey)) : false;
 
   if (!hasCache) {
@@ -136,6 +137,8 @@ profileRoutes.get("/:username", async (c) => {
       getDailyGlobalCapStatus(c.env.KV, c.env, "portrait"),
     ]);
 
+    // The same URL may return owner-only statistics depending on the session.
+    c.header("Cache-Control", "private, no-store");
     return c.json({
       ...profile,
       cachedSoul,
@@ -269,39 +272,12 @@ profileRoutes.post("/:username/soul/stream", async (c) => {
     }
   }
 
-  // 3. Load L1 profile (almost always KV cache hit)
+  // 3. Shared results must always be generated from the public profile.
   let profile;
   try {
-    const sessionUser = await resolveOptionalSessionUser(c.env, c.req.raw.headers);
-    const isOwner = Boolean(
-      sessionUser &&
-        sessionUser.username.toLowerCase() === username.toLowerCase()
-    );
-    let userOAuthToken: string | null = null;
-    let includePrivate = false;
-    if (isOwner && sessionUser) {
-      try {
-        const tokenCtx = await getUserGitHubTokenContext(
-          c.env.DB,
-          c.env,
-          sessionUser.id
-        );
-        if (tokenCtx?.accessToken) {
-          userOAuthToken = tokenCtx.accessToken;
-          includePrivate =
-            tokenCtx.includePrivateRepos &&
-            tokenCtx.privateAccessStatus === "active";
-        }
-      } catch {
-        // Fallback to public
-      }
-    }
-
     profile = await fetchGitHubProfileV4({
       username,
       githubTokens: c.env.GITHUB_TOKENS,
-      userOAuthToken,
-      includePrivate,
       kv: c.env.KV,
     });
   } catch (err) {

@@ -31,12 +31,13 @@ const VALID_PALETTES = new Set<SoulPalette>([
   "crimson",
 ]);
 
+// Skip v6 narratives generated from profiles of unknown visibility.
 export function getSoulCacheKey(username: string, _locale = "zh"): string {
-  return `soul_v6:zh:${username.toLowerCase()}`;
+  return `soul_v7:zh:${username.toLowerCase()}`;
 }
 
 export function getSoulLockKey(username: string, _locale = "zh"): string {
-  return `soul_lock_v6:zh:${username.toLowerCase()}`;
+  return `soul_lock_v7:zh:${username.toLowerCase()}`;
 }
 
 export async function getCachedSoulPortrait(
@@ -223,6 +224,9 @@ export async function generateSoulPortraitStream(
   locale: string,
   onEvent: (event: SoulStreamEvent) => void
 ): Promise<SoulPortraitResult> {
+  if (profile.meta?.includesPrivate !== false) {
+    throw new Error("Soul generation requires a public profile");
+  }
   const apiKey = env.DEEPSEEK_API_KEY?.trim();
   if (!apiKey) {
     throw new Error("DEEPSEEK_API_KEY is not configured");
