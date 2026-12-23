@@ -26,9 +26,10 @@ const pictureTimeout = 3000;
 function parseManifest(value: unknown): Candidate[] | null {
   if (!value || typeof value !== "object" || !("version" in value) ||
       value.version !== 1 || !("items" in value) ||
-      !Array.isArray(value.items) || value.items.length === 0 || value.items.length > 512) {
+      !Array.isArray(value.items) || value.items.length > 512) {
     return null;
   }
+  if (value.items.length === 0) return builtIn;
 
   const hashes = new Set<string>();
   const candidates: Candidate[] = [];
@@ -87,16 +88,19 @@ async function fetchManifest(signal: AbortSignal): Promise<Candidate[] | null> {
   return parseManifest(await response.json());
 }
 
-async function loadPicture(path: string, signal: AbortSignal): Promise<HTMLImageElement | null> {
+async function loadPicture(path: string, signal: AbortSignal): Promise<HTMLImageElement | "missing" | null> {
   const response = await fetch(path, {
     signal,
     mode: "same-origin",
     credentials: "omit",
     redirect: "error",
   });
-  if (!response.ok || !imageMime.test(response.headers.get("content-type") ?? "") ||
+  const type = response.headers.get("content-type") ?? "";
+  if (!response.ok || !imageMime.test(type) ||
       Number(response.headers.get("content-length")) > maxBytes) {
     await response.body?.cancel();
+    if (response.status === 404 || response.status === 410 ||
+        (response.ok && /^text\/html(?:\s*;|$)/i.test(type))) return "missing";
     return null;
   }
   const blob = await response.blob();
@@ -131,6 +135,45 @@ export function createWallpaperPool(): { next(signal?: AbortSignal): Promise<Wal
   let lastPath: string | undefined;
   let queue = Promise.resolve();
 
+  async function tryPictures(
+    pool: Candidate[],
+    excluded: Set<string>,
+    deadline: number,
+    signal?: AbortSignal,
+  ): Promise<Wallpaper | "missing" | null> {
+    let missing = 0;
+    let attempted = 0;
+    while (attempted < 2) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0 || signal?.aborted) return null;
+      let index = available.findIndex(({ path }) => !excluded.has(path));
+      if (index < 0) {
+        available = shuffle(pool);
+        index = available.findIndex(({ path }) => !excluded.has(path));
+      }
+      if (index < 0) break;
+
+      const [candidate] = available.splice(index, 1);
+      attempted++;
+      const picture = await withDeadline(
+        (requestSignal) => loadPicture(candidate.path, requestSignal),
+        Math.min(remaining, pictureTimeout),
+        signal,
+      );
+      if (signal?.aborted) {
+        available.unshift(candidate);
+        return null;
+      }
+      if (picture === "missing") missing++;
+      else if (picture) {
+        lastPath = candidate.path;
+        return { ...candidate, picture };
+      }
+      excluded.add(candidate.path);
+    }
+    return attempted > 0 && missing === attempted ? "missing" : null;
+  }
+
   async function draw(signal?: AbortSignal): Promise<Wallpaper | null> {
     if (signal?.aborted) return null;
     if (!candidates) {
@@ -139,33 +182,24 @@ export function createWallpaperPool(): { next(signal?: AbortSignal): Promise<Wal
       candidates = manifest ?? builtIn;
     }
 
+    // A rollback can remove paths from an open page. Share the original two
+    // picture timeouts and exclusions across at most one manifest refresh.
+    const deadline = performance.now() + 2 * pictureTimeout;
     const excluded = new Set<string>();
     if (lastPath && candidates.length > 1) excluded.add(lastPath);
-    for (let attempts = 0; attempts < 2; attempts++) {
-      let index = available.findIndex(({ path }) => !excluded.has(path));
-      if (index < 0) {
-        available = shuffle(candidates);
-        index = available.findIndex(({ path }) => !excluded.has(path));
-      }
-      if (index < 0) break;
+    const result = await tryPictures(candidates, excluded, deadline, signal);
+    if (result !== "missing") return result;
+    const remaining = deadline - performance.now();
+    if (candidates === builtIn || remaining <= 0 || signal?.aborted) return null;
+    const fresh = await withDeadline(fetchManifest, Math.min(remaining, manifestTimeout), signal);
+    if (!fresh || signal?.aborted) return null;
+    const oldPaths = new Set(candidates.map(({ path }) => path));
+    if (fresh.length === oldPaths.size && fresh.every(({ path }) => oldPaths.has(path))) return null;
 
-      const [candidate] = available.splice(index, 1);
-      const picture = await withDeadline(
-        (requestSignal) => loadPicture(candidate.path, requestSignal),
-        pictureTimeout,
-        signal,
-      );
-      if (signal?.aborted) {
-        available.unshift(candidate);
-        return null;
-      }
-      if (picture) {
-        lastPath = candidate.path;
-        return { ...candidate, picture };
-      }
-      excluded.add(candidate.path);
-    }
-    return null;
+    candidates = fresh;
+    available = shuffle(fresh.filter(({ path }) => !excluded.has(path)));
+    const replacement = await tryPictures(fresh, excluded, deadline, signal);
+    return replacement === "missing" ? null : replacement;
   }
 
   return {

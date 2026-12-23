@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWallpaperPool } from "@/lib/poster/pool";
 
-const first = `/static/wall/${"a".repeat(64)}.jpg`;
-const second = `/static/wall/${"b".repeat(64)}.jpg`;
-const third = `/static/wall/${"c".repeat(64)}.jpg`;
+const [first, second, third, fourth, fifth, sixth, seventh, eighth] =
+  [..."abcdef01"].map((c) => `/static/wall/${c.repeat(64)}.jpg`);
 const request = vi.fn<typeof fetch>();
 const decode = vi.fn<() => Promise<void>>();
 const revoke = vi.fn();
@@ -94,6 +93,116 @@ describe("poster wallpaper pool", () => {
     expect(await pool.next()).toBeNull();
     expect(request.mock.calls.map(([path]) => path)).toEqual(["/wallpapers.json", first, second]);
     expect((await pool.next())?.path).toBe(third);
+  });
+
+  it("recovers from an 8 to 4 rollback in the same draw and keeps the new bag", async () => {
+    request
+      .mockResolvedValueOnce(manifest([first, fifth, sixth, second, third, fourth, seventh, eighth]))
+      .mockResolvedValueOnce(image())
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response("<html>", { headers: { "content-type": "text/html; charset=utf-8" } }))
+      .mockResolvedValueOnce(manifest([first, second, third, fourth]));
+    const pool = createWallpaperPool();
+    expect((await pool.next())?.path).toBe(first);
+    expect(await pool.next()).toMatchObject({ path: second, move: true });
+    expect((await pool.next())?.path).toBe(third);
+    expect(request.mock.calls.map(([path]) => path)).toEqual([
+      "/wallpapers.json", first, fifth, sixth, "/wallpapers.json", second, third,
+    ]);
+    expect(request.mock.calls[4][1]).toMatchObject({
+      mode: "same-origin", redirect: "error", credentials: "omit", cache: "no-cache",
+    });
+  });
+
+  async function startRollback() {
+    const pool = createWallpaperPool();
+    expect((await pool.next())?.path).toBe(first);
+    request.mockResolvedValueOnce(new Response(null, { status: 410 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+    return pool;
+  }
+
+  it.each([
+    { paths: [first], removed: first },
+    { paths: [first, second], removed: second },
+  ])("refreshes after the only eligible path disappears from $paths", async ({ paths, removed }) => {
+    request.mockResolvedValueOnce(manifest(paths))
+      .mockResolvedValueOnce(image())
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(manifest([first, third]));
+    const pool = createWallpaperPool();
+    expect((await pool.next())?.path).toBe(first);
+    expect((await pool.next())?.path).toBe(third);
+    expect(request.mock.calls.map(([path]) => path)).toEqual([
+      "/wallpapers.json", first, removed, "/wallpapers.json", third,
+    ]);
+  });
+
+  it("switches to built-ins when a refreshed v1 manifest is empty", async () => {
+    const pool = await startRollback();
+    request.mockResolvedValueOnce(manifest([]));
+    expect((await pool.next())?.path).toMatch(/alpine\.webp$/);
+    expect((await pool.next())?.path).toMatch(/skyline\.webp$/);
+    expect(request).toHaveBeenCalledTimes(7);
+  });
+
+  it("never retries failed paths or refreshes twice when the new images are also missing", async () => {
+    const pool = await startRollback();
+    request.mockResolvedValueOnce(manifest([first, second, third, fourth, fifth, sixth]))
+      .mockImplementation(async () => new Response(null, { status: 404 }));
+    expect(await pool.next()).toBeNull();
+    expect(request.mock.calls.map(([path]) => path)).toEqual([
+      "/wallpapers.json", first, second, third, "/wallpapers.json", fourth, fifth,
+    ]);
+  });
+
+  it.each([
+    ["unchanged", () => manifest()],
+    ["reordered", () => manifest([third, first, second])],
+    ["invalid", () => manifest(["https://example.test/wall.jpg"])],
+    ["unavailable", () => { throw new TypeError("offline"); }],
+  ] as const)("keeps the previous image when the refresh is %s", async (_, respond) => {
+    const pool = await startRollback();
+    request.mockImplementationOnce(async () => respond());
+    expect(await pool.next()).toBeNull();
+    expect(request).toHaveBeenCalledTimes(5);
+    expect((await pool.next())?.path).toBe(second);
+  });
+
+  it("does not refresh after network or server failures", async () => {
+    const pool = createWallpaperPool();
+    await pool.next();
+    request.mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(new Response(null, { status: 503, headers: { "content-type": "text/html" } }));
+    expect(await pool.next()).toBeNull();
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+
+  it("aborts a refresh without replacing the old bag or blocking the queue", async () => {
+    const pool = await startRollback();
+    const controller = new AbortController();
+    request.mockImplementationOnce(() => {
+      controller.abort();
+      return Promise.resolve(manifest([]));
+    });
+    expect(await pool.next(controller.signal)).toBeNull();
+    expect(request.mock.calls[4][1]?.signal?.aborted).toBe(true);
+    expect((await pool.next())?.path).toBe(second);
+  });
+
+  it("counts the refresh and both replacement attempts against the existing six-second limit", async () => {
+    vi.useFakeTimers();
+    const pool = await startRollback();
+    request.mockImplementationOnce(() => new Promise((resolve) => {
+      setTimeout(() => resolve(manifest([fourth, fifth])), 1000);
+    })).mockImplementation(() => new Promise(() => {}));
+    const pending = pool.next();
+    await vi.advanceTimersByTimeAsync(5999);
+    expect(request.mock.calls[6][1]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(request.mock.calls[6][1]?.signal?.aborted).toBe(true);
+    expect(await pending).toBeNull();
+    expect(request).toHaveBeenCalledTimes(7);
   });
 
   it("times out the manifest and tries a second picture after a stalled decode", async () => {
