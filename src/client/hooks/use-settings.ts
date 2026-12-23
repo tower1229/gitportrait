@@ -13,32 +13,15 @@ import { apiPut } from "@/lib/api-client";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
-import type { PrivateAccessStatus } from "@/shared/types/core/private-access";
+import type { APIContracts } from "@/shared/types/api/contracts";
 
-/**
- * User settings data structure
- * Note: fetcher extracts `data` from API response, so SWR cache contains this directly
- */
-export interface UserSettings {
-  leaderboardVisible: boolean;
-  locale: "en" | "zh";
-  includePrivateRepos: boolean;
-  privateAccessStatus: PrivateAccessStatus;
-  plan: "free" | "pro";
-  // Data version info (PRD: GitHub数据版本管理)
-  dataVersionLabel: string | null;
-  lastUpdated: number | null;
-  updateStatus: string | null;
-  // Pro refresh quota info
-  canRefresh: boolean;
-  nextRefreshAt: number | null;
-}
+export type UserSettings = APIContracts.Settings.Response["data"];
 
 /**
  * Partial update payload for settings
  */
 export type SettingsUpdatePayload = Partial<
-  Pick<UserSettings, "leaderboardVisible" | "locale" | "includePrivateRepos">
+  Pick<UserSettings, "leaderboardVisible" | "includePrivateRepos">
 >;
 
 /**
@@ -48,7 +31,7 @@ interface UseSettingsResult {
   settings: UserSettings | null;
   isLoading: boolean;
   error: Error | null;
-  updateSettings: (updates: SettingsUpdatePayload) => Promise<boolean>;
+  updateSettings: (updates: SettingsUpdatePayload) => Promise<UserSettings | false>;
   isSaving: boolean;
   refresh: () => void;
 }
@@ -64,7 +47,7 @@ interface UseSettingsResult {
  */
 export function useSettings(): UseSettingsResult {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [isSaving, setIsSaving] = useState(false);
 
   // Note: fetcher extracts data.data from API response, so cache contains UserSettings directly
@@ -84,10 +67,10 @@ export function useSettings(): UseSettingsResult {
 
   /**
    * Update settings with partial payload
-   * Returns true on success, false on error
+   * Returns the persisted settings on success, false on error
    */
   const updateSettings = useCallback(
-    async (updates: SettingsUpdatePayload): Promise<boolean> => {
+    async (updates: SettingsUpdatePayload): Promise<UserSettings | false> => {
       if (!isAuthenticated) {
         toast.error(t("errors.unauthorized"));
         return false;
@@ -105,24 +88,16 @@ export function useSettings(): UseSettingsResult {
         // Optimistic update: directly set new data in cache without refetching
         await mutate(updatedSettings, { revalidate: false });
 
-        // If locale was updated, change i18n language
-        if (updates.locale && updates.locale !== i18n.language) {
-          i18n.changeLanguage(updates.locale);
-          localStorage.setItem("gitportrait-language", updates.locale);
-        }
-
         toast.success(t("settings.saved"));
-        return true;
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : t("settings.saveError");
-        toast.error(message);
+        return updatedSettings;
+      } catch {
+        toast.error(t("settings.saveError"));
         return false;
       } finally {
         setIsSaving(false);
       }
     },
-    [isAuthenticated, mutate, t, i18n]
+    [isAuthenticated, mutate, t]
   );
 
   return {

@@ -9,7 +9,6 @@
 import {
   getDisplayText,
   isDataMissing,
-  type DisplayMode,
 } from "@/client/lib/utils/analyzer-formatter";
 import type { AnalysisItem } from "@/shared/types/ai/core";
 
@@ -35,27 +34,14 @@ describe("analyzer-formatter - UX Optimization Features", () => {
     });
 
     describe("overview mode", () => {
-      it("should return total commits in English locale", () => {
+      it("should return total commits", () => {
         const item = createItem(
           "total_commit_output",
           validJsonValue,
           "time_stats"
         );
 
-        const result = getDisplayText(item, "en", "overview");
-
-        expect(result.display).toBe("116,276 commits");
-        expect(result.raw).toBe(validJsonValue);
-      });
-
-      it("should return total commits in Chinese locale", () => {
-        const item = createItem(
-          "total_commit_output",
-          validJsonValue,
-          "time_stats"
-        );
-
-        const result = getDisplayText(item, "zh", "overview");
+        const result = getDisplayText(item, "overview");
 
         expect(result.display).toBe("116,276 次提交");
         expect(result.raw).toBe(validJsonValue);
@@ -70,9 +56,9 @@ describe("analyzer-formatter - UX Optimization Features", () => {
         });
         const item = createItem("total_commit_output", zeroValue, "time_stats");
 
-        const result = getDisplayText(item, "en", "overview");
+        const result = getDisplayText(item, "overview");
 
-        expect(result.display).toBe("0 commits");
+        expect(result.display).toBe("0 次提交");
       });
     });
 
@@ -84,9 +70,9 @@ describe("analyzer-formatter - UX Optimization Features", () => {
           "time_stats"
         );
 
-        const result = getDisplayText(item, "en", "detail");
+        const result = getDisplayText(item, "detail");
 
-        expect(result.display).toBe("116,276 commits, 42 active weeks");
+        expect(result.display).toBe("总提交 116,276，活跃 42 周");
         expect(result.raw).toBe(validJsonValue);
       });
     });
@@ -99,7 +85,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
           "time_stats"
         );
 
-        expect(() => getDisplayText(item, "en", "overview")).not.toThrow();
+        expect(() => getDisplayText(item, "overview")).not.toThrow();
       });
     });
   });
@@ -117,22 +103,22 @@ describe("analyzer-formatter - UX Optimization Features", () => {
         const item = createItem("top_repositories", threeReposValue);
 
         // Act
-        const result = getDisplayText(item, "en", "overview");
+        const result = getDisplayText(item, "overview");
 
         // Assert
-        expect(result.display).toBe("owner/repo1 (123 commits)");
+        expect(result.display).toBe("owner/repo1 (123 次提交)");
         expect(result.raw).toBe(threeReposValue);
       });
 
-      it("should return 'No repository data' for empty array in English", () => {
+      it("should return '暂无仓库数据' for empty array", () => {
         // Arrange
         const item = createItem("top_repositories", "[]");
 
         // Act
-        const result = getDisplayText(item, "en", "overview");
+        const result = getDisplayText(item, "overview");
 
         // Assert
-        expect(result.display).toBe("No repository data");
+        expect(result.display).toBe("暂无仓库数据");
         expect(result.raw).toBe("[]");
       });
 
@@ -141,7 +127,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
         const item = createItem("top_repositories", "[]");
 
         // Act
-        const result = getDisplayText(item, "zh", "overview");
+        const result = getDisplayText(item, "overview");
 
         // Assert
         expect(result.display).toBe("暂无仓库数据");
@@ -154,7 +140,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
         const item = createItem("top_repositories", threeReposValue);
 
         // Act
-        const result = getDisplayText(item, "en", "detail");
+        const result = getDisplayText(item, "detail");
 
         // Assert
         expect(result.display).toBe(
@@ -171,7 +157,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
         const item = createItem("top_repositories", singleRepo);
 
         // Act
-        const result = getDisplayText(item, "en", "detail");
+        const result = getDisplayText(item, "detail");
 
         // Assert
         expect(result.display).toBe("single/repo (100)");
@@ -184,13 +170,13 @@ describe("analyzer-formatter - UX Optimization Features", () => {
         const item = createItem("top_repositories", "[invalid");
 
         // Act & Assert
-        expect(() => getDisplayText(item, "en", "overview")).not.toThrow();
+        expect(() => getDisplayText(item, "overview")).not.toThrow();
       });
     });
   });
 
   describe("getDisplayText with weekly_commit_trend", () => {
-    it("should return summary with week count in English", () => {
+    it("should return summary with week count", () => {
       // Arrange
       const value = JSON.stringify([
         { week_start: "2024-01-01", added: 1234, deleted: 567, net: 667 },
@@ -198,10 +184,10 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("weekly_commit_trend", value, "time_stats");
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("1 weeks");
+      expect(result.display).toBe("1 周");
       expect(result.raw).toBe(value);
     });
 
@@ -214,7 +200,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("weekly_commit_trend", value, "time_stats");
 
       // Act
-      const result = getDisplayText(item, "zh", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
       expect(result.display).toBe("2 周");
@@ -232,10 +218,10 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("weekly_commit_trend", value, "time_stats");
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("52 weeks");
+      expect(result.display).toBe("52 周");
     });
 
     it("should handle empty array gracefully", () => {
@@ -243,15 +229,15 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("weekly_commit_trend", "[]", "time_stats");
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("0 weeks");
+      expect(result.display).toBe("0 周");
     });
   });
 
   describe("getDisplayText with monthly_commit_stats", () => {
-    it("should return summary with month count in English", () => {
+    it("should return summary with month count", () => {
       // Arrange
       const value = JSON.stringify([
         { month: "2024-01", added: 5678, deleted: 1234, net: 4444 },
@@ -259,10 +245,10 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("monthly_commit_stats", value, "time_stats");
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("1 months");
+      expect(result.display).toBe("1 个月");
       expect(result.raw).toBe(value);
     });
 
@@ -278,7 +264,7 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("monthly_commit_stats", value, "time_stats");
 
       // Act
-      const result = getDisplayText(item, "zh", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
       expect(result.display).toBe("12 个月");
@@ -289,10 +275,10 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("monthly_commit_stats", "[]", "time_stats");
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("0 months");
+      expect(result.display).toBe("0 个月");
     });
   });
 
@@ -303,10 +289,10 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("busiest_day", value);
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("2024-03-15 (45 commits)");
+      expect(result.display).toBe("2024-03-15 (45 次提交)");
       expect(result.raw).toBe(value);
     });
 
@@ -316,10 +302,10 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("busiest_day", value);
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("2024-01-01 (1 commits)");
+      expect(result.display).toBe("2024-01-01 (1 次提交)");
     });
   });
 
@@ -333,9 +319,9 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       });
       const item = createItem("total_commit_output", value, "time_stats");
 
-      const result = getDisplayText(item, "en");
+      const result = getDisplayText(item);
 
-      expect(result.display).toBe("500 commits, 10 active weeks");
+      expect(result.display).toBe("总提交 500，活跃 10 周");
       expect(result.raw).toBe(value);
     });
 
@@ -344,8 +330,8 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("commit_density", "3.2 PerDay");
 
       // Act
-      const resultWithMode = getDisplayText(item, "en", "detail");
-      const resultWithoutMode = getDisplayText(item, "en");
+      const resultWithMode = getDisplayText(item, "detail");
+      const resultWithoutMode = getDisplayText(item);
 
       // Assert
       expect(resultWithMode.display).toBe(resultWithoutMode.display);
@@ -362,10 +348,10 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       );
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("Requires Time Statistics Data");
+      expect(result.display).toBe("需要活跃时间统计数据");
       expect(result.raw).toBe("requires_time_stats");
     });
 
@@ -378,23 +364,23 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       );
 
       // Act
-      const result = getDisplayText(item, "en", "overview");
+      const result = getDisplayText(item, "overview");
 
       // Assert
-      expect(result.display).toBe("Requires Time Statistics Data");
+      expect(result.display).toBe("需要活跃时间统计数据");
     });
   });
 
   describe("getDisplayText with max_consecutive_days", () => {
-    it("should return numeric value with 'days' suffix", () => {
+    it("should return numeric value with '天' suffix", () => {
       // Arrange
       const item = createItem("max_consecutive_days", "15");
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("15 days");
+      expect(result.display).toBe("15 天");
       expect(result.raw).toBe("15");
     });
 
@@ -403,24 +389,24 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("max_consecutive_days", "insufficient_data");
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("Insufficient Data");
+      expect(result.display).toBe("数据不足");
       expect(result.raw).toBe("insufficient_data");
     });
   });
 
   describe("getDisplayText with longest_break", () => {
-    it("should return numeric value with 'days' suffix", () => {
+    it("should return numeric value with '天' suffix", () => {
       // Arrange
       const item = createItem("longest_break", "30");
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("30 days");
+      expect(result.display).toBe("30 天");
       expect(result.raw).toBe("30");
     });
 
@@ -429,10 +415,10 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("longest_break", "1");
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("1 days");
+      expect(result.display).toBe("1 天");
     });
 
     it("should handle insufficient_data value", () => {
@@ -440,10 +426,10 @@ describe("analyzer-formatter - UX Optimization Features", () => {
       const item = createItem("longest_break", "insufficient_data");
 
       // Act
-      const result = getDisplayText(item, "en", "detail");
+      const result = getDisplayText(item, "detail");
 
       // Assert
-      expect(result.display).toBe("Insufficient Data");
+      expect(result.display).toBe("数据不足");
     });
   });
 

@@ -359,29 +359,6 @@ Re-authorization updates the GitHub `account` row; `account.update.after` trigge
    - Change Background: 更新 Store (预览)，不更新分享链接
    - Apply Background: 调用 API 更新分享链接的 backgroundId
 
-## Subscription Flow
-
-```
-┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
-│  User Clicks │────▶│ POST /api/   │────▶│ Create Stripe       │
-│  Subscribe   │     │ stripe/      │     │ Checkout Session    │
-└──────────────┘     │ checkout     │     └──────────────────────┘
-                     └──────────────┘              │
-                                                   ▼
-┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
-│  Redirect    │◀────│ Stripe       │◀────│ Return Session URL   │
-│  to Stripe   │     │ Checkout     │     │                      │
-└──────────────┘     └──────────────┘     └──────────────────────┘
-       │
-       │ Payment Complete
-       ▼
-┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
-│  Stripe      │────▶│ POST /api/   │────▶│ Update Subscription  │
-│  Webhook     │     │ stripe/      │     │ in D1                │
-└──────────────┘     │ webhook      │     └──────────────────────┘
-                     └──────────────┘
-```
-
 ## State Synchronization
 
 ### Client State (Zustand)
@@ -398,7 +375,6 @@ useShareLinksStore; // Current share link state
 // Cached and revalidated automatically
 useGithubData(); // GitHub profile data
 useExtendedData(); // Extended analytics
-useSubscription(); // Subscription status
 ```
 
 ### Data Consistency

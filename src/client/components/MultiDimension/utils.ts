@@ -16,13 +16,4 @@ export function getBestDimension(scores: DimensionScores): string {
   return best.name;
 }
 
-// Format numbers with K, M units
-export function formatNumber(num: number): string {
-  if (num >= 1000000) {
-    return (num / 1000000).toFixed(1) + "M";
-  }
-  if (num >= 1000) {
-    return (num / 1000).toFixed(1) + "K";
-  }
-  return num.toString();
-}
+export { formatCompactNumber as formatNumber } from "@/shared/utils/format-compact-number";

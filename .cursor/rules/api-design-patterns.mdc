@@ -20,7 +20,7 @@ src/api/
 │   ├── index.ts          # Route aggregator
 │   ├── auth.ts           # Authentication routes
 │   ├── github.ts         # GitHub data routes
-│   ├── subscription.ts   # Subscription routes
+│   ├── profile.ts        # Profile routes
 │   └── ...
 └── middleware/
     ├── auth.ts           # Auth middleware

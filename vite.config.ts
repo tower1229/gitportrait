@@ -123,7 +123,7 @@ export default defineConfig(({ mode }) => {
       open: true,
       proxy: {
         "/api": {
-          target: "http://localhost:8787",
+          target: "http://127.0.0.1:8797",
           changeOrigin: true,
         },
       },

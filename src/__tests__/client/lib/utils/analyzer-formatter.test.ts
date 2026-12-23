@@ -6,7 +6,6 @@
 import {
   formatFieldName,
   formatFieldValue,
-  getFieldMapping,
   formatProjectTypeArray,
   formatTechStackList,
   formatActiveHours,
@@ -51,17 +50,17 @@ describe("analyzer-formatter", () => {
   describe("formatFieldValue", () => {
     it("should format special value analysis_failed", () => {
       const result = formatFieldValue("analysis_failed", "commit_density");
-      expect(result).toBe("Analysis Failed");
+      expect(result).toBe("分析失败");
     });
 
     it("should format special value insufficient_data", () => {
       const result = formatFieldValue("insufficient_data", "commit_density");
-      expect(result).toBe("Insufficient Data");
+      expect(result).toBe("数据不足");
     });
 
     it("should format special value inactive for active_hours", () => {
       const result = formatFieldValue("inactive", "active_hours");
-      expect(result).toBe("Inactive");
+      expect(result).toBe("无活动");
     });
 
     it("should parse JSON array and return comma-separated string", () => {
@@ -100,27 +99,18 @@ describe("analyzer-formatter", () => {
   });
 
   describe("formatProjectTypeArray", () => {
-    it("should format JSON array of project types with locale", () => {
+    it("should format JSON array of project types", () => {
       const result = formatProjectTypeArray(
-        '["web_application", "api_service"]',
-        "en"
+        '["web_application", "api_service"]'
       );
-      expect(result).toContain("Web Application");
-      expect(result).toContain("API Service");
-    });
-
-    it("should format JSON array with Chinese locale", () => {
-      const result = formatProjectTypeArray(
-        '["web_application", "api_service"]',
-        "zh"
-      );
-      expect(result).toContain("Web 应用");
-      expect(result).toContain("API 服务");
+      expect(result).toContain("网页应用");
+      expect(result).toContain("接口服务");
     });
 
     it("should handle invalid JSON gracefully", () => {
-      const result = formatProjectTypeArray("invalid json", "en");
-      expect(result).toBeTruthy();
+      expect(formatProjectTypeArray("invalid json")).toBe("其他项目");
+      expect(formatProjectTypeArray('["cli_tool","new_type"]')).toBe("命令行工具 / 其他项目");
+      expect(formatProjectTypeArray("analysis_failed")).toBe("分析失败");
     });
   });
 
@@ -142,26 +132,20 @@ describe("analyzer-formatter", () => {
   });
 
   describe("formatActiveHours", () => {
-    it("should format active hours with peak time in English", () => {
-      const result = formatActiveHours("peak: 20:00-22:00, active: 8hrs", "en");
-      expect(result).toContain("Evening-focused");
-      expect(result).toContain("20:00-22:00");
-    });
-
-    it("should format active hours with peak time in Chinese", () => {
-      const result = formatActiveHours("peak: 20:00-22:00, active: 8hrs", "zh");
+    it("should format active hours with peak time", () => {
+      const result = formatActiveHours("peak: 20:00-22:00, active: 8hrs");
       expect(result).toContain("晚间为主");
       expect(result).toContain("20:00-22:00");
     });
 
     it("should handle morning peak hours", () => {
-      const result = formatActiveHours("peak: 9:00-11:00, active: 6hrs", "en");
-      expect(result).toContain("Morning-focused");
+      const result = formatActiveHours("peak: 9:00-11:00, active: 6hrs");
+      expect(result).toContain("上午为主");
     });
 
     it("should handle inactive status", () => {
-      const result = formatActiveHours("inactive", "en");
-      expect(result).toContain("Inactive");
+      const result = formatActiveHours("inactive");
+      expect(result).toContain("无活动");
     });
   });
 
@@ -173,8 +157,8 @@ describe("analyzer-formatter", () => {
         source: "events",
         usedLLM: false,
       };
-      const result = getDisplayText(item, "en");
-      expect(result.display).toBe("Almost daily commits");
+      const result = getDisplayText(item);
+      expect(result.display).toBe("几乎每天都有代码提交");
       expect(result.raw).toBe("3.2 PerDay");
     });
 
@@ -185,8 +169,8 @@ describe("analyzer-formatter", () => {
         source: "repos",
         usedLLM: false,
       };
-      const result = getDisplayText(item, "en");
-      expect(result.display).toContain("Web Application");
+      const result = getDisplayText(item);
+      expect(result.display).toContain("网页应用");
       expect(result.raw).toBe('["web_application"]');
     });
 
@@ -197,7 +181,7 @@ describe("analyzer-formatter", () => {
         source: "repos",
         usedLLM: false,
       };
-      const result = getDisplayText(item, "en");
+      const result = getDisplayText(item);
       expect(result.display).toBe("React, Vue");
     });
 
@@ -208,8 +192,8 @@ describe("analyzer-formatter", () => {
         source: "events",
         usedLLM: false,
       };
-      const result = getDisplayText(item, "en");
-      expect(result.display).toContain("Evening-focused");
+      const result = getDisplayText(item);
+      expect(result.display).toContain("晚间为主");
     });
 
     it("should handle personality_analysis", () => {
@@ -220,7 +204,7 @@ describe("analyzer-formatter", () => {
         source: "llm",
         usedLLM: true,
       };
-      const result = getDisplayText(item, "en");
+      const result = getDisplayText(item);
       expect(result.display).toContain("Detail-oriented");
     });
   });

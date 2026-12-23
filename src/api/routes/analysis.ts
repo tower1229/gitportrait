@@ -10,7 +10,7 @@
  * - POST /api/ai/analysis/reset - Reset analysis (debug)
  */
 
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
@@ -18,7 +18,6 @@ import type { Bindings } from "@/shared/types/platform/bindings";
 import { AnalysisService } from "../../services/ai-analysis";
 import { AnalysisQuotaService } from "../../services/ai-analysis/analysis-quota-service";
 import { errorResponse, handleError, HttpStatus, needsReauthResponse } from "../utils/response";
-import { checkProStatus } from "../utils/pro-status";
 import type { AnalysisPipelineInput } from "@/shared/types/ai/analysis";
 import {
   createReadOnlyUserDataService,
@@ -84,9 +83,9 @@ async function getUserLocale(
 
 const analysis = new Hono<{ Bindings: Bindings }>();
 
-function handleOwnerAccessError(c: { json: Function }, error: unknown): Response | null {
+function handleOwnerAccessError(c: Context, error: unknown): Response | null {
   if (error instanceof NeedsReauthError) {
-    return needsReauthResponse(c as any);
+    return needsReauthResponse(c);
   }
   return null;
 }
@@ -156,19 +155,9 @@ analysis.post("/trigger", authMiddleware, async (c) => {
       );
     }
 
-    const isPro = await checkProStatus(c.env.DB, user.id);
-
-    if (!isPro) {
-      return errorResponse(
-        c,
-        HttpStatus.FORBIDDEN,
-        "AI Analysis is a Pro feature. Upgrade to Pro to unlock!"
-      );
-    }
-
     // Check AI analysis quota
     const quotaService = new AnalysisQuotaService(c.env.DB);
-    const quotaCheck = await quotaService.checkQuota(user.id, isPro);
+    const quotaCheck = await quotaService.checkQuota(user.id);
 
     if (!quotaCheck.canAnalyze) {
       console.log(`[Analysis Route] Quota exhausted for user ${user.id}`);
@@ -203,8 +192,7 @@ analysis.post("/trigger", authMiddleware, async (c) => {
       input,
       body.reason || "data_refresh",
       false, // syncMode - do NOT block the request
-      c.executionCtx.waitUntil.bind(c.executionCtx),
-      isPro
+      c.executionCtx.waitUntil.bind(c.executionCtx)
     );
     console.log(
       `[Analysis Route] Trigger result: status=${result.status}, analysisId=${result.analysisId}`
@@ -212,7 +200,7 @@ analysis.post("/trigger", authMiddleware, async (c) => {
 
     if (result.status !== "failed" && !result.resumed) {
       try {
-        await quotaService.consumeQuota(user.id, isPro);
+        await quotaService.consumeQuota(user.id);
         console.log(`[Analysis Route] Quota consumed for user ${user.id}`);
       } catch (quotaError) {
         console.error("[Analysis Route] Failed to consume quota:", quotaError);
@@ -266,15 +254,6 @@ analysis.post("/continue", authMiddleware, async (c) => {
 
     await assertOwnerRouteAccess(c.env, user.id);
 
-    const isPro = await checkProStatus(c.env.DB, user.id);
-    if (!isPro) {
-      return errorResponse(
-        c,
-        HttpStatus.FORBIDDEN,
-        "AI Analysis is a Pro feature. Upgrade to Pro to unlock!"
-      );
-    }
-
     const locale = await getUserLocale(c.env.DB, user.id);
     const analysisService = new AnalysisService(c.env.DB, c.env);
 
@@ -283,8 +262,7 @@ analysis.post("/continue", authMiddleware, async (c) => {
       body.analysisId,
       locale,
       false,
-      c.executionCtx.waitUntil.bind(c.executionCtx),
-      isPro
+      c.executionCtx.waitUntil.bind(c.executionCtx)
     );
 
     return c.json({
@@ -326,11 +304,8 @@ analysis.get("/status", authMiddleware, async (c) => {
   try {
     const { user } = c.get("auth");
 
-    // Check Pro subscription status
-    const isPro = await checkProStatus(c.env.DB, user.id);
-
     const analysisService = new AnalysisService(c.env.DB, c.env);
-    const status = await analysisService.getStatus(user.id, isPro);
+    const status = await analysisService.getStatus(user.id);
 
     return c.json({
       success: true,

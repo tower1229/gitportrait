@@ -54,9 +54,7 @@ export function ProfileDimensionPage({
           setData(result);
         } catch (err) {
           console.error("Error fetching user data:", err);
-          setError(
-            err instanceof Error ? err.message : "Failed to fetch user data"
-          );
+          setError("无法读取用户数据，请稍后重试。");
         } finally {
           setIsLoading(false);
         }
@@ -79,15 +77,15 @@ export function ProfileDimensionPage({
     return (
       <div className="flex min-h-screen bg-base-100 text-base-content items-center justify-center">
         <div className="text-center">
-          <h2 className="font-bold mb-4 text-2xl">Failed to Load Data</h2>
+          <h2 className="font-bold mb-4 text-2xl">数据加载失败</h2>
           <p className="mb-4 text-gray-400">
-            {error || "Unable to retrieve user data"}
+            {error || "无法读取用户数据"}
           </p>
           <button
             onClick={() => window.location.reload()}
             className="btn btn-primary"
           >
-            Retry
+            重试
           </button>
         </div>
       </div>

@@ -143,16 +143,11 @@ export class DataVersionService {
   }
 
   /**
-   * Check if a Pro user can refresh data (once per day limit)
+   * Manual refresh is limited to once per day for every account.
    */
   async checkRefreshQuota(
-    userId: string,
-    isPro: boolean
+    userId: string
   ): Promise<{ canRefresh: boolean; nextRefreshAt: number | null }> {
-    if (!isPro) {
-      return { canRefresh: false, nextRefreshAt: null };
-    }
-
     const quota = await this.db
       .select({
         dataRefreshLastAt: userQuotas.dataRefreshLastAt,
@@ -217,8 +212,7 @@ export class DataVersionService {
    * Get complete data version info for a user
    */
   async getDataVersionInfo(
-    userId: string,
-    isPro: boolean
+    userId: string
   ): Promise<DataVersionInfo> {
     const [contributeData, refreshQuota] = await Promise.all([
       this.db
@@ -229,7 +223,7 @@ export class DataVersionService {
         .from(contributeDatas)
         .where(eq(contributeDatas.userId, userId))
         .limit(1),
-      this.checkRefreshQuota(userId, isPro),
+      this.checkRefreshQuota(userId),
     ]);
 
     return {

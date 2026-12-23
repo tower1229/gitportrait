@@ -43,7 +43,7 @@ export function ProfileLinktreePage({
   if (!data)
     return (
       <div className="bg-linear-to-b flex min-h-screen from-orange-600 via-orange-800 to-gray-900 text-white items-center justify-center">
-        User not found
+        未找到该用户
       </div>
     );
 
@@ -77,25 +77,25 @@ export function ProfileLinktreePage({
         <div className="mx-auto max-w-md space-y-4 my-10">
           {[
             {
-              label: "Total Stars",
+              label: "累计星标",
               value: data.userData.totalStars,
               delay: 500,
               icon: Star,
             },
             {
-              label: "Total Commits",
+              label: "累计提交",
               value: data.userData.commits,
               delay: 600,
               icon: GitBranch,
             },
             {
-              label: "Public Repos",
+              label: "公开仓库",
               value: data.userData.publicRepos,
               delay: 700,
               icon: BookOpen,
             },
             {
-              label: "Followers",
+              label: "关注者",
               value: data.userData.followers,
               delay: 800,
               icon: Users,

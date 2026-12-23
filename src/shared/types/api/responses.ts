@@ -137,42 +137,6 @@ export interface LeaderboardResponse {
   pagination: PaginationInfo;
 }
 
-// ==================== Subscription API 响应类型 ====================
-
-/**
- * 订阅计划信息
- */
-export interface SubscriptionPlan {
-  id: string;
-  name: string;
-  description: string;
-  price: number;
-  currency: string;
-  interval: string;
-  features: string[];
-}
-
-/**
- * 用户订阅信息
- */
-export interface UserSubscription {
-  id: string;
-  userId: string;
-  planId: string;
-  status: string;
-  priceId: string;
-  currentPeriodStart: number;
-  currentPeriodEnd: number;
-  cancelAt?: number;
-  cancelAtPeriodEnd: boolean;
-  plan: SubscriptionPlan;
-}
-
-/**
- * 订阅API响应类型（可能为null表示无订阅）
- */
-export type SubscriptionResponse = UserSubscription | null;
-
 // ==================== AI Stream API 响应类型 ====================
 
 /**
@@ -216,7 +180,6 @@ export interface AIStreamEvent {
 export interface UserStats {
   totalUsers: number;
   activeUsers: number;
-  proUsers: number;
   totalGenerations: number;
 }
 

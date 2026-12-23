@@ -14,7 +14,7 @@ export function PageHeader({ title, subtitle, icon, avatar, align = "center" }: 
       {align === "left" && (avatar || icon) && (
         <div className="flex-shrink-0">
           {avatar ? (
-            <img src={avatar} alt="Avatar" className="w-14 h-14 rounded-full shadow-sm" />
+            <img src={avatar} alt="头像" className="w-14 h-14 rounded-full shadow-sm" />
           ) : (
             <div className="w-14 h-14 bg-base-200 flex items-center justify-center rounded-full text-primary">
               {icon}

@@ -46,7 +46,11 @@
     "R2_PUBLIC_URL": "https://pub-7fc4aeafd81144928c2b7700b70025da.r2.dev",
     "AI_BRIEF_PROVIDER": "deepseek",
     "AI_MODEL_PRO": "deepseek-v4-pro",
-    "AI_MODEL_FLASH": "deepseek-v4-flash"
+    "AI_MODEL_FLASH": "deepseek-flash",
+    "AI_MODEL_SOUL": "deepseek-flash",
+    "DAILY_AI_TEXT_LIMIT": "1000",
+    "DAILY_PORTRAIT_LIMIT": "40",
+    "USER_PORTRAIT_LIMIT": "2"
   },
   "triggers": {
     "crons": [

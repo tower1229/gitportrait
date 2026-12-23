@@ -62,11 +62,11 @@ async function leaderboardMeFetcher(url: string): Promise<LeaderboardMeData | nu
     // Check error message to determine status
     // "No contribution data found" = no_data
     // "opted out" = hidden
-    throw new LeaderboardNotFoundError(data.error || "Not found");
+    throw new LeaderboardNotFoundError(data.error || "未找到排名");
   }
 
   if (!response.ok) {
-    throw new Error(`HTTP error! status: ${response.status}`);
+    throw new Error(`请求失败（状态码 ${response.status}）`);
   }
 
   const json = await response.json() as LeaderboardMeResponse;

@@ -36,8 +36,6 @@ export const createMockContext = () => ({
     AI_MODEL_PRO: "deepseek-v4-pro",
     AI_MODEL_FLASH: "deepseek-v4-flash",
     APP_URL: "https://test.example.com",
-    STRIPE_SECRET_KEY: "sk_test_xxx",
-    STRIPE_WEBHOOK_SECRET: "whsec_xxx",
   },
 });
 

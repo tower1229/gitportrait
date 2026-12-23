@@ -11,12 +11,12 @@ export interface FooterProps {
 
 export function Footer({ showQrcode = false, showStyle = 1 }: FooterProps) {
   const footerLinks = [
-    { name: "Generate", href: "#themes" },
-    { name: "About", href: "/about" },
-    { name: "Terms", href: "/terms" },
+    { name: "生成名片", href: "#themes" },
+    { name: "关于", href: "/about" },
+    { name: "服务条款", href: "/terms" },
     { name: "GitHub", href: "https://github.com/tower1229/gitportrait" },
     {
-      name: "Support",
+      name: "帮助",
       href: "https://github.com/tower1229/GitPortrait-Community/issues",
     },
   ];
@@ -61,7 +61,7 @@ export function Footer({ showQrcode = false, showStyle = 1 }: FooterProps) {
           </div>
           {showStyle === 2 && (
             <div className="mt-2 text-sm">
-              Create your developer portrait with data and AI
+              用 GitHub 数据生成你的开发者画像
             </div>
           )}
         </Link>
@@ -79,7 +79,7 @@ export function Footer({ showQrcode = false, showStyle = 1 }: FooterProps) {
             <Link to="/" className="flex gap-2 items-center">
               <img
                 src="/logo.png"
-                alt="Logo"
+                alt="GitPortrait 标志"
                 width={32}
                 height={32}
                 className="object-cover"
@@ -88,7 +88,7 @@ export function Footer({ showQrcode = false, showStyle = 1 }: FooterProps) {
 
             {/* Description */}
             <p className="text-base-content/70 max-w-md">
-              Create Beautiful GitHub Profile Cards
+              制作你的 GitHub 开发者名片
             </p>
 
             {/* Navigation Links */}
@@ -114,8 +114,7 @@ export function Footer({ showQrcode = false, showStyle = 1 }: FooterProps) {
             {/* Copyright - subtle */}
             <div className="flex justify-center">
               <p className="text-xs text-base-content/50">
-                &copy; {new Date().getFullYear()} GitPortrait. All rights
-                reserved.
+                &copy; {new Date().getFullYear()} GitPortrait 版权所有
               </p>
             </div>
             {/* Made with love message - prominent */}
@@ -135,7 +134,7 @@ export function Footer({ showQrcode = false, showStyle = 1 }: FooterProps) {
                   }}
                 />
                 <AnimatedGradientText className="text-sm font-medium">
-                  Made with ❤️ for the GitHub community
+                  献给 GitHub 社区 ❤️
                 </AnimatedGradientText>
               </div>
             </div>

@@ -1,15 +1,11 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "@/shared/types/platform/bindings";
 import {
   createUserDataService,
   createReadOnlyUserDataService,
 } from "../../services/user-data-service";
-import { createSubscriptionService } from "../../services/stripe/subscription";
-import { drizzle } from "drizzle-orm/d1";
-import { normalizePlanId } from "../../shared/constants/subscription";
 import {
-  createGitHubExtendedService,
   createReadOnlyGitHubExtendedService,
   createGitHubService,
   TimeStatsFetchError,
@@ -44,51 +40,24 @@ async function resolveOwnerServices(c: { env: Bindings }, userId: string) {
   };
 }
 
-function handleOwnerAccessError(c: { json: Function }, error: unknown): Response | null {
+function handleOwnerAccessError(c: Context, error: unknown): Response | null {
   if (error instanceof NeedsReauthError) {
-    return needsReauthResponse(c as any);
+    return needsReauthResponse(c);
   }
   return null;
 }
 
 async function assertManualRefreshAllowed(
-  c: any,
+  c: Context<{ Bindings: Bindings }>,
   userId: string
 ): Promise<{ ok: true } | Response> {
-  const subscriptionService = createSubscriptionService(
-    c.env.DB,
-    c.env.STRIPE_SECRET_KEY
-  );
-  const subscription = await subscriptionService.getUserSubscription(userId);
-
-  const isActive =
-    !!subscription &&
-    subscription.status === "active" &&
-    subscription.currentPeriodEnd > Date.now();
-  const planId = normalizePlanId(subscription?.planId);
-  const isPro = isActive && planId === "pro";
-
-  if (!isPro) {
-    return errorWithSuccess(
-      c,
-      HttpStatus.FORBIDDEN,
-      "Manual refresh is available for Pro users only. Free users are auto-updated every 10 days."
-    );
-  }
-
-  // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
-  // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
-  const dataVersionService = new DataVersionService(c.env.DB);
-  const refreshQuota = await dataVersionService.checkRefreshQuota(
-    userId,
-    isPro
-  );
+  const refreshQuota = await new DataVersionService(c.env.DB).checkRefreshQuota(userId);
 
   if (!refreshQuota.canRefresh) {
     return errorWithSuccess(
       c,
       HttpStatus.TOO_MANY_REQUESTS,
-      "You can refresh your GitHub data once per day on Pro."
+      "You can refresh your GitHub data once per day."
     );
   }
 
@@ -104,13 +73,13 @@ github.get("/data", authMiddleware, async (c) => {
   try {
     const { userDataService } = await resolveOwnerServices(c, user.id);
 
-    if (invalidateCache) {
-      await userDataService.invalidateUserCaches(user.id);
-    }
-
     if (forceRefresh) {
       const allowed = await assertManualRefreshAllowed(c, user.id);
       if (allowed instanceof Response) return allowed;
+    }
+
+    if (invalidateCache) {
+      await userDataService.invalidateUserCaches(user.id);
     }
 
     const result = await userDataService.getUserCompleteData(user.id, {
@@ -123,6 +92,10 @@ github.get("/data", authMiddleware, async (c) => {
         HttpStatus.INTERNAL_SERVER_ERROR,
         result.error || "Failed to fetch data"
       );
+    }
+
+    if (forceRefresh) {
+      await new DataVersionService(c.env.DB).recordManualRefresh(user.id);
     }
 
     return c.json({
@@ -583,6 +556,7 @@ github.post("/extended", authMiddleware, async (c) => {
       const allowed = await assertManualRefreshAllowed(c, user.id);
       if (allowed instanceof Response) return allowed;
       await extendedService.forceUpdateExtendedData(user.id);
+      await new DataVersionService(c.env.DB).recordManualRefresh(user.id);
     } else {
       await extendedService.silentCheckAndUpdate(user.id);
     }

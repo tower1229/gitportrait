@@ -23,15 +23,6 @@ vi.mock("@/api/middleware/auth", () => ({
   }),
 }));
 
-vi.mock("@/services/stripe/subscription", () => ({
-  SubscriptionService: class {
-    getUserSubscription = vi.fn().mockResolvedValue({
-      status: "active",
-      currentPeriodEnd: Date.now() + 86400000,
-    });
-  },
-}));
-
 vi.mock("@/services/ai-analysis", () => ({
   AnalysisService: class {
     continueAnalysis = mockContinueAnalysis;
@@ -109,8 +100,7 @@ describe("POST /api/ai/analysis/continue", () => {
       "analysis-1",
       "en",
       false,
-      expect.any(Function),
-      true
+      expect.any(Function)
     );
   });
 

@@ -136,7 +136,9 @@ export class AIConfigFactory {
   } {
     const validation = this.validate(bindings);
     const imageGenerationAvailable =
-      !!bindings.OPENROUTER_API_KEY || !!bindings.AI_GATEWAY_API_KEY;
+      !!bindings.GEMINI_API_KEY ||
+      !!bindings.OPENROUTER_API_KEY ||
+      !!bindings.AI_GATEWAY_API_KEY;
 
     return {
       deepseek: {

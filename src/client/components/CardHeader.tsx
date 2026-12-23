@@ -38,7 +38,7 @@ export const CardHeader = ({
         >
           <OptimizedImage
             src={userData.avatarUrl}
-            alt="Profile"
+            alt="开发者头像"
             className="h-full object-cover w-full"
             fill
             sizes="(max-width: 768px) 32px, 40px"

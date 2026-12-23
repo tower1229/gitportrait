@@ -6,7 +6,7 @@ import type {
 } from "@/shared/types";
 import {
   repoHasCommitActivityDays,
-  repoHasCommitOutput,
+  repoHasParticipationData,
 } from "@/services/github/time-stats-quality";
 
 export type CommitOutputSource = "participation" | "activity";
@@ -30,7 +30,10 @@ export interface MonthlyCommitStatsItem {
 }
 
 function hasCommitOutputData(timeStats: TimeStatsData[] | undefined): boolean {
-  return Boolean(timeStats?.length && timeStats.some(repoHasCommitOutput));
+  // Analysis can fall back to recorded activity even if the fetch is incomplete.
+  return timeStats?.some(
+    (repo) => repoHasParticipationData(repo) || repoHasCommitActivityDays(repo)
+  ) ?? false;
 }
 
 function getIsoWeekStart(dateStr: string): string {

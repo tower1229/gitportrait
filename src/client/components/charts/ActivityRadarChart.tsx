@@ -9,6 +9,7 @@ import {
   Tooltip,
 } from "recharts";
 import { cn } from "@/lib/utils";
+import { formatCompactNumber } from "@/shared/utils/format-compact-number";
 
 // 开发活跃度数据类型
 export interface ActivityScores {
@@ -57,12 +58,12 @@ const ACTIVITY_COLORS = {
 
 // 维度标签映射
 const ACTIVITY_LABELS = {
-  stars: "Stars",
-  forks: "Forks",
-  commits: "Commit", // 简化标签避免显示不完整
-  pullRequests: "PRs",
-  issues: "Issues",
-  reviews: "Reviews",
+  stars: "星标",
+  forks: "派生",
+  commits: "提交", // 简化标签避免显示不完整
+  pullRequests: "拉取请求",
+  issues: "议题",
+  reviews: "审查",
 } as const;
 
 // 基准数据配置 - 用于标准化评分
@@ -118,19 +119,6 @@ function normalizeScore(
   const normalizedScore = Math.min(100, (logValue / logExcellent) * 100);
 
   return Math.round(normalizedScore);
-}
-
-/**
- * 格式化数值显示
- */
-function formatActivityValue(value: number): string {
-  if (value >= 1000000) {
-    return (value / 1000000).toFixed(1) + "M";
-  }
-  if (value >= 1000) {
-    return (value / 1000).toFixed(1) + "K";
-  }
-  return value.toString();
 }
 
 /**
@@ -204,7 +192,7 @@ function CustomActivityTooltip({ active, payload }: any) {
           />
           <div className="flex items-baseline gap-2">
             <span className="font-bold text-lg ">
-              {formatActivityValue(data.rawValue)}
+              {formatCompactNumber(data.rawValue)}
             </span>
             <span className="text-xs text-muted-foreground font-mono text-white/60">
               ({data.score}/100)
@@ -281,7 +269,7 @@ export const ActivityRadarChart = React.memo<ActivityRadarChartProps>(
 
             {/* 雷达区域 - 绿色主题 */}
             <Radar
-              name="Activity"
+              name="活跃度"
               dataKey="score"
               stroke="#3bb480"
               fill="rgba(16, 185, 131, 0.25)"
@@ -344,7 +332,7 @@ export const ActivityRadarChart = React.memo<ActivityRadarChartProps>(
               </div>
               <div className="text-right">
                 <div className="font-bold text-xs">
-                  {formatActivityValue(item.rawValue)}
+                  {formatCompactNumber(item.rawValue)}
                 </div>
               </div>
             </div>

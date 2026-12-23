@@ -60,12 +60,6 @@ export interface APIRouteMap {
     response: APIContracts.Leaderboard.Response;
   };
 
-  // 订阅管理 API
-  "GET /api/subscription": {
-    request: never;
-    response: APIContracts.Subscription.Response;
-  };
-
   // AI 流式生成 API
   "POST /api/ai/stream": {
     request: APIContracts.AIStream.Request;
@@ -88,26 +82,10 @@ export interface APIRouteMap {
     response: ReadableStream<APIContracts.DebugAIModules.Response>;
   };
 
-  // Stripe 支付 API
-  "POST /api/stripe/create-checkout": {
-    request: APIContracts.StripePayment.CreateCheckoutRequest;
-    response: APIContracts.StripePayment.CreateCheckoutResponse;
-  };
-
-  "POST /api/stripe/webhook": {
-    request: unknown; // Stripe webhook 原始数据
-    response: APIContracts.StripePayment.WebhookResponse;
-  };
-
   // 定时任务 API
   "GET /api/cron/clean-expired-data": {
     request: never;
     response: APIContracts.CronJobs.CleanExpiredDataResponse;
-  };
-
-  "GET /api/cron/check-subscriptions": {
-    request: never;
-    response: APIContracts.CronJobs.CheckSubscriptionsResponse;
   };
 }
 
@@ -278,15 +256,11 @@ export function isValidRoute(route: string): route is APIRoute {
     "GET /api/github-extended",
     "POST /api/github-extended",
     "GET /api/leaderboard",
-    "GET /api/subscription",
     "POST /api/ai/stream",
     "GET /api/ai/stream",
     "POST /api/debug/ai-modules",
     "GET /api/debug/ai-modules",
-    "POST /api/stripe/create-checkout",
-    "POST /api/stripe/webhook",
     "GET /api/cron/clean-expired-data",
-    "GET /api/cron/check-subscriptions",
   ];
 
   return validRoutes.includes(route as APIRoute);
@@ -298,9 +272,7 @@ export function isValidRoute(route: string): route is APIRoute {
 export function requiresAuth(route: APIRoute): boolean {
   const publicRoutes: APIRoute[] = [
     "GET /api/leaderboard",
-    "POST /api/stripe/webhook",
     "GET /api/cron/clean-expired-data",
-    "GET /api/cron/check-subscriptions",
   ];
 
   return !publicRoutes.includes(route);
@@ -450,18 +422,10 @@ export type GitHubExtendedRoutes =
 
 export type LeaderboardRoutes = "GET /api/leaderboard";
 
-export type SubscriptionRoutes = "GET /api/subscription";
-
 export type AIStreamRoutes = "POST /api/ai/stream" | "GET /api/ai/stream";
 
 export type DebugRoutes =
   | "POST /api/debug/ai-modules"
   | "GET /api/debug/ai-modules";
 
-export type StripeRoutes =
-  | "POST /api/stripe/create-checkout"
-  | "POST /api/stripe/webhook";
-
-export type CronRoutes =
-  | "GET /api/cron/clean-expired-data"
-  | "GET /api/cron/check-subscriptions";
+export type CronRoutes = "GET /api/cron/clean-expired-data";

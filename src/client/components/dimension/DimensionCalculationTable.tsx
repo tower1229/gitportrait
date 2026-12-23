@@ -69,7 +69,7 @@ function DimensionCard({
             >
               {dimension.score.toFixed(1)}
             </div>
-            <div className="text-xs text-base-content/60">Score</div>
+            <div className="text-xs text-base-content/60">得分</div>
           </div>
         </div>
 
@@ -86,7 +86,7 @@ function DimensionCard({
           </div>
         ) : (
           <div className="text-sm text-base-content/50 mt-2">
-            No data sources available
+            暂无可用数据源
           </div>
         )}
       </div>
@@ -129,7 +129,7 @@ function DataSourceRow({
         <div className="flex-1 text-left">
           <div className="font-medium text-base">{dataSource.dataSource}</div>
           <div className="text-xs text-base-content/60 mt-1">
-            Contribution: {dataSource.totalContribution.toFixed(2)} (
+            贡献分 {dataSource.totalContribution.toFixed(2)} (
             {dataSource.contributionPercentage.toFixed(1)}%)
           </div>
         </div>
@@ -146,7 +146,7 @@ function DataSourceRow({
       {isExpanded && (
         <div className="border-t border-base-300 bg-base-100 p-3">
           <div className="text-xs font-semibold text-base-content/70 mb-2">
-            Calculation Details:
+            计算明细
           </div>
           <div className="space-y-2">
             {dataSource.calculationDetails.map((detail, idx) => (
@@ -199,21 +199,21 @@ function CalculationDetailRow({
         </div>
         {detail.isPrimary && (
           <span className="text-xs px-2 py-1 rounded bg-primary/20 text-primary ml-2">
-            Primary
+            主要指标
           </span>
         )}
       </div>
       <div className="mt-2 text-xs space-y-1">
         <div className="flex justify-between">
-          <span className="text-base-content/70">Sub Score:</span>
+          <span className="text-base-content/70">子项得分</span>
           <span className="font-mono">{subScore.toFixed(2)}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-base-content/70">Weight:</span>
+          <span className="text-base-content/70">权重</span>
           <span className="font-mono">{(detail.weight * 100).toFixed(1)}%</span>
         </div>
         <div className="flex justify-between font-medium">
-          <span>Contribution:</span>
+          <span>贡献分</span>
           <span style={{ color: dimensionColor }}>
             {detail.contribution.toFixed(2)}
           </span>
@@ -251,7 +251,7 @@ export function DimensionCalculationTable({
         const result = await generateDimensionTableData(userData, scores);
         setTableData(result.dimensions);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to generate table data");
+        setError("评分明细生成失败，请稍后重试。");
         console.error("Error generating dimension table data:", err);
       } finally {
         setIsLoading(false);
@@ -267,7 +267,7 @@ export function DimensionCalculationTable({
       <div className={`w-full ${className}`}>
         <div className="flex flex-col items-center justify-center py-12">
           <div className="loading loading-spinner loading-lg text-primary"></div>
-          <div className="mt-4 text-sm text-base-content/60">Generating calculation data...</div>
+          <div className="mt-4 text-sm text-base-content/60">正在计算评分明细…</div>
         </div>
       </div>
     );
@@ -278,7 +278,7 @@ export function DimensionCalculationTable({
     return (
       <div className={`w-full ${className}`}>
         <div className="alert alert-error">
-          <span>Error: {error}</span>
+          <span>{error}</span>
         </div>
       </div>
     );
@@ -289,7 +289,7 @@ export function DimensionCalculationTable({
     return (
       <div className={`w-full ${className}`}>
         <div className="text-center py-12 text-base-content/60">
-          No dimension data available
+          暂无维度数据
         </div>
       </div>
     );

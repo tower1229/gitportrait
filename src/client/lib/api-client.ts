@@ -52,7 +52,7 @@ function extractErrorMessage(
 ): string {
   if ("error" in data && data.error) return data.error;
   if ("message" in data && data.message) return data.message;
-  return "Unknown error";
+  return "发生未知错误";
 }
 
 interface ApiErrorPayload {
@@ -81,7 +81,7 @@ async function handleErrorResponse(response: Response): Promise<never> {
       throw error;
     }
     throw new ApiError(
-      `HTTP error! status: ${response.status}`,
+      `请求失败（状态码 ${response.status}）`,
       response.status
     );
   }
@@ -145,7 +145,7 @@ export async function apiPost<T, B = unknown>(
  * Type-safe PUT request
  *
  * @example
- * const updated = await apiPut<UserSettings>("/api/settings", { locale: "zh" });
+ * const updated = await apiPut<UserSettings>("/api/settings", { includePrivateRepos: true });
  */
 export async function apiPut<T, B = unknown>(
   url: string,

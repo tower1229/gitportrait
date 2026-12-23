@@ -26,16 +26,16 @@ export default function AboutPage() {
                 <section className="relative px-4 py-24 sm:px-6 lg:px-8">
                     <div className="mx-auto max-w-4xl text-center">
                         <h2 className="mb-6 bg-gradient-to-r from-orange-400 to-red-500 bg-clip-text text-4xl font-bold text-transparent">
-                            Ready to decode your DNA?
+                            你的代码，谁来主演？
                         </h2>
                         <p className="mx-auto mb-10 max-w-xl text-lg text-gray-400">
-                            Join thousands of developers who have discovered their unique strengths and hidden potential with GitPortrait.
+                            输入 GitHub 用户名，免费生成你的代码灵魂海报。
                         </p>
                         <Link
-                            to="/#themes"
+                            to="/"
                             className="group relative inline-flex items-center justify-center overflow-hidden rounded-full bg-orange-600 px-8 py-4 font-bold text-white shadow-2xl transition-all hover:scale-105 hover:bg-orange-500 hover:shadow-orange-500/25"
                         >
-                            <span className="relative z-10">Start Assessment</span>
+                            <span className="relative z-10">生成我的海报</span>
                             <div className="absolute inset-0 -z-10 translate-y-full bg-gradient-to-r from-yellow-400 to-orange-600 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100" />
                         </Link>
                     </div>

@@ -39,7 +39,7 @@ GitPortrait v2 is built on a modern edge-first architecture, designed for perfor
 ┌─────────────────────────────────────────────────────────────────┐
 │                      External Services                          │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────────────┐   │
-│  │  GitHub API  │  │   Stripe     │  │    OpenAI / Claude   │   │
+│  │  GitHub API  │  │  Turnstile   │  │  AI text and images  │   │
 │  │              │  │              │  │                      │   │
 │  └──────────────┘  └──────────────┘  └──────────────────────┘   │
 └─────────────────────────────────────────────────────────────────┘

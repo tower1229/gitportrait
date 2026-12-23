@@ -102,7 +102,7 @@ src/
 │   ├── cloudflare/         # KV, R2 services
 │   ├── db/                 # Drizzle schema
 │   ├── github/             # GitHub API integration
-│   └── stripe/             # Payment processing
+│   └── portrait/           # AI portrait generation and storage
 ├── shared/                 # Shared code
 │   ├── constants/          # Configuration constants
 │   └── types/              # TypeScript types
@@ -137,7 +137,7 @@ GITHUB_TOKENS=ghp_your_token
 R2_PUBLIC_URL=https://pub-xxx.r2.dev
 ```
 
-**For complete environment variable documentation including all optional variables (Stripe, AI services, image providers, etc.), see [Environment Variables Guide](./environment-variables.md).**
+**For complete environment variable documentation including all optional variables (AI services, image providers, etc.), see [Environment Variables Guide](./environment-variables.md).**
 
 ### Client-Side Environment
 

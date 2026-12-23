@@ -71,7 +71,7 @@ export function ProfileContributePage({
   if (!data)
     return (
       <div className="bg-linear-to-b flex min-h-screen from-base-300 via-neutral to-base-100 text-base-content items-center justify-center">
-        User not found
+        未找到该用户
       </div>
     );
 

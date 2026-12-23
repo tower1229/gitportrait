@@ -39,7 +39,7 @@ src/
 │   ├── cloudflare/         # KV, R2 services
 │   ├── db/                 # Drizzle schema
 │   ├── github/             # GitHub API integration
-│   └── stripe/             # Payment processing
+│   └── portrait/           # AI portrait generation and storage
 ├── shared/                 # Shared code (client + server)
 │   ├── constants/          # Configuration constants
 │   └── types/              # TypeScript types

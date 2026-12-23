@@ -17,14 +17,14 @@ export function GetStartedButton({ label }: GetStartedButtonProps) {
     }
   };
 
-  const buttonLabel = label || t("cta.getStarted", "Get Started");
+  const buttonLabel = label || t("cta.getStarted");
 
   return (
     <>
       {isAuthenticated ? (
         <Link to="/git-card">
           <button className="btn btn-lg btn-primary hover:shadow-2xl shadow-primary">
-            {label || t("cta.createCard", "Create Your Card")}
+            {label || t("cta.createCard")}
           </button>
         </Link>
       ) : (
@@ -33,7 +33,7 @@ export function GetStartedButton({ label }: GetStartedButtonProps) {
           disabled={isLoading}
           className="btn btn-lg w-40 py-4 btn-primary"
         >
-          {isLoading ? t("common.loading", "Loading...") : buttonLabel}
+          {isLoading ? t("common.loading") : buttonLabel}
         </button>
       )}
     </>

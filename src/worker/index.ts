@@ -7,6 +7,13 @@ import {
   MetaInjector,
   TitleRewriter,
 } from "../services/share-meta";
+import {
+  getProfileCacheKey,
+  normalizeGitHubUsername,
+} from "../services/github/graphql-profile-fetcher";
+import { getCachedSoulPortrait } from "../services/soul/soul-service";
+import { getPublicLatestPortraitByUsername } from "../services/portrait/free-portrait-service";
+import type { ProfileDataResponse } from "../shared/types/profile";
 import { processExpiredShareLinks } from "../services/share-link-cleanup";
 import { cleanupOrphanedPortraitImages } from "../services/portrait/portrait-image-cleanup";
 
@@ -29,6 +36,71 @@ app.use(
 
 // Mount all API routes
 app.route("/api", api);
+
+// Lean v4: Public profile page OG meta injection (/p/:username)
+app.get("/p/:username", async (c) => {
+  const username = normalizeGitHubUsername(c.req.param("username") || "");
+  const url = new URL(c.req.url);
+  const origin = c.env.APP_URL || url.origin;
+
+  let title = `@${username} 的代码灵魂海报 · GitPortrait`;
+  let description = `查看 @${username} 的 GitHub 贡献记录、代表作与经典角色解读。`;
+  let imageUrl = `${origin}/logo.png`;
+
+  let found = false;
+
+  try {
+    const [profileRaw, soul, portrait] = await Promise.all([
+      c.env.KV?.get(getProfileCacheKey(username, false)),
+      getCachedSoulPortrait(c.env.KV, username, "zh"),
+      getPublicLatestPortraitByUsername(c.env.DB, username),
+    ]);
+
+    const profile = profileRaw
+      ? (JSON.parse(profileRaw) as ProfileDataResponse)
+      : null;
+    found = Boolean(profile || soul);
+
+    if (soul) {
+      title = `@${username} 的角色是${soul.movieWork}中的${soul.movieRole} · GitPortrait`;
+      description = soul.tagline;
+    } else if (profile) {
+      title = `@${profile.identity.login} 的代码灵魂海报 · GitPortrait`;
+      description = `加入 GitHub ${profile.identity.accountYears} 年，收获 ${profile.stats.totalStars} 个星标，贡献 ${profile.stats.careerTotal} 次，最长连续活跃 ${profile.rhythm.longestStreak} 天。`;
+    }
+
+    if (portrait?.imageUrl) {
+      imageUrl = portrait.imageUrl.startsWith("http")
+        ? portrait.imageUrl
+        : `${origin}${portrait.imageUrl}`;
+    } else if (profile?.identity.avatarUrl) {
+      imageUrl = profile.identity.avatarUrl;
+    }
+  } catch {
+    // Fallback to default OG tags
+  }
+
+  const indexResponse = await c.env.ASSETS.fetch(
+    new Request(new URL("/index.html", url.origin))
+  );
+
+  const rewriter = new HTMLRewriter()
+    .on("head", new MetaInjector({
+      title,
+      description,
+      imageUrl,
+      canonicalUrl: `${origin}/p/${encodeURIComponent(username)}`,
+      found,
+    }))
+    .on("title", new TitleRewriter(title));
+
+  const modifiedResponse = rewriter.transform(indexResponse);
+  return new Response(modifiedResponse.body, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+    },
+  });
+});
 
 // PRD-04: Shared page OG meta injection
 // This route must be BEFORE the SPA fallback to inject OG tags server-side

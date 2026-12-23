@@ -52,7 +52,7 @@ gitportrait-v2/
 
 ## Environment Variables
 
-Core secrets (auth, GitHub, Stripe, AI, image services) are required for production and most local workflows.
+Core secrets (auth, GitHub, AI, image services) are required for production and most local workflows.
 
 Full variable list, descriptions, and setup examples:
 - [docs/guides/environment-variables.md](./docs/guides/environment-variables.md)

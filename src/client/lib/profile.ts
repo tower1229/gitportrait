@@ -1,0 +1,119 @@
+import type {
+  ProfileDataResponse,
+  SoulPortraitResult,
+} from "@/shared/types/profile";
+import { ApiError } from "./api-client";
+
+export function selectedRepos(profile: ProfileDataResponse) {
+  const all = [...profile.pinnedRepos, ...profile.flagshipRepos];
+  return all.filter(
+    (repo, i) => all.findIndex((r) => r.url === repo.url) === i
+  );
+}
+
+export function requestMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case "DAILY_CAP_EXHAUSTED":
+        return "cinema.cap";
+      case "IP_DAILY_RATE_LIMITED":
+        return "cinema.dailyIP";
+      case "SOUL_IN_PROGRESS":
+        return "cinema.busy";
+      case "TURNSTILE_REQUIRED":
+        return "cinema.verifyFailed";
+    }
+    if (error.status === 429) return "cinema.limited";
+    if (error.status === 404 || error.status === 400) return "cinema.notFound";
+  }
+  return fallback;
+}
+
+async function request(url: string, options: RequestInit) {
+  const response = await fetch(url, options);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      code?: string;
+    } | null;
+    throw new ApiError(response.statusText, response.status, body?.code);
+  }
+  return response;
+}
+
+export async function fetchProfile(
+  login: string,
+  signal: AbortSignal
+): Promise<ProfileDataResponse> {
+  const response = await request(
+    `/api/profile/${encodeURIComponent(login)}?locale=zh`,
+    { signal }
+  );
+  return response.json();
+}
+
+export type SoulStatus = {
+  type: "status";
+  phase: "connecting" | "thinking" | "composing";
+  elapsedMs: number;
+};
+
+type SoulEvent =
+  | SoulStatus
+  | { type: "done"; result: SoulPortraitResult }
+  | { type: "error"; code: string };
+
+export async function streamSoul(
+  login: string,
+  turnstileToken: string | undefined,
+  signal: AbortSignal,
+  onStatus: (event: SoulStatus) => void
+): Promise<SoulPortraitResult> {
+  const response = await request(
+    `/api/profile/${encodeURIComponent(login)}/soul/stream`,
+    {
+      method: "POST",
+      signal,
+      // The soul cache is public and keyed only by login.
+      credentials: "omit",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({ locale: "zh", turnstileToken }),
+    }
+  );
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("无法读取灵魂解读数据流");
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const frames = buffer.split(/\r?\n\r?\n/);
+      buffer = done ? "" : frames.pop()!;
+      for (const frame of frames) {
+        const data = frame
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n");
+        if (!data) continue;
+        const event: SoulEvent = JSON.parse(data);
+        if (event.type === "status") onStatus(event);
+        if (event.type === "error")
+          throw new ApiError("灵魂解读暂时中断", 0, event.code);
+        if (
+          event.type === "done" &&
+          event.result?.tagline &&
+          Array.isArray(event.result.traits)
+        ) {
+          return event.result;
+        }
+      }
+      if (done) throw new Error("灵魂解读不完整");
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}

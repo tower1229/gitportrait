@@ -1,0 +1,470 @@
+/**
+ * Lean GitPortrait v4 Unified Profile Routes
+ *
+ * - GET  /api/profile/:username                  -> L1 Hard Data (2-Request GraphQL, 24h KV cache, public)
+ * - POST /api/profile/:username/soul/stream      -> L2 Soul Card SSE stream (DeepSeek-Flash high reasoning, 7d KV cache, anti-abuse)
+ * - GET  /api/profile/:username/portrait/status  -> L3 Free Portrait quota & eligibility status
+ * - POST /api/profile/:username/portrait/generate -> L3 Free owner-only AI Portrait draw
+ */
+
+import { Hono } from "hono";
+import type { Bindings } from "@/shared/types/platform/bindings";
+import type { SoulLocale } from "@/shared/types/profile";
+import { createAuth } from "../../auth";
+import { errorResponse, HttpStatus } from "../utils/response";
+import {
+  fetchGitHubProfileV4,
+  getProfileCacheKey,
+  GitHubUpstreamError,
+  isValidGitHubUsername,
+  normalizeGitHubUsername,
+  ProfileNotFoundError,
+} from "../../services/github/graphql-profile-fetcher";
+import { getUserGitHubTokenContext } from "../../services/github/user-github-token";
+import {
+  checkAndConsumeIpRateLimit,
+  consumeDailyGlobalCap,
+  extractClientIp,
+  getDailyGlobalCapStatus,
+  verifyTurnstileToken,
+} from "../../services/anti-abuse/guardrails";
+import {
+  generateSoulPortraitStream,
+  getCachedSoulPortrait,
+  getSoulLockKey,
+  type SoulStreamEvent,
+} from "../../services/soul/soul-service";
+import {
+  generateFreeOwnerPortrait,
+  getFreePortraitQuotaStatus,
+  getPublicLatestPortraitByUsername,
+} from "../../services/portrait/free-portrait-service";
+
+const profileRoutes = new Hono<{ Bindings: Bindings }>();
+
+// 兼容旧版查询参数和请求体，语言始终由服务端决定。
+function parseLocale(_raw?: string | null): SoulLocale {
+  return "zh";
+}
+
+async function resolveOptionalSessionUser(
+  env: Bindings,
+  headers: Headers
+): Promise<{ id: string; username: string } | null> {
+  try {
+    const auth = createAuth(env);
+    const session = await auth.api.getSession({ headers });
+    const user = session?.user as { id?: string; username?: string } | undefined;
+    if (user?.id && user?.username) {
+      return { id: user.id, username: user.username };
+    }
+  } catch {
+    // Public route: treat session lookup failure as unauthenticated
+  }
+  return null;
+}
+
+/**
+ * GET /api/profile/:username?locale=zh&refresh=0|1
+ * Public, zero-login L1 hard data endpoint with 24h KV caching.
+ */
+profileRoutes.get("/:username", async (c) => {
+  const username = normalizeGitHubUsername(c.req.param("username") || "");
+  if (!isValidGitHubUsername(username)) {
+    return errorResponse(c, HttpStatus.BAD_REQUEST, "GitHub 用户名无效");
+  }
+
+  const locale = parseLocale(c.req.query("locale"));
+  const wantsRefresh = c.req.query("refresh") === "1";
+  const clientIp = extractClientIp(c.req.raw.headers);
+
+  const sessionUser = await resolveOptionalSessionUser(c.env, c.req.raw.headers);
+  const isOwner = Boolean(
+    sessionUser &&
+      sessionUser.username.toLowerCase() === username.toLowerCase()
+  );
+
+  let userOAuthToken: string | null = null;
+  let includePrivate = false;
+
+  if (isOwner && sessionUser) {
+    try {
+      const tokenCtx = await getUserGitHubTokenContext(
+        c.env.DB,
+        c.env,
+        sessionUser.id
+      );
+      if (tokenCtx?.accessToken) {
+        userOAuthToken = tokenCtx.accessToken;
+        includePrivate =
+          tokenCtx.includePrivateRepos &&
+          tokenCtx.privateAccessStatus === "active";
+      }
+    } catch {
+      // Fallback to public PAT pool
+    }
+  }
+
+  const forceRefresh = wantsRefresh && isOwner;
+  const cacheKey = getProfileCacheKey(username, Boolean(userOAuthToken && includePrivate));
+  const hasCache = !forceRefresh && c.env.KV ? Boolean(await c.env.KV.get(cacheKey)) : false;
+
+  if (!hasCache) {
+    const rl = await checkAndConsumeIpRateLimit(c.env.KV, clientIp, "profile");
+    if (!rl.allowed) {
+      return c.json(
+        { error: rl.reason, code: rl.code },
+        HttpStatus.TOO_MANY_REQUESTS
+      );
+    }
+  }
+
+  try {
+    const profile = await fetchGitHubProfileV4({
+      username,
+      githubTokens: c.env.GITHUB_TOKENS,
+      userOAuthToken,
+      includePrivate,
+      kv: c.env.KV,
+      forceRefresh,
+    });
+
+    const [cachedSoul, portraitImage, soulCap, portraitCap] = await Promise.all([
+      getCachedSoulPortrait(c.env.KV, profile.identity.login, locale),
+      getPublicLatestPortraitByUsername(c.env.DB, profile.identity.login),
+      getDailyGlobalCapStatus(c.env.KV, c.env, "soul"),
+      getDailyGlobalCapStatus(c.env.KV, c.env, "portrait"),
+    ]);
+
+    return c.json({
+      ...profile,
+      cachedSoul,
+      portraitImage: portraitImage
+        ? {
+            imageUrl: portraitImage.imageUrl,
+            movieWork: portraitImage.movieWork,
+            movieRole: portraitImage.movieRole,
+            createdAt: portraitImage.createdAt,
+          }
+        : null,
+      runtimeConfig: {
+        turnstileSiteKey: c.env.TURNSTILE_SITE_KEY?.trim() || null,
+        soulDailyExhausted: soulCap.exhausted,
+        portraitDailyExhausted: portraitCap.exhausted,
+      },
+    });
+  } catch (err) {
+    if (err instanceof ProfileNotFoundError) {
+      return c.json(
+        { error: err.message, code: err.code },
+        HttpStatus.NOT_FOUND
+      );
+    }
+    if (err instanceof GitHubUpstreamError) {
+      const status =
+        err.statusCode === 429
+          ? HttpStatus.TOO_MANY_REQUESTS
+          : err.statusCode === 504
+            ? 504
+            : 502;
+      return c.json(
+        { error: status === 429 ? "请求过于频繁，请稍后重试。" : "GitHub 暂时无法响应，请稍后重试。", code: err.code },
+        status
+      );
+    }
+    console.error("[Profile API] Unexpected error:", err);
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      "暂时无法读取 GitHub 记录，请稍后重试。"
+    );
+  }
+});
+
+/**
+ * POST /api/profile/:username/soul/stream
+ * Streams DeepSeek-Flash (reasoning_effort: high) soul card generation via SSE.
+ * Body: { locale?: "zh", turnstileToken?: string }
+ */
+profileRoutes.post("/:username/soul/stream", async (c) => {
+  const username = normalizeGitHubUsername(c.req.param("username") || "");
+  if (!isValidGitHubUsername(username)) {
+    return errorResponse(c, HttpStatus.BAD_REQUEST, "GitHub 用户名无效");
+  }
+
+  let body: { locale?: string; turnstileToken?: string } = {};
+  try {
+    body = (await c.req.json()) as { locale?: string; turnstileToken?: string };
+  } catch {
+    // Allow empty body
+  }
+
+  const locale = parseLocale(body.locale || c.req.query("locale"));
+  const clientIp = extractClientIp(c.req.raw.headers);
+
+  // 1. Check 7-day KV cache first (zero cost, zero rate limit)
+  const cached = await getCachedSoulPortrait(c.env.KV, username, locale);
+  if (cached) {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify({ type: "done", result: cached })}\n\n`)
+        );
+        controller.close();
+      },
+    });
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+      },
+    });
+  }
+
+  // 2. Anti-abuse checks for Cache Miss
+  const turnstile = await verifyTurnstileToken(
+    c.env,
+    body.turnstileToken,
+    clientIp
+  );
+  if (!turnstile.ok) {
+    return c.json(
+      { error: turnstile.reason, code: "TURNSTILE_REQUIRED" },
+      HttpStatus.FORBIDDEN
+    );
+  }
+
+  const globalCap = await getDailyGlobalCapStatus(c.env.KV, c.env, "soul");
+  if (globalCap.exhausted) {
+    return c.json(
+      {
+        error: "今日全站免费 AI 灵魂解读额度已满，明日 UTC 0 点恢复（硬核数据卡仍可照常使用）。",
+        code: "DAILY_CAP_EXHAUSTED",
+      },
+      HttpStatus.TOO_MANY_REQUESTS
+    );
+  }
+
+  const ipRl = await checkAndConsumeIpRateLimit(c.env.KV, clientIp, "soul");
+  if (!ipRl.allowed) {
+    return c.json(
+      { error: ipRl.reason, code: ipRl.code },
+      HttpStatus.TOO_MANY_REQUESTS
+    );
+  }
+
+  // Concurrent dedupe check
+  if (c.env.KV) {
+    const inFlight = await c.env.KV.get(getSoulLockKey(username, locale));
+    if (inFlight) {
+      return c.json(
+        {
+          error: "该账号正在生成灵魂解读，请 10 秒后刷新查看。",
+          code: "SOUL_IN_PROGRESS",
+        },
+        409
+      );
+    }
+  }
+
+  // 3. Load L1 profile (almost always KV cache hit)
+  let profile;
+  try {
+    const sessionUser = await resolveOptionalSessionUser(c.env, c.req.raw.headers);
+    const isOwner = Boolean(
+      sessionUser &&
+        sessionUser.username.toLowerCase() === username.toLowerCase()
+    );
+    let userOAuthToken: string | null = null;
+    let includePrivate = false;
+    if (isOwner && sessionUser) {
+      try {
+        const tokenCtx = await getUserGitHubTokenContext(
+          c.env.DB,
+          c.env,
+          sessionUser.id
+        );
+        if (tokenCtx?.accessToken) {
+          userOAuthToken = tokenCtx.accessToken;
+          includePrivate =
+            tokenCtx.includePrivateRepos &&
+            tokenCtx.privateAccessStatus === "active";
+        }
+      } catch {
+        // Fallback to public
+      }
+    }
+
+    profile = await fetchGitHubProfileV4({
+      username,
+      githubTokens: c.env.GITHUB_TOKENS,
+      userOAuthToken,
+      includePrivate,
+      kv: c.env.KV,
+    });
+  } catch (err) {
+    if (err instanceof ProfileNotFoundError) {
+      return c.json({ error: err.message, code: err.code }, HttpStatus.NOT_FOUND);
+    }
+    return errorResponse(
+      c,
+      HttpStatus.SERVICE_UNAVAILABLE,
+      "暂时无法读取 GitHub 记录，请稍后重试。"
+    );
+  }
+
+  // 4. Consume daily global cap before firing DeepSeek
+  await consumeDailyGlobalCap(c.env.KV, c.env, "soul");
+
+  const encoder = new TextEncoder();
+  const env = c.env;
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (event: SoulStreamEvent) => {
+        try {
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify(event)}\n\n`)
+          );
+        } catch {
+          // Stream closed by client
+        }
+      };
+
+      try {
+        await generateSoulPortraitStream(env, profile, locale, send);
+      } catch (err) {
+        console.error("[Profile API] Soul generation failed:", err);
+        send({
+          type: "error",
+          code: "SOUL_GENERATION_FAILED",
+          message: "灵魂解读暂时中断，请稍后重试。",
+        });
+      } finally {
+        try {
+          controller.close();
+        } catch {
+          // Already closed
+        }
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+    },
+  });
+});
+
+/**
+ * GET /api/profile/:username/portrait/status
+ * Returns owner free portrait quota & anti-sybil eligibility.
+ */
+profileRoutes.get("/:username/portrait/status", async (c) => {
+  const username = normalizeGitHubUsername(c.req.param("username") || "");
+  if (!isValidGitHubUsername(username)) {
+    return errorResponse(c, HttpStatus.BAD_REQUEST, "GitHub 用户名无效");
+  }
+
+  const sessionUser = await resolveOptionalSessionUser(c.env, c.req.raw.headers);
+
+  try {
+    const profile = await fetchGitHubProfileV4({
+      username,
+      githubTokens: c.env.GITHUB_TOKENS,
+      kv: c.env.KV,
+    });
+    const status = await getFreePortraitQuotaStatus(c.env, profile, sessionUser);
+    return c.json(status);
+  } catch (err) {
+    if (err instanceof ProfileNotFoundError) {
+      return c.json({ error: err.message, code: err.code }, HttpStatus.NOT_FOUND);
+    }
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      "暂时无法查询肖像绘制资格，请稍后重试。"
+    );
+  }
+});
+
+/**
+ * POST /api/profile/:username/portrait/generate
+ * Owner-only free AI movie portrait generation.
+ */
+profileRoutes.post("/:username/portrait/generate", async (c) => {
+  const username = normalizeGitHubUsername(c.req.param("username") || "");
+  if (!isValidGitHubUsername(username)) {
+    return errorResponse(c, HttpStatus.BAD_REQUEST, "GitHub 用户名无效");
+  }
+
+  const sessionUser = await resolveOptionalSessionUser(c.env, c.req.raw.headers);
+  if (!sessionUser) {
+    return errorResponse(
+      c,
+      HttpStatus.UNAUTHORIZED,
+      "请先使用 GitHub 登录。"
+    );
+  }
+
+  let body: { locale?: string; turnstileToken?: string } = {};
+  try {
+    body = (await c.req.json()) as { locale?: string; turnstileToken?: string };
+  } catch {
+    // Allow empty body
+  }
+
+  const locale = parseLocale(body.locale);
+  const clientIp = extractClientIp(c.req.raw.headers);
+  const turnstile = await verifyTurnstileToken(
+    c.env,
+    body.turnstileToken,
+    clientIp
+  );
+  if (!turnstile.ok) {
+    return c.json(
+      { error: turnstile.reason, code: "TURNSTILE_REQUIRED" },
+      HttpStatus.FORBIDDEN
+    );
+  }
+
+  try {
+    const profile = await fetchGitHubProfileV4({
+      username,
+      githubTokens: c.env.GITHUB_TOKENS,
+      kv: c.env.KV,
+    });
+
+    const soul = await getCachedSoulPortrait(c.env.KV, profile.identity.login, locale);
+
+    if (!soul) {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "请等灵魂解读完成后再绘制肖像。"
+      );
+    }
+
+    const result = await generateFreeOwnerPortrait(
+      c.env,
+      profile,
+      soul,
+      sessionUser
+    );
+
+    return c.json(result);
+  } catch (err) {
+    console.error(`[Portrait Generate] Failed for @${username}:`, err);
+    return errorResponse(
+      c,
+      HttpStatus.BAD_REQUEST,
+      "电影肖像绘制失败，请稍后重试。"
+    );
+  }
+});
+
+export { profileRoutes };

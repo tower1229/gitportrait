@@ -17,7 +17,7 @@
  * - openrouter: Primary (300+ models, smart routing, no region restrictions)
  * - aigateway: Vercel AI Gateway (OpenAI compatible, no region restrictions)
  */
-export type ImageProviderType = "openrouter" | "aigateway";
+export type ImageProviderType = "gemini" | "openrouter" | "aigateway";
 
 // =================================================================
 // Image Generation Types
@@ -104,6 +104,7 @@ export interface AIImageConfig {
  * Cloudflare Worker bindings subset for AI Image
  */
 export interface ImageBindings {
+  GEMINI_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   AI_GATEWAY_API_KEY?: string;
   IMAGE_MODEL?: string;
@@ -178,8 +179,10 @@ export class ImageClientError extends Error {
  */
 export const IMAGE_DEFAULT_CONFIG = {
   TIMEOUT: 28000, // 28秒 - 略小于 waitUntil 的 30 秒限制，避免任务被中断
+  GEMINI_MODEL: "gemini-3.1-flash-image-preview",
   OPENROUTER_MODEL: "google/gemini-3-pro-image-preview",
   AIGATEWAY_MODEL: "google/gemini-3-pro-image-preview",
+  GEMINI_BASE_URL: "https://generativelanguage.googleapis.com/v1beta",
   OPENROUTER_BASE_URL: "https://openrouter.ai/api/v1",
   AIGATEWAY_BASE_URL: "https://ai-gateway.vercel.sh/v1",
   APP_NAME: "GitPortrait",
@@ -190,6 +193,10 @@ export const IMAGE_DEFAULT_CONFIG = {
  * Provider-specific configurations
  */
 export const IMAGE_PROVIDER_CONFIG = {
+  gemini: {
+    baseURL: IMAGE_DEFAULT_CONFIG.GEMINI_BASE_URL,
+    defaultModel: IMAGE_DEFAULT_CONFIG.GEMINI_MODEL,
+  },
   openrouter: {
     baseURL: IMAGE_DEFAULT_CONFIG.OPENROUTER_BASE_URL,
     defaultModel: IMAGE_DEFAULT_CONFIG.OPENROUTER_MODEL,

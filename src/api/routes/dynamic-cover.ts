@@ -22,7 +22,6 @@ import {
 } from "../../services/db/schema";
 import { errorResponse, HttpStatus, handleError } from "../utils/response";
 import { createRenderingService } from "../../services/dynamic-cover";
-import { checkProStatus } from "../utils/pro-status";
 import type {
   DynamicCoverStatusResponse,
   SetDynamicCoverResponse,
@@ -109,15 +108,6 @@ gitCard.get("/:username", optionalAuthMiddleware, async (c) => {
  */
 dynamicCover.post("/set", authMiddleware, async (c) => {
   const { user } = c.get("auth");
-
-  const isPro = await checkProStatus(c.env.DB, user.id);
-  if (!isPro) {
-    return errorResponse(
-      c,
-      HttpStatus.FORBIDDEN,
-      "Dynamic Cover is a Pro feature. Upgrade to Pro to unlock!"
-    );
-  }
 
   const body = (await c.req.json()) as {
     linkToken: string;
@@ -343,15 +333,6 @@ dynamicCover.get("/status", authMiddleware, async (c) => {
  */
 dynamicCover.delete("/revoke", authMiddleware, async (c) => {
   const { user } = c.get("auth");
-
-  const isPro = await checkProStatus(c.env.DB, user.id);
-  if (!isPro) {
-    return errorResponse(
-      c,
-      HttpStatus.FORBIDDEN,
-      "Dynamic Cover is a Pro feature. Upgrade to Pro to unlock!"
-    );
-  }
 
   try {
     const db = drizzle(c.env.DB);

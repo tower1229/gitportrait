@@ -211,9 +211,9 @@ export function LeaderboardItem({
       {/* Score Column */}
       <div className="col-span-3 text-right relative z-10">
         <div className="data-display text-primary group-hover:text-orange-start transition-colors">
-          {score.toLocaleString()}
+          {score.toLocaleString("zh-CN")}
         </div>
-        <div className="text-xs text-base-content/70 font-mono">points</div>
+        <div className="text-xs text-base-content/70 font-mono">分</div>
       </div>
 
       {/* Grade Column (Hidden on mobile) */}

@@ -5,7 +5,7 @@
 import type { Bindings } from "@/shared/types/platform/bindings";
 
 export const DEFAULT_DEEPSEEK_MODEL_PRO = "deepseek-v4-pro";
-export const DEFAULT_DEEPSEEK_MODEL_FLASH = "deepseek-v4-flash";
+export const DEFAULT_DEEPSEEK_MODEL_FLASH = "deepseek-flash";
 
 /** Pro + thinking stages: reasoning can consume thousands of tokens before content. */
 export const PRO_THINKING_STAGE_MAX_TOKENS = 8192;

@@ -169,8 +169,6 @@ describe("AnalysisService four-stage flow", () => {
       userId,
       mockInput,
       "manual",
-      true,
-      undefined,
       true
     );
 
@@ -207,8 +205,6 @@ describe("AnalysisService four-stage flow", () => {
       userId,
       mockInput,
       "manual",
-      true,
-      undefined,
       true
     );
 
@@ -240,8 +236,6 @@ describe("AnalysisService four-stage flow", () => {
       userId,
       mockInput,
       "manual",
-      true,
-      undefined,
       true
     );
 
@@ -275,8 +269,6 @@ describe("AnalysisService four-stage flow", () => {
       userId,
       "analysis-1",
       "en",
-      true,
-      undefined,
       true
     );
 
@@ -307,8 +299,6 @@ describe("AnalysisService four-stage flow", () => {
       userId,
       "analysis-1",
       "en",
-      true,
-      undefined,
       true
     );
 
@@ -337,7 +327,7 @@ describe("AnalysisService four-stage flow", () => {
       ],
     ];
 
-    const status = await service.getStatus(userId, true);
+    const status = await service.getStatus(userId);
 
     expect(status.status).toBe("ready_gaze");
     expect(status.actionRequired).toBe("continue");
@@ -364,7 +354,7 @@ describe("AnalysisService four-stage flow", () => {
       ],
     ];
 
-    const status = await service.getStatus(userId, true);
+    const status = await service.getStatus(userId);
 
     expect(status.status).toBe("failed");
     expect(status.error).toContain("legacy");
@@ -392,7 +382,7 @@ describe("AnalysisService four-stage flow", () => {
       ],
     ];
 
-    const status = await service.getStatus(userId, true);
+    const status = await service.getStatus(userId);
 
     expect(status.status).toBe("failed");
     expect(status.error).toContain("timed out");
@@ -429,12 +419,12 @@ describe("AnalysisService four-stage flow", () => {
       "refundQuota"
     ).mockResolvedValue(true);
 
-    const status = await service.getStatus(userId, true);
+    const status = await service.getStatus(userId);
 
     expect(status.status).toBe("failed");
     expect(status.error).toContain("no stage continuation");
     expect(updatedSets.some((s) => s.status === "failed")).toBe(true);
-    expect(quotaRefund).toHaveBeenCalledWith(userId, true);
+    expect(quotaRefund).toHaveBeenCalledWith(userId);
   });
 
   it("getStatus sets analyzerStale on done when legacy line keys are present", async () => {
@@ -458,7 +448,7 @@ describe("AnalysisService four-stage flow", () => {
       ],
     ];
 
-    const status = await service.getStatus(userId, true);
+    const status = await service.getStatus(userId);
 
     expect(status.status).toBe("done");
     expect(status.analyzerStale).toBe(true);
@@ -486,7 +476,7 @@ describe("AnalysisService four-stage flow", () => {
       ],
     ];
 
-    const status = await service.getStatus(userId, true);
+    const status = await service.getStatus(userId);
 
     expect(status.status).toBe("ready_insight");
     expect(status.analyzerStale).toBe(true);

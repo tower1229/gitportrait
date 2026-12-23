@@ -155,6 +155,8 @@ export function createAuth(env: Bindings, options: CreateAuthOptions = {}) {
       env.APP_URL,
       "http://localhost:3000",
       "http://localhost:8787",
+      "http://localhost:8797",
+      "http://127.0.0.1:8797",
     ],
     // Database hooks for login event handling
     databaseHooks: {

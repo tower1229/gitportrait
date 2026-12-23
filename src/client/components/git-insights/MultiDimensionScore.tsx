@@ -83,17 +83,17 @@ export function MultiDimensionScore({ userData, scores, className = "" }: MultiD
     const tabs: { id: TabType; label: string; available: boolean }[] = [
         {
             id: "sankey",
-            label: t("insights.tabs.sankey", "Sankey Chart"),
+            label: t("insights.tabs.sankey"),
             available: !isMobile
         },
         {
             id: "analysis",
-            label: t("insights.tabs.analysis", "Score Analysis"),
+            label: t("insights.tabs.analysis"),
             available: true
         },
         {
             id: "data",
-            label: t("insights.tabs.data", "GitHub Data"),
+            label: t("insights.tabs.data"),
             available: true
         },
     ];

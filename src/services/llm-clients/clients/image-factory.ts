@@ -22,6 +22,7 @@ import {
   IMAGE_DEFAULT_CONFIG,
   IMAGE_PROVIDER_CONFIG,
 } from "./image-types";
+import { GeminiImageClient } from "./gemini-image";
 import { OpenRouterImageClient } from "./openrouter-image";
 import { AIGatewayImageClient } from "./aigateway-image";
 
@@ -47,6 +48,9 @@ export class ImageClientFactory {
    */
   static create(config: ImageConfig): IImageClient {
     switch (config.provider) {
+      case "gemini":
+        return new GeminiImageClient(config);
+
       case "openrouter":
         return new OpenRouterImageClient(config);
 
@@ -183,47 +187,44 @@ export class ImageConfigFactory {
       ? parseInt(bindings.IMAGE_GENERATION_TIMEOUT, 10)
       : IMAGE_DEFAULT_CONFIG.TIMEOUT;
 
-    const hasOpenRouter = !!bindings.OPENROUTER_API_KEY;
-    const hasAIGateway = !!bindings.AI_GATEWAY_API_KEY;
+    const providers: ImageConfig[] = [];
+    if (bindings.GEMINI_API_KEY) {
+      providers.push({
+        provider: "gemini",
+        apiKey: bindings.GEMINI_API_KEY,
+        model: bindings.IMAGE_MODEL || IMAGE_PROVIDER_CONFIG.gemini.defaultModel,
+        timeout,
+      });
+    }
+    if (bindings.OPENROUTER_API_KEY) {
+      providers.push({
+        provider: "openrouter",
+        apiKey: bindings.OPENROUTER_API_KEY,
+        model:
+          bindings.IMAGE_MODEL || IMAGE_PROVIDER_CONFIG.openrouter.defaultModel,
+        timeout,
+      });
+    }
+    if (bindings.AI_GATEWAY_API_KEY) {
+      providers.push({
+        provider: "aigateway",
+        apiKey: bindings.AI_GATEWAY_API_KEY,
+        model:
+          bindings.IMAGE_MODEL || IMAGE_PROVIDER_CONFIG.aigateway.defaultModel,
+        timeout,
+      });
+    }
 
-    if (!hasOpenRouter && !hasAIGateway) {
+    if (providers.length === 0) {
       throw new ImageClientError(
-        "No image generation API key configured. Set OPENROUTER_API_KEY or AI_GATEWAY_API_KEY.",
-        "openrouter",
+        "No image generation API key configured. Set GEMINI_API_KEY, OPENROUTER_API_KEY, or AI_GATEWAY_API_KEY.",
+        "gemini",
         "missing_api_key",
         false
       );
     }
 
-    // Primary: OpenRouter if available, otherwise AI Gateway
-    const primary: ImageConfig = hasOpenRouter
-      ? {
-          provider: "openrouter",
-          apiKey: bindings.OPENROUTER_API_KEY!,
-          model:
-            bindings.IMAGE_MODEL || IMAGE_PROVIDER_CONFIG.openrouter.defaultModel,
-          timeout,
-        }
-      : {
-          provider: "aigateway",
-          apiKey: bindings.AI_GATEWAY_API_KEY!,
-          model:
-            bindings.IMAGE_MODEL || IMAGE_PROVIDER_CONFIG.aigateway.defaultModel,
-          timeout,
-        };
-
-    // Fallback: AI Gateway if OpenRouter is primary and AI Gateway is available
-    const fallback: ImageConfig | undefined =
-      hasOpenRouter && hasAIGateway
-        ? {
-            provider: "aigateway",
-            apiKey: bindings.AI_GATEWAY_API_KEY!,
-            model:
-              bindings.IMAGE_MODEL ||
-              IMAGE_PROVIDER_CONFIG.aigateway.defaultModel,
-            timeout,
-          }
-        : undefined;
+    const [primary, fallback] = providers;
 
     console.log(
       `[ImageConfigFactory] Primary: ${primary.provider}, Fallback: ${fallback?.provider || "none"}`

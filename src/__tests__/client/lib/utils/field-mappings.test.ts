@@ -88,173 +88,132 @@ describe("field-mappings", () => {
   });
 
   describe("getMappedText - commit_density", () => {
-    it("should map 3.2 PerDay to high in English", () => {
-      const result = getMappedText("commit_density", "3.2 PerDay", "en");
-      expect(result).toBe("Almost daily commits");
-    });
-
-    it("should map 3.2 PerDay to high in Chinese", () => {
-      const result = getMappedText("commit_density", "3.2 PerDay", "zh");
+    it("should map 3.2 PerDay to high", () => {
+      const result = getMappedText("commit_density", "3.2 PerDay");
       expect(result).toBe("几乎每天都有代码提交");
     });
 
-    it("should map 1.5 PerWeek to low in English", () => {
-      const result = getMappedText("commit_density", "1.5 PerWeek", "en");
-      expect(result).toBe("Occasional commits");
+    it("should map 1.5 PerWeek to low", () => {
+      const result = getMappedText("commit_density", "1.5 PerWeek");
+      expect(result).toBe("偶尔提交代码");
     });
 
-    it("should map 0.2 PerDay to low in English", () => {
-      const result = getMappedText("commit_density", "0.2 PerDay", "en");
-      expect(result).toBe("Occasional commits");
+    it("should map 0.2 PerDay to low", () => {
+      const result = getMappedText("commit_density", "0.2 PerDay");
+      expect(result).toBe("偶尔提交代码");
     });
 
     it("should map 10 PerDay to high", () => {
-      const result = getMappedText("commit_density", "10 PerDay", "en");
-      expect(result).toBe("Almost daily commits");
+      const result = getMappedText("commit_density", "10 PerDay");
+      expect(result).toBe("几乎每天都有代码提交");
     });
 
     it("should handle analysis_failed", () => {
-      const result = getMappedText("commit_density", "analysis_failed", "en");
-      expect(result).toBe("Analysis failed");
+      const result = getMappedText("commit_density", "analysis_failed");
+      expect(result).toBe("分析失败");
     });
 
     it("should handle insufficient_data", () => {
-      const result = getMappedText("commit_density", "insufficient_data", "en");
-      expect(result).toBe("Insufficient data");
+      const result = getMappedText("commit_density", "insufficient_data");
+      expect(result).toBe("数据不足");
     });
   });
 
   describe("getMappedText - commit_consistency", () => {
-    it("should map streak: 45 days to high in English", () => {
+    it("should map streak: 45 days to high", () => {
       const result = getMappedText(
         "commit_consistency",
-        "streak: 45 days",
-        "en"
-      );
-      expect(result).toBe("Sustained high output");
-    });
-
-    it("should map streak: 45 days to high in Chinese", () => {
-      const result = getMappedText(
-        "commit_consistency",
-        "streak: 45 days",
-        "zh"
+        "streak: 45 days"
       );
       expect(result).toBe("长期保持高强度输出");
     });
 
     it("should map seasonal to steady", () => {
-      const result = getMappedText("commit_consistency", "seasonal", "en");
-      expect(result).toBe("Steady output");
+      const result = getMappedText("commit_consistency", "seasonal");
+      expect(result).toBe("稳定产出");
     });
 
     it("should map random to low", () => {
-      const result = getMappedText("commit_consistency", "random", "en");
-      expect(result).toBe("Inconsistent output");
+      const result = getMappedText("commit_consistency", "random");
+      expect(result).toBe("输出不稳定");
     });
   });
 
   describe("getMappedText - active_hours", () => {
-    it("should map peak: 20:00-22:00 to evening in English", () => {
+    it("should map peak: 20:00-22:00 to evening", () => {
       const result = getMappedText(
         "active_hours",
-        "peak: 20:00-22:00, active: 8hrs",
-        "en"
+        "peak: 20:00-22:00, active: 8hrs"
       );
-      expect(result).toBe("Evening-focused");
+      expect(result).toBe("晚间为主");
     });
 
-    it("should map peak: 9:00-11:00 to morning in English", () => {
+    it("should map peak: 9:00-11:00 to morning", () => {
       const result = getMappedText(
         "active_hours",
-        "peak: 9:00-11:00, active: 6hrs",
-        "en"
+        "peak: 9:00-11:00, active: 6hrs"
       );
-      expect(result).toBe("Morning-focused");
+      expect(result).toBe("上午为主");
     });
 
-    it("should map inactive in English", () => {
-      const result = getMappedText("active_hours", "inactive", "en");
-      expect(result).toBe("Inactive");
-    });
-
-    it("should map inactive in Chinese", () => {
-      const result = getMappedText("active_hours", "inactive", "zh");
+    it("should map inactive", () => {
+      const result = getMappedText("active_hours", "inactive");
       expect(result).toBe("无活动");
     });
+
   });
 
   describe("getMappedText - weekend_dev", () => {
-    it("should map yes in English", () => {
-      const result = getMappedText("weekend_dev", "yes", "en");
-      expect(result).toBe("Active on weekdays and weekends");
-    });
-
-    it("should map yes in Chinese", () => {
-      const result = getMappedText("weekend_dev", "yes", "zh");
+    it("should map yes", () => {
+      const result = getMappedText("weekend_dev", "yes");
       expect(result).toBe("工作日与周末均有开发");
     });
 
-    it("should map no in English", () => {
-      const result = getMappedText("weekend_dev", "no", "en");
-      expect(result).toBe("Primarily weekday development");
+    it("should map no", () => {
+      const result = getMappedText("weekend_dev", "no");
+      expect(result).toBe("主要在工作日开发");
     });
 
-    it("should map only_weekends in English", () => {
-      const result = getMappedText("weekend_dev", "only_weekends", "en");
-      expect(result).toBe("Primarily weekend development");
+    it("should map only_weekends", () => {
+      const result = getMappedText("weekend_dev", "only_weekends");
+      expect(result).toBe("主要在周末开发");
     });
   });
 
   describe("getMappedText - project_type", () => {
-    it("should map web_application in English", () => {
-      const result = getMappedText("project_type", "web_application", "en");
-      expect(result).toBe("Web Application");
+    it("should map web_application", () => {
+      const result = getMappedText("project_type", "web_application");
+      expect(result).toBe("网页应用");
     });
 
-    it("should map web_application in Chinese", () => {
-      const result = getMappedText("project_type", "web_application", "zh");
-      expect(result).toBe("Web 应用");
+    it("should map api_service", () => {
+      const result = getMappedText("project_type", "api_service");
+      expect(result).toBe("接口服务");
     });
 
-    it("should map api_service in English", () => {
-      const result = getMappedText("project_type", "api_service", "en");
-      expect(result).toBe("API Service");
-    });
-
-    it("should map mobile_application in English", () => {
-      const result = getMappedText("project_type", "mobile_application", "en");
-      expect(result).toBe("Mobile Application");
+    it("should map mobile_application", () => {
+      const result = getMappedText("project_type", "mobile_application");
+      expect(result).toBe("移动应用");
     });
   });
 
   describe("getMappedText - star_to_follower_ratio", () => {
-    it("should map asymmetrical in English", () => {
+    it("should map asymmetrical", () => {
       const result = getMappedText(
         "star_to_follower_ratio",
-        "asymmetrical",
-        "en"
-      );
-      expect(result).toBe("Projects more popular than profile");
-    });
-
-    it("should map asymmetrical in Chinese", () => {
-      const result = getMappedText(
-        "star_to_follower_ratio",
-        "asymmetrical",
-        "zh"
+        "asymmetrical"
       );
       expect(result).toBe("项目关注度高于个人关注度");
     });
 
-    it("should map popular in English", () => {
-      const result = getMappedText("star_to_follower_ratio", "popular", "en");
-      expect(result).toBe("Both profile and projects are popular");
+    it("should map popular", () => {
+      const result = getMappedText("star_to_follower_ratio", "popular");
+      expect(result).toBe("个人和项目都有较高关注度");
     });
 
-    it("should map stealthy in English", () => {
-      const result = getMappedText("star_to_follower_ratio", "stealthy", "en");
-      expect(result).toBe("Profile more popular than projects");
+    it("should map stealthy", () => {
+      const result = getMappedText("star_to_follower_ratio", "stealthy");
+      expect(result).toBe("个人关注度高于项目关注度");
     });
   });
 
@@ -262,76 +221,70 @@ describe("field-mappings", () => {
     it("should map commit_activity_type steady_output", () => {
       const result = getMappedText(
         "commit_activity_type",
-        "steady_output",
-        "en"
+        "steady_output"
       );
-      expect(result).toBe("Steady output");
+      expect(result).toBe("持续输出");
     });
 
-    it("should map long_pause_gaps no_gap in English", () => {
-      const result = getMappedText("long_pause_gaps", "no_gap", "en");
-      expect(result).toBe("Consistent output, rarely long breaks");
-    });
-
-    it("should map long_pause_gaps no_gap in Chinese", () => {
-      const result = getMappedText("long_pause_gaps", "no_gap", "zh");
+    it("should map long_pause_gaps no_gap", () => {
+      const result = getMappedText("long_pause_gaps", "no_gap");
       expect(result).toBe("持续输出，很少长时间中断");
     });
 
     it("should map language_diversity multi:4", () => {
-      const result = getMappedText("language_diversity", "multi:4", "en");
-      expect(result).toBe("Uses multiple programming languages (4)");
+      const result = getMappedText("language_diversity", "multi:4");
+      expect(result).toBe("使用多种编程语言（4种）");
     });
 
     it("should map language_diversity mono", () => {
-      const result = getMappedText("language_diversity", "mono", "en");
-      expect(result).toBe("Primarily uses one programming language");
+      const result = getMappedText("language_diversity", "mono");
+      expect(result).toBe("主要使用单一编程语言");
     });
 
-    it("should map experimental_ratio low in English", () => {
-      const result = getMappedText("experimental_ratio", "low", "en");
-      expect(result).toBe("Focused on mature projects");
+    it("should map experimental_ratio low", () => {
+      const result = getMappedText("experimental_ratio", "low");
+      expect(result).toBe("以成熟项目为主");
     });
 
-    it("should map experimental_ratio high in English", () => {
-      const result = getMappedText("experimental_ratio", "high", "en");
-      expect(result).toBe("Focused on experimental projects");
+    it("should map experimental_ratio high", () => {
+      const result = getMappedText("experimental_ratio", "high");
+      expect(result).toBe("以实验性项目为主");
     });
   });
 
   describe("getMappedText - special values", () => {
-    it("should map analysis_failed for all fields in English", () => {
-      expect(getMappedText("commit_density", "analysis_failed", "en")).toBe(
-        "Analysis failed"
+    it("should map analysis_failed for all fields", () => {
+      expect(getMappedText("commit_density", "analysis_failed")).toBe(
+        "分析失败"
       );
-      expect(getMappedText("active_hours", "analysis_failed", "en")).toBe(
-        "Analysis failed"
+      expect(getMappedText("active_hours", "analysis_failed")).toBe(
+        "分析失败"
       );
-      expect(getMappedText("weekend_dev", "analysis_failed", "en")).toBe(
-        "Analysis failed"
+      expect(getMappedText("weekend_dev", "analysis_failed")).toBe(
+        "分析失败"
       );
     });
 
     it("should map analysis_failed for all fields in Chinese", () => {
-      expect(getMappedText("commit_density", "analysis_failed", "zh")).toBe(
+      expect(getMappedText("commit_density", "analysis_failed")).toBe(
         "分析失败"
       );
-      expect(getMappedText("active_hours", "analysis_failed", "zh")).toBe(
+      expect(getMappedText("active_hours", "analysis_failed")).toBe(
         "分析失败"
       );
     });
 
-    it("should map insufficient_data for all fields in English", () => {
-      expect(getMappedText("commit_density", "insufficient_data", "en")).toBe(
-        "Insufficient data"
+    it("should map insufficient_data for all fields", () => {
+      expect(getMappedText("commit_density", "insufficient_data")).toBe(
+        "数据不足"
       );
-      expect(getMappedText("weekend_dev", "insufficient_data", "en")).toBe(
-        "Insufficient data"
+      expect(getMappedText("weekend_dev", "insufficient_data")).toBe(
+        "数据不足"
       );
     });
 
     it("should map insufficient_data for all fields in Chinese", () => {
-      expect(getMappedText("commit_density", "insufficient_data", "zh")).toBe(
+      expect(getMappedText("commit_density", "insufficient_data")).toBe(
         "数据不足"
       );
     });
@@ -339,12 +292,12 @@ describe("field-mappings", () => {
 
   describe("getMappedText - unknown field or value", () => {
     it("should return original value for unknown field", () => {
-      const result = getMappedText("unknown_field", "some_value", "en");
+      const result = getMappedText("unknown_field", "some_value");
       expect(result).toBe("some_value");
     });
 
     it("should return original value for unknown value", () => {
-      const result = getMappedText("commit_density", "unknown_value", "en");
+      const result = getMappedText("commit_density", "unknown_value");
       expect(result).toBe("unknown_value");
     });
   });

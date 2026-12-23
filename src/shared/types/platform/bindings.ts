@@ -154,28 +154,24 @@ export interface Bindings {
   /** Optional dedicated AES key for OAuth token encryption at rest */
   TOKEN_ENCRYPTION_KEY?: string;
 
-  // -------------------- Stripe --------------------
-  /** Stripe Secret Key */
-  STRIPE_SECRET_KEY: string;
-  /** Stripe Webhook Secret */
-  STRIPE_WEBHOOK_SECRET: string;
-
   // -------------------- R2 Configuration --------------------
   /** R2 Public URL for accessing stored files */
   R2_PUBLIC_URL: string;
 
-  // -------------------- Image Providers --------------------
+  // -------------------- Image Providers (Optional) --------------------
   /** Pexels API Key */
-  PEXELS_API_KEY: string;
+  PEXELS_API_KEY?: string;
   /** Pixabay API Key */
-  PIXABAY_API_KEY: string;
+  PIXABAY_API_KEY?: string;
   /** Unsplash Access Key */
-  UNSPLASH_ACCESS_KEY: string;
+  UNSPLASH_ACCESS_KEY?: string;
 
   // -------------------- AI Services - Text Generation --------------------
   /** DeepSeek API Key (default text LLM provider) */
   DEEPSEEK_API_KEY?: string;
-  /** OpenRouter API Key (image generation only in production) */
+  /** Google Gemini API Key (primary native image generation provider) */
+  GEMINI_API_KEY?: string;
+  /** OpenRouter API Key (image generation fallback) */
   OPENROUTER_API_KEY?: string;
   /** Vercel AI Gateway API Key (OpenAI compatible, image fallback) */
   AI_GATEWAY_API_KEY?: string;
@@ -185,8 +181,22 @@ export interface Bindings {
   AI_BRIEF_PROVIDER?: string;
   /** Pro-tier model id (default: deepseek-v4-pro) */
   AI_MODEL_PRO?: string;
-  /** Flash-tier model id (default: deepseek-v4-flash) */
+  /** Flash-tier model id (default: deepseek-flash) */
   AI_MODEL_FLASH?: string;
+  /** Soul interpretation model override (default: deepseek-flash) */
+  AI_MODEL_SOUL?: string;
+
+  // -------------------- Anti-Abuse & Free Tier Guardrails --------------------
+  /** Cloudflare Turnstile public site key (optional in local dev) */
+  TURNSTILE_SITE_KEY?: string;
+  /** Cloudflare Turnstile secret key (optional in local dev) */
+  TURNSTILE_SECRET_KEY?: string;
+  /** Global daily cap for AI soul text generation (default: 1000) */
+  DAILY_AI_TEXT_LIMIT?: string;
+  /** Global daily cap for AI portrait image generation (default: 40) */
+  DAILY_PORTRAIT_LIMIT?: string;
+  /** Per-user free portrait generation limit (default: 2) */
+  USER_PORTRAIT_LIMIT?: string;
 
   // -------------------- Admin & Cache --------------------
   /** Token for cache refresh/admin operations */

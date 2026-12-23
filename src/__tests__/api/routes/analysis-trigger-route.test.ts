@@ -28,15 +28,6 @@ vi.mock("@/api/middleware/auth", () => ({
   }),
 }));
 
-vi.mock("@/services/stripe/subscription", () => ({
-  SubscriptionService: class {
-    getUserSubscription = vi.fn().mockResolvedValue({
-      status: "active",
-      currentPeriodEnd: Date.now() + 86400000,
-    });
-  },
-}));
-
 vi.mock("@/services/ai-analysis/analysis-quota-service", () => ({
   AnalysisQuotaService: class {
     checkQuota = mockCheckQuota;
@@ -162,7 +153,7 @@ describe("POST /api/ai/analysis/trigger", () => {
       userData: mockUserData,
       extendedData: mockExtendedData,
     });
-    expect(mockConsumeQuota).toHaveBeenCalledWith("user-1", true);
+    expect(mockConsumeQuota).toHaveBeenCalledWith("user-1");
   });
 
   it("does not consume quota when resuming a failed analysis", async () => {

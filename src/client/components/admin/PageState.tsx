@@ -30,18 +30,18 @@ export function PageStateError({ error, onRetry }: PageStateErrorProps) {
               <AlertCircle className="w-12 h-12" />
             </div>
             <h1 className="text-3xl font-bold mb-4" style={{ fontFamily: "var(--font-display)" }}>
-              Load Failed
+              加载失败
             </h1>
             <p className="text-lg text-base-content/70 mb-8 font-sans">
               {error}
             </p>
             {onRetry ? (
               <button onClick={onRetry} className="btn btn-primary">
-                Retry
+                重试
               </button>
             ) : (
               <button onClick={() => window.location.reload()} className="btn btn-primary">
-                Reload
+                重新加载
               </button>
             )}
           </div>
@@ -90,9 +90,9 @@ interface PageStateAuthRequiredProps {
 }
 
 export function PageStateAuthRequired({ 
-  title = "Sign in Required", 
+  title = "请先登录",
   message, 
-  actionLabel = "Go to Home", 
+  actionLabel = "返回首页",
   actionTo = "/" 
 }: PageStateAuthRequiredProps) {
   return (

@@ -175,7 +175,7 @@ describe("PortraitImageService - Timeout Handling", () => {
       // Act
       // Access private method via type casting (for testing only)
       const runImageGeneration = (service as any).runImageGeneration.bind(service);
-      await runImageGeneration(userId, false, portraitId, portrait);
+      await runImageGeneration(userId, portraitId, portrait);
 
       // Assert
       expect(mockDb.update).toHaveBeenCalled();
@@ -231,7 +231,7 @@ describe("PortraitImageService - Timeout Handling", () => {
 
       // Act
       const runImageGeneration = (service as any).runImageGeneration.bind(service);
-      await runImageGeneration(userId, false, portraitId, portrait);
+      await runImageGeneration(userId, portraitId, portrait);
 
       // Assert
       // Verify lock was released in finally block
@@ -260,7 +260,7 @@ describe("PortraitImageService - Timeout Handling", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(result.status).toBe("done");
@@ -308,7 +308,7 @@ describe("PortraitImageService - Timeout Handling", () => {
       });
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(result.status).toBe("generating_image");
@@ -365,7 +365,7 @@ describe("PortraitImageService - Timeout Handling", () => {
       });
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(result.status).toBe("generating_image");
@@ -399,7 +399,7 @@ describe("PortraitImageService - Timeout Handling", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(result.status).toBe("generating_image");
@@ -442,7 +442,7 @@ describe("PortraitImageService - Timeout Handling", () => {
         });
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(result.status).toBe("generating_image");

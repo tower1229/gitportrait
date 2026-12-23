@@ -635,7 +635,10 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
   });
 
   describe("BE-010: checkExtendedDataStatus 返回 timeStatsValid 和 timeStatsExists", () => {
-    it("应该在 timeStatsData 存在且有效时返回 timeStatsExists = true, timeStatsValid = true", async () => {
+    it.each([
+      { participation: { owner: [1], all: [1] }, valid: true },
+      { participation: undefined, valid: false },
+    ])("有活动记录时，采集完整度仍取决于 participation，timeStatsValid = $valid", async ({ participation, valid }) => {
       // Arrange
       const userId = "user-123";
       const mockRecord = {
@@ -653,6 +656,7 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
             commitActivity: [
               { week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 },
             ],
+            participation,
             codeFrequency: [[1700000000, 100, 20]],
             contributors: [],
             fetchStatus: "ok",
@@ -669,7 +673,7 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
 
       // Assert
       expect(result.timeStatsExists).toBe(true);
-      expect(result.timeStatsValid).toBe(true);
+      expect(result.timeStatsValid).toBe(valid);
     });
 
     it("应该在 timeStatsData 存在但为空数组时返回 timeStatsExists = true, timeStatsValid = false", async () => {

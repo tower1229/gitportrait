@@ -8,7 +8,6 @@
  * - GitHub 数据 API 契约
  * - GitHub 扩展数据 API 契约
  * - 排行榜 API 契约
- * - 订阅管理 API 契约
  * - AI 流式生成 API 契约
  *
  * 版本：V2.0 - 类型系统重构完成
@@ -181,10 +180,9 @@ export namespace APIContracts {
       success: true;
       data: {
         leaderboardVisible: boolean;
-        locale: "en" | "zh";
+        locale: "zh";
         includePrivateRepos: boolean;
         privateAccessStatus: PrivateAccessStatus;
-        plan: "free" | "pro";
         dataVersionLabel: string | null;
         lastUpdated: number | null;
         updateStatus: string | null;
@@ -323,57 +321,6 @@ export namespace APIContracts {
     export interface ErrorResponse {
       error: string;
       message: string;
-    }
-  }
-
-  // ==================== 订阅管理 API ====================
-
-  /**
-   * 订阅管理 API 契约
-   * 端点：GET /api/subscription
-   */
-  export namespace Subscription {
-    /**
-     * 订阅计划信息
-     */
-    export interface Plan {
-      id: string;
-      name: string;
-      description: string;
-      price: number;
-      currency: string;
-      interval: string;
-      features: string[];
-    }
-
-    /**
-     * 用户订阅信息
-     */
-    export interface UserSubscription {
-      id: string;
-      userId: string;
-      planId: string;
-      status: string;
-      priceId: string;
-      currentPeriodStart: number;
-      currentPeriodEnd: number;
-      cancelAt?: number;
-      cancelAtPeriodEnd: boolean;
-      createdAt?: string;
-      updatedAt?: string;
-      plan: Plan;
-    }
-
-    /**
-     * API 响应（可能为 null 表示无订阅）
-     */
-    export type Response = UserSubscription | null;
-
-    /**
-     * 错误响应
-     */
-    export interface ErrorResponse {
-      error: string;
     }
   }
 
@@ -535,55 +482,11 @@ export namespace APIContracts {
     export type Response = SuccessResponse | ErrorResponse;
   }
 
-  // ==================== Stripe 支付 API ====================
-
-  /**
-   * Stripe 支付 API 契约
-   * 端点：POST /api/stripe/create-checkout
-   */
-  export namespace StripePayment {
-    /**
-     * 创建结账会话请求
-     */
-    export interface CreateCheckoutRequest {
-      priceId: string;
-      successUrl?: string;
-      cancelUrl?: string;
-    }
-
-    /**
-     * 创建结账会话响应
-     */
-    export interface CreateCheckoutResponse {
-      sessionId: string;
-      url: string;
-    }
-
-    /**
-     * Webhook 事件类型
-     */
-    export type WebhookEventType =
-      | "customer.subscription.created"
-      | "customer.subscription.updated"
-      | "customer.subscription.deleted"
-      | "invoice.payment_succeeded"
-      | "invoice.payment_failed";
-
-    /**
-     * Webhook 响应
-     */
-    export interface WebhookResponse {
-      received: true;
-      processed: boolean;
-      eventType: WebhookEventType;
-    }
-  }
-
   // ==================== 定时任务 API ====================
 
   /**
    * 定时任务 API 契约
-   * 端点：GET /api/cron/clean-expired-data, GET /api/cron/check-subscriptions
+   * 端点：GET /api/cron/clean-expired-data
    */
   export namespace CronJobs {
     /**
@@ -595,19 +498,6 @@ export namespace APIContracts {
       stats: {
         deletedLinks: number;
         deletedSessions: number;
-        processingTime: number;
-      };
-    }
-
-    /**
-     * 检查订阅状态响应
-     */
-    export interface CheckSubscriptionsResponse {
-      success: true;
-      message: string;
-      stats: {
-        checkedSubscriptions: number;
-        updatedSubscriptions: number;
         processingTime: number;
       };
     }
@@ -689,13 +579,9 @@ export type APIEndpoint =
   | "/api/github-data"
   | "/api/github-extended"
   | "/api/leaderboard"
-  | "/api/subscription"
   | "/api/ai/stream"
   | "/api/debug/ai-modules"
-  | "/api/stripe/create-checkout"
-  | "/api/stripe/webhook"
-  | "/api/cron/clean-expired-data"
-  | "/api/cron/check-subscriptions";
+  | "/api/cron/clean-expired-data";
 
 /**
  * HTTP 方法类型

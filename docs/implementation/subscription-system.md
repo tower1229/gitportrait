@@ -1,8 +1,8 @@
 # Subscription System Implementation
 
-会员付费系统的完整设计文档，包含架构、数据流、配置方式和常见问题。
+> 历史设计记录。Lean v4 已下线此功能，仅保留原有数据库表和迁移链。
 
-> **相关文档：** [Backend Architecture](../architecture/backend.md) | [Database Schema](../architecture/database-schema.md) | [API Reference](../api/api-reference.md#subscription)
+> **相关文档：** [Backend Architecture](../architecture/backend.md) | [Database Schema](../architecture/database-schema.md) | [API Reference](../api/api-reference.md)
 
 ## 系统架构
 

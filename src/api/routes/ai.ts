@@ -1,9 +1,6 @@
 import { Hono } from "hono";
-import { optionalAuthMiddleware } from "../middleware/auth";
 import type { Bindings } from "@/shared/types/platform/bindings";
 import { AIConfigFactory, LLMClientFactory } from "../../services/llm-clients";
-import { errorResponse, HttpStatus } from "../utils/response";
-import { checkProStatus } from "../utils/pro-status";
 
 // =================================================================
 // Helper Functions
@@ -20,7 +17,7 @@ const ai = new Hono<{ Bindings: Bindings }>();
  *
  * Public endpoint to verify AI provider availability.
  */
-ai.get("/health", optionalAuthMiddleware, async (c) => {
+ai.get("/health", async (c) => {
   try {
     const providerStatus = AIConfigFactory.getProviderStatus(c.env);
     const textConfigured = providerStatus.deepseek.configured;
@@ -38,11 +35,6 @@ ai.get("/health", optionalAuthMiddleware, async (c) => {
 
     const isHealthy = textHealthy;
 
-    const auth = c.get("auth");
-    const isPro = auth?.user?.id
-      ? await checkProStatus(c.env.DB, auth.user.id)
-      : undefined;
-
     return c.json({
       status: isHealthy ? "healthy" : "unhealthy",
       provider: providerStatus.primary,
@@ -54,7 +46,6 @@ ai.get("/health", optionalAuthMiddleware, async (c) => {
         : !providerStatus.imageGenerationAvailable
           ? "Image generation keys not configured (Analysis still works)"
           : undefined,
-      isPro,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {

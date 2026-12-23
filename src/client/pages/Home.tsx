@@ -1,68 +1,54 @@
-import { TemplateShowcase } from "../components/template-showcase";
-import { Hero } from "../components/hero";
-import { HowItWorks } from "../components/how-it-works";
-
-import { FAQ } from "../components/faq";
-import { LeaderboardPreview } from "../components/leaderboard/LeaderboardPreview";
+import { ArrowUpRight, Film } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Navigate } from "react-router-dom";
-import { useAuth } from "../hooks/use-auth";
+import { FEATURED_DEVELOPERS } from "@/shared/types/profile";
+import { ProfileSearch } from "@/components/profile/ProfileSearch";
+import alpine from "../assets/alpine.webp";
+import skyline from "../assets/skyline.webp";
+import temple from "../assets/temple.webp";
+import signal from "../assets/signal.webp";
 
-export default function HomePage() {
+const covers = {
+  torvalds: alpine,
+  antfu: skyline,
+  yyx990803: temple,
+  sindresorhus: signal,
+};
+
+export default function Home() {
   const { t } = useTranslation();
-  const { isAuthenticated, isLoading } = useAuth();
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-modern">
-        <span className="loading loading-spinner loading-lg text-primary" />
-      </div>
-    );
-  }
-
-  if (isAuthenticated) {
-    return <Navigate to="/git-card" replace />;
-  }
-
   return (
-    <>
-      {/* Modern background */}
-      <div className="relative min-h-screen bg-modern">
-        {/* Modern grid background */}
-        <div className="fixed inset-0 opacity-[0.02] pointer-events-none bg-grid-modern" />
-
-        {/* Hero section */}
-        <Hero />
-
-        {/* Popular Cards section (moved above LeaderboardPreview per CTA redesign) */}
-        <section id="themes" className="py-20 relative">
-          <div className="container-modern">
-            <div className="text-center mb-16">
-              <h2 className="title-section mb-4 text-primary">
-                {t("home.popularCards", "Popular Cards")}
-              </h2>
-              <p className="text-neutral-content max-w-2xl mx-auto">
-                {t(
-                  "home.popularCardsDesc",
-                  "See what developers are sharing"
-                )}
-              </p>
-            </div>
-            <TemplateShowcase />
-          </div>
-        </section>
-
-        {/* PRD-03: Leaderboard preview section */}
-        <LeaderboardPreview />
-
-        {/* How it works section */}
-        <HowItWorks />
-
-
-
-        {/* FAQ section */}
-        <FAQ />
-      </div>
-    </>
+    <div className="gp-home">
+      <section className="gp-hero">
+        <div className="gp-kicker">
+          <Film size={16} /> 代码放映厅
+        </div>
+        <h1>
+          {t("cinema.headline")}
+          <em>{t("cinema.highlight")}</em>
+        </h1>
+        <p>{t("cinema.subtitle")}</p>
+        <ProfileSearch />
+      </section>
+      <section className="gp-featured">
+        <h2>
+          {t("cinema.featured")}
+          <span>01 — 04</span>
+        </h2>
+        <div>
+          {FEATURED_DEVELOPERS.map(
+            ({ login, label, hintZh }, index) => (
+              <Link to={`/p/${login}`} key={login}>
+                <img src={covers[login]} alt="" />
+                <span className="gp-frame">第 0{index + 1} 幕</span>
+                <ArrowUpRight size={18} />
+                <strong>{label}</strong>
+                <small>{hintZh}</small>
+              </Link>
+            )
+          )}
+        </div>
+      </section>
+    </div>
   );
 }

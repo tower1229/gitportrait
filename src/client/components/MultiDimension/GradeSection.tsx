@@ -1,4 +1,4 @@
-import React from "react";
+import { getBestDimension } from "./utils";
 import { MultiDimensionScore } from '@/types';
 
 interface GradeSectionProps {
@@ -17,14 +17,14 @@ export function GradeSection({
           {multiDimensionScore.overallGrade}
         </div>
         <div className="font-semibold text-xs sm:text-sm opacity-80">
-          <span className="font-normal text-xs">Total Score:</span>{" "}
-          {multiDimensionScore.totalScore} pts
+          <span className="font-normal text-xs">总分</span>{" "}
+          {multiDimensionScore.totalScore} 分
         </div>
 
         <div>
-          {/* <div className="text-xs opacity-70">Specialties</div> */}
+          {/* <div className="text-xs opacity-70">擅长领域</div> */}
           <span className="font-semibold text-base sm:text-lg break-words">
-            {multiDimensionScore.bestDimension}
+            {getBestDimension(multiDimensionScore)}
           </span>
         </div>
         {/* <div className="text-sm opacity-80">{gradeInfo.description}</div> */}

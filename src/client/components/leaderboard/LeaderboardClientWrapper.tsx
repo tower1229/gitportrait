@@ -27,7 +27,7 @@ export function LeaderboardClientWrapper() {
         setData(leaderboardData);
       } catch (err) {
         console.error("Error loading leaderboard:", err);
-        setError(err instanceof Error ? err.message : "Unknown error");
+        setError(err instanceof Error ? err.message : "发生未知错误");
       } finally {
         setLoading(false);
       }
@@ -59,11 +59,10 @@ export function LeaderboardClientWrapper() {
           </svg>
         </div>
         <h3 className="title-card text-primary mb-2">
-          Unable to Load Rankings
+          排行榜加载失败
         </h3>
         <p className="text-primary">
-          We&apos;re having trouble loading the leaderboard right now. Please
-          try again later.
+          暂时无法获取排名，请稍后重试。
         </p>
       </div>
     );

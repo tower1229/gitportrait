@@ -100,7 +100,6 @@ export const globalSWROptions = {
 export const swrConfigs = {
   github: { ...globalSWROptions, refreshInterval: 10 * 60 * 1000 },
   extended: { ...globalSWROptions, refreshInterval: 0 },
-  subscription: { ...globalSWROptions, revalidateOnFocus: true },
 };
 ```
 
@@ -191,29 +190,6 @@ export function useAuth() {
   };
 }
 ```
-
-## Stripe Integration
-
-Client-side utilities for Stripe checkout in `src/client/lib/stripe-client.ts`:
-
-```typescript
-import {
-  createCheckoutSession,
-  redirectToBillingPortal,
-} from "@/lib/stripe-client";
-
-// Create checkout and redirect to Stripe payment page
-await createCheckoutSession({
-  priceId: "price_123",
-  successUrl: "/dashboard",
-  cancelUrl: "/subscription",
-});
-
-// Redirect to billing portal for subscription management
-await redirectToBillingPortal("/dashboard");
-```
-
-> **Note:** Uses Stripe Checkout URL redirect flow - no client-side Stripe SDK needed.
 
 ## Path Aliases
 

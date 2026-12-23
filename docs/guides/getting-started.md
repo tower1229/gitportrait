@@ -70,21 +70,7 @@ R2_PUBLIC_URL=https://pub-xxx.r2.dev
 yarn db:push
 ```
 
-### 5. Initialize Subscription Plans (Optional)
-
-如果需要测试订阅功能，需要同步 Stripe 价格数据：
-
-```bash
-# Sync Pro monthly plan
-yarn stripe:sync-plans --plan pro --interval month
-
-# Sync Pro yearly plan
-yarn stripe:sync-plans --plan pro --interval year
-```
-
-> **注意**：需要在 `.dev.vars` 中配置 `STRIPE_SECRET_KEY`。如果跳过此步骤，订阅页面会显示默认价格。
-
-### 6. Start Development Server
+### 5. Start Development Server
 
 ```bash
 # Start both frontend and backend
@@ -108,7 +94,6 @@ The application will be available at:
 - Read the [Development Guide](./development.md) for the full workflow
 - Check the [Architecture Overview](../architecture/overview.md) to understand the system
 - Review [Coding Standards](./coding-standards.md) before making changes
-- See [Subscription System](../implementation/subscription-system.md) for payment integration
 
 ## Troubleshooting
 

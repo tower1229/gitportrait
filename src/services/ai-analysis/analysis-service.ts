@@ -17,7 +17,6 @@ import type {
   AnalysisAnalyzerOutput,
   AnalysisStatus,
   AnalysisStage,
-  AnalysisResult,
   AnalysisStatusResponse,
   AnalysisDetailResponse,
   AnalysisHistoryItem,
@@ -30,6 +29,7 @@ import {
   getAnalysisStageFromStatus,
   isAnalysisInProgress,
 } from "@/shared/types/ai/analysis";
+import { readAnalysisDetail } from "./analysis-detail";
 import { isAnalyzerOutputStaleFromJson } from "./analyzer-output-staleness";
 import { resolveAiStageModelsFromBindings } from "@/shared/constants/ai-models";
 import type { AiStageModels } from "@/shared/constants/ai-models";
@@ -97,7 +97,7 @@ const IN_PROGRESS_SQL = ANALYSIS_IN_PROGRESS_STATUSES.map((s) => `'${s}'`).join(
  * Handles:
  * - Analysis generation via 4-stage pipeline
  * - Database operations (ai_analyses table)
- * - Rate limiting for Pro users
+ * - Quota checks for legacy analysis jobs
  */
 export class AnalysisService {
   private readonly db: ReturnType<typeof drizzle>;
@@ -141,8 +141,7 @@ export class AnalysisService {
     input: AnalysisPipelineInput,
     reason: "data_refresh" | "manual" = "data_refresh",
     syncMode: boolean = false,
-    waitUntil?: (promise: Promise<void>) => void,
-    isPro: boolean = true
+    waitUntil?: (promise: Promise<void>) => void
   ): Promise<{ status: AnalysisStatus; analysisId: string; resumed?: boolean }> {
     console.log(`[AnalysisService] trigger called for user: ${userId}`);
 
@@ -254,7 +253,7 @@ export class AnalysisService {
           userId,
           "analyzer",
           analysisInput,
-          { isPro, shouldRefundOnFailure: true }
+          { shouldRefundOnFailure: true }
         );
       };
 
@@ -296,8 +295,7 @@ export class AnalysisService {
     analysisId: string,
     locale: "en" | "zh",
     syncMode: boolean = false,
-    waitUntil?: (promise: Promise<void>) => void,
-    isPro: boolean = true
+    waitUntil?: (promise: Promise<void>) => void
   ): Promise<AnalysisContinueResult> {
     const rows = await this.db
       .select()
@@ -349,7 +347,6 @@ export class AnalysisService {
 
     const runStage = async () => {
       await this.runSingleStage(analysisId, userId, stageToRun, analysisInput, {
-        isPro,
         shouldRefundOnFailure: false,
       });
     };
@@ -383,10 +380,7 @@ export class AnalysisService {
   /**
    * 获取当前分析状态
    */
-  async getStatus(
-    userId: string,
-    isPro: boolean
-  ): Promise<AnalysisStatusResponse> {
+  async getStatus(userId: string): Promise<AnalysisStatusResponse> {
     console.log(`[AnalysisService] getStatus called for user: ${userId}`);
 
     const inProgressAnalyses = await this.db
@@ -450,10 +444,7 @@ export class AnalysisService {
     );
 
     // 检查重新生成资格
-    const { canRegenerate } = await this.checkRegenerateEligibility(
-      userId,
-      isPro
-    );
+    const { canAnalyze: canRegenerate } = await this.quotaService.checkQuota(userId);
 
     // 获取当前数据版本
     const currentDataVersion =
@@ -476,8 +467,7 @@ export class AnalysisService {
     if (this.isLegacyInProgressStatus(status)) {
       const legacyFail = await this.markLegacyAnalysisFailed(
         userId,
-        analysis.id,
-        isPro
+        analysis.id
       );
       status = "failed";
       stage = undefined;
@@ -496,9 +486,7 @@ export class AnalysisService {
         const failResult = await this.markStageTimedOut(
           userId,
           analysis.id,
-          this.inferFailedStageFromStatus(status),
-          isPro,
-          true
+          this.inferFailedStageFromStatus(status)
         );
         status = "failed";
         stage = undefined;
@@ -507,8 +495,7 @@ export class AnalysisService {
         const staleResult = await this.checkAndHandleStaleAnalysis(
           userId,
           analysis.id,
-          analysis.updatedAt,
-          isPro
+          analysis.updatedAt
         );
         if (staleResult) {
           status = "failed";
@@ -571,84 +558,7 @@ export class AnalysisService {
     userId: string,
     analysisId?: string
   ): Promise<AnalysisDetailResponse | null> {
-    console.log(
-      `[AnalysisService] getDetail called for user: ${userId}, analysisId: ${
-        analysisId || "latest"
-      }`
-    );
-
-    let analysis;
-    if (analysisId) {
-      // 查询指定分析
-      const results = await this.db
-        .select()
-        .from(aiAnalyses)
-        .where(
-          and(eq(aiAnalyses.id, analysisId), eq(aiAnalyses.userId, userId))
-        )
-        .limit(1);
-      analysis = results[0];
-    } else {
-      // 查询最新分析
-      const results = await this.db
-        .select()
-        .from(aiAnalyses)
-        .where(eq(aiAnalyses.userId, userId))
-        .orderBy(desc(aiAnalyses.createdAt))
-        .limit(1);
-      analysis = results[0];
-    }
-
-    if (!analysis) {
-      return null;
-    }
-
-    // Log the data being read from database for debugging
-    console.log(`[AnalysisService] Reading analysis from DB:`, {
-      id: analysis.id,
-      status: analysis.status,
-      hasInsightText: !!analysis.insightText,
-      hasPortraitText: !!analysis.portraitText,
-      hasWriterText: !!analysis.writerText,
-      hasFinalText: !!analysis.finalText,
-      insightTextPreview: analysis.insightText?.substring(0, 50) || null,
-      portraitTextPreview: analysis.portraitText?.substring(0, 50) || null,
-      analysisDataVersion: analysis.analysisDataVersion,
-    });
-
-    // 解析结果
-    let result: AnalysisResult | null = null;
-    if (analysis.status === "done" && analysis.finalText) {
-      try {
-        const analyzerOutput = analysis.analyzerOutput
-          ? JSON.parse(analysis.analyzerOutput)
-          : [];
-        result = {
-          analyzerOutput: analyzerOutput,
-          insightText: analysis.insightText || "",
-          portraitText: analysis.portraitText || "",
-          writerText: analysis.writerText || "",
-          finalText: analysis.finalText,
-          pipelineVersion: analysis.pipelineVersion || "",
-          processingTime: analysis.processingTime || 0,
-          analysisDataVersion: analysis.analysisDataVersion || null,
-        };
-      } catch (error) {
-        console.error(
-          `[AnalysisService] Failed to parse analysis result:`,
-          error
-        );
-      }
-    }
-
-    return {
-      id: analysis.id,
-      status: analysis.status as AnalysisStatus,
-      result,
-      error: analysis.errorMessage || undefined,
-      createdAt: analysis.createdAt,
-      updatedAt: analysis.updatedAt,
-    };
+    return readAnalysisDetail(this.db, userId, analysisId);
   }
 
   /**
@@ -798,7 +708,7 @@ export class AnalysisService {
     userId: string,
     stage: AnalysisStage,
     input: AnalysisPipelineInput,
-    quotaOptions: { isPro: boolean; shouldRefundOnFailure: boolean }
+    quotaOptions: { shouldRefundOnFailure: boolean }
   ): Promise<void> {
     const markFailed = async (
       failedStage: AnalysisStage,
@@ -814,11 +724,8 @@ export class AnalysisService {
         })
         .where(eq(aiAnalyses.id, analysisId));
 
-      if (quotaOptions.shouldRefundOnFailure && quotaOptions.isPro) {
-        const refunded = await this.quotaService.refundQuota(
-          userId,
-          quotaOptions.isPro
-        );
+      if (quotaOptions.shouldRefundOnFailure) {
+        const refunded = await this.quotaService.refundQuota(userId);
         if (refunded) {
           console.log(
             `[AnalysisService] Refunded analysis quota for user ${userId}, analysisId=${analysisId}`
@@ -1076,8 +983,7 @@ export class AnalysisService {
     userId: string,
     input: AnalysisPipelineInput,
     resumeFrom?: ResumeFrom,
-    quotaOptions: { isPro: boolean; shouldRefundOnFailure: boolean } = {
-      isPro: true,
+    quotaOptions: { shouldRefundOnFailure: boolean } = {
       shouldRefundOnFailure: false,
     }
   ): Promise<void> {
@@ -1089,11 +995,8 @@ export class AnalysisService {
 
     const markFailed = async (errorMessage: string) => {
       await this.updateAnalysisStatus(analysisId, "failed", null, errorMessage);
-      if (quotaOptions.shouldRefundOnFailure && quotaOptions.isPro) {
-        const refunded = await this.quotaService.refundQuota(
-          userId,
-          quotaOptions.isPro
-        );
+      if (quotaOptions.shouldRefundOnFailure) {
+        const refunded = await this.quotaService.refundQuota(userId);
         if (refunded) {
           console.log(
             `[AnalysisService] Refunded analysis quota for user ${userId}, analysisId=${analysisId}`
@@ -1513,19 +1416,6 @@ export class AnalysisService {
   }
 
   /**
-   * 检查重新生成资格
-   */
-  private async checkRegenerateEligibility(
-    userId: string,
-    isPro: boolean
-  ): Promise<{ canRegenerate: boolean }> {
-    const quotaCheck = await this.quotaService.checkQuota(userId, isPro);
-    return {
-      canRegenerate: quotaCheck.canAnalyze,
-    };
-  }
-
-  /**
    * Per-stage 30s timeout while status is generating_*.
    */
   private checkStageTimeout(
@@ -1589,8 +1479,7 @@ export class AnalysisService {
 
   private async markLegacyAnalysisFailed(
     userId: string,
-    analysisId: string,
-    isPro: boolean
+    analysisId: string
   ): Promise<{ errorMessage: string }> {
     const errorMessage =
       "Analysis interrupted (legacy pipeline). Please retry.";
@@ -1610,9 +1499,7 @@ export class AnalysisService {
 
     await this.releaseLock(userId).catch(() => undefined);
 
-    if (isPro) {
-      await this.quotaService.refundQuota(userId, isPro).catch(() => undefined);
-    }
+    await this.quotaService.refundQuota(userId).catch(() => undefined);
 
     return { errorMessage };
   }
@@ -1620,9 +1507,7 @@ export class AnalysisService {
   private async markStageTimedOut(
     userId: string,
     analysisId: string,
-    failedStage: AnalysisStage,
-    isPro: boolean,
-    shouldRefund: boolean
+    failedStage: AnalysisStage
   ): Promise<{ errorMessage: string }> {
     const errorMessage = `${failedStage} stage timed out after ${STAGE_WALL_TIMEOUT_MS / 1000}s. Please retry.`;
 
@@ -1638,9 +1523,7 @@ export class AnalysisService {
 
     await this.releaseLock(userId).catch(() => undefined);
 
-    if (shouldRefund && isPro) {
-      await this.quotaService.refundQuota(userId, isPro).catch(() => undefined);
-    }
+    await this.quotaService.refundQuota(userId).catch(() => undefined);
 
     return { errorMessage };
   }
@@ -1651,8 +1534,7 @@ export class AnalysisService {
   private async checkAndHandleStaleAnalysis(
     userId: string,
     analysisId: string,
-    updatedAt: number,
-    isPro: boolean
+    updatedAt: number
   ): Promise<{ errorMessage: string } | null> {
     const elapsed = Date.now() - updatedAt;
     if (elapsed <= ANALYSIS_STALE_TIMEOUT_MS) {
@@ -1683,14 +1565,12 @@ export class AnalysisService {
       );
     });
 
-    if (isPro) {
-      await this.quotaService.refundQuota(userId, isPro).catch((e) => {
-        console.warn(
-          `[AnalysisService] Failed to refund quota for stale analysis ${analysisId}:`,
-          e
-        );
-      });
-    }
+    await this.quotaService.refundQuota(userId).catch((e) => {
+      console.warn(
+        `[AnalysisService] Failed to refund quota for stale analysis ${analysisId}:`,
+        e
+      );
+    });
 
     return { errorMessage };
   }

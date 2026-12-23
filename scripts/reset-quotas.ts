@@ -198,7 +198,7 @@ function showStatus(user: User, remote: boolean = false): void {
   );
   console.log("   ├─────────────────────────────────────────────────────────────┤");
 
-  // GitHub Refresh (Pro manual refresh quota via user_quotas.data_refresh_last_at)
+  // GitHub Refresh (manual refresh quota via user_quotas.data_refresh_last_at)
   const refreshLastAt = refreshQuota?.data_refresh_last_at ?? null;
   console.log(
     `   │  GitHub Refresh    │  ${formatTime(refreshLastAt).padEnd(21)} │`

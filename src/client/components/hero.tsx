@@ -79,39 +79,36 @@ export function Hero() {
                 size="lg"
                 className="mb-6 lg:mb-8 text-sm"
               >
-                {t("home.badge", "Experimental")}
+                {t("home.badge")}
               </Badge>
             </BlurFade>
 
             {/* Main title */}
             <BlurFade delay={200}>
               <h1 className="title-hero mb-4 lg:mb-6 text-primary">
-                {t("home.title", "GitPortrait")}
+                {t("home.title")}
               </h1>
             </BlurFade>
 
             {/* Subtitle */}
             <BlurFade delay={300}>
               <p className="text-base-content text-2xl lg:text-3xl mb-2 lg:mb-4">
-                {t("home.subtitle", "Intelligent Portrait Solution")}
+                {t("home.subtitle")}
               </p>
             </BlurFade>
 
             <BlurFade delay={400}>
               <p className="text-neutral-content-content lg:text-lg mb-6 lg:mb-8 ">
-                {t(
-                  "home.description",
-                  "Transform your GitHub contributions into beautiful developer profile cards with AI-powered insights and stunning visualizations."
-                )}
+                {t("home.description")}
               </p>
             </BlurFade>
 
             {/* CTA buttons */}
             <BlurFade delay={400}>
               <div className="flex flex-col sm:flex-row items-start gap-3 lg:gap-4 mb-6 lg:mb-8">
-                <GetStartedButton label={t("cta.generateMyCard", "Generate My Card")} />
+                <GetStartedButton label={t("cta.generateMyCard")} />
                 <a href="/leaderboard" className="btn btn-outline btn-lg">
-                  {t("cta.viewRankings", "View Rankings")}
+                  {t("cta.viewRankings")}
                   <ArrowRight
                     size={16}
                     className="group-hover:translate-x-1 transition-transform"
@@ -130,7 +127,7 @@ export function Hero() {
                   <div className="text-center">
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                      {t("home.loadingPreviews", "Loading previews...")}
+                      {t("home.loadingPreviews")}
                     </p>
                   </div>
                 </div>
@@ -143,7 +140,7 @@ export function Hero() {
                   <div className="aspect-square backdrop-blur">
                     <img
                       src={currentImage}
-                      alt="GitHub Card Preview"
+                      alt="GitHub 名片预览"
                       className="w-full h-full object-contain transition-all duration-1000 ease-in-out"
                     />
                   </div>
@@ -161,7 +158,7 @@ export function Hero() {
                         ? "bg-primary scale-125"
                         : "bg-white/50 hover:bg-white/75"
                         }`}
-                      aria-label={`Go to image ${index + 1}`}
+                      aria-label={`查看第 ${index + 1} 张图片`}
                     />
                   ))}
                 </div>

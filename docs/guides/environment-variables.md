@@ -35,8 +35,6 @@ GitPortrait v2 的环境变量配置指南。所有环境变量在 `src/shared/t
 
 | 变量名 | 类型 | 默认值 | 说明 |
 | ------ | ---- | ------ | ---- |
-| `STRIPE_SECRET_KEY` | string | - | Stripe 密钥（订阅功能） |
-| `STRIPE_WEBHOOK_SECRET` | string | - | Stripe Webhook 密钥 |
 | `PEXELS_API_KEY` | string | - | Pexels API 密钥（背景图片） |
 | `PIXABAY_API_KEY` | string | - | Pixabay API 密钥（背景图片） |
 | `UNSPLASH_ACCESS_KEY` | string | - | Unsplash API 密钥（背景图片） |
@@ -194,43 +192,6 @@ GITHUB_TOKENS=ghp_token1,ghp_token2,ghp_token3
 **配置示例：**
 ```bash
 R2_PUBLIC_URL=https://pub-7fc4aeafd81144928c2b7700b70025da.r2.dev
-```
-
-### Stripe（可选）
-
-#### STRIPE_SECRET_KEY
-
-**类型：** string
-**必需：** 否
-**说明：** Stripe API 密钥（用于订阅功能）
-
-**获取方式：**
-1. 在 [Stripe Dashboard](https://dashboard.stripe.com/apikeys) 获取 API 密钥
-2. 开发环境使用测试密钥（`sk_test_...`）
-3. 生产环境使用生产密钥（`sk_live_...`）
-
-**配置示例：**
-```bash
-# 测试环境
-STRIPE_SECRET_KEY=sk_test_your_stripe_secret_key
-
-# 生产环境
-STRIPE_SECRET_KEY=sk_live_your_stripe_secret_key
-```
-
-#### STRIPE_WEBHOOK_SECRET
-
-**类型：** string
-**必需：** 否
-**说明：** Stripe Webhook 签名密钥（用于验证 webhook 请求）
-
-**获取方式：**
-1. 在 Stripe Dashboard 中创建 Webhook
-2. 复制 Webhook 签名密钥（`whsec_...`）
-
-**配置示例：**
-```bash
-STRIPE_WEBHOOK_SECRET=whsec_your_webhook_secret
 ```
 
 ### 图片提供商（可选）
@@ -425,10 +386,6 @@ GITHUB_ID=your-github-oauth-app-id
 GITHUB_SECRET=your-github-oauth-app-secret
 GITHUB_TOKENS=ghp_your_personal_access_token
 
-# Stripe（可选）
-STRIPE_SECRET_KEY=sk_test_your_stripe_secret_key
-STRIPE_WEBHOOK_SECRET=whsec_your_webhook_secret
-
 # 图片提供商（可选，至少配置一个）
 PEXELS_API_KEY=your_pexels_api_key
 PIXABAY_API_KEY=your_pixabay_api_key
@@ -469,8 +426,6 @@ wrangler secret put GITHUB_TOKENS
 wrangler secret put R2_PUBLIC_URL
 
 # 设置可选变量（根据需要）
-wrangler secret put STRIPE_SECRET_KEY
-wrangler secret put STRIPE_WEBHOOK_SECRET
 wrangler secret put PEXELS_API_KEY
 wrangler secret put OPENROUTER_API_KEY
 # ... 其他变量
@@ -513,10 +468,6 @@ wrangler secret put OPENROUTER_API_KEY
 - [ ] `R2_PUBLIC_URL` 已配置
 
 ### 功能检查
-
-**订阅功能：**
-- [ ] `STRIPE_SECRET_KEY` 已配置
-- [ ] `STRIPE_WEBHOOK_SECRET` 已配置
 
 **背景图片功能：**
 - [ ] 至少配置一个图片提供商 API 密钥（`PEXELS_API_KEY` / `PIXABAY_API_KEY` / `UNSPLASH_ACCESS_KEY`）

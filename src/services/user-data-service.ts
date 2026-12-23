@@ -14,7 +14,6 @@ import {
   contributeDatas,
   shareLinks,
   users,
-  aiAnalyses,
   aiPortraits,
 } from "./db/schema";
 import {
@@ -27,8 +26,7 @@ import { formatGitHubRateLimitError } from "./github/github-api-client";
 import { sanitizeShareResponse } from "./github/share-data-sanitizer";
 import type { Bindings } from "@/shared/types/platform/bindings";
 import { KV_CACHE_CONFIG } from "@/shared/constants/github-extended-cache";
-import { AnalysisService } from "./ai-analysis/analysis-service";
-import type { AIBindings } from "./llm-clients/clients/types";
+import { readAnalysisDetail } from "./ai-analysis/analysis-detail";
 import type { SharedCardResponse } from "../shared/types/core/user";
 import { formatPortraitImageUrl } from "../shared/utils/image-url";
 
@@ -615,13 +613,9 @@ export class UserDataService {
   /**
    * Get user data by share token (for /api/share/validate/:token)
    * @param token - Share link token
-   * @param d1Database - Optional D1Database for creating AnalysisService (required for ai-portrait template)
-   * @param bindings - Optional AI bindings for fetching analysis data (required for ai-portrait template)
    */
   async getUserDataByShareToken(
-    token: string,
-    d1Database?: D1Database,
-    bindings?: AIBindings
+    token: string
   ): Promise<{
     success: boolean;
     data?: SharedCardResponse;
@@ -708,40 +702,19 @@ export class UserDataService {
         expiresAt: shareLink.expiresAt,
       };
 
-      // 4.5. If template is ai-portrait, fetch AI analysis and portrait data
-      console.log(
-        `🔍 [UserDataService] Processing share link for token ${token}, templateType: ${shareLink.templateType}, aiPortraitId: ${shareLink.aiPortraitId}, aiAnalysisId: ${shareLink.aiAnalysisId}`
-      );
       if (shareLink.templateType === "ai-portrait") {
-        // Fetch AI Analysis data if aiAnalysisId exists (requires bindings)
-        if (shareLink.aiAnalysisId && d1Database && bindings) {
+        if (shareLink.aiAnalysisId) {
           try {
-            const analysisService = new AnalysisService(d1Database, bindings);
-            const analysisDetail = await analysisService.getDetail(
+            const detail = await readAnalysisDetail(
+              this.db,
               shareLink.userId,
               shareLink.aiAnalysisId
             );
-
-            if (
-              analysisDetail &&
-              analysisDetail.status === "done" &&
-              analysisDetail.result
-            ) {
-              shareData.analysisResult = analysisDetail.result;
-              console.log(
-                `✅ [UserDataService] Added AI analysis result to share data for token ${token}`
-              );
-            } else {
-              console.log(
-                `⚠️ [UserDataService] AI analysis ${shareLink.aiAnalysisId} not found or not completed`
-              );
+            if (detail?.result) {
+              shareData.analysisResult = detail.result;
             }
           } catch (error) {
-            console.warn(
-              `⚠️ [UserDataService] Failed to fetch AI analysis data for token ${token}:`,
-              error
-            );
-            // Don't fail the entire request if analysis fetch fails
+            console.warn("[UserDataService] Failed to read shared analysis", error);
           }
         }
 

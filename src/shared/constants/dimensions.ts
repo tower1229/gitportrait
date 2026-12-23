@@ -42,9 +42,9 @@ export const DIMENSION_CONFIGS: Record<DimensionType, DimensionConfig> = {
   commit: {
     key: "commit",
     scoreKey: "commitScore",
-    label: "Code Architect",
-    description: "Master of code creation and repository contributions",
-    shortName: "CA",
+    label: "代码架构师",
+    description: "代码产出与仓库贡献",
+    shortName: "提交",
     colors: {
       primary: "hsl(var(--color-info))",
       bg: "rgba(236, 96, 56,0.8)",
@@ -57,10 +57,10 @@ export const DIMENSION_CONFIGS: Record<DimensionType, DimensionConfig> = {
   collaboration: {
     key: "collaboration",
     scoreKey: "collaborationScore",
-    label: "Community Builder",
+    label: "社区建设者",
     description:
-      "Expert in fostering collaboration through Pull Requests, Issues, and code reviews",
-    shortName: "CB",
+      "通过拉取请求、议题和代码审查参与协作",
+    shortName: "协作",
     colors: {
       primary: "hsl(var(--color-accent))",
       bg: "rgba(240, 196, 71,0.8)",
@@ -73,10 +73,10 @@ export const DIMENSION_CONFIGS: Record<DimensionType, DimensionConfig> = {
   influence: {
     key: "influence",
     scoreKey: "influenceScore",
-    label: "Open Source Pioneer",
+    label: "开源先锋",
     description:
-      "Leader in creating impactful projects that inspire and engage the community",
-    shortName: "OSP",
+      "项目获得的关注与社区影响力",
+    shortName: "影响力",
     colors: {
       primary: "hsl(var(--color-warning))",
       bg: "rgba(69, 243, 152,0.8)",
@@ -89,10 +89,10 @@ export const DIMENSION_CONFIGS: Record<DimensionType, DimensionConfig> = {
   exploration: {
     key: "exploration",
     scoreKey: "explorationScore",
-    label: "Innovation Explorer",
+    label: "创新探索者",
     description:
-      "Adventurer in diverse technologies and cutting-edge development practices",
-    shortName: "IE",
+      "技术广度与持续学习能力",
+    shortName: "探索",
     colors: {
       primary: "hsl(var(--color-primary))",
       bg: "rgba(73, 125, 241,0.8)",

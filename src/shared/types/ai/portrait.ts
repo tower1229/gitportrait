@@ -4,7 +4,6 @@
  * 独立的 AI 画像生成模块类型系统，用于图片生成和管理：
  * - 图片生成状态跟踪
  * - 画像历史管理
- * - 配额管理
  *
  * 设计原则：
  * - 类型安全优先：严格的 TypeScript 类型定义
@@ -167,36 +166,6 @@ export interface PortraitHistoryResponse {
   items: PortraitHistoryItem[];
   /** 下一页游标 */
   nextCursor?: string;
-}
-
-// =================================================================
-// 配额类型
-// =================================================================
-
-/**
- * 画像配额信息
- */
-export interface PortraitQuotaInfo {
-  /** 是否可以生成 */
-  canGenerate: boolean;
-  /** 配额类型 */
-  quotaType: "monthly" | "none";
-  /** @deprecated Always 0 — Pro uses monthly quota only */
-  lifetimeRemaining: number;
-  /** 月度剩余次数 */
-  monthlyRemaining: number;
-  /** 是否为 Pro 用户 */
-  isPro: boolean;
-  /** 月度重置时间 */
-  monthlyResetAt?: number;
-  /** 显示文本 */
-  displayText: string;
-  /** 是否已耗尽 */
-  isExhausted: boolean;
-  /** 是否显示升级提示 */
-  showUpgrade: boolean;
-  /** 下次可用时间 */
-  nextAvailableAt?: number;
 }
 
 // =================================================================

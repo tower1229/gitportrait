@@ -134,7 +134,7 @@ export function useExtendedData(): UseExtendedDataReturn {
       await mutate();
     } catch (err) {
       console.error("Failed to check extended data status:", err);
-      setError(err instanceof Error ? err.message : "Unknown error");
+      setError(err instanceof Error ? err.message : "发生未知错误");
     } finally {
       setIsLoading(false);
     }
@@ -143,11 +143,11 @@ export function useExtendedData(): UseExtendedDataReturn {
   // 触发扩展数据更新
   const triggerUpdate = useCallback(async () => {
     if (!isAuthenticated || !user?.id) {
-      throw new Error("User not authenticated");
+      throw new Error("请先登录");
     }
 
     if (isUpdating) {
-      throw new Error("Update already in progress");
+      throw new Error("数据正在更新");
     }
 
     try {
@@ -175,12 +175,12 @@ export function useExtendedData(): UseExtendedDataReturn {
         setStatus((prev) =>
           prev ? { ...prev, updateStatus: "failed" } : null
         );
-        throw new Error("Update completed but failed to refresh data");
+        throw new Error("更新已完成，但数据刷新失败");
       }
     } catch (err) {
       console.error("Failed to trigger extended data update:", err);
       if (!isNeedsReauthApiError(err)) {
-        setError(err instanceof Error ? err.message : "Unknown error");
+        setError(err instanceof Error ? err.message : "发生未知错误");
       }
       setStatus((prev) => (prev ? { ...prev, updateStatus: "failed" } : null));
       throw err;

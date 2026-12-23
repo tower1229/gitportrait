@@ -51,10 +51,10 @@ function LeaderboardItem({ entry }: { entry: LeaderboardEntry }) {
       </div>
       <div className="text-right">
         <div className="font-bold text-primary tabular-nums">
-          {entry.contributionScore.toLocaleString()}
+          {entry.contributionScore.toLocaleString("zh-CN")}
         </div>
         <div className="text-sm text-neutral-content">
-          {t("leaderboard.grade", "Grade")} {entry.contributionGrade}
+          {t("leaderboard.grade")} {entry.contributionGrade}
         </div>
       </div>
     </div>
@@ -92,7 +92,7 @@ function LeaderboardList() {
       setPage(pageNum);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : t("leaderboard.error", "Unable to load rankings")
+        err instanceof Error ? err.message : t("leaderboard.error")
       );
     } finally {
       setLoading(false);
@@ -128,7 +128,7 @@ function LeaderboardList() {
     return (
       <div className="p-8">
         <div className="text-center text-neutral-content mb-4">
-          {t("leaderboard.empty", "No rankings available yet. Be the first!")}
+          {t("leaderboard.empty")}
         </div>
       </div>
     );
@@ -151,7 +151,7 @@ function LeaderboardList() {
             {loadingMore ? (
               <span className="loading loading-spinner loading-sm"></span>
             ) : (
-              t("leaderboard.loadMore", "Load More")
+              t("leaderboard.loadMore")
             )}
           </button>
         </div>
@@ -168,11 +168,8 @@ export default function LeaderboardPage() {
       <div className="max-w-4xl mx-auto pt-24 pb-20 px-4">
         {/* Header */}
         <PageHeader 
-          title={t("leaderboard.hero.title2", "Rankings")} 
-          subtitle={t(
-            "leaderboard.hero.subtitle",
-            "Discover top developers and see how your contributions stack up against the community."
-          )}
+          title={t("leaderboard.hero.title2")}
+          subtitle={t("leaderboard.hero.subtitle")}
           align="center"
         />
 
@@ -180,12 +177,12 @@ export default function LeaderboardPage() {
         <div className="flex justify-center items-center gap-8 text-sm text-base-content/70 mb-12">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 bg-success rounded-full animate-pulse" />
-            <span>{t("leaderboard.stats.live", "Live Rankings")}</span>
+            <span>{t("leaderboard.stats.live")}</span>
           </div>
           <div className="w-px h-4 bg-base-content/10" />
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 bg-primary rounded-full" />
-            <span>{t("leaderboard.stats.updated", "Updated Hourly")}</span>
+            <span>{t("leaderboard.stats.updated")}</span>
           </div>
         </div>
 
@@ -202,16 +199,10 @@ export default function LeaderboardPage() {
             {/* Footer Info */}
             <div className="mt-12 text-center">
               <p className="text-sm text-base-content/60 max-w-xl mx-auto">
-                {t(
-                  "leaderboard.footer.info",
-                  "Rankings are calculated using our multi-dimensional scoring algorithm, considering contribution quality, consistency, and community impact."
-                )}
+                {t("leaderboard.footer.info")}
               </p>
               <div className="mt-4 text-xs text-base-content/40">
-                {t(
-                  "leaderboard.optOutInfo",
-                  "Rankings are public by default (opt-out available in Settings)."
-                )}
+                {t("leaderboard.optOutInfo")}
               </div>
             </div>
           </div>

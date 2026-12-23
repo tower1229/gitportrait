@@ -188,7 +188,7 @@ export function BingImg({
     <img
       src={bgUrl}
       className={className}
-      alt="Background image"
+      alt="背景图片"
       key={bgUrl}
       data-bg-id={displayedImageIdRef.current}
       data-template={templateType}

@@ -8,6 +8,10 @@ const mockAssertOwnerRouteAccess = vi.fn();
 const mockGetUserCompleteData = vi.fn();
 const mockGetExtendedData = vi.fn();
 const mockTrigger = vi.fn();
+const mockInvalidateCaches = vi.fn();
+const mockForceUpdate = vi.fn();
+const mockCheckRefresh = vi.fn();
+const mockRecordRefresh = vi.fn();
 
 vi.mock("@/api/middleware/auth", () => ({
   authMiddleware: vi.fn(async (c, next) => {
@@ -29,6 +33,7 @@ vi.mock("@/api/utils/owner-github-access", () => ({
 vi.mock("@/services/user-data-service", () => ({
   createUserDataService: vi.fn(() => ({
     getUserCompleteData: mockGetUserCompleteData,
+    invalidateUserCaches: mockInvalidateCaches,
     getStoredUserData: vi.fn(),
   })),
   createReadOnlyUserDataService: vi.fn(() => ({
@@ -61,31 +66,10 @@ vi.mock("@/services/ai-analysis", () => ({
   },
 }));
 
-vi.mock("@/services/stripe/subscription", () => ({
-  createSubscriptionService: vi.fn(() => ({
-    getUserSubscription: vi.fn().mockResolvedValue({
-      status: "active",
-      currentPeriodEnd: Date.now() + 86400000,
-      planId: "pro",
-    }),
-  })),
-  SubscriptionService: class {
-    getUserSubscription = vi.fn().mockResolvedValue({
-      status: "active",
-      currentPeriodEnd: Date.now() + 86400000,
-      planId: "pro",
-    });
-  },
-}));
-
 vi.mock("@/services/data-version-service", () => ({
   DataVersionService: class {
-    checkRefreshQuota = vi.fn().mockResolvedValue({
-      canRefresh: true,
-      nextRefreshAt: null,
-    });
-    recordRefresh = vi.fn();
-    getNextVersionLabel = vi.fn().mockResolvedValue("Data-test");
+    checkRefreshQuota = mockCheckRefresh;
+    recordManualRefresh = mockRecordRefresh;
   },
 }));
 
@@ -126,6 +110,7 @@ function expectNeedsReauthBody(body: Record<string, unknown>) {
 describe("owner routes return 412 needs_reauth", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCheckRefresh.mockResolvedValue({ canRefresh: true, nextRefreshAt: null });
     mockLoadOwnerFetchAccess.mockRejectedValue(new NeedsReauthError());
     mockAssertOwnerRouteAccess.mockRejectedValue(new NeedsReauthError());
   });
@@ -186,5 +171,61 @@ describe("owner routes return 412 needs_reauth", () => {
     expect(res.status).toBe(412);
     expectNeedsReauthBody(await res.json());
     expect(mockTrigger).not.toHaveBeenCalled();
+  });
+});
+
+describe("manual GitHub refresh", () => {
+  const app = new Hono<{ Bindings: Bindings }>().route("/api/github", githubRoutes);
+  const extendedUpdate = {
+    method: "POST",
+    body: JSON.stringify({ forceUpdate: true }),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCheckRefresh.mockResolvedValue({ canRefresh: true, nextRefreshAt: null });
+    mockLoadOwnerFetchAccess.mockResolvedValue({
+      fetchContext: {
+        githubService: {},
+        extendedService: {
+          forceUpdateExtendedData: mockForceUpdate,
+          checkExtendedDataStatus: vi.fn().mockResolvedValue({ coreDataValid: true }),
+        },
+      },
+    });
+    mockGetUserCompleteData.mockResolvedValue({ success: true, data: {} });
+  });
+
+  it.each([
+    { url: "/api/github/data?refresh=true", init: {} },
+    { url: "/api/github/extended", init: extendedUpdate },
+  ])("records one successful refresh for $url", async ({ url, init }) => {
+    const res = await app.request(url, init, bindings);
+    expect(res.status).toBe(200);
+    expect(mockCheckRefresh).toHaveBeenCalledWith("user-1");
+    expect(mockRecordRefresh).toHaveBeenCalledExactlyOnceWith("user-1");
+  });
+
+  it.each([
+    { url: "/api/github/data?refresh=true&invalidateCache=true", init: {} },
+    { url: "/api/github/data", init: { method: "POST" } },
+    { url: "/api/github/extended", init: extendedUpdate },
+  ])("rejects early refreshes before changing data for $url", async ({ url, init }) => {
+    mockCheckRefresh.mockResolvedValue({ canRefresh: false, nextRefreshAt: Date.now() + 1000 });
+    const res = await app.request(url, init, bindings);
+    expect(res.status).toBe(429);
+    expect(mockInvalidateCaches).not.toHaveBeenCalled();
+    expect(mockGetUserCompleteData).not.toHaveBeenCalled();
+    expect(mockForceUpdate).not.toHaveBeenCalled();
+    expect(mockRecordRefresh).not.toHaveBeenCalled();
+  });
+
+  it("does not charge ordinary reads or failed refreshes", async () => {
+    expect((await app.request("/api/github/data", {}, bindings)).status).toBe(200);
+    expect(mockCheckRefresh).not.toHaveBeenCalled();
+    mockGetUserCompleteData.mockResolvedValueOnce({ success: false });
+    const res = await app.request("/api/github/data?refresh=true", {}, bindings);
+    expect(res.status).toBe(500);
+    expect(mockRecordRefresh).not.toHaveBeenCalled();
   });
 });

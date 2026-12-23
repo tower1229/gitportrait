@@ -14,11 +14,11 @@ import { calculateMultiDimensionScores } from "../github/score";
  * OG/Twitter meta data for a shared card
  */
 export interface ShareMeta {
-  /** og:title - "{username} on GitPortrait" */
+  /** og:title - "{username} 的开发者名片" */
   title: string;
   /** og:description - Grade and stats summary */
   description: string;
-  /** og:image - Avatar URL or default /og.png */
+  /** og:image - Avatar URL or default /logo.png */
   imageUrl: string;
   /** og:url - Full share URL */
   canonicalUrl: string;
@@ -27,18 +27,8 @@ export interface ShareMeta {
 }
 
 /**
- * Format a number for display (e.g., 1234 -> "1.2k")
- */
-function formatNumber(num: number): string {
-  if (num >= 1000) {
-    return `${(num / 1000).toFixed(1)}k`;
-  }
-  return num.toString();
-}
-
-/**
  * Build a description from user data
- * Example: "S-rank developer | 1.2k commits | Open source enthusiast"
+ * Example: "S 级开发者 · 1,200 次提交 · 开源先锋"
  */
 function buildDescription(
   grade: string,
@@ -50,17 +40,17 @@ function buildDescription(
   const parts: string[] = [];
 
   // Grade
-  parts.push(`${grade}-rank developer`);
+  parts.push(`${grade} 级开发者`);
 
   // Key stats (pick most impressive)
   if (commits > 0) {
-    parts.push(`${formatNumber(commits)} commits`);
+    parts.push(`${commits.toLocaleString("zh-CN")} 次提交`);
   }
 
   if (totalStars > 0) {
-    parts.push(`${formatNumber(totalStars)} stars`);
+    parts.push(`${totalStars.toLocaleString("zh-CN")} 个星标`);
   } else if (followers > 0) {
-    parts.push(`${formatNumber(followers)} followers`);
+    parts.push(`${followers.toLocaleString("zh-CN")} 位关注者`);
   }
 
   // Best dimension as tagline
@@ -68,7 +58,7 @@ function buildDescription(
     parts.push(bestDimension);
   }
 
-  return parts.join(" | ");
+  return parts.join(" · ");
 }
 
 /**
@@ -85,10 +75,10 @@ export async function getShareMeta(
   appUrl: string
 ): Promise<ShareMeta> {
   const defaultMeta: ShareMeta = {
-    title: "GitPortrait",
+    title: "开发者名片 · GitPortrait",
     description:
-      "Discover your GitHub profile like never before. Generate beautiful developer cards.",
-    imageUrl: `${appUrl}/og.png`,
+      "用 GitHub 贡献记录生成你的开发者名片。",
+    imageUrl: `${appUrl}/logo.png`,
     canonicalUrl: `${appUrl}/shared/${token}`,
     found: false,
   };
@@ -187,12 +177,12 @@ export async function getShareMeta(
 
     // Build title
     const displayName = user.displayName || user.username;
-    const title = `${displayName} on GitPortrait`;
+    const title = `${displayName} 的开发者名片 · GitPortrait`;
 
     // Build description
     let description: string;
     if (isExpired) {
-      description = `This shared card has expired. Create your own GitPortrait card!`;
+      description = `这张名片的分享链接已过期，欢迎生成自己的开发者名片。`;
     } else if (contributeData) {
       description = buildDescription(
         grade,
@@ -202,11 +192,11 @@ export async function getShareMeta(
         bestDimension
       );
     } else {
-      description = `Check out ${displayName}'s developer profile on GitPortrait`;
+      description = `查看 ${displayName} 的 GitHub 贡献记录和开发者名片。`;
     }
 
     // Get image URL (avatar -> default)
-    const imageUrl = user.avatarUrl || `${appUrl}/og.png`;
+    const imageUrl = user.avatarUrl || `${appUrl}/logo.png`;
 
     return {
       title,
