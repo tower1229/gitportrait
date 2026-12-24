@@ -43,8 +43,8 @@
   ],
   "vars": {
     "APP_URL": "https://gitportrait.refined-x.workers.dev",
+    "AI_MODEL_SOUL": "gpt-6.2-sol",
     "AI_MODEL_FLASH": "deepseek-flash",
-    "AI_MODEL_SOUL": "deepseek-flash",
     "DAILY_AI_TEXT_LIMIT": "1000",
     "DAILY_PORTRAIT_LIMIT": "40",
     "USER_PORTRAIT_LIMIT": "2"

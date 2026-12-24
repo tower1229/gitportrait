@@ -31,7 +31,7 @@ cp .env.example .dev.vars
 
 2. 按需在 `.dev.vars` 中填入最低必需变量：
    - **纯浏览档案与海报**：仅需 `GITHUB_TOKENS`
-   - **启用 AI 角色解读**：额外配置 `DEEPSEEK_API_KEY`
+   - **启用 AI 角色解读**：额外配置 `OPENAI_API_KEY`（主用 `gpt-6.2-sol`）与 `DEEPSEEK_API_KEY`（限额兜底 `deepseek-flash`）
    - **启用登录、私有库开关、海报偏好与本人肖像**：额外配置 `GITHUB_ID`、`GITHUB_SECRET`、`BETTER_AUTH_SECRET`（建议同时设置 `APP_URL=http://localhost:3000`）
 
 3. 初始化本地 D1 表结构并启动开发服务：
@@ -74,7 +74,7 @@ npm run wallpapers:auto -- --dry-run # 演练每周自动上新流程
 常用 Secret（本地写入 `.dev.vars`，线上通过 `wrangler secret put`）：
 - `GITHUB_ID` / `GITHUB_SECRET` / `GITHUB_TOKENS`
 - `BETTER_AUTH_SECRET` / `TOKEN_ENCRYPTION_KEY`（可选）
-- `DEEPSEEK_API_KEY`
+- `OPENAI_API_KEY` / `DEEPSEEK_API_KEY`（角色解读：OpenAI 主用，DeepSeek 兜底）
 - `GEMINI_API_KEY` / `OPENROUTER_API_KEY` / `AI_GATEWAY_API_KEY`（图像生成）
 - `REFRESH_CACHE_TOKEN`（壁纸与肖像清理管理接口鉴权）
 - `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`（可选）

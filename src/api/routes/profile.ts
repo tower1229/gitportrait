@@ -2,7 +2,7 @@
  * Lean GitPortrait v4 Unified Profile Routes
  *
  * - GET  /api/profile/:username                  -> L1 Hard Data (2-Request GraphQL, 24h KV cache, public)
- * - POST /api/profile/:username/soul/stream      -> L2 Soul Card SSE stream (DeepSeek-Flash thinking: disabled, 7d KV cache, anti-abuse)
+ * - POST /api/profile/:username/soul/stream      -> L2 Soul Card SSE stream (OpenAI gpt-6.2-sol primary, DeepSeek-Flash fallback, 7d KV cache, anti-abuse)
  * - GET  /api/profile/:username/portrait/status  -> L3 Free Portrait quota & eligibility status
  * - POST /api/profile/:username/portrait/generate -> L3 Free owner-only AI Portrait draw
  */
@@ -183,7 +183,7 @@ profileRoutes.get("/:username", async (c) => {
 
 /**
  * POST /api/profile/:username/soul/stream
- * Streams DeepSeek-Flash (thinking: disabled) soul card generation via SSE.
+ * Streams soul card generation via SSE (OpenAI gpt-6.2-sol primary, DeepSeek Flash fallback).
  * Body: { locale?: "zh", turnstileToken?: string }
  */
 profileRoutes.post("/:username/soul/stream", async (c) => {

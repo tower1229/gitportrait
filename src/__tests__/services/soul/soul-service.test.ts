@@ -8,6 +8,7 @@ import {
   getCachedSoulPortrait,
   getSoulCacheKey,
   getSoulLockKey,
+  getSoulProviderCooldownKey,
   normalizeSoulResponse,
   type SoulStreamEvent,
 } from "@/services/soul/soul-service";
@@ -311,5 +312,187 @@ describe("generateSoulPortraitStream", () => {
       expirationTtl: 604800,
     });
     expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
+  });
+
+  it("配置 OPENAI_API_KEY 时优先调用 gpt-6.2-sol（reasoning_effort=low）", async () => {
+    const dualEnv = {
+      OPENAI_API_KEY: "test-openai-key",
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      AI_MODEL_SOUL: "deepseek-flash",
+      AI_MODEL_FLASH: "deepseek-flash",
+      KV: kv as unknown as KVNamespace,
+    };
+    fetchMock.mockResolvedValueOnce(
+      new Response(event({ content: JSON.stringify({ ...soul, refs: ["E1"] }) }))
+    );
+
+    const result = await generateSoulPortraitStream(dualEnv, profile, "zh", vi.fn());
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://api.openai.com/v1/chat/completions");
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.model).toBe("gpt-6.2-sol");
+    expect(body.reasoning_effort).toBe("low");
+    expect(body.max_completion_tokens).toBe(1536);
+    expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.temperature).toBeUndefined();
+    expect(body.thinking).toBeUndefined();
+    expect(result.model).toBe("gpt-6.2-sol");
+  });
+
+  it.each([
+    [429, '{"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}'],
+    [402, '{"error":{"message":"billing limit reached"}}'],
+    [401, '{"error":{"code":"invalid_api_key"}}'],
+    [503, "service unavailable"],
+  ])(
+    "OpenAI 返回 %s 限额或上游异常时自动回退到 DeepSeek Flash",
+    async (status, errBody) => {
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const dualEnv = {
+        OPENAI_API_KEY: "test-openai-key",
+        DEEPSEEK_API_KEY: "test-deepseek-key",
+        AI_MODEL_SOUL: "gpt-6.2-sol",
+        AI_MODEL_FLASH: "deepseek-flash",
+        KV: kv as unknown as KVNamespace,
+      };
+      fetchMock
+        .mockResolvedValueOnce(new Response(errBody, { status }))
+        .mockResolvedValueOnce(
+          new Response(event({ content: JSON.stringify({ ...soul, refs: ["E1"] }) }))
+        );
+
+      const events: SoulStreamEvent[] = [];
+      const result = await generateSoulPortraitStream(dualEnv, profile, "zh", (e) => events.push(e));
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[0][0]).toBe("https://api.openai.com/v1/chat/completions");
+      expect(fetchMock.mock.calls[1][0]).toBe("https://api.deepseek.com/chat/completions");
+      const fallbackBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+      expect(fallbackBody.model).toBe("deepseek-flash");
+      expect(fallbackBody.thinking).toEqual({ type: "disabled" });
+      expect(result.model).toBe("deepseek-flash");
+      expect(events.at(-1)).toEqual({ type: "done", result });
+      expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("OpenAI 限额报错且未配置 DeepSeek Key 时抛出错误并释放锁", async () => {
+    const openaiOnlyEnv = {
+      OPENAI_API_KEY: "test-openai-key",
+      KV: kv as unknown as KVNamespace,
+    };
+    fetchMock.mockResolvedValueOnce(
+      new Response('{"error":{"code":"insufficient_quota"}}', { status: 429 })
+    );
+
+    await expect(
+      generateSoulPortraitStream(openaiOnlyEnv, profile, "zh", vi.fn())
+    ).rejects.toThrow("OpenAI API error 429");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(kv.put).toHaveBeenCalledTimes(1);
+    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
+  });
+
+  it("未配置任何 AI Key 时直接拒绝", async () => {
+    await expect(
+      generateSoulPortraitStream({ KV: kv as unknown as KVNamespace }, profile, "zh", vi.fn())
+    ).rejects.toThrow("OPENAI_API_KEY or DEEPSEEK_API_KEY is not configured");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("OpenAI 硬配额报错写入 10 分钟 KV 冷却，限流报错写入 1 分钟冷却，冷却期内直接跳过 OpenAI", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = new Map<string, string>();
+    const fullKv = {
+      get: vi.fn(async (key: string) => store.get(key) ?? null),
+      put: vi.fn(async (key: string, value: string) => {
+        store.set(key, value);
+      }),
+      delete: vi.fn(async (key: string) => {
+        store.delete(key);
+      }),
+    };
+    const dualEnv = {
+      OPENAI_API_KEY: "test-openai-key",
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      KV: fullKv as unknown as KVNamespace,
+    };
+
+    // 1. Hard quota (429 insufficient_quota) -> 600s cooldown + DeepSeek fallback
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response('{"error":{"code":"insufficient_quota"}}', { status: 429 })
+      )
+      .mockResolvedValueOnce(
+        new Response(event({ content: JSON.stringify({ ...soul, refs: ["E1"] }) }))
+      );
+
+    const first = await generateSoulPortraitStream(dualEnv, profile, "zh", vi.fn());
+    expect(first.model).toBe("deepseek-flash");
+    expect(fullKv.put).toHaveBeenCalledWith(
+      getSoulProviderCooldownKey("openai"),
+      "quota_or_auth",
+      { expirationTtl: 600 }
+    );
+
+    // 2. While cooldown key exists, OpenAI is skipped directly (only 1 fetch -> DeepSeek)
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(
+      new Response(event({ content: JSON.stringify({ ...soul, refs: ["E1"] }) }))
+    );
+
+    const second = await generateSoulPortraitStream(dualEnv, profile, "zh", vi.fn());
+    expect(second.model).toBe("deepseek-flash");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://api.deepseek.com/chat/completions");
+
+    // 3. Transient rate limit (429 rate_limit_exceeded) -> 60s cooldown
+    store.delete(getSoulProviderCooldownKey("openai"));
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response('{"error":{"code":"rate_limit_exceeded"}}', { status: 429 })
+      )
+      .mockResolvedValueOnce(
+        new Response(event({ content: JSON.stringify({ ...soul, refs: ["E1"] }) }))
+      );
+
+    await generateSoulPortraitStream(dualEnv, profile, "zh", vi.fn());
+    expect(fullKv.put).toHaveBeenCalledWith(
+      getSoulProviderCooldownKey("openai"),
+      "rate_limited",
+      { expirationTtl: 60 }
+    );
+    expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it("OpenAI 流式返回中途 SSE error 帧时自动回退到 DeepSeek Flash", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const dualEnv = {
+      OPENAI_API_KEY: "test-openai-key",
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      KV: kv as unknown as KVNamespace,
+    };
+    const sseError =
+      "data: " +
+      JSON.stringify({ error: { code: "rate_limit_exceeded", message: "RPM limit reached" } }) +
+      "\n\n";
+    fetchMock
+      .mockResolvedValueOnce(new Response(sseError))
+      .mockResolvedValueOnce(
+        new Response(event({ content: JSON.stringify({ ...soul, refs: ["E1"] }) }))
+      );
+
+    const result = await generateSoulPortraitStream(dualEnv, profile, "zh", vi.fn());
+    expect(result.model).toBe("deepseek-flash");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(kv.put).toHaveBeenCalledWith(
+      getSoulProviderCooldownKey("openai"),
+      "rate_limited",
+      { expirationTtl: 60 }
+    );
+    expect(warnSpy).toHaveBeenCalledTimes(1);
   });
 });

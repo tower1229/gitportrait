@@ -35,7 +35,7 @@ src/
 
 2. **角色解读 (`POST /api/profile/:username/soul/stream`)**
    - 命中 `soul_v8:zh:<login>` 时直接以 SSE 返回缓存，零模型开销。
-   - 未命中时依次执行 Turnstile 校验、全站日上限、IP 限流与并发锁，始终基于公开档案调用 DeepSeek Flash（`thinking: disabled`）。
+   - 未命中时依次执行 Turnstile 校验、全站日上限、IP 限流与并发锁，始终基于公开档案优先调用 OpenAI `gpt-6.2-sol`（`reasoning_effort: low`），限额/额度异常时自动回退至 DeepSeek Flash（`thinking: disabled`）。
 
 3. **电影肖像 (`GET /api/profile/:username/portrait/status`, `POST .../portrait/generate`, `GET /api/ai/portrait/view/:id`)**
    - 仅限本人触发；要求账号满 7 天、非空活动、未超过单人上限（默认 2）与全站 UTC 日上限（默认 40）。
@@ -72,7 +72,7 @@ Worker 侧同时处理非 API 路由：`/p/:username`（OG meta 注入）、`/wa
 
 ## AI 模型回退与配额熔断
 
-- **角色解读模型回退顺序**：按 `AI_MODEL_SOUL` → `AI_MODEL_FLASH` → `deepseek-flash` 依次取值，默认调用 DeepSeek Flash（`thinking: disabled` + JSON 模式）。
+- **角色解读模型优先级与回退**：按有序 Provider 链优先使用 `OPENAI_API_KEY` 调用 `AI_MODEL_SOUL`（默认 `gpt-6.2-sol`，`reasoning_effort: low` + JSON 模式）；当 OpenAI Key 限额/配额/流中断/上游异常时，自动回退至 `DEEPSEEK_API_KEY` + `AI_MODEL_FLASH`（默认 `deepseek-flash`，`thinking: disabled` + JSON 模式），并通过 KV 熔断冷却（硬配额/鉴权异常 10 分钟、速率限流 1 分钟）在冷却期内直连 DeepSeek，同时共享 60s 总超时预算（严守 75s 并发锁上限）。若未配置 `OPENAI_API_KEY` 则直接使用 DeepSeek Flash。
 - **生图 Provider 优先级与自动回退**：按配置依次注册 `GEMINI_API_KEY`（Gemini）→ `OPENROUTER_API_KEY`（OpenRouter）→ `AI_GATEWAY_API_KEY`（AI Gateway），主 provider 失败时自动回退至次选 provider。可通过 `IMAGE_MODEL` 覆盖默认模型，通过 `IMAGE_GENERATION_TIMEOUT` 覆盖默认超时（`28000` ms）。
 - **配额与紧急熔断**：全站 UTC 日配额与单人上限由环境变量控制（默认 `DAILY_AI_TEXT_LIMIT=1000`、`DAILY_PORTRAIT_LIMIT=40`、`USER_PORTRAIT_LIMIT=2`）。将任一配额设为 `0` 即可立即熔断停用对应功能（角色解读或电影肖像），不影响档案读取与海报渲染。
 
