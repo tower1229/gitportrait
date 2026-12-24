@@ -43,9 +43,22 @@ jobs:
         env:
           WRANGLER_SEND_METRICS: "false"
         run: |
-          rm -rf /tmp/gp-d1-smoke
-          npx wrangler d1 migrations apply github-card-db --local --persist-to /tmp/gp-d1-smoke --force
-          rm -rf /tmp/gp-d1-smoke
+          rm -rf /tmp/gp-d1-smoke /tmp/wrangler.ci.jsonc
+          node -e '
+            const fs = require("fs");
+            const cfg = fs.readFileSync("wrangler.example.jsonc", "utf8")
+              .replaceAll("<YOUR_KV_NAMESPACE_ID>", "00000000000000000000000000000000")
+              .replaceAll("<YOUR_KV_PREVIEW_NAMESPACE_ID>", "00000000000000000000000000000001")
+              .replaceAll("<YOUR_D1_DATABASE_NAME>", "github-card-db")
+              .replaceAll("<YOUR_D1_DATABASE_ID>", "00000000-0000-0000-0000-000000000000")
+              .replaceAll("<YOUR_R2_BUCKET_NAME>", "gitportrait-ci")
+              .replaceAll("<YOUR_R2_PREVIEW_BUCKET_NAME>", "gitportrait-ci-preview")
+              .replaceAll("https://<YOUR_WORKER_DOMAIN>", "http://localhost:3000")
+              .replaceAll("\"migrations_dir\": \"drizzle/migrations\"", "\"migrations_dir\": \"" + process.cwd() + "/drizzle/migrations\"");
+            fs.writeFileSync("/tmp/wrangler.ci.jsonc", cfg);
+          '
+          npx wrangler d1 migrations apply github-card-db --local --config /tmp/wrangler.ci.jsonc --persist-to /tmp/gp-d1-smoke --force
+          rm -rf /tmp/gp-d1-smoke /tmp/wrangler.ci.jsonc
 
       - name: Build
         run: npm run build

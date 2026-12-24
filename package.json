@@ -7,10 +7,10 @@
   "homepage": "https://gitportrait.refined-x.workers.dev",
   "repository": {
     "type": "git",
-    "url": "https://github.com/tower1229/gitportrait-v2.git"
+    "url": "https://github.com/tower1229/gitportrait.git"
   },
   "bugs": {
-    "url": "https://github.com/tower1229/gitportrait-v2/issues"
+    "url": "https://github.com/tower1229/gitportrait/issues"
   },
   "keywords": [
     "github-profile",

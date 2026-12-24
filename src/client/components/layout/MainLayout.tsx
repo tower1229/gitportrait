@@ -48,6 +48,13 @@ export function MainLayout() {
         <span>© {new Date().getFullYear()} GitPortrait</span>
         <Link to="/about">关于</Link>
         <Link to="/terms">服务条款</Link>
+        <a
+          href="https://github.com/tower1229/gitportrait"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub
+        </a>
       </footer>
     </div>
   );

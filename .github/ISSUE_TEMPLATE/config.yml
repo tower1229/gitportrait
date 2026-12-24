@@ -4,5 +4,5 @@ contact_links:
     url: https://gitportrait.refined-x.workers.dev
     about: 直接体验 GitPortrait，或复现线上问题。
   - name: 安全漏洞私密报告 / Security Advisory
-    url: https://github.com/tower1229/gitportrait-v2/security/advisories/new
+    url: https://github.com/tower1229/gitportrait/security/advisories/new
     about: 发现安全漏洞请通过私密通道报告，不要提公开 Issue。

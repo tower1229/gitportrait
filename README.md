@@ -9,7 +9,7 @@
     <a href="README.en.md">English</a>
   </p>
   <p>
-    <a href="https://github.com/tower1229/gitportrait-v2/actions/workflows/ci.yml"><img src="https://github.com/tower1229/gitportrait-v2/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/tower1229/gitportrait/actions/workflows/ci.yml"><img src="https://github.com/tower1229/gitportrait/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
   </p>
 </div>
@@ -57,6 +57,12 @@ GitHub 的贡献绿格子看久了有点干巴。GitPortrait 把一个账号的�
   <img src="docs/assets/preview-home.jpg" alt="GitPortrait 首页界面" width="100%" />
 </p>
 
+<p align="center">
+  <img src="docs/assets/preview-archive.jpg" alt="GitPortrait 深度档案：角色侧写、仓库证据与语言分布" width="76%" />
+  <br />
+  <sub>深度档案：角色侧写、三条仓库证据与语言分布（下方还有历年贡献、近 365 天日历和四维评分）。</sub>
+</p>
+
 ## 技术栈与结构
 
 前端没有用 Tailwind，也没引多余的 UI 库，样式全部手写。整体跑在一套 Cloudflare Workers 上，静态资源、缓存、数据库、图库都在同一个平台里：
@@ -81,8 +87,8 @@ GitHub 的贡献绿格子看久了有点干巴。GitPortrait 把一个账号的�
 ### 1. 准备配置和资源
 
 ```bash
-git clone https://github.com/tower1229/gitportrait-v2.git
-cd gitportrait-v2
+git clone https://github.com/tower1229/gitportrait.git
+cd gitportrait
 npm install
 cp wrangler.example.jsonc wrangler.jsonc
 ```
@@ -92,7 +98,7 @@ cp wrangler.example.jsonc wrangler.jsonc
 ```bash
 npx wrangler kv namespace create KV
 npx wrangler kv namespace create KV --preview
-npx wrangler d1 create gitportrait-db
+npx wrangler d1 create github-card-db
 npx wrangler r2 bucket create gitportrait-images
 npx wrangler r2 bucket create gitportrait-images-preview
 ```
@@ -102,10 +108,10 @@ npx wrangler r2 bucket create gitportrait-images-preview
 新部署直接跑幂等的 6 表基线脚本 `drizzle/bootstrap.sql`：
 
 ```bash
-npx wrangler d1 execute <YOUR_D1_DATABASE_NAME> --remote --file=drizzle/bootstrap.sql
+npx wrangler d1 execute github-card-db --remote --file=drizzle/bootstrap.sql
 ```
 
-> 从旧版本升级，或需要保留完整历史迁移记录时，用 `npm run db:push-remote`。请不要修改 `drizzle/migrations/` 里的历史文件。
+> 默认 D1 库名是 `github-card-db`（与 `wrangler.example.jsonc` 和 `package.json` 的 `db:push*` 一致）；如果你想换别的名字，记得同步改 `database_name` 和 `db:push*` 脚本。从旧版本升级，或需要保留完整历史迁移记录时，用 `npm run db:push-remote`。请不要修改 `drizzle/migrations/` 里的历史文件。
 
 ### 3. 配置 GitHub OAuth 和 Secret
 

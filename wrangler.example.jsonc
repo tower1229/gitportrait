@@ -34,7 +34,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "<YOUR_D1_DATABASE_NAME>",
+      "database_name": "github-card-db",
       "database_id": "<YOUR_D1_DATABASE_ID>",
       "migrations_dir": "drizzle/migrations"
     }

@@ -10,8 +10,8 @@
 ## 快速开始
 
 ```bash
-git clone https://github.com/tower1229/gitportrait-v2.git
-cd gitportrait-v2
+git clone https://github.com/tower1229/gitportrait.git
+cd gitportrait
 npm install
 cp .env.example .dev.vars
 ```

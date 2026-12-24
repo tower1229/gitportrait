@@ -9,7 +9,7 @@
     <a href="README.md">简体中文</a>
   </p>
   <p>
-    <a href="https://github.com/tower1229/gitportrait-v2/actions/workflows/ci.yml"><img src="https://github.com/tower1229/gitportrait-v2/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/tower1229/gitportrait/actions/workflows/ci.yml"><img src="https://github.com/tower1229/gitportrait/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
   </p>
 </div>
@@ -59,6 +59,12 @@ GitHub contribution graphs are useful, but dry to share. GitPortrait pulls a use
   <img src="docs/assets/preview-home.jpg" alt="GitPortrait homepage screenshot" width="100%" />
 </p>
 
+<p align="center">
+  <img src="docs/assets/preview-archive.jpg" alt="GitPortrait deep archive: character profile, repo-backed traits, and language share" width="76%" />
+  <br />
+  <sub>Deep archive: character profile, three repo-backed traits, and language share (followed by yearly trend, 365-day calendar, and 4-dimension scores).</sub>
+</p>
+
 ## Stack
 
 No Tailwind and no component library. Everything runs on Cloudflare Workers with static assets, KV, D1, and R2 in one place:
@@ -83,8 +89,8 @@ You need Node.js `>=22.12.0` (Node `24` recommended, see `.nvmrc`) and a Cloudfl
 ### 1. Config and Cloudflare resources
 
 ```bash
-git clone https://github.com/tower1229/gitportrait-v2.git
-cd gitportrait-v2
+git clone https://github.com/tower1229/gitportrait.git
+cd gitportrait
 npm install
 cp wrangler.example.jsonc wrangler.jsonc
 ```
@@ -94,7 +100,7 @@ Provision your own resources, replace the `<YOUR_...>` placeholders in `wrangler
 ```bash
 npx wrangler kv namespace create KV
 npx wrangler kv namespace create KV --preview
-npx wrangler d1 create gitportrait-db
+npx wrangler d1 create github-card-db
 npx wrangler r2 bucket create gitportrait-images
 npx wrangler r2 bucket create gitportrait-images-preview
 ```
@@ -104,10 +110,10 @@ npx wrangler r2 bucket create gitportrait-images-preview
 For a fresh deployment, apply the idempotent 6-table baseline in `drizzle/bootstrap.sql`:
 
 ```bash
-npx wrangler d1 execute <YOUR_D1_DATABASE_NAME> --remote --file=drizzle/bootstrap.sql
+npx wrangler d1 execute github-card-db --remote --file=drizzle/bootstrap.sql
 ```
 
-> If you are upgrading an existing deployment or need full historical migration tracking, use `npm run db:push-remote`. Do not edit or renumber historical files in `drizzle/migrations/`.
+> The default D1 database name is `github-card-db` (matching `wrangler.example.jsonc` and `db:push*` in `package.json`). If you choose a different name, update `database_name` and those scripts to match. If you are upgrading an existing deployment or need full historical migration tracking, use `npm run db:push-remote`. Do not edit or renumber historical files in `drizzle/migrations/`.
 
 ### 3. GitHub OAuth and secrets
 

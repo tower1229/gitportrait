@@ -128,6 +128,24 @@
     opacity: 0.62;
   }
 }
+.gp-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.gp-repo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 7px;
+  color: var(--gp-muted);
+  border: 1px solid transparent;
+}
+.gp-repo:hover {
+  background: #ffffff09;
+}
 .gp-login,
 .gp-avatar {
   background: #ffffff09;
