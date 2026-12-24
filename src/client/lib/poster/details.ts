@@ -3,62 +3,179 @@ import type { Exposure } from "./analyze";
 import type { PosterInput } from "./index";
 import { type paintWords, weeklyHeights } from "./layout";
 
+function withAlpha(color: string, alpha: number) {
+  return color.includes("hsl(") && color.endsWith(")")
+    ? color.slice(0, -1) + " / " + alpha + ")"
+    : color;
+}
+
+function pillarPath(
+  c: Context,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  c.beginPath();
+  if (typeof c.roundRect === "function" && r > 0) {
+    c.roundRect(x, y, w, h, [r, r, 0, 0]);
+  } else {
+    c.rect(x, y, w, h);
+  }
+}
+
 function wave(c: Context, y: number, a: Exposure, weeks: number[]) {
-  const glow = "hsl(" + a.hue + " 90% 68% / .38)";
+  const barW = 6.6;
+  const glow = "hsl(" + a.hue + " 90% 68% / .34)";
+  const scale = c.canvas.width / width;
   c.save();
   c.translate(320, y);
+
+  // Glass plinth baseline beam + subtle specular top hairline
   const beam = c.createLinearGradient(-275, 0, 275, 0);
   ["#ffffff00", a.accent, a.accent, a.accent, "#ffffff00"].forEach((col, i) =>
     beam.addColorStop(i / 4, col),
   );
-  c.globalAlpha = 0.68;
+  c.globalAlpha = 0.62;
   c.fillStyle = beam;
   c.fillRect(-275, -0.45, 550, 0.9);
+  const plinthEdge = c.createLinearGradient(-275, 0, 275, 0);
+  [
+    "rgba(255,250,242,0)",
+    "rgba(255,250,242,0.55)",
+    "rgba(255,250,242,0.7)",
+    "rgba(255,250,242,0.55)",
+    "rgba(255,250,242,0)",
+  ].forEach((col, i) => plinthEdge.addColorStop(i / 4, col));
+  c.globalAlpha = 0.36;
+  c.fillStyle = plinthEdge;
+  c.fillRect(-275, -0.55, 550, 0.45);
   c.globalAlpha = 1;
+
   for (const reflection of [true, false]) {
     c.save();
     if (reflection) {
-      c.scale(1, -1.32);
-      c.globalAlpha = 0.33;
+      c.scale(1, -1.18);
+      c.globalAlpha = 0.28;
     }
-    c.shadowColor = glow;
-    c.shadowBlur = ((reflection ? 7 : 3) * c.canvas.width) / width;
     weeks.forEach((value, i) => {
       if (!value) return;
-      const x = (i - 25.5) * 10.1,
-        h = value * 1.23;
-      const tip = reflection
-        ? gradient(
-            c,
-            [
-              [0, a.accent],
-              [1, "#ffffff00"],
-            ],
-            0,
-            -h,
-          )
-        : gradient(
-            c,
-            [
-              [0, glow],
-              [0.28, a.accent],
-              [0.86, a.accent],
-              [1, ink],
-            ],
-            0,
-            -h,
-          );
-      c.fillStyle = tip;
-      c.beginPath();
-      c.moveTo(x - 3.3, 0);
-      c.quadraticCurveTo(x - 3.2, -h * 0.92, x - 0.6, -h);
-      c.quadraticCurveTo(x + 3.2, -h * 0.95, x + 3.2, 0);
-      c.closePath();
-      c.fill();
-      if (!reflection) {
-        c.fillStyle = "#ffffee88";
-        c.fillRect(x - 0.7, -h * 0.88, 1.25, h * 0.86);
+      const cx = (i - 25.5) * 10.1;
+      const left = cx - barW / 2;
+      const h = Math.max(3.2, value * 1.23);
+      const r = Math.min(1.1, h * 0.25);
+
+      if (reflection) {
+        c.save();
+        c.shadowColor = "hsl(" + a.hue + " 90% 68% / .28)";
+        c.shadowBlur = 5 * scale;
+        c.fillStyle = gradient(
+          c,
+          [
+            [0, withAlpha(a.accent, 0.62)],
+            [0.65, withAlpha(a.accent, 0.16)],
+            [1, "rgba(255, 255, 255, 0)"],
+          ],
+          0,
+          -h,
+        );
+        pillarPath(c, left, -h, barW, h, r);
+        c.fill();
+        c.shadowBlur = 0;
+        c.strokeStyle = gradient(
+          c,
+          [
+            [0, "rgba(255, 248, 236, 0.36)"],
+            [0.7, "rgba(255, 248, 236, 0.08)"],
+            [1, "rgba(255, 255, 255, 0)"],
+          ],
+          0,
+          -h,
+        );
+        c.lineWidth = 0.6;
+        const inset = 0.3;
+        pillarPath(
+          c,
+          left + inset,
+          -h + inset,
+          barW - inset * 2,
+          Math.max(1, h - inset),
+          Math.max(0, r - inset),
+        );
+        c.stroke();
+        c.restore();
+        return;
       }
+
+      // 1. Translucent vertical glass body with soft ambient glow
+      c.save();
+      c.shadowColor = glow;
+      c.shadowBlur = 3.5 * scale;
+      c.fillStyle = gradient(
+        c,
+        [
+          [0, withAlpha(a.accent, 0.22)],
+          [0.42, withAlpha(a.accent, 0.4)],
+          [0.84, withAlpha(a.accent, 0.6)],
+          [1, "rgba(255, 248, 236, 0.8)"],
+        ],
+        0,
+        -h,
+      );
+      pillarPath(c, left, -h, barW, h, r);
+      c.fill();
+      c.restore();
+
+      // 2. Clipped prism refraction, diagonal sheen, and flat-top mirror edge
+      c.save();
+      pillarPath(c, left, -h, barW, h, r);
+      c.clip();
+
+      const prism = c.createLinearGradient(left, 0, left + barW, 0);
+      prism.addColorStop(0, "rgba(255, 252, 245, 0.44)");
+      prism.addColorStop(0.24, "rgba(255, 252, 245, 0.14)");
+      prism.addColorStop(0.55, "rgba(255, 255, 255, 0)");
+      prism.addColorStop(0.82, "rgba(18, 24, 38, 0.08)");
+      prism.addColorStop(1, "rgba(12, 16, 28, 0.24)");
+      c.fillStyle = prism;
+      c.fillRect(left, -h, barW, h);
+
+      const sheen = c.createLinearGradient(left, -h, left + barW, -h * 0.2);
+      sheen.addColorStop(0, "rgba(255, 252, 245, 0.3)");
+      sheen.addColorStop(0.38, "rgba(255, 252, 245, 0.06)");
+      sheen.addColorStop(0.5, "rgba(255, 255, 255, 0)");
+      c.fillStyle = sheen;
+      c.fillRect(left, -h, barW, h);
+
+      c.fillStyle = "rgba(255, 250, 242, 0.78)";
+      c.fillRect(left + r * 0.4, -h, barW - r * 0.8, 1.2);
+      c.restore();
+
+      // 3. Crisp inner glass contour stroke
+      c.save();
+      const inset = 0.375;
+      c.lineWidth = 0.75;
+      c.strokeStyle = gradient(
+        c,
+        [
+          [0, "rgba(255, 248, 236, 0.16)"],
+          [0.55, withAlpha(a.accent, 0.68)],
+          [1, "rgba(255, 250, 242, 0.88)"],
+        ],
+        0,
+        -h,
+      );
+      pillarPath(
+        c,
+        left + inset,
+        -h + inset,
+        barW - inset * 2,
+        Math.max(1, h - inset),
+        Math.max(0, r - inset),
+      );
+      c.stroke();
+      c.restore();
     });
     c.restore();
   }
