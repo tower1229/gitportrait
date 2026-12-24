@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { Log, LogLevel, Miniflare, Response as WorkerResponse } from "miniflare";
 import { githubResponse, githubURL, loginPattern } from "./github.mjs";
-import { fetchSoul, soulModel, soulPromptVersion } from "./soul.mjs";
+import { fetchSoul, soulConfig } from "./soul.mjs";
 
 const app = "http://127.0.0.1:47867";
 const host = "127.0.0.1";
@@ -138,8 +138,10 @@ function listen(mf, secret) {
 }
 
 export async function startLocal98({
-  port = 8797, kvPersist = kvRoot, github = githubResponse, soul = fetchSoul,
+  port = 8797, kvPersist = kvRoot, github = githubResponse, mode = process.env.LOCAL98_SOUL_MODE,
+  soul = request => fetchSoul(request, mode),
 } = {}) {
+  const { model, promptVersion } = soulConfig(mode);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid local port");
   if (kvPersist) mkdirSync(kvPersist, { recursive: true, mode: 0o700 });
   const ddl = execFileSync("node_modules/.bin/drizzle-kit",
@@ -158,8 +160,8 @@ export async function startLocal98({
     handleRuntimeStdio(stdout, stderr) { stdout.resume(); stderr.resume(); },
     bindings: {
       APP_URL: app, LOCAL_AUTH: secret, BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
-      GITHUB_TOKENS: "local98-public", DEEPSEEK_API_KEY: "local98-free-only", AI_MODEL_SOUL: soulModel,
-      SOUL_CACHE_PREFIX: "local98:" + soulPromptVersion + ":",
+      GITHUB_TOKENS: "local98-public", DEEPSEEK_API_KEY: "local98-placeholder", AI_MODEL_SOUL: model,
+      SOUL_CACHE_PREFIX: "local98:" + promptVersion + ":",
       DAILY_AI_TEXT_LIMIT: "1000", DAILY_PORTRAIT_LIMIT: "0", USER_PORTRAIT_LIMIT: "0",
     },
     kvNamespaces: ["KV"], kvPersist, d1Databases: ["DB"], d1Persist: false,

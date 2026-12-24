@@ -1,7 +1,7 @@
 /* global AbortSignal, Request, Response, fetch */
 import assert from "node:assert/strict";
 import { Log, LogLevel, Miniflare } from "miniflare";
-import { soulPromptVersion } from "./soul.mjs";
+import { soulConfig, soulPromptVersion } from "./soul.mjs";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { publicQuery } from "./github.mjs";
@@ -59,11 +59,11 @@ test("previous narratives stay untouched and are never replayed under a new prom
   assert.equal(await kv.get("soul_v6:zh:test"), "unknown");
 });
 
-test("loopback anonymous Worker: origin, cache, SSE, missing breakdowns and disabled portrait", async t => {
+for (const mode of ["free", "flash"]) test("loopback anonymous Worker: origin, cache, SSE and calendar - " + mode, async t => {
   let githubCalls = 0;
   const evidence = [];
   const api = await startLocal98({
-    port: 0, kvPersist: false,
+    port: 0, kvPersist: false, mode,
     async github(request) {
       githubCalls++;
       const { query, variables: { login } } = await request.json();
@@ -83,7 +83,8 @@ test("loopback anonymous Worker: origin, cache, SSE, missing breakdowns and disa
       } } });
     },
     async soul(request) {
-      const { messages } = await request.json();
+      const { model, messages } = await request.json();
+      assert.equal(model, soulConfig(mode).model);
       const prompt = messages[1].content;
       evidence.push(JSON.parse(prompt.slice(prompt.indexOf("\n\n{") + 2)));
       const content = JSON.stringify({ tagline: "test", movieRole: "test", gazeParagraph: "test" });
@@ -137,6 +138,7 @@ test("loopback anonymous Worker: origin, cache, SSE, missing breakdowns and disa
   assert.equal(profile.scores, null);
   assert.equal(profile.stats.careerPRs, null);
   assert.equal(profile.cachedSoul.cached, true);
+  assert.equal(profile.cachedSoul.model, soulConfig(mode).model);
   assert.equal(profile.defaultPrideKeys.length, 4);
   assert.equal(profile.prideMetrics.some(m => m.key === "careerCommits" || m.key === "careerPRs"), false);
   const status = await (await request("profile/any-account/portrait/status")).json();

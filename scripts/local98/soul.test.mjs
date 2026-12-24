@@ -5,9 +5,10 @@ import { env } from "node:process";
 import { test } from "node:test";
 import { tsImport } from "tsx/esm/api";
 import { prepareEvidence, composeNarrative } from "./narrative.mjs";
-import { fetchSoul, soulModel, soulPromptVersion } from "./soul.mjs";
+import { flash, flashRates } from "./flash.mjs";
+import { fetchSoul, soulConfig, soulModel, soulPromptVersion } from "./soul.mjs";
 
-const { normalizeSoulResponse, generateSoulPortraitStream } = await tsImport("../../src/services/soul/soul-service.ts", import.meta.url);
+const { normalizeSoulResponse, generateSoulPortraitStream, getCachedSoulPortrait } = await tsImport("../../src/services/soul/soul-service.ts", import.meta.url);
 const draft = {
   traits: [{ ref: "A", quote: "文本排版", label: "排版", purpose: "保留原始格式的文本排版" }],
   archetypeTitle: "页边校对员",
@@ -37,7 +38,7 @@ const request = (options = {}) => new Request("https://api.deepseek.com/chat/com
   headers: { Authorization: "Bearer unused-worker-key" },
   body: JSON.stringify({ messages, model: soulModel, stream: true, ...options }),
 });
-function harness(t, inference, endpoints = [endpoint]) {
+function harness(t, inference, endpoints = [endpoint], mode = "free") {
   const key = env.AI_GATEWAY_API_KEY;
   env.AI_GATEWAY_API_KEY = "gateway-test-only";
   t.after(() => {
@@ -47,14 +48,14 @@ function harness(t, inference, endpoints = [endpoint]) {
   const calls = [];
   const logs = [];
   t.mock.method(fs, "mkdirSync", () => {});
-  t.mock.method(fs, "appendFileSync", (_, line) => logs.push(JSON.parse(line)));
+  t.mock.method(fs, "appendFileSync", (file, line) => logs.push({ ...JSON.parse(line), file: file.pathname }));
   t.mock.method(globalThis, "fetch", async (url, init) => {
     if (url === "https://api.deepseek.com/chat/completions") {
-      return fetchSoul(new Request(url, init));
+      return fetchSoul(new Request(url, init), mode);
     }
     calls.push({ url, init });
     if (url.endsWith("/endpoints")) {
-      return Response.json({ data: { id: soulModel, endpoints } });
+      return Response.json({ data: { id: soulConfig(mode).model, endpoints } });
     }
     return inference;
   });
@@ -345,5 +346,130 @@ for (const scenario of ["normal", "invalid", "no_evidence"]) {
     assert.equal(calls.length, scenario === "no_evidence" ? 0 : 2);
     assert.equal(logs[0].outcome, scenario === "no_evidence" ? "skipped_no_evidence" : "complete");
     if (scenario === "normal") assert.match(result.traits[0].evidence, /^page2 · /);
+  });
+}
+
+const peak = {
+  multiplier: 2, holiday_calendar: "cn",
+  windows: [
+    { start_minute_utc: 60, end_minute_utc: 240, days_of_week: [1, 2, 3, 4, 5] },
+    { start_minute_utc: 360, end_minute_utc: 600, days_of_week: [1, 2, 3, 4, 5] },
+  ],
+};
+const pricing = {
+  prompt: "0.00000015", completion: "0.0000006", input_cache_read: "0.000000003",
+  peak_pricing: peak, internal_reasoning: "0", discount: 0,
+};
+const route = { provider_name: "deepseek", status: 0, pricing };
+
+test("only explicit Flash can use the pinned route and reviewed rates", () => {
+  assert.equal(soulConfig().model, soulModel);
+  assert.notEqual(soulConfig().promptVersion, flash.promptVersion);
+  assert.equal(soulConfig("flash").model, "deepseek/deepseek-v4.1-flash-1214");
+  assert.throws(() => soulConfig("FLASH"));
+  const check = (...endpoints) => flashRates({ id: flash.model, endpoints });
+  assert.equal(check(endpoint, route).multiplier, 2);
+  assert.equal(check(endpoint), undefined);
+  assert.equal(check(route, route), undefined);
+  assert.equal(check({ ...route, status: 1 }), undefined);
+  assert.equal(flashRates({ id: soulModel, endpoints: [route] }), undefined);
+  for (const update of [
+    { prompt: "0.000000151" }, { completion: "0.0000007" }, { input_cache_read: "0.00000016" },
+    { prompt: "-1" }, { completion: null }, { input_cache_read: "" }, { prompt: false },
+    { peak_pricing: { ...peak, multiplier: 3 } }, { peak_pricing: { ...peak, windows: [] } },
+    { internal_reasoning: "0.01" }, { tiers: [] }, { completion: undefined },
+  ]) assert.equal(check({ ...route, pricing: { ...pricing, ...update } }), undefined);
+});
+
+test("price rejection prevents Flash inference, worker request cannot switch mode", async t => {
+  const { calls, logs } = harness(t, null, [endpoint], "flash");
+  const paid = () => request({ model: flash.model, mode: "flash" });
+  assert.equal((await fetchSoul(paid())).status, 400);
+  assert.equal((await fetchSoul(request(), "flash")).status, 400);
+  assert.equal(calls.length, 0);
+  assert.equal((await fetchSoul(paid(), "flash")).status, 503);
+  assert.equal(calls.length, 1);
+  assert.equal(logs[0].outcome, "flash_endpoint_unavailable");
+});
+
+for (const scenario of ["normal", "private", "empty", "rate_limit", "wrong_model", "truncated",
+  "incomplete", "missing_usage", "unexpected_cost", "reasoning", "invalid_json"]) {
+  test("Flash through real generator and cache, offline gateway - " + scenario, async t => {
+    const content = scenario === "invalid_json" ? "{" : JSON.stringify(draft);
+    const chunks = [
+      { model: scenario === "wrong_model" ? soulModel : flash.model, id: "gen_flash",
+        choices: [{ delta: { content: content.slice(0, 8) } }] },
+      { choices: [{ delta: { content: content.slice(8) }, finish_reason: scenario === "truncated" ? "length" : "stop" }] },
+    ];
+    if (scenario !== "missing_usage") chunks.push({ usage: {
+      prompt_tokens: 890, completion_tokens: 116, cost: scenario === "unexpected_cost" ? 0.0005 : 0.0004062,
+      prompt_tokens_details: { cached_tokens: 0 },
+      completion_tokens_details: { reasoning_tokens: scenario === "reasoning" ? 1 : 0 },
+    } });
+    const wire = chunks.map(chunk => "data: " + JSON.stringify(chunk) + "\n\n").join("") +
+      (scenario === "incomplete" ? "" : "data: [DONE]\n\n");
+    const inference = scenario === "rate_limit" ? new Response("confidential", { status: 429 }) :
+      new Response(wire, { headers: { "content-type": "text/event-stream" } });
+    const { calls, logs } = harness(t, inference, [endpoint, route], "flash");
+    const kv = new Map();
+    const events = [];
+    const profile = {
+      meta: { includesPrivate: scenario === "private" },
+      identity: { login: "example-person", company: "not-sent" },
+      languages: [], flagshipRepos: [], recentRepos: [],
+      pinnedRepos: scenario === "empty" ? [] : [
+        { name: "sample-repo", description: "文本排版 https://example.org/", stars: 310, readmeSnippet: "not-sent" },
+      ],
+    };
+    const KV = { get: key => kv.get(key), put: (key, value) => kv.set(key, value), delete: key => kv.delete(key) };
+    const generation = generateSoulPortraitStream({
+      DEEPSEEK_API_KEY: "worker-test-only", AI_MODEL_SOUL: flash.model, KV,
+    }, profile, "zh", event => events.push(event));
+    if (scenario === "normal" || scenario === "empty") {
+      const result = await generation;
+      assert.equal(result.model, flash.model);
+      assert.equal(events.at(-1).type, "done");
+      assert.ok(events.some(e => e.phase === "composing"));
+      assert.deepEqual(await getCachedSoulPortrait(KV, "example-person", "zh"), { ...result, cached: true });
+      if (scenario === "empty") {
+        assert.equal(calls.length, 0);
+        assert.equal(logs[0].outcome, "skipped_no_evidence");
+        return;
+      }
+      assert.equal(result.tagline, draft.tagline);
+      assert.equal(result.traits.length, 1);
+      assert.equal(logs[0].outcome, "complete");
+      assert.equal(logs[0].costUSD, 0.0004062);
+      assert.equal(logs[0].reasoningTokens, 0);
+    } else {
+      await assert.rejects(generation);
+      assert.equal(kv.size, 0);
+      assert.ok(!events.some(e => e.type === "done"));
+      if (scenario === "private") {
+        assert.equal(calls.length, 0);
+        assert.equal(logs.length, 0);
+        return;
+      }
+      assert.notEqual(logs[0].outcome, "complete");
+    }
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url, "https://ai-gateway.vercel.sh/v1/models/" + flash.model + "/endpoints");
+    assert.equal(calls[0].init.headers, undefined);
+    assert.equal(calls[1].url, "https://ai-gateway.vercel.sh/v1/chat/completions");
+    const body = JSON.parse(calls[1].init.body);
+    assert.deepEqual(body, {
+      model: flash.model,
+      messages: [
+        { role: "system", content: flash.narrativePrompt },
+        { role: "user", content: JSON.stringify({ projects: [{ ref: "A", name: "sample-repo", lang: "", desc: "文本排版" }] }) },
+      ],
+      stream: true, stream_options: { include_usage: true }, providerOptions: { gateway: { only: ["deepseek"] } },
+      response_format: { type: "json_object" }, reasoning_effort: "none", temperature: 0.25, max_tokens: 1536,
+    });
+    assert.match(body.messages[0].content, /traits 仅一项/);
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].mode, "flash");
+    assert.ok(logs[0].file.endsWith("/" + flash.promptVersion + "/calls.jsonl"));
+    assert.doesNotMatch(JSON.stringify(logs), /example-person|gateway-test-only|worker-test-only|sample-repo|confidential|文本排版/);
   });
 }
