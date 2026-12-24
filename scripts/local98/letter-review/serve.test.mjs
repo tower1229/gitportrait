@@ -72,8 +72,14 @@ test("partial edits, explicit completion, stale tabs and deck binding", async t 
   assert.throws(() => reviewServer(dir), /Incompatible/);
 });
 
-test("verdict reveal requires durable completion and permanently freezes the saved scores", async t => {
-  const rows = Array.from("DCBA", (arm, i) => ({ id: "private" + arm, text: "短句" + i, model: "secret" }));
+for (const arms of ["DCB", "DCBA"]) {
+  test(`${arms.length}-card verdict reveal requires durable completion and permanently freezes the saved scores`, t => {
+    return checkVerdictReveal(t, arms);
+  });
+}
+
+async function checkVerdictReveal(t, arms) {
+  const rows = Array.from(arms, (arm, i) => ({ id: "private" + arm, text: "短句" + i, model: "secret" }));
   const { origin, dir, api, put } = await fixture(t, { mode: "verdict", cards: rows });
   const entries = rows.map(({ id }) => ({ id, arm: id.at(-1), label: "secret", evidence: ["hidden"], note: "", extra: "private" }));
   const revealFile = join(dir, "reveal.json");
@@ -100,7 +106,8 @@ test("verdict reveal requires durable completion and permanently freezes the sav
   assert.equal(saved().revealed, false);
   assert.equal((await reveal(body)).status, 409);
   const completed = await read();
-  writeFileSync(revealFile, JSON.stringify({ entries: [] }));
+  const invalidEntries = arms.length === 3 ? [{ ...entries[0], arm: "A" }, ...entries.slice(1)] : [];
+  writeFileSync(revealFile, JSON.stringify({ entries: invalidEntries }));
   assert.equal((await reveal(completed)).status, 500);
   assert.equal(saved().revealed, false);
   writeFileSync(revealFile, JSON.stringify({ entries: entries.toReversed() }));
@@ -122,4 +129,4 @@ test("verdict reveal requires durable completion and permanently freezes the sav
     method: "PUT", headers: { origin: local, "content-type": "application/json" },
     body: JSON.stringify({ ...restored, completed: false }),
   })).status, 409);
-});
+}

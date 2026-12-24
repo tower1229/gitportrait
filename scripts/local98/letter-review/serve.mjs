@@ -45,11 +45,12 @@ function validate(data, count, fields) {
 
 function readEvidence(dir, ids) {
   const { entries } = read(join(dir, "reveal.json"));
+  const arms = ids.length === 3 ? ["B", "C", "D"] : ["A", "B", "C", "D"];
   if (!Array.isArray(entries) || entries.length !== ids.length ||
       new Set(entries.map(item => item.arm)).size !== ids.length) throw Error("Invalid reveal");
   return ids.map(id => {
     const { arm, label, evidence, note } = entries.find(item => item.id === id);
-    if (!["A", "B", "C", "D"].includes(arm) || typeof label !== "string" ||
+    if (!arms.includes(arm) || typeof label !== "string" ||
         !Array.isArray(evidence) || evidence.some(line => typeof line !== "string") ||
         typeof note !== "string") throw Error("Invalid evidence");
     return { arm, label, evidence, note };
@@ -62,7 +63,7 @@ export function reviewServer(dir) {
   const fields = verdict ? verdictFields : letterFields;
   const cards = deck.cards.map(({ id, text }) => ({ id, text }));
   const ids = cards.map(card => card.id);
-  if (cards.length < (verdict ? 4 : 2) || cards.length > 4 || new Set(ids).size !== cards.length ||
+  if (cards.length < (verdict ? 3 : 2) || cards.length > 4 || new Set(ids).size !== cards.length ||
       cards.some(({ id, text }) => typeof id !== "string" || !id.trim() ||
         typeof text !== "string" || !text.trim())) throw Error("Invalid deck");
   const deckHash = createHash("sha256").update(JSON.stringify(cards)).digest("hex");

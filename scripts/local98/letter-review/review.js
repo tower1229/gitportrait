@@ -146,7 +146,9 @@ function review() {
     if (verdict) {
       $("#check").textContent = missing ? "还有 " + missing + " 项未评，点下方判词即可补评。" :
         "得分依次为被理解、深度与新发现、个人专属性、打动、收藏意愿。";
+      $("#choiceHint").hidden = state.favorite !== undefined;
       $("#revealWrap").hidden = !state.completed || dirty || saving || !!$("#evidence").childElementCount;
+      $("#revealHint").textContent = state.revealed ? "评分、留言和选择已锁定。" : "查看后，评分、留言和选择将锁定。";
       $("#reveal").onclick = reveal;
     }
   };
@@ -208,6 +210,11 @@ $("#read").onclick = () => go(letters.length - 1);
 
 try {
   ({ letters, ...state } = await (await fetch(endpoint)).json());
+  if (verdict) {
+    const heading = numbers[letters.length - 1] + "则判词";
+    $("#deckTitle").textContent = heading;
+    document.title = heading + " · 私人阅览";
+  }
   render();
   message(state.completed ? "已完成 · 已保存至本机" : "仅在本机自动保存");
   if (state.revealed) message("已揭晓 · 评分已锁定");
