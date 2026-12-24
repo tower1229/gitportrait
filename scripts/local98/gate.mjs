@@ -37,7 +37,7 @@ export default {
     const incoming = new Request(url, { method: request.method, headers, body: request.body });
     // Only narrative results are versioned here. Preserve the profile cache,
     // IP limits and concurrency locks across local prompt revisions.
-    const localKey = key => key.startsWith("soul_v7:zh:") ? env.SOUL_CACHE_PREFIX + key : key;
+    const localKey = key => key.startsWith("soul_v8:zh:") ? env.SOUL_CACHE_PREFIX + key : key;
     const KV = {
       get: key => env.KV.get(localKey(key)),
       delete: key => env.KV.delete(localKey(key)),

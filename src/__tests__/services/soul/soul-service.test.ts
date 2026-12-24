@@ -1,5 +1,8 @@
-import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  buildProductionRoleCardEvidence,
+  SOUL_ROLE_CARD_SYSTEM_PROMPT,
+} from "@/services/soul/role-card";
 import {
   generateSoulPortraitStream,
   getCachedSoulPortrait,
@@ -9,10 +12,6 @@ import {
   type SoulStreamEvent,
 } from "@/services/soul/soul-service";
 import type { ProfileDataResponse } from "@/shared/types/profile";
-
-vi.mock("@/services/github/profile-analyzer", () => ({
-  buildSoulEvidencePayload: () => ({ stats: { careerTotal: 1234 } }),
-}));
 
 const username = "OctoCat";
 const model = "deepseek-flash";
@@ -45,9 +44,9 @@ afterEach(() => {
 });
 
 describe("中文灵魂卡缓存", () => {
-  it.each([undefined, "zh", "en"])("忽略旧版语言参数 %s，统一使用 v7 中文键", (locale) => {
-    expect(getSoulCacheKey(username, locale)).toBe("soul_v7:zh:octocat");
-    expect(getSoulLockKey(username, locale)).toBe("soul_lock_v7:zh:octocat");
+  it.each([undefined, "zh", "en"])("忽略旧版语言参数 %s，统一使用 v8 中文键", (locale) => {
+    expect(getSoulCacheKey(username, locale)).toBe("soul_v8:zh:octocat");
+    expect(getSoulLockKey(username, locale)).toBe("soul_lock_v8:zh:octocat");
   });
 
   it("未命中时不回读或删除旧缓存，也不返回误存的英文结果", async () => {
@@ -57,7 +56,7 @@ describe("中文灵魂卡缓存", () => {
     );
     expect(await getCachedSoulPortrait(kv, username, "en")).toBeNull();
     expect(await getCachedSoulPortrait(kv, username)).toBeNull();
-    expect(kv.get.mock.calls).toEqual([["soul_v7:zh:octocat"], ["soul_v7:zh:octocat"]]);
+    expect(kv.get.mock.calls).toEqual([["soul_v8:zh:octocat"], ["soul_v8:zh:octocat"]]);
     expect(kv.delete).not.toHaveBeenCalled();
   });
 });
@@ -105,10 +104,78 @@ describe("normalizeSoulResponse", () => {
   it("rejects non-JSON text", () => {
     expect(() => parse("no JSON returned")).toThrow("did not return valid JSON");
   });
+
+  it("strips refs, normalizes missing trailing period, and rejects leaks or invalid refs", () => {
+    const withRefs = {
+      ...soul,
+      tagline: "你拆开复杂，让秩序自然落地",
+      traits: [
+        { label: "框架实践", evidence: "vue3 与 page2 持续整理清晰文档。" },
+      ],
+      refs: ["E1", "E2"],
+    };
+    const allowed = new Set(["E1", "E2"]);
+    const result = normalizeSoulResponse(JSON.stringify(withRefs), username, "zh", model, allowed);
+    expect(result.tagline).toBe("你拆开复杂，让秩序自然落地。");
+    expect(result.traits).toEqual([{ label: "框架实践", evidence: "vue3 与 page2 持续整理清晰文档。" }]);
+    expect("refs" in result).toBe(false);
+
+    for (const bad of [
+      { ...withRefs, tagline: "第一行\n第二行" },
+      { ...withRefs, tagline: "字".repeat(46) },
+      { ...withRefs, tagline: "依据 E1 写出这句话。" },
+      { ...withRefs, gazeParagraph: "来自 https://example.org 的信息。" },
+      { ...withRefs, roleReason: "DeepSeek 认为你很棒。" },
+      { ...withRefs, refs: ["E99"] },
+    ]) {
+      expect(() => normalizeSoulResponse(JSON.stringify(bad), username, "zh", model, allowed)).toThrow();
+    }
+  });
+});
+
+describe("buildProductionRoleCardEvidence", () => {
+  it("keeps public works, rhythm, 10y trend, and bio while stripping private or noisy fields", () => {
+    const rich = {
+      identity: { login: "alice-dev", bio: "Build clear things", accountYears: 10.4, company: "SecretCorp" },
+      meta: { includesPrivate: false, yearsPartial: false },
+      stats: { careerTotal: 5000 },
+      rhythm: { activeDays: 220, lastYearTotal: 1400, longestStreak: 25, weekendRatioPct: 21.8 },
+      yearlyTrend: [
+        { year: 2024, total: 800 },
+        { year: 2025, total: 1100 },
+        { year: 2026, total: 1400 },
+      ],
+      pinnedRepos: [
+        { name: "atlas-kit", description: "An open toolkit for organizing references cleanly", language: "TypeScript", spanYears: 3.1, stars: 999, readmeSnippet: "do-not-send" },
+        { name: "alice-dev-home", description: "Personal page for alice-dev", language: "HTML", spanYears: 2 },
+      ],
+      recentRepos: [],
+      flagshipRepos: [],
+    } as unknown as ProfileDataResponse;
+
+    const packet = buildProductionRoleCardEvidence(rich);
+    const serialized = JSON.stringify(packet);
+    expect(serialized).toContain("[atlas-kit]");
+    expect(serialized).toContain("近一年公开日历有220天留下记录");
+    expect(serialized).toContain("周末记录占比约22%");
+    expect(serialized).toContain("2024年800次");
+    expect(serialized).toContain("Build clear things");
+    expect(serialized).not.toMatch(/alice-dev|SecretCorp|999|do-not-send/);
+  });
 });
 
 describe("generateSoulPortraitStream", () => {
-  const profile = { identity: { login: username }, meta: { includesPrivate: false } } as ProfileDataResponse;
+  const profile = {
+    identity: { login: username, accountYears: 3 },
+    meta: { includesPrivate: false },
+    stats: { careerTotal: 1234 },
+    rhythm: { activeDays: 80, lastYearTotal: 400, longestStreak: 12 },
+    pinnedRepos: [
+      { name: "light-house", description: "Keep signal lamps bright across long voyages", language: "TypeScript", spanYears: 2 },
+    ],
+    recentRepos: [],
+    flagshipRepos: [],
+  } as unknown as ProfileDataResponse;
   const kv = { put: vi.fn(), delete: vi.fn() };
   const env = { DEEPSEEK_API_KEY: "test-key", KV: kv as unknown as KVNamespace };
 
@@ -126,26 +193,45 @@ describe("generateSoulPortraitStream", () => {
     expect(kv.delete).not.toHaveBeenCalled();
   });
 
-  it("发送 Task 5 的 v6 提示词原文及真实证据", async () => {
-    fetchMock.mockResolvedValueOnce(new Response(event({ content: JSON.stringify(soul) })));
-    const result = await generateSoulPortraitStream(env, profile, "en", vi.fn());
-    const { messages } = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    expect(messages).toHaveLength(2);
-    expect(messages[0].role).toBe("system");
-    // 任务书 text 代码块原文的 UTF-8 指纹，不含围栏及末尾换行。
-    expect(createHash("sha256").update(messages[0].content).digest("hex")).toBe(
-      "5903619fed563241a718265200429669d14a1e8421312c75ba3d796711758cce"
-    );
-    expect(messages[1]).toEqual({
-      role: "user",
-      content: "请基于以下真实 GitHub 行为档案，严格遵循「尊严感与分享欲 + 全球经典 × 文风随片走 + 四层递进不复读」原则，输出严格 JSON：\n\n" +
-        JSON.stringify({ stats: { careerTotal: 1234 } }, null, 2),
+  it("薄档案零证据时直接返回安全兜底且不调用模型", async () => {
+    const emptyProfile = {
+      identity: { login: username },
+      meta: { includesPrivate: false },
+      stats: { careerTotal: 0 },
+      rhythm: { activeDays: 0, lastYearTotal: 0, longestStreak: 0 },
+      pinnedRepos: [],
+      recentRepos: [],
+      flagshipRepos: [],
+    } as unknown as ProfileDataResponse;
+    const events: SoulStreamEvent[] = [];
+    const result = await generateSoulPortraitStream(env, emptyProfile, "zh", (e) => events.push(e));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.movieWork).toBe("—");
+    expect(result.tagline).toBe("这一页，留给下一个作品。");
+    expect(events.at(-1)?.type).toBe("done");
+    expect(kv.put).toHaveBeenCalledWith("soul_v8:zh:octocat", JSON.stringify(result), {
+      expirationTtl: 604800,
     });
+  });
+
+  it("发送 role-card-v2.1 提示词与关闭思考的 Flash 参数", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(event({ content: JSON.stringify({ ...soul, refs: ["E1"] }) })));
+    const result = await generateSoulPortraitStream(env, profile, "en", vi.fn());
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.thinking).toEqual({ type: "disabled" });
+    expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.temperature).toBe(0.45);
+    expect(body.max_tokens).toBe(1024);
+    expect(body.reasoning_effort).toBeUndefined();
+    expect(body.messages).toHaveLength(2);
+    expect(body.messages[0]).toEqual({ role: "system", content: SOUL_ROLE_CARD_SYSTEM_PROMPT });
+    expect(body.messages[1].content).toContain("[light-house]");
+    expect(body.messages[1].content).not.toContain(username.toLowerCase());
     expect(result.locale).toBe("zh");
   });
 
   it("reassembles fragmented UTF-8 SSE data, caches only the finished result and unlocks", async () => {
-    const json = JSON.stringify(soul);
+    const json = JSON.stringify({ ...soul, refs: ["E1"] });
     const bytes = new TextEncoder().encode(
       event({ reasoning_content: "ignored" }) +
       event({ content: json.slice(0, 30) }) +
@@ -173,11 +259,11 @@ describe("generateSoulPortraitStream", () => {
       { type: "done", result },
     ]);
     expect(result).toMatchObject(soul);
-    expect(kv.put).toHaveBeenCalledWith("soul_lock_v7:zh:octocat", "1", { expirationTtl: 75 });
-    expect(kv.put).toHaveBeenCalledWith("soul_v7:zh:octocat", JSON.stringify(result), {
+    expect(kv.put).toHaveBeenCalledWith("soul_lock_v8:zh:octocat", "1", { expirationTtl: 75 });
+    expect(kv.put).toHaveBeenCalledWith("soul_v8:zh:octocat", JSON.stringify(result), {
       expirationTtl: 604800,
     });
-    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v7:zh:octocat");
+    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
   });
 
   it("releases the lock without caching an incomplete narrative", async () => {
@@ -187,7 +273,7 @@ describe("generateSoulPortraitStream", () => {
       "missing required narrative fields"
     );
     expect(kv.put).toHaveBeenCalledTimes(1);
-    expect(kv.put).toHaveBeenCalledWith("soul_lock_v7:zh:octocat", "1", expect.anything());
-    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v7:zh:octocat");
+    expect(kv.put).toHaveBeenCalledWith("soul_lock_v8:zh:octocat", "1", expect.anything());
+    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
   });
 });

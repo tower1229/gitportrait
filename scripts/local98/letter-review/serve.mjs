@@ -46,12 +46,21 @@ function validate(data, count, fields) {
 }
 
 function readEvidence(dir, ids) {
-  const { entries } = read(join(dir, "reveal.json"));
-  const arms = ids.length === 3 ? ["B", "C", "D"] : ["A", "B", "C", "D"];
+  const { protocol, entries } = read(join(dir, "reveal.json"));
+  let arms;
+  if (protocol === undefined) {
+    arms = ids.length === 3 ? ["B", "C", "D"] : ["A", "B", "C", "D"];
+  } else if (protocol === "verdict-v2" && ids.length === 4) {
+    arms = ["T1", "T2", "T3", "T4"];
+  } else {
+    throw Error("Invalid reveal");
+  }
   if (!Array.isArray(entries) || entries.length !== ids.length ||
       new Set(entries.map(item => item.arm)).size !== ids.length) throw Error("Invalid reveal");
   return ids.map(id => {
-    const { arm, label, evidence, note } = entries.find(item => item.id === id);
+    const entry = entries.find(item => item.id === id);
+    if (!entry) throw Error("Invalid reveal");
+    const { arm, label, evidence, note } = entry;
     if (!arms.includes(arm) || typeof label !== "string" ||
         !Array.isArray(evidence) || evidence.some(line => typeof line !== "string") ||
         typeof note !== "string") throw Error("Invalid evidence");

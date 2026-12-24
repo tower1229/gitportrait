@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { tsImport } from "tsx/esm/api";
 import { prepareEvidence, composeNarrative } from "./narrative.mjs";
 import { flash, flashRates } from "./flash.mjs";
+import { roleCardLocalConfig } from "./role-card.mjs";
 import { fetchSoul, soulConfig, soulModel, soulPromptVersion } from "./soul.mjs";
 
 const { normalizeSoulResponse, generateSoulPortraitStream, getCachedSoulPortrait } = await tsImport("../../src/services/soul/soul-service.ts", import.meta.url);
@@ -344,8 +345,13 @@ for (const scenario of ["normal", "invalid", "no_evidence"]) {
     assert.ok(events.some(event => event.phase === "composing"));
     assert.equal(result.movieRole, "—");
     assert.equal(calls.length, scenario === "no_evidence" ? 0 : 2);
-    assert.equal(logs[0].outcome, scenario === "no_evidence" ? "skipped_no_evidence" : "complete");
-    if (scenario === "normal") assert.match(result.traits[0].evidence, /^page2 · /);
+    if (scenario === "no_evidence") {
+      assert.equal(logs.length, 0);
+      assert.equal(result.tagline, "这一页，留给下一个作品。");
+      return;
+    }
+    assert.equal(logs[0].outcome, "complete");
+    assert.match(result.traits[0].evidence, /^page2 · /);
   });
 }
 
@@ -433,7 +439,8 @@ for (const scenario of ["normal", "private", "empty", "rate_limit", "wrong_model
       assert.deepEqual(await getCachedSoulPortrait(KV, "example-person", "zh"), { ...result, cached: true });
       if (scenario === "empty") {
         assert.equal(calls.length, 0);
-        assert.equal(logs[0].outcome, "skipped_no_evidence");
+        assert.equal(logs.length, 0);
+        assert.equal(result.tagline, "这一页，留给下一个作品。");
         return;
       }
       assert.equal(result.tagline, draft.tagline);
@@ -471,5 +478,90 @@ for (const scenario of ["normal", "private", "empty", "rate_limit", "wrong_model
     assert.equal(logs[0].mode, "flash");
     assert.ok(logs[0].file.endsWith("/" + flash.promptVersion + "/calls.jsonl"));
     assert.doesNotMatch(JSON.stringify(logs), /example-person|gateway-test-only|worker-test-only|sample-repo|confidential|文本排版/);
+  });
+}
+
+for (const scenario of ["normal", "empty", "cliche", "reasoning"]) {
+  test("Rolecard through real generator and cache, offline gateway - " + scenario, async t => {
+    const route = {
+      provider_name: "deepseek", status: 0,
+      pricing: { prompt: "0.00000015", completion: "0.0000006", input_cache_read: "0.000000003" },
+    };
+    const roleDraft = {
+      movieWork: "《福尔摩斯探案集》",
+      movieRole: "夏洛克·福尔摩斯",
+      roleReason: scenario === "cliche"
+        ? "你总把难题解开，给后来者留下明确提示。"
+        : "你像侦探一样先摸清结构与线索，再利落地还原真相。",
+      archetypeTitle: "结构解剖师",
+      tagline: "你拆开复杂，只为让秩序清晰落地",
+      gazeParagraph: "面对盘根错节的模块，你习惯俯身查清每一处接口与依赖，再把冗余一点点剥离。这份专注与锐气，值得你继续把更难的谜题解开。",
+      traits: [
+        { label: "文档梳理", evidence: "sample-repo 清晰组织了多语言排版与保留原始格式的说明。" },
+        { label: "持续打磨", evidence: "second-repo 将复杂配置收拢为稳定易懂的工具接口。" },
+      ],
+      palette: "cobalt",
+      refs: ["E1", "E2"],
+    };
+    const usage = {
+      prompt_tokens: 1000, completion_tokens: 200, cost: 0.00027, is_byok: false,
+      prompt_tokens_details: { cached_tokens: 0 },
+      completion_tokens_details: { reasoning_tokens: scenario === "reasoning" ? 5 : 0 },
+    };
+    const chunks = [
+      { id: "gen_rc_1", model: roleCardLocalConfig.model, choices: [{ delta: { content: JSON.stringify(roleDraft), ...(scenario === "reasoning" && { reasoning: "secret" }) } }] },
+      { choices: [{ delta: {}, finish_reason: "stop" }], usage },
+    ];
+    const wire = chunks.map(c => "data: " + JSON.stringify(c) + "\n\n").join("") + "data: [DONE]\n\n";
+    const inference = new Response(wire, { headers: { "content-type": "text/event-stream" } });
+    const { calls, logs } = harness(t, inference, [endpoint, route], "rolecard");
+    const kv = new Map();
+    const events = [];
+    const profile = {
+      meta: { includesPrivate: false },
+      identity: { login: "sample-person", bio: "Stay curious", accountYears: 8.2 },
+      rhythm: { activeDays: 180, lastYearTotal: 900, longestStreak: 19, weekendRatioPct: 20 },
+      yearlyTrend: [{ year: 2025, total: 500 }, { year: 2026, total: 900 }],
+      languages: [], flagshipRepos: [], recentRepos: [],
+      pinnedRepos: scenario === "empty" ? [] : [
+        { name: "sample-repo", description: "Organized layout utility that keeps formatting intact", language: "TypeScript", spanYears: 2.1 },
+        { name: "second-repo", description: "Compact helper tool for verifying project configurations cleanly", language: "Go", spanYears: 1.4 },
+      ],
+    };
+    const KV = { get: key => kv.get(key), put: (key, value) => kv.set(key, value), delete: key => kv.delete(key) };
+    const generation = generateSoulPortraitStream({
+      DEEPSEEK_API_KEY: "worker-test-only", AI_MODEL_SOUL: roleCardLocalConfig.model, KV,
+    }, profile, "zh", event => events.push(event));
+
+    if (scenario === "normal" || scenario === "empty") {
+      const result = await generation;
+      assert.equal(result.model, roleCardLocalConfig.model);
+      assert.deepEqual(await getCachedSoulPortrait(KV, "sample-person", "zh"), { ...result, cached: true });
+      if (scenario === "empty") {
+        assert.equal(calls.length, 0);
+        assert.equal(logs[0].outcome, "skipped_no_evidence");
+        assert.equal(result.movieWork, "—");
+        return;
+      }
+      assert.equal(result.movieWork, "《福尔摩斯探案集》");
+      assert.equal(result.movieRole, "夏洛克·福尔摩斯");
+      assert.equal(result.tagline, "你拆开复杂，只为让秩序清晰落地。");
+      assert.equal(result.traits.length, 2);
+      assert.equal(result.palette, "cobalt");
+      assert.equal(logs[0].outcome, "complete");
+      assert.ok(logs[0].file.endsWith("/" + roleCardLocalConfig.promptVersion + "/calls.jsonl"));
+      assert.deepEqual(logs[0].repairs, ["tagline_period"]);
+      const body = JSON.parse(calls[1].init.body);
+      assert.equal(body.temperature, 0.45);
+      assert.equal(body.max_tokens, 1024);
+      assert.equal(body.reasoning_effort, "none");
+      assert.deepEqual(body.providerOptions, { gateway: { only: ["deepseek"] } });
+      assert.equal(body.messages[0].content, roleCardLocalConfig.narrativePrompt);
+      assert.match(body.messages[1].content, /Stay curious/);
+    } else {
+      await assert.rejects(generation);
+      assert.equal(kv.size, 0);
+      assert.notEqual(logs[0].outcome, "complete");
+    }
   });
 }

@@ -51,7 +51,7 @@ const githubUser = {
   },
 };
 const soul = {
-  locale: "zh", tagline: "公开判词", movieWork: "《夜航》", movieRole: "守塔人", gazeParagraph: "公开描述",
+  locale: "zh", tagline: "公开判词。", movieWork: "《夜航》", movieRole: "守塔人", gazeParagraph: "公开描述",
 };
 
 beforeEach(() => {
@@ -66,6 +66,7 @@ beforeEach(() => {
   records.set("profile_v4:pub:octocat", JSON.stringify({ ...privateProfile, meta: profile.meta }));
   records.set("profile_v5:pub:octocat", JSON.stringify(profile));
   records.set("soul_v6:zh:octocat", JSON.stringify({ ...soul, tagline: "历史判词" }));
+  records.set("soul_v7:zh:octocat", JSON.stringify({ ...soul, tagline: "旧版判词" }));
 });
 
 afterEach(() => {
@@ -109,9 +110,10 @@ describe("公开资料与本人私有贡献隔离", () => {
     expect(tokenContext).not.toHaveBeenCalled();
     expect(kv.get).not.toHaveBeenCalledWith("profile_v4:priv:octocat");
     expect(kv.get).not.toHaveBeenCalledWith("soul_v6:zh:octocat");
+    expect(kv.get).not.toHaveBeenCalledWith("soul_v7:zh:octocat");
     expect(outbound).toHaveBeenCalledOnce();
     const prompt = JSON.parse(String(outbound.mock.calls[0][1]?.body)).messages[1].content;
-    expect(prompt).toContain('"careerTotal": 123');
+    expect(prompt).toContain("123");
     expect(prompt).not.toContain("987654");
 
     getSession.mockResolvedValue(null);
@@ -140,7 +142,7 @@ describe("公开资料与本人私有贡献隔离", () => {
     expect(quota).toHaveBeenCalledWith(env, expect.objectContaining({ stats: profile.stats }), owner);
     expect((await profileRoutes.request("/OctoCat/portrait/generate", post, env)).status).toBe(400);
     expect(draw).not.toHaveBeenCalled();
-    records.set("soul_v7:zh:octocat", JSON.stringify(soul));
+    records.set("soul_v8:zh:octocat", JSON.stringify(soul));
     expect((await profileRoutes.request("/OctoCat/portrait/generate", post, env)).status).toBe(200);
     expect(draw).toHaveBeenCalledWith(env, expect.objectContaining({ stats: profile.stats }), { ...soul, cached: true }, owner);
     expect(tokenContext).not.toHaveBeenCalled();
@@ -160,7 +162,7 @@ describe("Worker 公开分享摘要", () => {
     });
     const response = await worker.fetch(new Request("https://example.test/p/OctoCat"), env);
     expect(response.status).toBe(200);
-    expect(kv.get.mock.calls).toEqual([["profile_v5:pub:octocat"], ["soul_v7:zh:octocat"]]);
+    expect(kv.get.mock.calls).toEqual([["profile_v5:pub:octocat"], ["soul_v8:zh:octocat"]]);
     expect(outbound).not.toHaveBeenCalled();
     return html;
   }
@@ -170,6 +172,7 @@ describe("Worker 公开分享摘要", () => {
     expect(html).toContain("贡献 123 次");
     expect(html).toContain(profile.identity.avatarUrl);
     expect(html).not.toContain("历史判词");
+    expect(html).not.toContain("旧版判词");
   });
 
   it("忽略错误写入公开键的私有记录", async () => {
@@ -181,7 +184,7 @@ describe("Worker 公开分享摘要", () => {
 
   it("有公开判词与肖像时优先展示", async () => {
     latestPortrait.mockResolvedValue({ imageUrl: "/public-portrait" });
-    records.set("soul_v7:zh:octocat", JSON.stringify(soul));
+    records.set("soul_v8:zh:octocat", JSON.stringify(soul));
     const html = await shareMeta();
     expect(html).toContain(soul.tagline);
     expect(html).toContain("https://example.test/public-portrait");

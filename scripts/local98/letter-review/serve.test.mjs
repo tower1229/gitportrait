@@ -78,6 +78,39 @@ for (const arms of ["DCB", "DCBA"]) {
   });
 }
 
+test("verdict-v2 protocol accepts T1..T4 and rejects unknown protocol or legacy arms", async t => {
+  const arms = ["T1", "T2", "T3", "T4"];
+  const rows = arms.map((arm, i) => ({ id: "card" + arm, text: "判词" + i }));
+  const { origin, dir, api, put } = await fixture(t, { mode: "verdict", cards: rows });
+  const entries = rows.map(({ id }, i) => ({ id, arm: arms[i], label: "策略" + arms[i], evidence: ["E1 · 事实"], note: "" }));
+  const revealFile = join(dir, "reveal.json");
+  const saved = () => JSON.parse(readFileSync(join(dir, "ratings.json")));
+  const reveal = body => fetch(origin + "/api/reveal", {
+    method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const body = await (await fetch(api)).json();
+  Object.assign(body, { completed: true, favorite: 0 });
+  for (const row of body.ratings) Object.assign(row, { understood: 4, discovery: 3, specificity: 4, moving: 3, keep: 3 });
+  assert.equal((await put(body)).status, 200);
+  const completed = await (await fetch(api)).json();
+
+  writeFileSync(revealFile, JSON.stringify({ protocol: "unknown-v9", entries }));
+  assert.equal((await reveal(completed)).status, 500);
+  assert.equal(saved().revealed, false);
+
+  writeFileSync(revealFile, JSON.stringify({ protocol: "verdict-v2", entries: [{ ...entries[0], arm: "A" }, ...entries.slice(1)] }));
+  assert.equal((await reveal(completed)).status, 500);
+  assert.equal(saved().revealed, false);
+
+  writeFileSync(revealFile, JSON.stringify({ protocol: "verdict-v2", entries: entries.toReversed() }));
+  const res = await reveal(completed);
+  assert.equal(res.status, 200);
+  const payload = await res.json();
+  assert.deepEqual(payload.entries.map(e => e.arm), arms);
+  assert.equal(saved().revealed, true);
+  assert.equal((await put(completed)).status, 409);
+});
+
 async function checkVerdictReveal(t, arms) {
   const rows = Array.from(arms, (arm, i) => ({ id: "private" + arm, text: "短句" + i, model: "secret" }));
   const { origin, dir, api, put } = await fixture(t, { mode: "verdict", cards: rows });

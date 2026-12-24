@@ -23,6 +23,25 @@ const speculation = /持续运营|引领|长期主义|多年|长期|持续维护
 export function prepareEvidence(raw) {
   const seen = new Set();
   const projects = [];
+  if (Array.isArray(raw?.evidence)) {
+    for (const item of raw.evidence) {
+      if (item?.kind !== "公开作品" || typeof item.text !== "string") continue;
+      const match = /^\[([^\]]+)\](?:（([^）]*)）)?\s*(.*)$/.exec(item.text);
+      if (!match) continue;
+      const name = clean(match[1]);
+      if (!/^[\w.-]{1,100}$/.test(name) || seen.has(name.toLowerCase()) || metadata.test(name)) continue;
+      seen.add(name.toLowerCase());
+      const parts = match[2] ? match[2].split("，").map(clean).filter(Boolean) : [];
+      const tail = parts.at(-1) ?? "";
+      const lang = tail && !/^(置顶|跨度约|最近更新于)/.test(tail) ? tail : "";
+      const desc = clean(match[3]).replace(/https?:\/\/\S+/gi, "").trim();
+      projects.push({
+        ref: String.fromCharCode(65 + projects.length), name, lang,
+        desc: hidden.test(desc) || metadata.test(desc) ? "" : desc.slice(0, 350),
+      });
+    }
+    return { projects };
+  }
   for (const repo of [...raw.pinned ?? [], ...raw.flagshipRepos ?? [], ...raw.recentRepos ?? []]) {
     const name = clean(repo?.name);
     if (!/^[\w.-]{1,100}$/.test(name) || seen.has(name.toLowerCase()) || metadata.test(name)) continue;

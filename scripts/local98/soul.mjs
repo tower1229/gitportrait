@@ -5,6 +5,7 @@ import { parseEnv } from "node:util";
 import { flash, flashRates, validFlashReceipt } from "./flash.mjs";
 import { editNarrative } from "./edit-narrative.mjs";
 import { composeNarrative, narrativePrompt, prepareEvidence } from "./narrative.mjs";
+import { roleCardLocalConfig } from "./role-card.mjs";
 
 export const soulModel = "nvidia/nemotron-3.5-lightning-free";
 export const soulPromptVersion = "public-calendar-v4";
@@ -12,10 +13,12 @@ const free = Object.freeze({
   model: soulModel, promptVersion: soulPromptVersion, provider: "nvidia", maxTokens: 4096,
   narrativePrompt, prepareEvidence, composeNarrative, editNarrative,
 });
+const isFlashBacked = config => config === flash || config === roleCardLocalConfig;
 
 export function soulConfig(mode = "free") {
   if (mode === "free") return free;
   if (mode === "flash") return flash;
+  if (mode === "rolecard") return roleCardLocalConfig;
   throw new Error("Unsupported LOCAL98_SOUL_MODE");
 }
 
@@ -36,7 +39,7 @@ async function verifyPrice(config, signal, receipt) {
   });
   if (!response.ok) return false;
   const { data } = await response.json();
-  if (config === flash) {
+  if (isFlashBacked(config)) {
     receipt.rates = flashRates(data);
     return !!receipt.rates;
   }
@@ -72,7 +75,7 @@ function observeStream(body, receipt, finish, evidence, config) {
     }
     if (chunk.model) receipt.actualModel = config.model;
     const delta = chunk.choices?.[0]?.delta;
-    if (config === flash) {
+    if (isFlashBacked(config)) {
       const reason = chunk.choices?.[0]?.finish_reason;
       if (delta?.reasoning_content || delta?.reasoning || (reason && reason !== "stop") ||
           (chunk.usage && receipt.inputTokens !== undefined)) throw new Error("Unexpected Flash stream");
@@ -89,7 +92,7 @@ function observeStream(body, receipt, finish, evidence, config) {
     if (/^gen_[a-z0-9_-]{1,80}$/i.test(chunk.id)) receipt.id = chunk.id;
     if (chunk.usage) {
       const { prompt_tokens, completion_tokens, cost, is_byok } = chunk.usage;
-      if (config === flash) {
+      if (isFlashBacked(config)) {
         receipt.cachedTokens = count(chunk.usage.prompt_tokens_details?.cached_tokens);
         receipt.reasoningTokens = count(chunk.usage.completion_tokens_details?.reasoning_tokens);
       }
@@ -116,13 +119,13 @@ function observeStream(body, receipt, finish, evidence, config) {
         finish("incomplete_stream");
         throw new Error("Incomplete AI Gateway stream");
       }
-      if (config === flash && !validFlashReceipt(receipt)) {
+      if (isFlashBacked(config) && !validFlashReceipt(receipt)) {
         finish("invalid_receipt");
         throw new Error("Invalid AI Gateway receipt");
       }
       let result;
       try {
-        const json = config === flash
+        const json = isFlashBacked(config)
           ? narrative.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "") : narrative;
         result = config.composeNarrative(JSON.parse(json), evidence);
         if (config === flash && result.card.traits.length !== 1) throw new Error("Expected one work");
@@ -168,7 +171,7 @@ export async function fetchSoul(request, mode = "free") {
 
   const started = Date.now();
   const { model, provider, promptVersion } = config;
-  const folder = config === flash ? new URL(promptVersion + "/", receipts) : receipts;
+  const folder = isFlashBacked(config) ? new URL(promptVersion + "/", receipts) : receipts;
   const receipt = { at: new Date(started).toISOString(), mode, model, provider, promptVersion };
   function finish(outcome) {
     if (receipt.outcome) return;
@@ -182,7 +185,8 @@ export async function fetchSoul(request, mode = "free") {
     return new Response(outcome, { status });
   }
 
-  if (!evidence.projects.some(project => project.desc)) {
+  const hasEvidence = config.hasEvidence ? config.hasEvidence(evidence) : evidence.projects.some(project => project.desc);
+  if (!hasEvidence) {
     const { card, repairs } = config.composeNarrative(null, evidence);
     receipt.repairs = repairs;
     receipt.costUSD = 0;
@@ -214,7 +218,7 @@ export async function fetchSoul(request, mode = "free") {
         providerOptions: { gateway: { only: [provider] } },
         response_format: { type: "json_object" },
         reasoning_effort: "none",
-        temperature: 0.25,
+        temperature: config.temperature ?? 0.25,
         max_tokens: config.maxTokens,
       }),
     });

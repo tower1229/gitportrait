@@ -23,6 +23,7 @@
     "dev:98": "vite --mode local98",
     "dev:98:api": "node scripts/local98/serve.mjs",
     "dev:98:full": "npm run build:worker && concurrently -k -n \"API,CLIENT\" -c \"cyan,green\" \"npm run dev:98:api\" \"npm run dev:98\"",
+    "dev:98:rolecard": "npm run build:worker && concurrently -k -n \"API,CLIENT\" -c \"cyan,green\" \"LOCAL98_SOUL_MODE=rolecard npm run dev:98:api\" \"npm run dev:98\"",
     "dev:fresh": "npm run clean:cache && npm run db:push && npm run dev",
     "dev:reset": "npm run clean:all && npm run db:push && npm run dev",
     "clean:cache": "rm -rf .wrangler node_modules/.vite",

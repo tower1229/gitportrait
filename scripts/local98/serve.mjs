@@ -42,6 +42,18 @@ export async function publicSoulRequest(request) {
   const offset = message.content.indexOf("\n\n{");
   if (offset === -1) throw new Error("Unknown evidence format");
   const evidence = JSON.parse(message.content.slice(offset + 2));
+  if (Array.isArray(evidence?.evidence)) {
+    const clean = evidence.evidence.map(item => {
+      if (typeof item?.ref !== "string" || typeof item?.kind !== "string" || typeof item?.text !== "string") {
+        throw new Error("Invalid role-card evidence item");
+      }
+      return { ref: item.ref, kind: item.kind, text: item.text };
+    });
+    message.content = message.content.slice(0, offset + 2) + JSON.stringify({ evidence: clean }, null, 2);
+    return new Request(soulURL, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+  }
   delete evidence.scores;
   for (const key of ["careerCommits", "careerPRs", "careerIssues", "careerReviews", "reviewToPrPct"]) {
     delete evidence.stats[key];

@@ -37,7 +37,7 @@ test("previous narratives stay untouched and are never replayed under a new prom
       {
         type: "ESModule", path: "dist/worker/index.js",
         contents: `export default { async fetch(req, env) {
-          const key = "soul_v7:zh:test";
+          const key = "soul_v8:zh:test";
           const before = await env.KV.get(key);
           await env.KV.put(key, "updated");
           return Response.json({ before, current: await env.KV.get(key) });
@@ -49,17 +49,19 @@ test("previous narratives stay untouched and are never replayed under a new prom
   });
   t.after(() => mf.dispose());
   const kv = await mf.getKVNamespace("KV");
-  const key = "soul_v7:zh:test";
+  const key = "soul_v8:zh:test";
   await kv.put(key, "old");
+  await kv.put("soul_v7:zh:test", "legacy");
   await kv.put("soul_v6:zh:test", "unknown");
   const request = await mf.dispatchFetch("http://127.0.0.1/test", { headers: { "x-local98": "test" } });
   assert.deepEqual(await request.json(), { before: null, current: "updated" });
   assert.equal(await kv.get(prefix + key), "updated");
   assert.equal(await kv.get(key), "old");
+  assert.equal(await kv.get("soul_v7:zh:test"), "legacy");
   assert.equal(await kv.get("soul_v6:zh:test"), "unknown");
 });
 
-for (const mode of ["free", "flash"]) test("loopback anonymous Worker: origin, cache, SSE and calendar - " + mode, async t => {
+for (const mode of ["free", "flash", "rolecard"]) test("loopback anonymous Worker: origin, cache, SSE and calendar - " + mode, async t => {
   let githubCalls = 0;
   const evidence = [];
   const api = await startLocal98({
@@ -122,11 +124,10 @@ for (const mode of ["free", "flash"]) test("loopback anonymous Worker: origin, c
   assert.match(stream, /"phase":"connecting"/);
   assert.match(stream, /"type":"done"/);
   assert.equal(evidence.length, 1);
-  assert.equal(evidence[0].scores, undefined);
-  assert.equal(evidence[0].stats.careerCommits, undefined);
-  assert.equal(evidence[0].stats.careerTotal, undefined);
-  assert.equal(evidence[0].peakYear, undefined);
-  assert.equal(evidence[0].rhythm.lastYearTotal, 3);
+  assert.ok(Array.isArray(evidence[0].evidence));
+  const serializedEvidence = JSON.stringify(evidence[0]);
+  assert.match(serializedEvidence, /近一年公开日历.*3次/);
+  assert.doesNotMatch(serializedEvidence, /scores|careerCommits|careerPRs|peakYear|yearlyTrend/);
   const hit = await request("profile/any-account?locale=zh");
   assert.equal(hit.status, 200);
   const profile = await hit.json();
