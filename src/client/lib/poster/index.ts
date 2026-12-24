@@ -12,9 +12,9 @@ import {
 } from "./canvas";
 import { paintBackground } from "./background";
 import type { CompositionMethod } from "./compose";
-import { paintWords } from "./layout";
+import { paintWords, posterContent } from "./layout";
 import { details } from "./details";
-import { protect, repairBands } from "./legibility";
+import { protect, repairBands, type GlyphMask } from "./legibility";
 
 export interface PosterInput {
   profile: ProfileDataResponse;
@@ -26,6 +26,37 @@ export interface PosterInput {
   method?: CompositionMethod;
 }
 
+interface TextLayer {
+  words: ReturnType<typeof surface>;
+  layout: ReturnType<typeof paintWords>;
+  mask: GlyphMask;
+}
+
+// Each live profile keeps just the current size and copy, with one layer for
+// each headline position. Background, avatar and contrast are always redrawn.
+const textLayers = new WeakMap<ProfileDataResponse, {
+  key: string;
+  ready: Promise<FontFaceSet>;
+  normal?: TextLayer;
+  split?: TextLayer;
+}>();
+
+function previewText(input: PosterInput, width: number) {
+  if (width !== 540 && width !== 720) return;
+  const fonts = document.fonts;
+  if (!fonts || fonts.status !== "loaded") {
+    textLayers.delete(input.profile);
+    return;
+  }
+  const key = JSON.stringify([width, fonts.size, posterContent(input)]);
+  let entry = textLayers.get(input.profile);
+  if (entry?.key !== key || entry.ready !== fonts.ready) {
+    entry = { key, ready: fonts.ready };
+    textLayers.set(input.profile, entry);
+  }
+  return entry;
+}
+
 export function renderPoster(
   canvas: HTMLCanvasElement,
   input: PosterInput,
@@ -34,8 +65,8 @@ export function renderPoster(
   canvas.width = width;
   canvas.height = Math.round(width * 1.28);
   const ctx = context(canvas);
-  const words = surface(canvas.width, canvas.height);
   const scale = width / gridWidth;
+  let temporary: TextLayer["words"] | undefined;
   try {
     ctx.scale(scale, canvas.height / gridHeight);
     const exposure = paintBackground(
@@ -46,10 +77,20 @@ export function renderPoster(
       input.method,
     );
     const { mode } = exposure;
-    const layout = paintWords(words, input, mode === 3);
-    protect(ctx, words.canvas, mode === 3);
+    const entry = previewText(input, width);
+    const position = mode === 3 ? "split" : "normal";
+    let layer = entry?.[position];
+    if (!layer) {
+      const words = surface(canvas.width, canvas.height);
+      if (!entry) temporary = words;
+      const layout = paintWords(words, input, mode === 3);
+      layer = { words, layout, mask: { strips: [] } };
+      if (entry) entry[position] = layer;
+    }
+    const { words, layout, mask } = layer;
+    protect(ctx, words.canvas, mode === 3, mask);
     details(ctx, input, exposure, layout);
-    const after = repairBands(ctx, words, mode);
+    const after = repairBands(ctx, words, mode, mask);
     if (after[0] < 3 || after[1] < 4.5) {
       throw Error("海报文字对比度不足");
     }
@@ -59,6 +100,6 @@ export function renderPoster(
     ctx.drawImage(words.canvas, 0, 0, gridWidth, gridHeight);
     return { mode, after };
   } finally {
-    words.canvas.width = 0;
+    if (temporary) temporary.canvas.width = 0;
   }
 }

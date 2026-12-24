@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Aperture } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ProfileDataResponse } from "@/shared/types/profile";
 import { createWallpaperPool, type Wallpaper } from "@/lib/poster/pool";
+import { afterPreviewPaint, createWallpaperQueue, watchPrefetch } from "@/lib/poster/prefetch";
+import { prepareWallpaper } from "@/lib/poster/prepare";
 import toast from "react-hot-toast";
 import { fetchProfile, requestMessage } from "@/lib/profile";
 import { ProfileSearch } from "@/components/profile/ProfileSearch";
@@ -13,25 +15,37 @@ import { SoulReading } from "@/components/profile/SoulReading";
 import { PosterActions } from "@/components/profile/PosterActions";
 import { PortraitAction } from "@/components/profile/PortraitAction";
 
+const ProfileArchive = memo(Archive);
+const ProfileCard = memo(SoulPosterCard);
+const ProfilePortrait = memo(PortraitAction);
+
 // Keep one draw bag for this route. Picture requests run alongside GitHub,
 // independently of soul streaming, portrait generation and metric selection.
-function useWallpaper() {
+function useWallpaper(profileReady: boolean) {
   const { t } = useTranslation();
-  const [pool] = useState(createWallpaperPool);
+  const [queue] = useState(() => createWallpaperQueue(createWallpaperPool(), prepareWallpaper));
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
   const [request, setRequest] = useState(0);
   const [finished, setFinished] = useState(-1);
   useEffect(() => {
+    if (finished === request) return afterPreviewPaint(queue.painted);
+  }, [finished, request, queue]);
+
+  useEffect(() => {
+    if (profileReady) return watchPrefetch(queue.setEnabled);
+  }, [profileReady, queue]);
+
+  useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void pool.next(signal).then((candidate) => {
+    void queue.next(signal, request === 0).then((candidate) => {
       if (signal.aborted) return;
       if (candidate) setWallpaper(candidate);
       else if (request) toast.error(t("cinema.photoFailed"));
       setFinished(request);
     });
     return () => controller.abort();
-  }, [pool, request, t]);
+  }, [queue, request, t]);
 
   return {
     wallpaper,
@@ -55,7 +69,7 @@ function Stage({
   return (
     <>
       <div className="gp-print">
-        <SoulPosterCard
+        <ProfileCard
           ref={card}
           wallpaper={wallpaper}
           profile={profile}
@@ -72,13 +86,13 @@ function Stage({
           onMetrics={setMetrics}
         />
         {!soul && <SoulReading profile={profile} onReady={setSoul} />}
-        <PortraitAction
+        <ProfilePortrait
           profile={profile}
           ready={!!soul}
           onPortrait={setPortrait}
         />
       </div>
-      <Archive profile={profile} soul={soul} metrics={metrics} />
+      <ProfileArchive profile={profile} soul={soul} metrics={metrics} />
     </>
   );
 }
@@ -87,7 +101,7 @@ function Profile({ login }: { login: string }) {
   const { t } = useTranslation();
   const [profile, setProfile] = useState<ProfileDataResponse>();
   const [error, setError] = useState("");
-  const background = useWallpaper();
+  const background = useWallpaper(!!profile);
 
   useEffect(() => {
     if (error) return;

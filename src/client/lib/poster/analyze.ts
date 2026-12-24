@@ -20,29 +20,39 @@ function region(
   start: number,
   end: number,
   target: number,
+  measureBrightness = false,
 ) {
   let count = 0,
     edges = 0,
     fail = 0;
   const luma = (i: number) => gray(data[i], data[i + 1], data[i + 2]);
-  const values = [];
+  // Only the title uses the exact 95th percentile to set the shade.
+  const values = measureBrightness
+    ? new Float64Array((Math.ceil(end * H) - Math.round(start * H)) * (W - 50))
+    : null;
   for (let y = Math.round(start * H); y < end * H; y++) {
     for (let x = 25; x < W - 25; x++) {
       const i = (y * W + x) * 4,
         v = luma(i);
-      if (Math.hypot(v - luma(i + 4), v - luma(i + 4 * W)) > 25) edges++;
+      const dx = v - luma(i + 4);
+      const dy = v - luma(i + 4 * W);
+      const squared = dx * dx + dy * dy;
+      // Only the threshold is used. Preserve hypot's rounding at the boundary.
+      if (Math.abs(squared - 625) < 1e-8 ? Math.hypot(dx, dy) > 25 : squared > 625) edges++;
       if (contrast(data[i], data[i + 1], data[i + 2]) < target) fail++;
-      values.push(v);
+      if (values) values[count] = v;
       count++;
     }
   }
-  values.sort((a, b) => a - b);
+  values?.sort();
   return {
     edges: edges / count,
     fail: fail / count,
-    bright: values[Math.floor(count * 0.95)] / 255,
+    bright: values ? values[Math.floor(count * 0.95)] / 255 : 0,
   };
 }
+
+const chromaWeight = Array.from({ length: 256 }, (_, i) => i ** 1.6);
 
 // Vote by area and chroma. Keep the strongest color family rather than
 // averaging complementary sky and ground into gray.
@@ -62,7 +72,7 @@ function palette(data: Uint8ClampedArray) {
           : 4 + (r - g) / chroma;
     const slot = Math.round(h * 6 + 36) % 36;
     for (let j = -2; j <= 2; j++)
-      bins[(slot + j + 36) % 36] += chroma ** 1.6 * (3 - Math.abs(j));
+      bins[(slot + j + 36) % 36] += chromaWeight[chroma] * (3 - Math.abs(j));
   }
   let hue = bins.indexOf(Math.max(...bins)) * 10;
   if (!bins[hue / 10]) hue = 212;
@@ -78,8 +88,22 @@ function palette(data: Uint8ClampedArray) {
   };
 }
 
+function titleRegion(data: Uint8ClampedArray, measureBrightness: boolean) {
+  return region(data, 0.11, 0.27, 3, measureBrightness);
+}
+
+function busyTitle(title: ReturnType<typeof titleRegion>) {
+  return title.edges > 0.42 || (title.edges > 0.18 && title.fail > 0.38);
+}
+
+// Only this decision is needed before cropping a centered photo. Skip
+// sorting, palette extraction and lower bands until the worker receives it.
+export function needsSplit(data: Uint8ClampedArray) {
+  return busyTitle(titleRegion(data, false));
+}
+
 export function analyze(data: Uint8ClampedArray) {
-  const title = region(data, 0.11, 0.27, 3),
+  const title = titleRegion(data, true),
     identity = region(data, 0.63, 0.72, 4.5),
     stats = region(data, 0.85, 0.935, 4.5);
   const bottom = {
@@ -87,8 +111,7 @@ export function analyze(data: Uint8ClampedArray) {
     fail: Math.max(identity.fail, stats.fail),
   };
   // Dense shadows tolerate soft focus. Bright texture is harder to suppress.
-  const topBusy =
-    title.edges > 0.42 || (title.edges > 0.18 && title.fail > 0.38);
+  const topBusy = busyTitle(title);
   const lowerBusy =
     bottom.edges > 0.46 || (bottom.edges > 0.26 && bottom.fail > 0.64);
   const mode = topBusy ? 3 : lowerBusy ? 2 : 1;

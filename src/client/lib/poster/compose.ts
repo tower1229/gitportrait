@@ -1,5 +1,5 @@
 import { analyze, clamp, gray, W, H, type Exposure } from "./analyze";
-import { surface } from "./canvas";
+import { surface, type Context } from "./canvas";
 
 export const compositionMethods = ["original", "split", "shift-0.025", "shift-0.045"] as const;
 export type CompositionMethod = (typeof compositionMethods)[number];
@@ -109,7 +109,7 @@ export function chooseFrame(
 // Use the original aspect ratio throughout the visible photo. A narrow strip
 // of real pixels fills the margins that are completely behind the two masks.
 export function drawFrame(
-  ctx: CanvasRenderingContext2D,
+  ctx: Context,
   img: HTMLImageElement,
   plan: ReturnType<typeof geometry>,
 ) {
@@ -131,7 +131,7 @@ export function drawFrame(
 // A native-aspect focal strip. Only the margins continue into the defocused
 // bands, so fitting a horizontal shot never squashes its central subject.
 export function frame(
-  ctx: CanvasRenderingContext2D,
+  ctx: Context,
   img: HTMLImageElement,
   split = false,
 ) {
@@ -230,20 +230,32 @@ export function reframedPlan(
   };
 }
 
-export function drawPhoto(ctx: CanvasRenderingContext2D, img: HTMLImageElement, { plan, mode }: Pick<Photo, "plan" | "mode">) {
+export function drawPhoto(ctx: Context, img: HTMLImageElement, { plan, mode }: Pick<Photo, "plan" | "mode">) {
   if (plan) drawFrame(ctx, img, plan);
   else frame(ctx, img, mode === 3);
 }
 
-export function reframe(img: HTMLImageElement, photo: Photo, method: CompositionMethod): Photo {
-  if (method === "original") return photo;
-  const plan = reframedPlan(img.naturalWidth / img.naturalHeight, photo.plan, method);
+// A fixed crop can be scanned directly without exposing the original first.
+// Keep source sampling on the HTML image to preserve browser JPEG scaling.
+export function scanPhoto(img: HTMLImageElement, original: Photo["plan"], method: CompositionMethod) {
+  const plan = method === "original"
+    ? original
+    : reframedPlan(img.naturalWidth / img.naturalHeight, original, method);
+  const split = method === "split";
   const scan = surface(W, H);
   try {
-    drawPhoto(scan, img, { plan, mode: method === "split" ? 3 : photo.mode });
-    const exposure = analyze(scan.getImageData(0, 0, W, H).data);
-    return { ...exposure, plan, mode: method === "split" ? 3 : exposure.mode };
+    drawPhoto(scan, img, { plan, mode: split ? 3 : 1 });
+    return { pixels: scan.getImageData(0, 0, W, H).data, plan, split };
   } finally {
     scan.canvas.width = 0;
   }
+}
+
+export function develop({ pixels, plan, split }: ReturnType<typeof scanPhoto>): Photo {
+  const exposure = analyze(pixels);
+  return { ...exposure, plan, mode: split ? 3 : exposure.mode };
+}
+
+export function reframe(img: HTMLImageElement, photo: Photo, method: CompositionMethod): Photo {
+  return method === "original" ? photo : develop(scanPhoto(img, photo.plan, method));
 }

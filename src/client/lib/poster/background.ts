@@ -14,7 +14,7 @@ function fade(ctx: Context, stops: OpacityStops) {
 
 function frost(
   ctx: Context,
-  base: HTMLCanvasElement,
+  base: Context["canvas"],
   radius: number,
   stops: OpacityStops,
 ) {
@@ -78,7 +78,7 @@ function glassPath(c: Context, mode: number) {
   if (mode === 2) c.roundRect(31, 507, 578, 285, 26);
   if (mode === 3) c.rect(-2, 407, 644, 416);
 }
-function backdrop(ctx: Context, base: HTMLCanvasElement, a: Exposure) {
+function backdrop(ctx: Context, base: Context["canvas"], a: Exposure) {
   const { mode } = a;
   const split = mode === 3;
   const k = split ? 0 : a.blur;
@@ -115,36 +115,8 @@ function backdrop(ctx: Context, base: HTMLCanvasElement, a: Exposure) {
     [0.69, 0.42],
     [1, 0.66],
   ]);
-  ctx.save();
-  if (mode > 1) {
-    glassPath(ctx, mode);
-    ctx.clip();
-    frost(ctx, base, 29, [
-      [0, 1],
-      [1, 1],
-    ]);
-    tint(ctx, a.surface, [
-      [0, 0.3],
-      [0.5, 0.54],
-      [0.75, 0.61],
-      [1, 0.73],
-    ]);
-    tint(ctx, a.night, [
-      [0, 0],
-      [0.5, 0.14],
-      [1, 0.6],
-    ]);
-    ctx.fillStyle = gradient(
-      ctx,
-      [
-        [0, "#ffffff20"],
-        [0.16, "#ffffff00"],
-        [1, "#ffffff04"],
-      ],
-      mode === 2 ? 507 : 407,
-    );
-    ctx.fillRect(0, 0, width, height);
-  } else {
+  if (mode === 1) {
+    ctx.save();
     frost(ctx, base, 42, [
       [0, 0],
       [0.595, 0],
@@ -165,7 +137,39 @@ function backdrop(ctx: Context, base: HTMLCanvasElement, a: Exposure) {
       [0.79, 0.32],
       [1, 0.71],
     ]);
+    ctx.restore();
   }
+}
+function glass(ctx: Context, base: Context["canvas"], a: Exposure) {
+  const { mode } = a;
+  ctx.save();
+  glassPath(ctx, mode);
+  ctx.clip();
+  frost(ctx, base, 29, [
+    [0, 1],
+    [1, 1],
+  ]);
+  tint(ctx, a.surface, [
+    [0, 0.3],
+    [0.5, 0.54],
+    [0.75, 0.61],
+    [1, 0.73],
+  ]);
+  tint(ctx, a.night, [
+    [0, 0],
+    [0.5, 0.14],
+    [1, 0.6],
+  ]);
+  ctx.fillStyle = gradient(
+    ctx,
+    [
+      [0, "#ffffff20"],
+      [0.16, "#ffffff00"],
+      [1, "#ffffff04"],
+    ],
+    mode === 2 ? 507 : 407,
+  );
+  ctx.fillRect(0, 0, width, height);
   ctx.restore();
 }
 function rim(c: Context, a: Exposure) {
@@ -222,7 +226,7 @@ function paintGradient(ctx: Context, palette: SoulPalette): Exposure {
 }
 
 interface Background {
-  layer: HTMLCanvasElement;
+  layer: Context["canvas"];
   exposure: Photo;
   move: boolean;
   method: CompositionMethod;
@@ -232,6 +236,29 @@ interface Background {
 // No user data on the cached layer. Keep at most one preview per live image,
 // and never retain the large export buffers.
 const previews = new WeakMap<HTMLImageElement, Background>();
+
+// Keep native canvas clipping on the main thread. OffscreenCanvas handles
+// the full-frame blurs but rounds some glass edges differently.
+export function cachePreview(
+  picture: HTMLImageElement,
+  plate: Context["canvas"],
+  result: Omit<Background, "layer"> & { layer: ImageBitmap },
+) {
+  const { exposure, layer } = result;
+  const ctx = surface(plate.width, plate.height);
+  ctx.drawImage(layer, 0, 0);
+  if (exposure.mode > 1) {
+    ctx.scale(plate.width / width, plate.height / height);
+    glass(ctx, plate, exposure);
+    rim(ctx, exposure);
+  }
+  previews.set(picture, { ...result, layer: ctx.canvas });
+}
+
+export function finishBackground(ctx: Context, plate: Context["canvas"], exposure: Exposure) {
+  ctx.drawImage(plate, 0, 0, width, height);
+  backdrop(ctx, plate, exposure);
+}
 
 export function paintBackground(
   ctx: Context,
@@ -261,8 +288,8 @@ export function paintBackground(
     exposure = { ...paintGradient(plate, palette), plan: null };
   }
   if (picture) drawPhoto(plate, picture, exposure);
-  ctx.drawImage(plate.canvas, 0, 0, width, height);
-  backdrop(ctx, plate.canvas, exposure);
+  finishBackground(ctx, plate.canvas, exposure);
+  if (exposure.mode > 1) glass(ctx, plate.canvas, exposure);
   rim(ctx, exposure);
   if (picture && w <= 960) {
     plate.drawImage(ctx.canvas, 0, 0);

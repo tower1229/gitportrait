@@ -1,16 +1,30 @@
 import { contrast, W, H } from "./analyze";
 import { type Context, surface, width, height, gradient } from "./canvas";
 
+// Positions depend only on the immutable words layer. Preserve scan order
+// and sample the new background at every one of these offsets on every draw.
+export interface GlyphMask {
+  bands?: number[][];
+  strips: number[][];
+}
+
+function offsets(alpha: Uint8ClampedArray, minimum: number, start = 0, end = alpha.length) {
+  const result: number[] = [];
+  for (let i = start; i < end; i += 4) {
+    if (alpha[i + 3] >= minimum) result.push(i);
+  }
+  return result;
+}
+
 // Inspect actual glyph footprints, not just a patch of sky. Calculate a
 // feathered exposure correction independently for each band before drawing type.
-export function protect(ctx: Context, text: HTMLCanvasElement, low: boolean) {
-  const thumb = (canvas: HTMLCanvasElement) => {
+export function protect(ctx: Context, text: Context["canvas"], low: boolean, glyphs: GlyphMask) {
+  const thumb = (canvas: Context["canvas"]) => {
     const c = surface(W, H);
     c.drawImage(canvas, 0, 0, W, H);
     return c.getImageData(0, 0, W, H).data;
   };
-  const mask = thumb(text),
-    bg = thumb(ctx.canvas);
+  const bg = thumb(ctx.canvas);
   const bands = low
     ? [
         [0, 75, 4.5],
@@ -25,20 +39,25 @@ export function protect(ctx: Context, text: HTMLCanvasElement, low: boolean) {
         [690, 772, 4.5],
       ];
 
-  for (const [from, to, target] of bands) {
+  if (!glyphs.bands) {
+    const mask = thumb(text);
+    glyphs.bands = bands.map(([from, to]) =>
+      offsets(mask, 64, (from >> 1) * W * 4, Math.ceil(to / 2) * W * 4),
+    );
+  }
+  for (const [index, [from, to, target]] of bands.entries()) {
     let alpha = 0;
-    for (let y = from >> 1; y < to / 2; y++)
-      for (let x = 0; x < W; x++) {
-        const i = (y * W + x) * 4;
-        if (mask[i + 3] < 64) continue;
-        const ratio = () =>
-          contrast(
-            Math.round(bg[i] * (1 - alpha)),
-            Math.round(bg[i + 1] * (1 - alpha)),
-            Math.round(bg[i + 2] * (1 - alpha)),
-          );
-        while (alpha < 0.69 && ratio() < target + 0.25) alpha += 0.025;
+    for (const i of glyphs.bands[index]) {
+      while (alpha < 0.69) {
+        const f = 1 - alpha;
+        if (contrast(
+          Math.round(bg[i] * f),
+          Math.round(bg[i + 1] * f),
+          Math.round(bg[i + 2] * f),
+        ) >= target + 0.25) break;
+        alpha += 0.025;
       }
+    }
 
     if (!alpha) continue;
     const fadeOut = gradient(
@@ -63,6 +82,7 @@ export function repairBands(
   ctx: Context,
   ink: Context,
   mode: number,
+  glyphs: GlyphMask,
 ): [number, number] {
   const { canvas } = ctx;
   const { width: w, height: h } = canvas;
@@ -77,19 +97,18 @@ export function repairBands(
     const issues = new Map<number, { x: number; y: number; r: number }>();
     for (let top = 0; top < h; top += 96) {
       const lines = Math.min(96, h - top);
-      const m = ink.getImageData(0, top, w, lines).data;
-      let bg;
-      for (let i = 3; i < m.length; i += 4) {
-        if (m[i] < 192) continue;
-        bg ??= ctx.getImageData(0, top, w, lines).data;
-        const y = top + Math.floor(i / 4 / w),
-          x = Math.floor(i / 4) % w;
+      const samples = glyphs.strips[top / 96] ??=
+        offsets(ink.getImageData(0, top, w, lines).data, 192);
+      if (!samples.length) continue;
+      const bg = ctx.getImageData(0, top, w, lines).data;
+      for (const i of samples) {
+        const y = top + Math.floor(i / (4 * w));
         const band = large(y) ? 0 : 1;
-        const c = contrast(bg[i - 3], bg[i - 2], bg[i - 1]);
+        const c = contrast(bg[i], bg[i + 1], bg[i + 2]);
         min[band] = Math.min(c, min[band]);
         if (!track || c >= (band ? 4.5 : 3)) continue;
-        const cx = Math.floor(x / unit),
-          cy = Math.floor(y / unit);
+        const cx = Math.floor(((i / 4) % w) / unit);
+        const cy = Math.floor(y / unit);
         issues.set(cy * w + cx, {
           x: (cx + 0.5) * unit,
           y: (cy + 0.5) * unit,

@@ -5,7 +5,7 @@ export const ink = "#fff4df";
 export const serif =
   '"Songti SC","Noto Serif CJK SC","Noto Serif SC",STSong,serif';
 export const roman = 'Georgia,"Times New Roman",serif';
-export type Context = CanvasRenderingContext2D;
+export type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 export function context(canvas: HTMLCanvasElement): Context {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -14,6 +14,11 @@ export function context(canvas: HTMLCanvasElement): Context {
 }
 
 export function surface(w: number, h: number) {
+  if (typeof document === "undefined") {
+    const ctx = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw Error("无法创建离屏画布");
+    return ctx;
+  }
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
