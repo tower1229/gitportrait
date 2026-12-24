@@ -10,6 +10,7 @@ export const MAX_IMAGE_BYTES = 512 * 1024;
 export const MAX_POOL_SIZE = 512;
 export const imagePath = /^\/static\/wall\/([a-f0-9]{64})\.(jpg|png|webp)$/;
 const hashPattern = /^[a-f0-9]{64}$/;
+const compositionMethods = new Set(["original", "split", "shift-0.025", "shift-0.045"]);
 
 interface Approval {
   status: "approved";
@@ -28,6 +29,7 @@ interface ReviewedItem {
   path: string;
   bytes: number;
   move: boolean;
+  method?: string;
   source: Provenance;
   approval: Approval;
 }
@@ -116,8 +118,12 @@ function encode(value: unknown): string {
   return JSON.stringify(value, null, 2) + "\n";
 }
 
-function manifest(items: Pick<ReviewedItem, "path" | "move">[]): string {
-  return encode({ version: 1, items: items.map(({ path, move }) => ({ path, move })) });
+function manifest(items: Pick<ReviewedItem, "path" | "move" | "method">[]): string {
+  return encode({
+    version: 1,
+    items: items.map(({ path, move, method }) =>
+      method && method !== "original" ? { path, move, method } : { path, move }),
+  });
 }
 
 export function prepareRelease(catalog: string, output: string, projectRoot: string): number {
@@ -139,13 +145,22 @@ export function prepareRelease(catalog: string, output: string, projectRoot: str
           typeof entry.move !== "boolean") {
         throw new Error("需要独立于实验室的已审核图片、SHA-256 和 move");
       }
+      if (entry.method !== undefined && (typeof entry.method !== "string" || !compositionMethods.has(entry.method))) {
+        throw new Error("无效的构图方式 method");
+      }
       const bytes = boundedImage(file);
       const hash = digest(bytes);
       if (hash !== expectedHash || hashes.has(hash)) throw new Error("摘要不匹配或素材重复");
       hashes.add(hash);
       const path = `/static/wall/${hash}.${imageFormat(bytes)}`;
       assets.set(path, bytes);
-      return { path, bytes: bytes.length, move: entry.move, ...metadata };
+      return {
+        path,
+        bytes: bytes.length,
+        move: entry.move,
+        ...(entry.method ? { method: entry.method as string } : {}),
+        ...metadata,
+      };
     } catch (error) {
       throw new Error(`第 ${index + 1} 张素材无法导入`, { cause: error });
     }
@@ -189,13 +204,22 @@ export function readRelease(directory: string): { manifest: string; assets: Map<
     if (!match || hashes.has(match[1]) || typeof entry.move !== "boolean") {
       throw new Error("发布素材路径、摘要或构图参数无效");
     }
+    if (entry.method !== undefined && (typeof entry.method !== "string" || !compositionMethods.has(entry.method))) {
+      throw new Error("发布素材构图方式 method 无效");
+    }
     const data = boundedImage(checkedFile(path));
     if (entry.bytes !== data.length || imageFormat(data) !== match[2] || digest(data) !== match[1]) {
       throw new Error("发布素材与审批清单不一致");
     }
     hashes.add(match[1]);
     assets.set(path, data);
-    return { path, move: entry.move, bytes: data.length, ...metadata };
+    return {
+      path,
+      move: entry.move,
+      ...(entry.method ? { method: entry.method as string } : {}),
+      bytes: data.length,
+      ...metadata,
+    };
   });
   const expected = manifest(items);
   if (readFileSync(checkedFile("wallpapers.json"), "utf8") !== expected) {

@@ -62,6 +62,8 @@
     "lx:uninstall": "node scripts/lx-uninstall.mjs",
     "benchmark:code-frequency": "npx tsx scripts/benchmark-code-frequency.ts",
     "wallpapers:refill": "node --import tsx scripts/wallpapers/refill/cli.ts",
+    "wallpapers:import": "node --import tsx scripts/wallpapers/import-inbox.ts",
+    "wallpapers:sync": "node --import tsx scripts/wallpapers/sync.ts",
     "wallpapers:taste": "node scripts/wallpapers/taste/server.mjs",
     "test:taste": "node --test scripts/wallpapers/taste/*.test.mjs scripts/wallpapers/taste/round2/*.test.mjs scripts/wallpapers/taste/round3/*.test.mjs",
     "test:refill": "tsc -p scripts/wallpapers/refill && node --import tsx --test scripts/wallpapers/refill/*.test.ts"

@@ -134,3 +134,35 @@ Git 忽略 `scripts/wallpapers/release/` 中的本地审批包，其他构建环
 客户端构建仅检查固定的 `scripts/wallpapers/release`。该目录缺省时，`dist/client/wallpapers.json` 是静态空清单，页面使用内置摄影。审批包存在时，构建再次核对审批用途、文件摘要和公开清单，仅输出 `wallpapers.json` 及清单对应的 `static/wall/` 文件。审批依据、本地文件路径及实验室素材留在本地。
 
 运行 `npm run build:client` 后，可比对生成清单和输出文件。手工放入 `public/wallpapers.json` 或 `public/static/wall/` 的文件会使构建失败，请通过审批工具准备素材。
+
+## 线上 R2 独立图库托管与增量更新
+
+线上生产环境优先从 Cloudflare R2 桶 `github-card-images` 读取 `wallpapers/manifest.json` 和 `wallpapers/files/<sha256>.(jpg|png|webp)`。Worker 路由 `/wallpapers.json`（缓存 5 分钟）与 `/static/wall/:file`（永久 `immutable` 缓存）直接代理 R2，未初始化或异常时自动回退到构建产物中的 4 张内置摄影图。因此无论在 Mac 还是 Windows 执行 `wrangler deploy`，都不会覆盖线上图库。
+
+### 环境变量
+
+在进程环境或本机 `.dev.vars` 中配置 `REFRESH_CACHE_TOKEN`（与 Cloudflare Worker Secret 保持一致），可选覆盖 `APP_URL`（默认 `https://gitportrait.refined-x.workers.dev`）。
+
+### 常用命令
+
+```sh
+# 1. 查看线上 R2 图库数量与历史快照
+npm run wallpapers:sync -- status
+
+# 2. 首次将本机已验收的 98 张图（含 move/method）增量同步到 R2
+npm run wallpapers:sync -- seed-local98
+
+# 3. 从本地文件夹导入手动下载的图片（自动压缩 ≤512 KiB、去重、离线算构图、生成预览页）
+npm run wallpapers:import -- /path/to/downloaded-photos
+
+# 4. 打开生成的 .wallpaper-refill/imports/<timestamp>/preview.html 勾图后增量推送
+npm run wallpapers:sync -- push ".wallpaper-refill/imports/<timestamp>/staged.json"
+
+# 5. 从活跃随机池下架指定图片（不删除 R2 文件，保护旧 ?w= 分享链接）
+npm run wallpapers:sync -- remove <10位短ID或前缀>
+
+# 6. 一键回滚到上一版发布快照
+npm run wallpapers:sync -- rollback
+```
+
+Windows PowerShell 用法相同，直接运行上述 `npm run` 命令即可。
