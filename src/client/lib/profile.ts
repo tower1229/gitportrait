@@ -1,4 +1,6 @@
 import type {
+  PosterPreference,
+  PrideMetricKey,
   ProfileView,
   SoulPortraitResult,
 } from "@/shared/types/profile";
@@ -49,6 +51,29 @@ export async function fetchProfile(
     { signal }
   );
   return response.json();
+}
+
+export async function savePosterPreference(
+  login: string,
+  payload: { wallpaperId?: string | null; metrics?: PrideMetricKey[] | null },
+): Promise<PosterPreference | null> {
+  try {
+    const response = await fetch(
+      `/api/profile/${encodeURIComponent(login)}/preference`,
+      {
+        method: "PUT",
+        credentials: "include",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    );
+    if (!response.ok) return null;
+    const data = (await response.json()) as { preference?: PosterPreference };
+    return data.preference ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export type SoulStatus = {

@@ -5,7 +5,10 @@ import {
   isDefaultMetrics,
   parseMetricsParam,
   parseWallpaperParam,
+  readLocalPosterPreference,
+  resolveInitialMetrics,
   syncShareUrl,
+  writeLocalPosterPreference,
 } from "@/lib/poster/share-state";
 
 const ALL_METRICS: { key: PrideMetricKey }[] = [
@@ -140,5 +143,77 @@ describe("poster share state helpers", () => {
     replaceState.mockClear();
     syncShareUrl("https://gitportrait.example/p/tower1229?w=old1234567", win);
     expect(replaceState).not.toHaveBeenCalled();
+  });
+
+  it("persists local preferences safely and resolves metrics priority (URL > cloud > local > default)", () => {
+    const map = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+    };
+
+    expect(readLocalPosterPreference("tower1229", storage)).toBeNull();
+    writeLocalPosterPreference(
+      "Tower1229",
+      {
+        wallpaperId: "ABCDEF0123",
+        metrics: ["followers", "longestStreak", "totalStars", "peakDay"],
+      },
+      storage,
+    );
+    expect(readLocalPosterPreference("tower1229", storage)).toMatchObject({
+      wallpaperId: "abcdef0123",
+      metrics: ["followers", "longestStreak", "totalStars", "peakDay"],
+    });
+
+    const cloud: PrideMetricKey[] = ["totalForks", "publicRepos", "peakDay", "accountYears"];
+    const local: PrideMetricKey[] = ["followers", "longestStreak", "totalStars", "peakDay"];
+    const url = "?m=accountYears,peakDay,followers,totalStars";
+
+    // URL wins over cloud & local
+    expect(
+      resolveInitialMetrics({
+        search: url,
+        cloudMetrics: cloud,
+        localMetrics: local,
+        available: ALL_METRICS,
+        defaults: DEFAULT_KEYS,
+      }),
+    ).toEqual(["accountYears", "peakDay", "followers", "totalStars"]);
+
+    // Cloud wins over local when URL absent or invalid
+    expect(
+      resolveInitialMetrics({
+        search: "?m=invalid,keys",
+        cloudMetrics: cloud,
+        localMetrics: local,
+        available: ALL_METRICS,
+        defaults: DEFAULT_KEYS,
+      }),
+    ).toEqual(cloud);
+
+    // Local wins over defaults when cloud absent
+    expect(
+      resolveInitialMetrics({
+        search: "",
+        cloudMetrics: null,
+        localMetrics: local,
+        available: ALL_METRICS,
+        defaults: DEFAULT_KEYS,
+      }),
+    ).toEqual(local);
+
+    // Falls back to defaults when local contains unavailable public-calendar key
+    expect(
+      resolveInitialMetrics({
+        search: "",
+        cloudMetrics: null,
+        localMetrics: ["totalStars", "careerCommits", "peakDay", "accountYears"],
+        available: PUBLIC_METRICS,
+        defaults: DEFAULT_KEYS,
+      }),
+    ).toEqual(DEFAULT_KEYS);
   });
 });

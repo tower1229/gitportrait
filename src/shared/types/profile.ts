@@ -73,6 +73,12 @@ export interface ProfileCalendarWeek {
   total: number;
 }
 
+export interface PosterPreference {
+  wallpaperId: string | null;
+  metrics: PrideMetricKey[] | null;
+  updatedAt: number;
+}
+
 export interface ProfileDataResponse {
   identity: {
     login: string;
@@ -155,6 +161,10 @@ export interface ProfileDataResponse {
   } | null;
   /** Cached Chinese soul card, if already generated */
   cachedSoul?: SoulPortraitResult | null;
+  /** Whether the current authenticated viewer owns this profile */
+  isOwner?: boolean;
+  /** Owner's saved default poster background and metrics (from KV) */
+  posterPreference?: PosterPreference | null;
   /** Anti-abuse / feature availability hints for the client */
   runtimeConfig?: {
     turnstileSiteKey: string | null;

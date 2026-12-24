@@ -2,18 +2,22 @@ import { memo, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Aperture } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ProfileView } from "@/shared/types/profile";
+import type { PrideMetricKey, ProfileView } from "@/shared/types/profile";
 import { createWallpaperPool, type Wallpaper } from "@/lib/poster/pool";
 import { afterPreviewPaint, createWallpaperQueue, watchPrefetch } from "@/lib/poster/prefetch";
 import { prepareWallpaper } from "@/lib/poster/prepare";
 import {
   buildShareUrl,
-  parseMetricsParam,
+  isDefaultMetrics,
   parseWallpaperParam,
+  readLocalPosterPreference,
+  resolveInitialMetrics,
   syncShareUrl,
+  writeLocalPosterPreference,
+  type LocalPosterPreference,
 } from "@/lib/poster/share-state";
 import toast from "react-hot-toast";
-import { fetchProfile, requestMessage } from "@/lib/profile";
+import { fetchProfile, requestMessage, savePosterPreference } from "@/lib/profile";
 import { ProfileSearch } from "@/components/profile/ProfileSearch";
 import { Archive } from "@/components/profile/Archive";
 import { SoulPosterCard, type PosterHandle } from "@/components/profile/SoulPosterCard";
@@ -25,23 +29,41 @@ const ProfileArchive = memo(Archive);
 const ProfileCard = memo(SoulPosterCard);
 const ProfilePortrait = memo(PortraitAction);
 
-// Keep one draw bag for this route. Picture requests run alongside GitHub,
-// independently of soul streaming, portrait generation and metric selection.
-function useWallpaper(profileReady: boolean, preferredId?: string) {
+// Keep one draw bag for this route. When a preferred ID is known via URL, start
+// alongside GitHub; for bare links, wait for profile KV preference to avoid flicker.
+function useWallpaper(
+  profileReady: boolean,
+  canDraw: boolean,
+  preferredId: string | undefined,
+  onUserChange: () => void,
+) {
   const { t } = useTranslation();
-  const [queue] = useState(() => createWallpaperQueue(createWallpaperPool(preferredId), prepareWallpaper));
+  const queueRef = useRef<ReturnType<typeof createWallpaperQueue> | null>(null);
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
   const [request, setRequest] = useState(0);
   const [finished, setFinished] = useState(-1);
-  useEffect(() => {
-    if (finished === request) return afterPreviewPaint(queue.painted);
-  }, [finished, request, queue]);
 
   useEffect(() => {
-    if (profileReady) return watchPrefetch(queue.setEnabled);
-  }, [profileReady, queue]);
+    if (canDraw && finished === request && queueRef.current) {
+      return afterPreviewPaint(queueRef.current.painted);
+    }
+  }, [canDraw, finished, request]);
 
   useEffect(() => {
+    if (profileReady && canDraw && queueRef.current) {
+      return watchPrefetch(queueRef.current.setEnabled);
+    }
+  }, [profileReady, canDraw, finished]);
+
+  useEffect(() => {
+    if (!canDraw) return;
+    if (!queueRef.current) {
+      queueRef.current = createWallpaperQueue(
+        createWallpaperPool(preferredId),
+        prepareWallpaper,
+      );
+    }
+    const queue = queueRef.current;
     const controller = new AbortController();
     const { signal } = controller;
     void queue.next(signal, request === 0).then((candidate) => {
@@ -51,29 +73,57 @@ function useWallpaper(profileReady: boolean, preferredId?: string) {
       setFinished(request);
     });
     return () => controller.abort();
-  }, [queue, request, t]);
+  }, [canDraw, preferredId, request, t]);
 
   return {
     wallpaper,
-    changing: finished !== request,
+    changing: !canDraw || finished !== request,
     // Coalesce clicks while the current draw is pending, even in the same React batch.
-    onChange: () => setRequest((n) => n === finished ? n + 1 : n),
+    onChange: () => {
+      onUserChange();
+      setRequest((n) => (n === finished ? n + 1 : n));
+    },
   };
 }
 
 function Stage({
   profile,
   initialSearch,
+  localPref,
+  userEditedRef,
   wallpaper,
   changing,
   onChange,
-}: { profile: ProfileView; initialSearch: string } & ReturnType<typeof useWallpaper>) {
+}: {
+  profile: ProfileView;
+  initialSearch: string;
+  localPref: LocalPosterPreference | null;
+  userEditedRef: { current: boolean };
+} & ReturnType<typeof useWallpaper>) {
   const card = useRef<PosterHandle>(null);
+  const cloudSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingCloudPayload = useRef<{
+    wallpaperId: string | null;
+    metrics: PrideMetricKey[] | null;
+  } | null>(null);
   const [metrics, setMetrics] = useState(() =>
-    parseMetricsParam(initialSearch, profile.prideMetrics, profile.defaultPrideKeys),
+    resolveInitialMetrics({
+      search: initialSearch,
+      cloudMetrics: profile.posterPreference?.metrics,
+      localMetrics: localPref?.metrics,
+      available: profile.prideMetrics,
+      defaults: profile.defaultPrideKeys,
+    }),
   );
   const [soul, setSoul] = useState(profile.cachedSoul);
   const [portrait, setPortrait] = useState(profile.portraitImage?.imageUrl);
+  const [metricsVersion, setMetricsVersion] = useState(0);
+
+  const handleMetrics = (next: PrideMetricKey[]) => {
+    userEditedRef.current = true;
+    setMetrics(next);
+    setMetricsVersion((n) => n + 1);
+  };
 
   useEffect(() => {
     if (!wallpaper?.id && changing) return;
@@ -87,6 +137,48 @@ function Stage({
       }),
     );
   }, [wallpaper?.id, changing, metrics, profile.identity.login, profile.defaultPrideKeys]);
+
+  // Persist user-chosen background & metrics: localStorage immediately + debounced KV for owner.
+  useEffect(() => {
+    if (!userEditedRef.current || changing || !wallpaper?.id) return;
+    const savedMetrics = isDefaultMetrics(metrics, profile.defaultPrideKeys)
+      ? null
+      : metrics;
+    const payload = { wallpaperId: wallpaper.id, metrics: savedMetrics };
+    writeLocalPosterPreference(profile.identity.login, payload);
+
+    if (!profile.isOwner) return;
+    pendingCloudPayload.current = payload;
+    if (cloudSaveTimer.current) clearTimeout(cloudSaveTimer.current);
+    cloudSaveTimer.current = setTimeout(() => {
+      cloudSaveTimer.current = null;
+      const toSave = pendingCloudPayload.current;
+      pendingCloudPayload.current = null;
+      if (toSave) void savePosterPreference(profile.identity.login, toSave);
+    }, 1200);
+  }, [
+    wallpaper?.id,
+    changing,
+    metrics,
+    metricsVersion,
+    profile.identity.login,
+    profile.defaultPrideKeys,
+    profile.isOwner,
+    userEditedRef,
+  ]);
+
+  useEffect(() => {
+    const login = profile.identity.login;
+    return () => {
+      if (cloudSaveTimer.current) {
+        clearTimeout(cloudSaveTimer.current);
+        cloudSaveTimer.current = null;
+        const toSave = pendingCloudPayload.current;
+        pendingCloudPayload.current = null;
+        if (toSave) void savePosterPreference(login, toSave);
+      }
+    };
+  }, [profile.identity.login]);
 
   return (
     <>
@@ -106,7 +198,7 @@ function Stage({
           onChange={onChange}
           profile={profile}
           metrics={metrics}
-          onMetrics={setMetrics}
+          onMetrics={handleMetrics}
         />
         {!soul && <SoulReading profile={profile} onReady={setSoul} />}
         {!profile.meta.publicCalendar && (
@@ -127,9 +219,25 @@ function Profile({ login }: { login: string }) {
   const [initialSearch] = useState(() =>
     typeof window !== "undefined" ? window.location.search : "",
   );
+  const [localPref] = useState(() => readLocalPosterPreference(login));
+  const userEditedRef = useRef(false);
   const [profile, setProfile] = useState<ProfileView>();
   const [error, setError] = useState("");
-  const background = useWallpaper(!!profile, parseWallpaperParam(initialSearch));
+  const explicitWallpaperId = parseWallpaperParam(initialSearch);
+  const canDraw = Boolean(explicitWallpaperId || profile);
+  const resolvedPreferredId =
+    explicitWallpaperId ??
+    profile?.posterPreference?.wallpaperId ??
+    localPref?.wallpaperId ??
+    undefined;
+  const background = useWallpaper(
+    !!profile,
+    canDraw,
+    resolvedPreferredId,
+    () => {
+      userEditedRef.current = true;
+    },
+  );
 
   useEffect(() => {
     if (error) return;
@@ -151,7 +259,17 @@ function Profile({ login }: { login: string }) {
     return () => controller.abort();
   }, [login, error]);
 
-  if (profile) return <Stage profile={profile} initialSearch={initialSearch} {...background} />;
+  if (profile) {
+    return (
+      <Stage
+        profile={profile}
+        initialSearch={initialSearch}
+        localPref={localPref}
+        userEditedRef={userEditedRef}
+        {...background}
+      />
+    );
+  }
   return (
     <div role="status" className="gp-wait">
       <Aperture className={error ? "" : "gp-spin"} size={32} />

@@ -85,3 +85,116 @@ export function syncShareUrl(
     nextPathAndSearch + win.location.hash,
   );
 }
+
+export interface LocalPosterPreference {
+  wallpaperId: string | null;
+  metrics: PrideMetricKey[] | null;
+  updatedAt: number;
+}
+
+const LOCAL_PREF_PREFIX = "gp:poster-pref:";
+
+function localPrefKey(login: string): string {
+  return `${LOCAL_PREF_PREFIX}${login.trim().toLowerCase()}`;
+}
+
+function getDefaultStorage(): Storage | undefined {
+  try {
+    return typeof window === "undefined" ? undefined : window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+export function readLocalPosterPreference(
+  login: string,
+  storage: Pick<Storage, "getItem"> | undefined = getDefaultStorage(),
+): LocalPosterPreference | null {
+  if (!storage || !login.trim()) return null;
+  try {
+    const raw = storage.getItem(localPrefKey(login));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const wallpaperId =
+      typeof parsed.wallpaperId === "string" &&
+      WALLPAPER_ID_PATTERN.test(parsed.wallpaperId.trim().toLowerCase())
+        ? parsed.wallpaperId.trim().toLowerCase()
+        : null;
+    const metrics = Array.isArray(parsed.metrics) && parsed.metrics.length === 4
+      ? (parsed.metrics.filter((k): k is PrideMetricKey => typeof k === "string"))
+      : null;
+    const validMetrics = metrics && metrics.length === 4 ? metrics : null;
+    const updatedAt = typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0;
+    if (!wallpaperId && !validMetrics) return null;
+    return { wallpaperId, metrics: validMetrics, updatedAt };
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalPosterPreference(
+  login: string,
+  pref: { wallpaperId: string | null; metrics: PrideMetricKey[] | null },
+  storage: Pick<Storage, "setItem"> | undefined = getDefaultStorage(),
+): void {
+  if (!storage || !login.trim()) return;
+  try {
+    const wallpaperId =
+      pref.wallpaperId && WALLPAPER_ID_PATTERN.test(pref.wallpaperId.trim().toLowerCase())
+        ? pref.wallpaperId.trim().toLowerCase()
+        : null;
+    const metrics = pref.metrics && pref.metrics.length === 4 ? pref.metrics : null;
+    const payload: LocalPosterPreference = {
+      wallpaperId,
+      metrics,
+      updatedAt: Date.now(),
+    };
+    storage.setItem(localPrefKey(login), JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function validateMetricList(
+  candidate: readonly string[] | null | undefined,
+  available: Pick<PrideMetricItem, "key">[],
+): PrideMetricKey[] | null {
+  if (!candidate || candidate.length !== 4) return null;
+  const allowed = new Set<string>(available.map((item) => item.key));
+  const seen = new Set<string>();
+  const picked: PrideMetricKey[] = [];
+  for (const key of candidate) {
+    if (!allowed.has(key) || seen.has(key)) return null;
+    seen.add(key);
+    picked.push(key as PrideMetricKey);
+  }
+  return picked.length === 4 ? picked : null;
+}
+
+export function resolveInitialMetrics({
+  search,
+  cloudMetrics,
+  localMetrics,
+  available,
+  defaults,
+}: {
+  search: string;
+  cloudMetrics?: PrideMetricKey[] | null;
+  localMetrics?: PrideMetricKey[] | null;
+  available: Pick<PrideMetricItem, "key">[];
+  defaults: PrideMetricKey[];
+}): PrideMetricKey[] {
+  const rawUrl = new URLSearchParams(search).get(METRICS_PARAM);
+  if (rawUrl) {
+    const fromUrl = validateMetricList(
+      rawUrl.split(",").map((s) => s.trim()),
+      available,
+    );
+    if (fromUrl) return fromUrl;
+  }
+  const fromCloud = validateMetricList(cloudMetrics, available);
+  if (fromCloud) return fromCloud;
+  const fromLocal = validateMetricList(localMetrics, available);
+  if (fromLocal) return fromLocal;
+  return [...defaults];
+}

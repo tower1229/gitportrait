@@ -23,6 +23,7 @@ import {
   WALLPAPER_IMMUTABLE_CACHE,
   WALLPAPER_MANIFEST_CACHE,
 } from "../services/wallpapers/r2-wallpapers";
+import { getPosterPreference } from "../services/wallpapers/poster-preference";
 
 // Import unified Bindings type from shared types
 // This is the single source of truth for all Cloudflare bindings
@@ -58,12 +59,13 @@ app.get("/p/:username", async (c) => {
 
   try {
     const wallpaperParam = url.searchParams.get("w")?.trim().toLowerCase() ?? "";
-    const shouldLookupWallpaper = Boolean(c.env.R2) && /^[a-f0-9]{8,64}$/.test(wallpaperParam);
-    const [profile, soul, portrait, manifest] = await Promise.all([
+    const hasExplicitHex = /^[a-f0-9]{8,64}$/.test(wallpaperParam);
+    const [profile, soul, portrait, savedPref, directManifest] = await Promise.all([
       getCachedProfile(c.env.KV, username, false),
       getCachedSoulPortrait(c.env.KV, username, "zh"),
       getPublicLatestPortraitByUsername(c.env.DB, username),
-      shouldLookupWallpaper ? getR2Manifest(c.env.R2).catch(() => null) : Promise.resolve(null),
+      hasExplicitHex ? Promise.resolve(null) : getPosterPreference(c.env.KV, username),
+      hasExplicitHex && c.env.R2 ? getR2Manifest(c.env.R2).catch(() => null) : Promise.resolve(null),
     ]);
 
     found = Boolean(profile || soul);
@@ -76,9 +78,19 @@ app.get("/p/:username", async (c) => {
       description = `加入 GitHub ${profile.identity.accountYears} 年，收获 ${profile.stats.totalStars} 个星标，贡献 ${profile.stats.careerTotal} 次，最长连续活跃 ${profile.rhythm.longestStreak} 天。`;
     }
 
-    const lockedWallpaper = manifest
-      ? findManifestWallpaperById(manifest.payload.items, wallpaperParam)
+    let lockedWallpaper = directManifest
+      ? findManifestWallpaperById(directManifest.payload.items, wallpaperParam)
       : null;
+
+    if (!lockedWallpaper && !hasExplicitHex && savedPref?.wallpaperId && c.env.R2) {
+      const savedHex = /^[a-f0-9]{8,64}$/.test(savedPref.wallpaperId);
+      if (savedHex) {
+        const prefManifest = await getR2Manifest(c.env.R2).catch(() => null);
+        lockedWallpaper = prefManifest
+          ? findManifestWallpaperById(prefManifest.payload.items, savedPref.wallpaperId)
+          : null;
+      }
+    }
 
     if (lockedWallpaper) {
       imageUrl = `${origin}${lockedWallpaper.path}`;
@@ -269,7 +281,7 @@ export default {
         `${shareLinkResult.dynamicCoversDeleted || 0} dynamic covers deleted`
       );
 
-      // 同时清理孤立的 AI 肖像图片和动态封面（如果 R2 可用）
+      // 同时清理孤立的 AI 肖像图片（如果 R2 可用）
       if (env.R2) {
         // AI 肖像图片清理（现有逻辑）
         console.log("[Cron] Portrait image cleanup started");
@@ -294,34 +306,6 @@ export default {
           );
         } catch (error) {
           console.error("[Cron] Portrait image cleanup failed:", error);
-        }
-
-        // 动态封面清理（清理 isActive=false 的记录）
-        console.log("[Cron] Dynamic cover cleanup started");
-        try {
-          const { cleanupOrphanedDynamicCovers } = await import(
-            "../services/dynamic-cover"
-          );
-          const dynamicCoverResult = await cleanupOrphanedDynamicCovers(
-            env.DB,
-            env.R2,
-            {
-              maxProcessPerRun: 500,
-              batchDeleteSize: 100,
-              deleteDbRecords: false,  // 默认不删除数据库记录
-              verbose: true,
-            }
-          );
-          console.log(
-            `[Cron] Dynamic cover cleanup: ` +
-              `scanned=${dynamicCoverResult.scanned}, ` +
-              `orphaned=${dynamicCoverResult.orphaned}, ` +
-              `deleted=${dynamicCoverResult.deleted}, ` +
-              `failed=${dynamicCoverResult.failed}, ` +
-              `duration=${dynamicCoverResult.duration}ms`
-          );
-        } catch (error) {
-          console.error("[Cron] Dynamic cover cleanup failed:", error);
         }
       }
     } else {

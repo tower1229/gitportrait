@@ -162,7 +162,11 @@ describe("Worker 公开分享摘要", () => {
     });
     const response = await worker.fetch(new Request("https://example.test/p/OctoCat"), env);
     expect(response.status).toBe(200);
-    expect(kv.get.mock.calls).toEqual([["profile_v5:pub:octocat"], ["soul_v8:zh:octocat"]]);
+    expect(kv.get.mock.calls).toEqual([
+      ["profile_v5:pub:octocat"],
+      ["soul_v8:zh:octocat"],
+      ["poster_pref:octocat", "text"],
+    ]);
     expect(outbound).not.toHaveBeenCalled();
     return html;
   }

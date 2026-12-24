@@ -35,6 +35,12 @@ import {
   type SoulStreamEvent,
 } from "../../services/soul/soul-service";
 import {
+  getPosterPreference,
+  PosterPreferenceError,
+  savePosterPreference,
+  type PosterPreferenceInput,
+} from "../../services/wallpapers/poster-preference";
+import {
   generateFreeOwnerPortrait,
   getFreePortraitQuotaStatus,
   getPublicLatestPortraitByUsername,
@@ -130,17 +136,20 @@ profileRoutes.get("/:username", async (c) => {
       forceRefresh,
     });
 
-    const [cachedSoul, portraitImage, soulCap, portraitCap] = await Promise.all([
+    const [cachedSoul, portraitImage, soulCap, portraitCap, posterPreference] = await Promise.all([
       getCachedSoulPortrait(c.env.KV, profile.identity.login, locale),
       getPublicLatestPortraitByUsername(c.env.DB, profile.identity.login),
       getDailyGlobalCapStatus(c.env.KV, c.env, "soul"),
       getDailyGlobalCapStatus(c.env.KV, c.env, "portrait"),
+      getPosterPreference(c.env.KV, profile.identity.login),
     ]);
 
     // The same URL may return owner-only statistics depending on the session.
     c.header("Cache-Control", "private, no-store");
     return c.json({
       ...profile,
+      isOwner,
+      posterPreference,
       cachedSoul,
       portraitImage: portraitImage
         ? {
@@ -440,6 +449,40 @@ profileRoutes.post("/:username/portrait/generate", async (c) => {
       HttpStatus.BAD_REQUEST,
       "电影肖像绘制失败，请稍后重试。"
     );
+  }
+});
+
+/**
+ * PUT /api/profile/:username/preference
+ * Save authenticated owner's default wallpaper background and metrics in KV.
+ */
+profileRoutes.put("/:username/preference", async (c) => {
+  const username = normalizeGitHubUsername(c.req.param("username") || "");
+  if (!isValidGitHubUsername(username)) {
+    return errorResponse(c, HttpStatus.BAD_REQUEST, "GitHub 用户名格式不正确。");
+  }
+
+  const sessionUser = await resolveOptionalSessionUser(c.env, c.req.raw.headers);
+  if (!sessionUser) {
+    return errorResponse(c, HttpStatus.UNAUTHORIZED, "请先登录后再保存默认海报偏好。");
+  }
+  if (sessionUser.username.toLowerCase() !== username.toLowerCase()) {
+    return errorResponse(c, HttpStatus.FORBIDDEN, "只能修改自己的默认海报偏好。");
+  }
+
+  try {
+    const body = (await c.req.json()) as PosterPreferenceInput;
+    const preference = await savePosterPreference(c.env.KV, sessionUser.username, body);
+    return c.json({ preference });
+  } catch (err) {
+    if (err instanceof PosterPreferenceError) {
+      return errorResponse(c, err.status, err.message);
+    }
+    if (err instanceof SyntaxError) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "请求体不是有效 JSON。");
+    }
+    console.error(`[Poster Preference] Failed for @${username}:`, err);
+    return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, "保存默认海报偏好失败。");
   }
 });
 
