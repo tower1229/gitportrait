@@ -18,7 +18,7 @@ import { encryptToken } from "../services/github/token-encryption";
  */
 export interface CreateAuthOptions {
   /** ExecutionContext for waitUntil support */
-  executionContext?: ExecutionContext;
+  executionContext?: Pick<ExecutionContext, "waitUntil">;
 }
 
 /**

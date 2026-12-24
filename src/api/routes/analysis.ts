@@ -449,6 +449,9 @@ analysis.delete("/:id", authMiddleware, async (c) => {
   try {
     const { user } = c.get("auth");
     const analysisId = c.req.param("id");
+    if (!analysisId) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "Analysis ID is required");
+    }
 
     const analysisService = new AnalysisService(c.env.DB, c.env);
     const success = await analysisService.deleteAnalysis(user.id, analysisId);
