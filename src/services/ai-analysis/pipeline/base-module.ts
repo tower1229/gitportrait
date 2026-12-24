@@ -19,15 +19,15 @@ import type {
 import { LLMClientError } from "../../llm-clients/clients/types";
 import type {
   AiPipelineStageKey,
-} from "@shared/constants/ai-models";
+} from "@/shared/constants/ai-models";
 import {
   resolveThinkingForStage,
   resolveReasoningEffortForStage,
-} from "@shared/constants/ai-models";
+} from "@/shared/constants/ai-models";
 import type {
-  PortraitPipelineStage,
-  PortraitProgressCallback,
-  PortraitStageProgress,
+  AnalysisStage,
+  AnalysisProgressCallback,
+  AnalysisStageProgress,
   ModuleResult,
 } from "./types";
 
@@ -40,13 +40,13 @@ import type {
  * - Error handling
  * - Timing tracking
  */
-export abstract class PortraitBaseModule<TInput, TOutput> {
+export abstract class AnalysisBaseModule<TInput, TOutput> {
   protected readonly name: string;
-  protected readonly stage: PortraitPipelineStage;
+  protected readonly stage: AnalysisStage;
   protected readonly client: ILLMClient;
-  protected onProgress?: PortraitProgressCallback;
+  protected onProgress?: AnalysisProgressCallback;
 
-  constructor(name: string, stage: PortraitPipelineStage, client: ILLMClient) {
+  constructor(name: string, stage: AnalysisStage, client: ILLMClient) {
     this.name = name;
     this.stage = stage;
     this.client = client;
@@ -55,7 +55,7 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
   /**
    * Set progress callback
    */
-  setProgressCallback(callback: PortraitProgressCallback): void {
+  setProgressCallback(callback: AnalysisProgressCallback): void {
     this.onProgress = callback;
   }
 
@@ -265,7 +265,7 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
    * Allows submodules to report progress for different stages (e.g., DeepAnalysis reporting insight and gaze separately)
    */
   protected reportProgressWithStage(
-    stage: PortraitPipelineStage,
+    stage: AnalysisStage,
     progress: number,
     message?: string,
     data?: unknown
@@ -290,7 +290,7 @@ export abstract class PortraitBaseModule<TInput, TOutput> {
   /**
    * Get module stage
    */
-  getStage(): PortraitPipelineStage {
+  getStage(): AnalysisStage {
     return this.stage;
   }
 }

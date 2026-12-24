@@ -1,20 +1,13 @@
 import { Hono } from "hono";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 
-// Import all route modules
 import { auth } from "./auth";
 import { github } from "./github";
-import { ai } from "./ai";
-import { analysis } from "./analysis"; // AI Analysis routes
-import { portrait } from "./portrait"; // PRD-06: AI Portrait Draw
-import { background } from "./background";
-import { share } from "./share";
-import { leaderboard } from "./leaderboard";
-import { subscription } from "./subscription";
-import { stripe } from "./stripe";
-import { pv } from "./pv";
+import { portrait } from "./portrait";
+import { profileRoutes } from "./profile";
 import { settings } from "./settings";
-import { dynamicCover, gitCard } from "./dynamic-cover"; // Dynamic Cover routes
+import { share } from "./share";
+import { wallpapers } from "./wallpapers";
 
 const api = new Hono<{ Bindings: Bindings }>();
 
@@ -23,37 +16,17 @@ api.get("/health", (c) => {
   return c.json({ status: "ok", timestamp: new Date().toISOString() });
 });
 
-// Mount route modules
+// Mount active route modules
 api.route("/auth", auth);
+api.route("/profile", profileRoutes); // Lean v4 unified GraphQL + Soul SSE + Free Portrait
 api.route("/github", github);
-api.route("/ai", ai);
-api.route("/ai/analysis", analysis); // AI Analysis routes
-api.route("/ai/portrait", portrait); // PRD-06: AI Portrait Draw
-api.route("/background", background);
-api.route("/share", share);
-api.route("/share-links", share); // Alias for backwards compatibility with original project
-api.route("/leaderboard", leaderboard);
-api.route("/subscription", subscription);
-api.route("/stripe", stripe);
-api.route("/pv", pv); // PRD-01: PV Tracking
-api.route("/settings", settings); // PRD-02: Settings
-api.route("/dynamic-cover", dynamicCover); // Dynamic Cover routes
-api.route("/git-card", gitCard); // Public git-card route for dynamic covers
+api.route("/ai/portrait", portrait); // Keeps /api/ai/portrait/view/:id R2 proxy
+api.route("/settings", settings); // Private repo toggle
+api.route("/share", share); // Legacy /shared/:token read compatibility
+api.route("/share-links", share);
+api.route("/wallpapers", wallpapers); // R2 wallpaper gallery admin API
 
-// Dashboard analytics (placeholder)
-api.get("/dashboard/analytics", async (c) => {
-  return c.json({
-    totalUsers: 0,
-    totalCards: 0,
-    message: "Dashboard analytics - Implementation pending",
-  });
-});
-
-// Profile stats (placeholder)
-api.get("/profile/stats", async (c) => {
-  return c.json({
-    message: "Profile stats - Implementation pending",
-  });
-});
+// An unmatched API request must not fall through to the Worker's SPA shell.
+api.all("*", (c) => c.json({ error: "Not found" }, 404));
 
 export { api };

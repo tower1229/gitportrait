@@ -1,0 +1,93 @@
+import { renderPoster, type PosterInput } from "@/lib/poster";
+
+// Keep the last successfully painted inputs together. A pending wallpaper,
+// metric draft or portrait must never leak into a download.
+export function paintPreview(
+  canvas: HTMLCanvasElement,
+  input: PosterInput,
+  width: 540 | 720,
+  previous: PosterInput | null
+): PosterInput {
+  const frame = document.createElement("canvas");
+  try {
+    renderPoster(frame, input, width);
+  } catch {
+    // A bad photo must not block subsequent text or avatar updates.
+    const reuse = previous?.picture && (
+      previous.picture !== input.picture ||
+      previous.move !== input.move ||
+      (previous.method ?? "original") !== (input.method ?? "original")
+    );
+    input = {
+      ...input,
+      picture: reuse ? previous.picture : null,
+      move: reuse ? previous.move : false,
+      method: reuse ? previous.method : "original",
+    };
+    renderPoster(frame, input, width);
+  }
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("海报画布不可用");
+  canvas.width = frame.width;
+  canvas.height = frame.height;
+  context.drawImage(frame, 0, 0);
+  return input;
+}
+
+export async function downloadPoster(input: PosterInput) {
+  const canvas = document.createElement("canvas");
+  try {
+    // Render synchronously from the last visible frame before awaiting encoding.
+    renderPoster(canvas, input, 1800);
+    const png = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject()), "image/png")
+    );
+    const link = document.createElement("a");
+    link.download = `gitportrait-${input.profile.identity.login}.png`;
+    const url = URL.createObjectURL(png);
+    try {
+      link.href = url;
+      link.click();
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    }
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
+function decodeAvatar(url: string, signal: AbortSignal) {
+  return new Promise<HTMLImageElement | null>((resolve) => {
+    const image = new Image();
+    const timer = setTimeout(cancel, 3500);
+    function finish(value: HTMLImageElement | null) {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", cancel);
+      resolve(value);
+    }
+    function cancel() {
+      image.removeAttribute("src");
+      finish(null);
+    }
+    signal.addEventListener("abort", cancel, { once: true });
+    // Set CORS mode before src so an unreadable image fails here, not at export.
+    image.crossOrigin = "anonymous";
+    image.referrerPolicy = "no-referrer";
+    image.src = url;
+    image.decode().then(() => finish(image), () => finish(null));
+  });
+}
+
+export async function loadAvatar(
+  portrait: string | undefined,
+  github: string,
+  signal: AbortSignal
+) {
+  for (const url of new Set([portrait, github])) {
+    if (signal.aborted) break;
+    if (!url) continue;
+    const image = await decodeAvatar(url, signal);
+    if (image && !signal.aborted) return image;
+  }
+  return null;
+}

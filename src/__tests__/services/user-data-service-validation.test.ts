@@ -6,9 +6,12 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { drizzle } from "drizzle-orm/d1";
 import { UserDataService } from "@/services/user-data-service";
-import { eq } from "drizzle-orm";
-import { contributeDatas } from "@/services/db/schema";
+
+vi.mock("drizzle-orm/d1", () => ({
+  drizzle: vi.fn(),
+}));
 
 // Mock dependencies
 const mockDb = {
@@ -27,7 +30,8 @@ describe("UserDataService.checkDataStatus", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new UserDataService(mockDb as any, mockKv as any, mockGithubTokens);
+    vi.mocked(drizzle).mockReturnValue(mockDb as any);
+    service = new UserDataService({} as D1Database, mockKv as any, mockGithubTokens);
     mockSelectQuery = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),

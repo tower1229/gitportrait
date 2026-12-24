@@ -1,0 +1,62 @@
+name: Weekly Wallpaper Refresh
+
+on:
+  schedule:
+    # 每周日 UTC 03:00（北京时间 11:00）自动增量上新
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      max_add:
+        description: "本次最多新增图片数量 (1-16)"
+        required: false
+        default: "4"
+        type: string
+      cap:
+        description: "活跃随机池上限 (1-512，超限仅滚出清单，不删 R2 文件)"
+        required: false
+        default: "360"
+        type: string
+      dry_run:
+        description: "仅演练筛选，不上传 R2"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: wallpaper-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run incremental wallpaper refill
+        env:
+          REFRESH_CACHE_TOKEN: ${{ secrets.REFRESH_CACHE_TOKEN }}
+          APP_URL: ${{ vars.APP_URL || 'https://gitportrait.refined-x.workers.dev' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MAX_ADD: ${{ inputs.max_add || '4' }}
+          POOL_CAP: ${{ inputs.cap || '360' }}
+          DRY_RUN: ${{ inputs.dry_run == true && '--dry-run' || '' }}
+        run: |
+          if [ -z "$REFRESH_CACHE_TOKEN" ] && [ -z "$DRY_RUN" ]; then
+            echo "::error::请在仓库 Settings -> Secrets and variables -> Actions 中配置 REFRESH_CACHE_TOKEN"
+            exit 1
+          fi
+          npm run wallpapers:auto -- --max-add "$MAX_ADD" --cap "$POOL_CAP" $DRY_RUN

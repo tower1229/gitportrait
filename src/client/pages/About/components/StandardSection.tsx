@@ -3,27 +3,27 @@ import { Code2, Users, Star, Rocket } from "lucide-react";
 
 const dimensions = [
     {
-        title: "Code Architect",
+        title: "代码提交",
         icon: Code2,
-        description: "Code creation and architecture capabilities",
+        description: "提交频率、代码产出和仓库贡献",
         color: "from-blue-500 to-blue-600",
     },
     {
-        title: "Community Builder",
+        title: "社区协作",
         icon: Users,
-        description: "Collaboration and community building",
+        description: "拉取请求、议题和代码审查",
         color: "from-green-500 to-green-600",
     },
     {
-        title: "Open Source Pioneer",
+        title: "开源影响力",
         icon: Star,
-        description: "Open source influence and leadership",
+        description: "项目收获的星标、派生和关注",
         color: "from-yellow-500 to-yellow-600",
     },
     {
-        title: "Innovation Explorer",
+        title: "技术探索",
         icon: Rocket,
-        description: "Technical exploration and learning",
+        description: "编程语言的多样性和持续学习情况",
         color: "from-purple-500 to-purple-600",
     },
 ];
@@ -31,30 +31,37 @@ const dimensions = [
 const levels = [
     {
         level: "S",
-        title: "Elite Contributor",
-        criteria: "3-4 dimensions outstanding (≥80)",
-        desc: "Outstanding performance across multiple dimensions, top 5% of users.",
+        title: "多项突出",
+        criteria: "至少三项达到 80 分",
+        desc: "在多个方向都有突出表现。",
         color: "border-yellow-500/50 bg-yellow-500/10 text-yellow-500",
     },
     {
         level: "A",
-        title: "Dual-Domain Expert",
-        criteria: "2 dimensions outstanding",
-        desc: "Professional level achieved in two core dimensions, top 20% of users.",
+        title: "双项突出",
+        criteria: "两项达到 80 分",
+        desc: "有两个明显的优势方向。",
         color: "border-gray-300/50 bg-gray-300/10 text-gray-300",
     },
     {
         level: "B",
-        title: "Specialized / Potential",
-        criteria: "1 dimension >80 OR Score >60",
-        desc: "Professional strength in specific areas or balanced potential.",
+        title: "单项突出",
+        criteria: "一项达到 80 分",
+        desc: "在一个方向上表现突出。",
         color: "border-orange-500/50 bg-orange-500/10 text-orange-500",
     },
     {
         level: "C",
-        title: "Growing Contributor",
-        criteria: "Score <60",
-        desc: "Building contribution trajectory, starting the journey.",
+        title: "稳步发展",
+        criteria: "最高分达到 60 分，低于 80 分",
+        desc: "已有一定积累，可以继续拓展。",
+        color: "border-blue-500/50 bg-blue-500/10 text-blue-300",
+    },
+    {
+        level: "D",
+        title: "起步积累",
+        criteria: "各项均低于 60 分",
+        desc: "目前可见的贡献记录较少。",
         color: "border-gray-600/50 bg-gray-600/10 text-gray-400",
     },
 ];
@@ -70,10 +77,10 @@ export const StandardSection = () => {
                     className="mb-16 text-center"
                 >
                     <h2 className="mb-4 text-3xl font-bold text-white md:text-4xl">
-                        Based on <span className="text-orange-500">V4.2 Standard</span>
+                        如何计算<span className="text-orange-500">四维评分</span>
                     </h2>
                     <p className="mx-auto max-w-2xl text-gray-400">
-                        A scientific multi-dimensional analysis model where each dimension carries equal weight (25%), using non-linear growth models to ensure fair assessment.
+                        每个维度满分 100 分，在总分中各占 25%。等级取决于各维度的得分，尤其是达到 80 分的项目数。
                     </p>
                 </motion.div>
 
@@ -101,8 +108,8 @@ export const StandardSection = () => {
 
                 {/* Level System */}
                 <div className="rounded-2xl border border-white/10 bg-white/5 p-8 backdrop-blur-md">
-                    <h3 className="mb-8 text-center text-xl font-semibold text-white">Intelligent Rating Tiers</h3>
-                    <div className="grid gap-4 md:grid-cols-4">
+                    <h3 className="mb-8 text-center text-xl font-semibold text-white">等级说明</h3>
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                         {levels.map((lvl, index) => (
                             <motion.div
                                 key={index}

@@ -496,6 +496,9 @@ export const userSettings = sqliteTable("user_settings", {
     .notNull()
     .default(true),
   locale: text("locale").notNull().default("en"),
+  includePrivateRepos: integer("include_private_repos", { mode: "boolean" })
+    .notNull()
+    .default(false),
   createdAt: integer("created_at")
     .notNull()
     .default(sql`(unixepoch('now', 'subsec') * 1000)`),
@@ -583,8 +586,14 @@ export const aiAnalyses = sqliteTable("ai_analyses", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   // Status tracking
-  status: text("status").notNull().default("idle"), // idle|generating|analyzer|insight|gaze|writer|done|failed
+  status: text("status").notNull().default("idle"), // generating_analyzer|ready_insight|...|done|failed
   stage: text("stage"), // Current stage: analyzer|insight|gaze|writer
+  // Four-stage independent timeout fields
+  analyzerStartedAt: integer("analyzer_started_at"),
+  insightStartedAt: integer("insight_started_at"),
+  gazeStartedAt: integer("gaze_started_at"),
+  writerStartedAt: integer("writer_started_at"),
+  failedStage: text("failed_stage"), // analyzer|insight|gaze|writer|null
   // Analysis results (4-stage pipeline output)
   analyzerOutput: text("analyzer_output"), // JSON: Array of AnalysisItem
   insightText: text("insight_text"), // Insight analysis text

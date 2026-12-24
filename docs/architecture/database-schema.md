@@ -154,11 +154,14 @@ erDiagram
 | defaultBackgroundId | text | | 默认背景图片 ID |
 | includeAiTaglineByDefault | integer | NOT NULL, DEFAULT true | 默认包含 AI 标签 |
 | locale | text | NOT NULL, DEFAULT 'en' | 语言偏好（en/zh） |
+| includePrivateRepos | integer | NOT NULL, DEFAULT false | 是否在 owner 数据拉取中包含私有仓库（boolean） |
 | createdAt | integer | NOT NULL | 创建时间 |
 | updatedAt | integer | NOT NULL | 更新时间 |
 
 **关系：**
 - 多对一：`users`
+
+**私有仓库访问：** `includePrivateRepos` 与 GitHub OAuth `repo` scope 共同决定 `privateAccessStatus`（`active` / `disabled` / `needs_reauth`）。详见 [Data Flow](./data-flow.md#private-repository-access-flow)。
 
 #### userQuotas
 

@@ -6,7 +6,7 @@
 
 import type { AnyKVNamespace } from "../../cloudflare/kv-service";
 import { CacheManager, createCacheManager } from "../../cloudflare/kv-cache-manager";
-import { ANALYSIS_CACHE_CONFIG } from "@shared/constants/analysis-cache";
+import { ANALYSIS_CACHE_CONFIG } from "@/shared/constants/analysis-cache";
 
 /**
  * 缓存数据结构

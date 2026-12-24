@@ -2,7 +2,7 @@
 /**
  * 检查增强指标分析项的数据
  *
- * 用于排查 busiest_day, total_lines_of_code, weekly_code_trend, monthly_code_stats
+ * 用于排查 busiest_day, total_commit_output, weekly_commit_trend, monthly_commit_stats
  * 等新增分析项未显示的问题
  */
 
@@ -94,9 +94,9 @@ async function main() {
   // 检查每个增强指标分析项
   const enhancedMetrics = [
     "busiest_day",
-    "total_lines_of_code",
-    "weekly_code_trend",
-    "monthly_code_stats",
+    "total_commit_output",
+    "weekly_commit_trend",
+    "monthly_commit_stats",
     "max_consecutive_days",
     "top_repositories",
     "longest_break",

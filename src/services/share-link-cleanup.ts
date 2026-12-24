@@ -2,10 +2,6 @@
  * Share Link Cleanup Service
  * Cron job handler for processing expired share links
  *
- * Execution strategy (PRD-07 v2.1):
- * - Delete all expired links (both Free and Pro users)
- * - Pro user auto-renewal is handled in GET /api/share/links (when accessing the list)
- *
  * Performance constraints:
  * - Must complete within 30 seconds (Cloudflare Workers free plan limit)
  * - Uses batch operations to avoid N+1 queries
@@ -21,8 +17,7 @@ interface CleanupResult {
 
 /**
  * Process expired share links
- * - Delete all expired links (Free and Pro)
- * - Pro users get renewed when they access /api/share/links before expiration
+ * - Delete all expired links
  * - Cleanup orphaned dynamic cover R2 files
  */
 export async function processExpiredShareLinks(

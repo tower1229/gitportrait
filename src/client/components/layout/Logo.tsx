@@ -11,7 +11,7 @@ interface LogoProps {
 const LogoImage = ({ className }: { className?: string }) => (
   <img
     src="/logo.png"
-    alt="GitPortrait Logo"
+    alt="GitPortrait 标志"
     className={`w-auto ${className}`}
   />
 );

@@ -18,13 +18,18 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createRenderingService } from "@/services/dynamic-cover/rendering-service";
-import type { Browser, Page } from "@/shared/types/platform/bindings";
+import puppeteer from "@cloudflare/puppeteer";
+
+vi.mock("@cloudflare/puppeteer", () => ({
+  default: {
+    launch: vi.fn(),
+  },
+}));
 
 // Mock types
 interface MockPage {
   setViewport: ReturnType<typeof vi.fn>;
   goto: ReturnType<typeof vi.fn>;
-  waitForTimeout: ReturnType<typeof vi.fn>;
   screenshot: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
 }
@@ -34,19 +39,15 @@ interface MockBrowserInstance {
   close: ReturnType<typeof vi.fn>;
 }
 
-interface MockBrowser {
-  launch: ReturnType<typeof vi.fn>;
-}
-
 interface MockR2 {
   put: ReturnType<typeof vi.fn>;
 }
 
 describe("createRenderingService", () => {
-  let mockBrowser: MockBrowser;
   let mockBrowserInstance: MockBrowserInstance;
   let mockPage: MockPage;
   let mockR2: MockR2;
+  let browserBinding: Record<string, unknown>;
   let config: { appUrl: string; r2PublicUrl: string };
 
   beforeEach(() => {
@@ -54,7 +55,6 @@ describe("createRenderingService", () => {
     mockPage = {
       setViewport: vi.fn().mockResolvedValue(undefined),
       goto: vi.fn().mockResolvedValue(undefined),
-      waitForTimeout: vi.fn().mockResolvedValue(undefined),
       screenshot: vi.fn().mockResolvedValue(new ArrayBuffer(100)),
       close: vi.fn().mockResolvedValue(undefined),
     };
@@ -65,10 +65,7 @@ describe("createRenderingService", () => {
       close: vi.fn().mockResolvedValue(undefined),
     };
 
-    // Setup mock browser
-    mockBrowser = {
-      launch: vi.fn().mockResolvedValue(mockBrowserInstance),
-    };
+    vi.mocked(puppeteer.launch).mockResolvedValue(mockBrowserInstance as any);
 
     // Setup mock R2
     mockR2 = {
@@ -80,6 +77,7 @@ describe("createRenderingService", () => {
       appUrl: "https://gitportrait.example.com",
       r2PublicUrl: "https://r2.example.com",
     };
+    browserBinding = { binding: "browser" };
   });
 
   afterEach(() => {
@@ -91,7 +89,7 @@ describe("createRenderingService", () => {
     it("should build share URL with hideBanner=true", async () => {
       // Arrange
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -113,7 +111,7 @@ describe("createRenderingService", () => {
     it("should set viewport with correct dimensions", async () => {
       // Arrange
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -134,7 +132,7 @@ describe("createRenderingService", () => {
     it("should navigate with correct options", async () => {
       // Arrange
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -154,10 +152,11 @@ describe("createRenderingService", () => {
   });
 
   describe("BE-24: Wait 500ms after navigation", () => {
-    it("should wait 500ms after page load", async () => {
+    it("should wait 500ms via setTimeout after page load", async () => {
       // Arrange
+      const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -166,7 +165,8 @@ describe("createRenderingService", () => {
       await service.renderShareLink("token", "user-1");
 
       // Assert
-      expect(mockPage.waitForTimeout).toHaveBeenCalledWith(500);
+      expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 500);
+      setTimeoutSpy.mockRestore();
     });
   });
 
@@ -174,7 +174,7 @@ describe("createRenderingService", () => {
     it("should take screenshot with correct options", async () => {
       // Arrange
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -194,7 +194,7 @@ describe("createRenderingService", () => {
     it("should upload to correct R2 path", async () => {
       // Arrange
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -220,12 +220,11 @@ describe("createRenderingService", () => {
   describe("BE-27: Image URL includes version parameter", () => {
     it("should return URL with version timestamp", async () => {
       // Arrange
-      vi.useFakeTimers();
       const fixedTime = 1704510600000;
-      vi.setSystemTime(fixedTime);
+      const nowSpy = vi.spyOn(Date, "now").mockReturnValue(fixedTime);
 
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -240,6 +239,7 @@ describe("createRenderingService", () => {
         new RegExp(`${config.r2PublicUrl}/dynamic-covers/${userId}/cover.png\\?v=\\d+`)
       );
       expect(result.imageUrl).toContain(`?v=${fixedTime}`);
+      nowSpy.mockRestore();
     });
   });
 
@@ -250,7 +250,7 @@ describe("createRenderingService", () => {
       mockPage.goto.mockRejectedValue(new Error(errorMessage));
 
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -270,7 +270,7 @@ describe("createRenderingService", () => {
       mockPage.screenshot.mockRejectedValue(new Error(errorMessage));
 
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -289,7 +289,7 @@ describe("createRenderingService", () => {
       mockR2.put.mockRejectedValue(new Error(errorMessage));
 
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -307,7 +307,7 @@ describe("createRenderingService", () => {
       mockPage.goto.mockRejectedValue("String error message");
 
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -325,7 +325,7 @@ describe("createRenderingService", () => {
     it("should close page and browser on success", async () => {
       // Arrange
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -343,7 +343,7 @@ describe("createRenderingService", () => {
       mockPage.goto.mockRejectedValue(new Error("Navigation failed"));
 
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -361,7 +361,7 @@ describe("createRenderingService", () => {
       mockPage.close.mockRejectedValue(new Error("Close failed"));
 
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -375,11 +375,10 @@ describe("createRenderingService", () => {
   describe("Successful rendering flow", () => {
     it("should return success with imageUrl on successful render", async () => {
       // Arrange
-      vi.useFakeTimers();
-      vi.setSystemTime(1704510600000);
+      const nowSpy = vi.spyOn(Date, "now").mockReturnValue(1704510600000);
 
       const service = createRenderingService(
-        mockBrowser as unknown as Browser,
+        browserBinding,
         mockR2 as unknown as Parameters<typeof createRenderingService>[1],
         config
       );
@@ -397,13 +396,13 @@ describe("createRenderingService", () => {
       expect(result.error).toBeUndefined();
 
       // Verify call order
-      expect(mockBrowser.launch).toHaveBeenCalled();
+      expect(puppeteer.launch).toHaveBeenCalledWith(browserBinding);
       expect(mockBrowserInstance.newPage).toHaveBeenCalled();
       expect(mockPage.setViewport).toHaveBeenCalled();
       expect(mockPage.goto).toHaveBeenCalled();
-      expect(mockPage.waitForTimeout).toHaveBeenCalled();
       expect(mockPage.screenshot).toHaveBeenCalled();
       expect(mockR2.put).toHaveBeenCalled();
+      nowSpy.mockRestore();
     });
   });
 });

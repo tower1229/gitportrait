@@ -159,7 +159,6 @@ if (isAuthenticated) { ... }
 | ------------------- | ------------------------------------------------- |
 | `/api/github-data`  | `/api/github/data`                                |
 | `/api/share-links`  | `/api/share-links` 或 `/api/share`                |
-| `/api/subscription` | `/api/subscription` 或 `/api/subscription/status` |
 
 **检查清单：**
 

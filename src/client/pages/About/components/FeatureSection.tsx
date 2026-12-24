@@ -4,20 +4,20 @@ import { Brain, Sparkles, Target } from "lucide-react";
 const features = [
     {
         icon: Brain,
-        title: "Deep Analysis",
-        description: "Multi-dimensional code analysis engine that understands not just lines of code, but architectural decisions and complexity.",
+        title: "查看贡献轨迹",
+        description: "从历年贡献和近 365 天的活跃记录中，看看哪天最忙、最长连续写了多少天代码。",
         color: "from-blue-500 to-cyan-500",
     },
     {
         icon: Sparkles,
-        title: "AI Insight",
-        description: "Generative AI transforms raw data into meaningful narratives, identifying your unique strengths and growth areas.",
+        title: "认识你的角色",
+        description: "AI 结合你的仓库、常用语言和提交节奏写下人物侧写，用三条具体线索解释选角。",
         color: "from-purple-500 to-pink-500",
     },
     {
         icon: Target,
-        title: "Smart Prediction",
-        description: "Evaluation model trained on millions of profiles to accurately assess your capability level and potential trajectory.",
+        title: "定制你的海报",
+        description: "选出最想展示的四项数据，保存高清海报，也可以复制链接，和朋友分享。",
         color: "from-orange-500 to-red-500",
     },
 ];

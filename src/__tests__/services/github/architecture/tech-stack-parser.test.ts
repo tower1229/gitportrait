@@ -6,7 +6,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { TechStackParserFactory } from "@/services/github/architecture/tech-stack-parser";
-import type { TechStackFileData } from "@shared/types/core/github";
+import type { TechStackFileData } from "@/shared/types/core/github";
 
 describe("TechStackParserFactory", () => {
   beforeEach(() => {

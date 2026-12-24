@@ -84,22 +84,6 @@ export const swrConfigs = {
   } satisfies SWRConfiguration,
 
   /**
-   * Subscription data - refreshes every 5 minutes
-   */
-  subscription: {
-    ...globalSWROptions,
-    refreshInterval: 5 * 60 * 1000, // 5 minutes
-  } satisfies SWRConfiguration,
-
-  /**
-   * Analytics data - refreshes every 30 minutes
-   */
-  analytics: {
-    ...globalSWROptions,
-    refreshInterval: 30 * 60 * 1000, // 30 minutes
-  } satisfies SWRConfiguration,
-
-  /**
    * Default config - no auto refresh
    */
   default: {

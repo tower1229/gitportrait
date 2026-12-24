@@ -1,6 +1,7 @@
 import { BlurFade } from "@/components/blur-fade";
 import { Footer } from "@/components/footer";
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useState, Suspense } from "react";
+import { GitHubCalendar } from "@/components/github-calendar";
 import { ShareButton } from "@/components/share-button";
 import { BingImg } from "@/components/bing-img";
 import { apiGet } from "@/lib/api-client";
@@ -17,13 +18,6 @@ import {
   Link as LinkIcon,
   Mail,
 } from "lucide-react";
-
-// Lazy import for GitHub Calendar
-const GitHubCalendar = lazy(() =>
-  import("react-github-calendar").then((mod) => ({
-    default: mod.GitHubCalendar,
-  }))
-);
 
 interface ProfileGitHubPageProps {
   username: string;
@@ -82,7 +76,7 @@ export function ProfileGitHubPage({
   if (!data)
     return (
       <div className="bg-[#0d1117] flex min-h-screen text-[#c9d1d9] items-center justify-center">
-        User not found
+        未找到该用户
       </div>
     );
 
@@ -148,7 +142,7 @@ export function ProfileGitHubPage({
                       >
                         <span className="flex items-center gap-2">
                           <BookOpen className="w-4 h-4" />
-                          Overview
+                          概览
                         </span>
                       </a>
                     </li>
@@ -159,7 +153,7 @@ export function ProfileGitHubPage({
                       >
                         <span className="flex items-center gap-2">
                           <FolderOpen className="w-4 h-4" />
-                          Repositories
+                          仓库
                         </span>
                         <span className="text-xs text-[#8b949e] bg-[#21262d] px-2 py-0.5 rounded-full">
                           {userData.publicRepos}
@@ -173,7 +167,7 @@ export function ProfileGitHubPage({
                       >
                         <span className="flex items-center gap-2">
                           <ClipboardList className="w-4 h-4" />
-                          Projects
+                          项目
                         </span>
                       </a>
                     </li>
@@ -184,7 +178,7 @@ export function ProfileGitHubPage({
                       >
                         <span className="flex items-center gap-2">
                           <Package className="w-4 h-4" />
-                          Packages
+                          软件包
                         </span>
                       </a>
                     </li>
@@ -195,7 +189,7 @@ export function ProfileGitHubPage({
                       >
                         <span className="flex items-center gap-2">
                           <Star className="w-4 h-4" />
-                          Stars
+                          星标
                         </span>
                         <span className="text-xs text-[#8b949e] bg-[#21262d] px-2 py-0.5 rounded-full">
                           {userData.totalStars}
@@ -245,12 +239,12 @@ export function ProfileGitHubPage({
                 )}
                 <div className="flex items-center gap-4 pt-2">
                   <div className="flex items-center gap-1 text-sm text-[#c9d1d9]">
-                    <span className="font-semibold">{userData.followers.toLocaleString()}</span>
-                    <span className="text-[#8b949e]">followers</span>
+                    <span className="font-semibold">{userData.followers.toLocaleString("zh-CN")}</span>
+                    <span className="text-[#8b949e]">关注者</span>
                   </div>
                   <div className="flex items-center gap-1 text-sm text-[#c9d1d9]">
-                    <span className="font-semibold">{userData.following.toLocaleString()}</span>
-                    <span className="text-[#8b949e]">following</span>
+                    <span className="font-semibold">{userData.following.toLocaleString("zh-CN")}</span>
+                    <span className="text-[#8b949e]">正在关注</span>
                   </div>
                 </div>
               </BlurFade>
@@ -279,18 +273,10 @@ export function ProfileGitHubPage({
                       {userData.login} / README.md
                     </div>
                     <h2 className="text-2xl font-bold text-[#c9d1d9] mb-4">
-                      Howdy!
+                      你好，我是 {userData.name || userData.login}
                     </h2>
                     <div className="text-sm text-[#c9d1d9] space-y-2">
-                      <p>
-                        I'm a web designer and developer. I'm the co-founder of{" "}
-                        <a href="#" className="text-[#58a6ff] hover:underline">
-                          CodePen
-                        </a>
-                        , a playground for front-end web development. It's a social
-                        development environment for front end designers and developers.
-                      </p>
-
+                      <p>公开仓库 {userData.publicRepos} 个，共收获 {userData.totalStars} 个星标。</p>
                     </div>
                   </BlurFade>
                 </div>
@@ -301,7 +287,7 @@ export function ProfileGitHubPage({
                 <BlurFade delay={400} className="p-4 border border-[#30363d] rounded-lg bg-[#161b22]/79 h-full">
                   <div className="flex items-center justify-between mb-3">
                     <h2 className="text-base font-semibold text-[#c9d1d9]">
-                      {userData.commits.toLocaleString()} contributions in the last year
+                      累计提交 {userData.commits.toLocaleString("zh-CN")} 次
                     </h2>
                     <select className="text-xs text-[#c9d1d9] bg-[#0d1117] border border-[#30363d] rounded px-2 py-1">
                       <option>{new Date().getFullYear()}</option>
@@ -325,127 +311,44 @@ export function ProfileGitHubPage({
                   </div>
                 </BlurFade>
               </div>
-              <div className="flex gap-4 items-stretch">
-                {/* 区块 8: Popular repositories */}
-                <div className="flex-5 overflow-hidden">
-                  <BlurFade delay={500} className="p-4 border border-[#30363d] rounded-lg bg-[#161b22]/79 h-full">
-                    <div className="flex items-center justify-between mb-3">
-                      <h2 className="text-base font-semibold text-[#c9d1d9]">
-                        Popular repositories
-                      </h2>
-                    </div>
-                    <div className="space-y-3">
-                      {/* Repository 1 */}
-                      <div className="border border-[#30363d] rounded-md p-3 hover:border-[#30363d] transition-colors">
-                        <div className="flex items-center gap-2 mb-2">
-                          <FolderOpen className="w-4 h-4 text-[#8b949e]" />
-                          <a
-                            href="#"
-                            className="text-sm font-semibold text-[#58a6ff] hover:underline"
-                          >
-                            My-Grunt-Boilerplate
-                          </a>
-                          <span className="text-xs text-[#8b949e] border border-[#30363d] px-2 py-0.5 rounded-full">
-                            Public Archive
-                          </span>
-                        </div>
-                        <p className="text-sm text-[#8b949e] mb-2">
-                          Right. Like the title.
-                        </p>
-                        <div className="flex items-center gap-4 text-xs text-[#8b949e]">
-                          <span className="flex items-center gap-1">
-                            <span className="w-3 h-3 rounded-full bg-yellow-400" />
-                            JavaScript
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Star className="w-3 h-3" />
-                            455
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <svg
-                              className="w-3 h-3"
-                              fill="currentColor"
-                              viewBox="0 0 16 16"
-                            >
-                              <path d="M5 3.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm0 2.122a2.25 2.25 0 10-1.5 0v.878A2.25 2.25 0 005.75 8.5h1.5v2.128a2.251 2.251 0 101.5 0V8.5h1.5a2.25 2.25 0 002.25-2.25v-.878a2.25 2.25 0 10-1.5 0v.878a.75.75 0 01-.75.75h-4.5A.75.75 0 015 6.25v-.878z" />
-                            </svg>
-                            127
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Repository 2 */}
-                      <div className="border border-[#30363d] rounded-md p-3 hover:border-[#30363d] transition-colors">
-                        <div className="flex items-center gap-2 mb-2">
-                          <FolderOpen className="w-4 h-4 text-[#8b949e]" />
-                          <a
-                            href="#"
-                            className="text-sm font-semibold text-[#58a6ff] hover:underline"
-                          >
-                            Simple-Offline-Site
-                          </a>
-                          <span className="text-xs text-[#8b949e] border border-[#30363d] px-2 py-0.5 rounded-full">
-                            Public
-                          </span>
-                        </div>
-                        <p className="text-sm text-[#8b949e] mb-2">
-                          Right. Like the title.
-                        </p>
-                        <div className="flex items-center gap-4 text-xs text-[#8b949e]">
-                          <span className="flex items-center gap-1">
-                            <span className="w-3 h-3 rounded-full bg-yellow-400" />
-                            JavaScript
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Star className="w-3 h-3" />
-                            293
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <svg
-                              className="w-3 h-3"
-                              fill="currentColor"
-                              viewBox="0 0 16 16"
-                            >
-                              <path d="M5 3.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm0 2.122a2.25 2.25 0 10-1.5 0v.878A2.25 2.25 0 005.75 8.5h1.5v2.128a2.251 2.251 0 101.5 0V8.5h1.5a2.25 2.25 0 002.25-2.25v-.878a2.25 2.25 0 10-1.5 0v.878a.75.75 0 01-.75.75h-4.5A.75.75 0 015 6.25v-.878z" />
-                            </svg>
-                            71
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </BlurFade>
-                </div>
-                {/* 区块 9: Achievements (右侧) */}
-                <div className="flex-2 overflow-hidden">
-                  <BlurFade delay={600} className="p-4 border border-[#30363d] rounded-lg bg-[#161b22]/79 h-full">
-                    <h2 className="text-base font-semibold text-[#c9d1d9] mb-3">
-                      12 Achievements
-                    </h2>
-                    <div className="grid grid-cols-4 gap-2">
-                      {Array.from({ length: 8 }).map((_, i) => (
-                        <div
-                          key={i}
-                          className="w-16 h-16 rounded-full bg-[#21262d] border border-[#30363d] flex items-center justify-center relative"
-                        >
-                          <div className="w-12 h-12 rounded-full bg-linear-to-br from-yellow-400 to-orange-500 opacity-60" />
-                          {i < 3 && (
-                            <span className="absolute -bottom-1 -right-1 bg-[#238636] text-white text-xs rounded-full w-5 h-5 flex items-center justify-center border-2 border-[#161b22]">
-                              {i === 0 ? "3" : i === 1 ? "2" : "2"}
-                            </span>
-                          )}
+              <div className="grid grid-cols-2 gap-4">
+                {[
+                  {
+                    title: "仓库数据",
+                    entries: [
+                      ["公开仓库", userData.publicRepos],
+                      ["累计星标", userData.totalStars],
+                      ["累计派生", userData.totalForks],
+                    ],
+                  },
+                  {
+                    title: "协作记录",
+                    entries: [
+                      ["拉取请求", userData.pullRequests],
+                      ["议题", userData.issues],
+                      ["代码审查", userData.reviews],
+                    ],
+                  },
+                ].map(({ title, entries }, index) => (
+                  <BlurFade
+                    key={title}
+                    delay={500 + index * 100}
+                    className="p-4 border border-[#30363d] rounded-lg bg-[#161b22]/79"
+                  >
+                    <h2 className="text-base font-semibold mb-3">{title}</h2>
+                    <dl className="space-y-2 text-sm">
+                      {entries.map(([label, count]) => (
+                        <div key={label} className="flex justify-between">
+                          <dt className="text-[#8b949e]">{label}</dt>
+                          <dd>{count?.toLocaleString("zh-CN") ?? "—"}</dd>
                         </div>
                       ))}
-                    </div>
-                    <p className="text-xs text-[#8b949e] mt-3">
-                      Beta Send feedback
-                    </p>
+                    </dl>
                   </BlurFade>
-                </div>
+                ))}
               </div>
             </div>
           </div>
-
-
         </div>
       </div>
 
@@ -453,14 +356,14 @@ export function ProfileGitHubPage({
       <div className="min-[1024px]:hidden flex items-center justify-center min-h-screen">
         <div className="text-center px-4">
           <h2 className="text-xl font-semibold text-[#c9d1d9] mb-2">
-            Screen width too small
+            屏幕宽度不足
           </h2>
           <p className="text-[#8b949e]">
-            This template requires a screen width of at least 1024px.
+            请在屏幕宽度至少为 1024 像素的设备上查看此模板。
           </p>
         </div>
       </div>
-    </div >
+    </div>
   );
 }
 

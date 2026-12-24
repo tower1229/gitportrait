@@ -1,62 +1,52 @@
 /**
- * AI Portrait Pipeline - Internal Type Definitions
+ * AI Analysis Pipeline - Internal Type Definitions
  *
  * Types specific to the pipeline implementation.
- * Re-exports shared types and defines internal types.
+ * Re-exports shared analysis types and defines internal types.
  */
 
 // Import types for local use
 import type {
-  PortraitPipelineStage,
-  PortraitPipelineStatus,
-  PortraitPipelineInput,
-  PortraitPipelineOutput,
-  PortraitAnalyzerOutput,
-  PortraitAnalyzerMetadata,
-  PortraitDeepAnalysisOutput,
-  PortraitDeepAnalysisContent,
-  PortraitDeepAnalysisMetadata,
-  PortraitWriterOutput,
-  PortraitWriterContent,
-  PortraitWriterMetadata,
-  PortraitConfig,
-  PortraitAnalyzerConfig,
-  PortraitStageProgress,
-  PortraitProgressCallback,
+  AnalysisStage,
+  AnalysisStatus,
+  AnalysisPipelineInput,
+  AnalysisPipelineOutput,
+  AnalysisAnalyzerOutput,
+  AnalysisDeepAnalysisOutput,
+  AnalysisWriterOutput,
+  AnalysisConfig,
+  AnalysisAnalyzerConfig,
+  AnalysisStageProgress,
+  AnalysisProgressCallback,
   AnalysisItemName,
   AnalysisItemConfig,
   AnalyzerConfigMap,
-  PortraitLLMConfig,
-  DEFAULT_PORTRAIT_LLM_CONFIG,
-} from "@/shared/types/ai/portrait";
+  AnalysisLLMConfig,
+} from "@/shared/types/ai/analysis";
+import { DEFAULT_ANALYSIS_LLM_CONFIG } from "@/shared/types/ai/analysis";
 
 import type { AnalysisItem } from "@/shared/types/ai/core";
 
 // Re-export for external use
 export type {
-  PortraitPipelineStage,
-  PortraitPipelineStatus,
-  PortraitPipelineInput,
-  PortraitPipelineOutput,
-  PortraitAnalyzerOutput,
-  PortraitAnalyzerMetadata,
-  PortraitDeepAnalysisOutput,
-  PortraitDeepAnalysisContent,
-  PortraitDeepAnalysisMetadata,
-  PortraitWriterOutput,
-  PortraitWriterContent,
-  PortraitWriterMetadata,
-  PortraitConfig,
-  PortraitAnalyzerConfig,
-  PortraitStageProgress,
-  PortraitProgressCallback,
+  AnalysisStage,
+  AnalysisStatus,
+  AnalysisPipelineInput,
+  AnalysisPipelineOutput,
+  AnalysisAnalyzerOutput,
+  AnalysisDeepAnalysisOutput,
+  AnalysisWriterOutput,
+  AnalysisConfig,
+  AnalysisAnalyzerConfig,
+  AnalysisStageProgress,
+  AnalysisProgressCallback,
   AnalysisItemName,
   AnalysisItemConfig,
   AnalyzerConfigMap,
-  PortraitLLMConfig,
+  AnalysisLLMConfig,
   AnalysisItem,
 };
-export { DEFAULT_PORTRAIT_LLM_CONFIG };
+export { DEFAULT_ANALYSIS_LLM_CONFIG };
 
 // =================================================================
 // Module Result Type
@@ -102,24 +92,24 @@ export type LLMAnalyzer = (
  * @deprecated This type is kept for backward compatibility. Use InsightInput and GazeInput instead.
  */
 export interface DeepAnalysisInput {
-  pipelineInput: PortraitPipelineInput;
-  analyzerOutput: PortraitAnalyzerOutput;
+  pipelineInput: AnalysisPipelineInput;
+  analyzerOutput: AnalysisAnalyzerOutput;
 }
 
 /**
  * Insight module input
  */
 export interface InsightInput {
-  pipelineInput: PortraitPipelineInput;
-  analyzerOutput: PortraitAnalyzerOutput;
+  pipelineInput: AnalysisPipelineInput;
+  analyzerOutput: AnalysisAnalyzerOutput;
 }
 
 /**
  * Gaze module input
  */
 export interface GazeInput {
-  pipelineInput: PortraitPipelineInput;
-  analyzerOutput: PortraitAnalyzerOutput;
+  pipelineInput: AnalysisPipelineInput;
+  analyzerOutput: AnalysisAnalyzerOutput;
   insightText: string;
 }
 
@@ -132,7 +122,7 @@ export interface GazeInput {
  */
 export interface ResumeFrom {
   stage: "analyzer" | "insight" | "gaze";
-  analyzerResult?: PortraitAnalyzerOutput;
+  analyzerResult?: AnalysisAnalyzerOutput;
   insightText?: string;
   portraitText?: string;
 }
@@ -145,8 +135,8 @@ export interface ResumeFrom {
  * Writer module input
  */
 export interface WriterInput {
-  pipelineInput: PortraitPipelineInput;
-  deepAnalysisOutput: PortraitDeepAnalysisOutput;
+  pipelineInput: AnalysisPipelineInput;
+  deepAnalysisOutput: AnalysisDeepAnalysisOutput;
 }
 
 

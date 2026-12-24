@@ -7,7 +7,6 @@ import {
   ExternalLink,
   ArrowLeft,
   Check,
-  Image as ImageCoverIcon,
 } from "lucide-react";
 
 import {
@@ -23,12 +22,10 @@ import { useNavigate } from "react-router-dom";
 import { toCanvas } from "html-to-image";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/use-auth";
-import { useSubscription } from "@/hooks/use-subscription";
 import { useBackgroundStore, useShareLinksStore, generateShareLink } from "@/stores";
 import { useState, useEffect } from "react";
 import { TEMPLATES } from "@/constants/templates";
 import { useTranslation } from "react-i18next";
-import { apiPost } from "@/lib/api-client";
 
 // Helper function to download image
 function downloadImage(canvas: HTMLCanvasElement) {
@@ -60,7 +57,6 @@ export function ShareButton({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
-  const { isPro } = useSubscription();
 
   // Use Zustand stores - per template
   const getShareLink = useShareLinksStore((state) => state.getShareLink);
@@ -75,7 +71,6 @@ export function ShareButton({
   const [isMainDrawerOpen, setIsMainDrawerOpen] = useState(false);
   const [isThemePanelOpen, setIsThemePanelOpen] = useState(false);
   const [isChangingBackground, setIsChangingBackground] = useState(false);
-  const [isSettingDynamicCover, setIsSettingDynamicCover] = useState(false);
 
   // Handle change background with loading feedback
   // Loading state is cleared when backgroundId changes from refresh-xxx to real ID
@@ -92,7 +87,7 @@ export function ShareButton({
       queueMicrotask(() => {
         setIsChangingBackground(false);
         setIsMainDrawerOpen(false);
-        toast.success(t("share.backgroundChanged", "Background changed!"));
+        toast.success(t("share.backgroundChanged"));
       });
     }
   }, [backgroundId, isChangingBackground, t]);
@@ -132,7 +127,7 @@ export function ShareButton({
             setIsDownloadingAction(false);
           });
       } else {
-        throw new Error("Node not found");
+        throw new Error("未找到要导出的名片");
       }
     }, 50);
   };
@@ -140,7 +135,7 @@ export function ShareButton({
   const handleGenerateAndCopyLink = async (needUpdate = false) => {
     // Check if user is authenticated first
     if (!isAuthenticated) {
-      toast.error(t("auth.signInRequired", "Please sign in to continue"));
+      toast.error(t("auth.signInRequired"));
       return;
     }
 
@@ -154,7 +149,7 @@ export function ShareButton({
     if (shareLink?.shareLink) {
       const fullUrl = `${shareLink.shareLink}`;
       navigator.clipboard.writeText(fullUrl);
-      toast.success(t("share.linkCopied", "Link copied to clipboard!"));
+      toast.success(t("share.linkCopied"));
       // Update background if needed
       if (needUpdate) {
         try {
@@ -163,7 +158,7 @@ export function ShareButton({
           const currentBackgroundId = useBackgroundStore.getState().backgrounds[templateType];
 
           if (!currentBackgroundId || currentBackgroundId.startsWith("refresh-")) {
-            toast.error(t("share.waitForBackground", "Please wait for background to finish loading"));
+            toast.error(t("share.waitForBackground"));
             return;
           }
 
@@ -183,7 +178,7 @@ export function ShareButton({
 
   const openShareLink = () => {
     if (!isAuthenticated) {
-      toast.error(t("auth.signInRequired", "Please sign in to continue"));
+      toast.error(t("auth.signInRequired"));
       return;
     }
 
@@ -196,41 +191,7 @@ export function ShareButton({
     if (shareLink?.shareLink) {
       window.open(shareLink.shareLink, "_blank");
     } else {
-      toast.error(t("errors.notFound", "The requested resource was not found"));
-    }
-  };
-
-  // Check if share link is available and not expired
-  const hasAvailableShareLink =
-    shareLink && shareLink.expiresAt > Date.now();
-
-  // Handle set as dynamic cover
-  const handleSetAsDynamicCover = async () => {
-    if (!isAuthenticated) {
-      toast.error(t("auth.signInRequired", "Please sign in to continue"));
-      return;
-    }
-
-    if (!hasAvailableShareLink || !shareLink) {
-      toast.error(t("dynamicCover.setButton.noShareLink", "Please create share link first"));
-      return;
-    }
-
-    try {
-      setIsSettingDynamicCover(true);
-      await apiPost("/api/dynamic-cover/set", {
-        linkToken: shareLink.linkToken,
-      });
-      toast.success(t("dynamicCover.success", "Dynamic cover is being rendered..."));
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Failed to set dynamic cover";
-      toast.error(
-        t("dynamicCover.error.shareLinkNotFound", errorMessage) ||
-          errorMessage
-      );
-    } finally {
-      setIsSettingDynamicCover(false);
+      toast.error(t("errors.notFound"));
     }
   };
 
@@ -242,7 +203,7 @@ export function ShareButton({
         <button
           onClick={saveAsImage}
           className=" p-2 rounded-full bg-white/40 hover:bg-white/10 backdrop-blur-sm transition-all duration-200 hover:scale-105 shadow-lg hover:shadow-xl"
-          title={t("share.saveAsImage", "Save as Image")}
+          title={t("share.saveAsImage")}
         >
           <ImageIcon size={24} strokeWidth={2.5} />
         </button>
@@ -252,7 +213,7 @@ export function ShareButton({
           <DrawerTrigger asChild>
             <button
               className="p-2 rounded-full bg-white/40 hover:bg-white/10 backdrop-blur-sm transition-all duration-200 hover:scale-105 shadow-lg hover:shadow-xl"
-              title="Share"
+              title="分享"
             >
               <EllipsisVertical size={24} strokeWidth={2.5} />
             </button>
@@ -262,7 +223,7 @@ export function ShareButton({
             <div className="mx-auto w-full max-w-sm">
               <DrawerHeader className="relative overflow-hidden">
                 <DrawerTitle className="text-center relative z-10 text-xl font-semibold text-base-content">
-                  {t("share.title", "Share Options")}
+                  {t("share.title")}
                 </DrawerTitle>
                 <div className="absolute top-0 left-[50%] h-1 w-20 bg-base-300 -ml-10"></div>
               </DrawerHeader>
@@ -270,7 +231,7 @@ export function ShareButton({
               <div className="px-6 pb-6 space-y-8 relative">
                 {/* Share 功能组 */}
                 <div className="space-y-4 relative z-10">
-                  <div className="divider text-primary font-medium">Share</div>
+                  <div className="divider text-primary font-medium">分享</div>
 
                   <div className="space-y-3">
                     <DrawerClose asChild>
@@ -290,7 +251,7 @@ export function ShareButton({
                         <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
                           <CopyIcon size={16} />
                         </div>
-                        <div className="w-36 text-left">{t("share.copyLink", "Copy Link")}</div>
+                        <div className="w-36 text-left">{t("share.copyLink")}</div>
                       </button>
                     </DrawerClose>
 
@@ -311,62 +272,16 @@ export function ShareButton({
                         <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
                           <ExternalLink size={16} />
                         </div>
-                        <div className="w-36 text-left">{t("share.openShareLink", "Open Share Link")}</div>
+                        <div className="w-36 text-left">{t("share.openShareLink")}</div>
                       </button>
                     </DrawerClose>
 
-                    {/* Set as Dynamic Cover button (Pro only) */}
-                    {isPro && (
-                    <DrawerClose asChild>
-                      <button
-                        onClick={handleSetAsDynamicCover}
-                        disabled={
-                          !isAuthenticated ||
-                          !hasAvailableShareLink ||
-                          isSettingDynamicCover ||
-                          (templateType === "ai-portrait" && !hasAnalysisResult)
-                        }
-                        className={`btn btn-block ${
-                          hasAvailableShareLink && !isSettingDynamicCover
-                            ? "btn-primary text-base-content/80"
-                            : "btn-neutral btn-disabled text-base-content/40"
-                        }`}
-                        title={
-                          !hasAvailableShareLink
-                            ? t("dynamicCover.setButton.noShareLink", "Please create share link first")
-                            : templateType === "ai-portrait" && !hasAnalysisResult
-                            ? t("gitCard.error.missingAnalysis")
-                            : undefined
-                        }
-                      >
-                        <div
-                          className={`p-1 rounded-md ${
-                            hasAvailableShareLink && !isSettingDynamicCover
-                              ? "bg-gray-700/30 text-primary/80"
-                              : "bg-gray-700/20 text-primary/40"
-                          }`}
-                        >
-                          <ImageCoverIcon
-                            size={16}
-                            className={isSettingDynamicCover ? "animate-spin" : ""}
-                          />
-                        </div>
-                        <div className="w-36 text-left">
-                          {isSettingDynamicCover
-                            ? t("dynamicCover.setButton.loading", "Setting...")
-                            : !hasAvailableShareLink
-                            ? t("dynamicCover.setButton.noShareLink", "Please create share link first")
-                            : t("dynamicCover.setButton", "Set as Dynamic Cover")}
-                        </div>
-                      </button>
-                    </DrawerClose>
-                    )}
                   </div>
                 </div>
 
                 {/* Theme 功能组 */}
                 <div className="space-y-4 relative z-10">
-                  <div className="divider text-primary font-medium">Theme</div>
+                  <div className="divider text-primary font-medium">主题</div>
 
                   {/* AI Portrait template specific buttons */}
                   {templateType === "ai-portrait" && (
@@ -383,7 +298,7 @@ export function ShareButton({
                               }`}
                             title={
                               !hasNewVersion
-                                ? t("gitCard.tooltip.noNewRecords", "No new records available")
+                                ? t("gitCard.tooltip.noNewRecords")
                                 : undefined
                             }
                           >
@@ -397,7 +312,7 @@ export function ShareButton({
                               />
                             </div>
                             <div className="w-36 text-left">
-                              {t("gitCard.updateAnalysis", "Update Analysis")}
+                              {t("gitCard.updateAnalysis")}
                             </div>
                           </button>
                         </DrawerClose>
@@ -415,7 +330,7 @@ export function ShareButton({
                               }`}
                             title={
                               !hasUnsavedChanges
-                                ? t("gitCard.tooltip.noUnsavedChanges", "No unsaved changes")
+                                ? t("gitCard.tooltip.noUnsavedChanges")
                                 : undefined
                             }
                           >
@@ -429,7 +344,7 @@ export function ShareButton({
                               />
                             </div>
                             <div className="w-36 text-left">
-                              {t("gitCard.applyToLink", "Apply to Link")}
+                              {t("gitCard.applyToLink")}
                             </div>
                           </button>
                         </DrawerClose>
@@ -450,8 +365,8 @@ export function ShareButton({
                         </div>
                         <div className="w-36 text-left">
                           {isChangingBackground
-                            ? t("share.changingBackground", "Changing...")
-                            : t("share.changeBackground", "Change Background")}
+                            ? t("share.changingBackground")
+                            : t("share.changeBackground")}
                         </div>
                       </button>
 
@@ -464,7 +379,7 @@ export function ShareButton({
                             <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
                               <Check size={16} />
                             </div>
-                            <div className="w-36 text-left">{t("share.applyBackground", "Apply background")}</div>
+                            <div className="w-36 text-left">{t("share.applyBackground")}</div>
                           </button>
                         </DrawerClose>
                       )}
@@ -478,7 +393,7 @@ export function ShareButton({
                     <div className="p-1 rounded-md bg-gray-700/30 text-primary/80">
                       <Palette size={16} />
                     </div>
-                    <div className="w-36 text-left">{t("share.changeTheme", "Change Theme")}</div>
+                    <div className="w-36 text-left">{t("share.changeTheme")}</div>
                   </button>
                 </div>
               </div>
@@ -500,7 +415,7 @@ export function ShareButton({
                   <ArrowLeft size={20} />
                 </button>
                 <DrawerTitle className="text-xl font-bold text-base-content">
-                  {t("share.selectTheme", "Select Theme")}
+                  {t("share.selectTheme")}
                 </DrawerTitle>
               </div>
             </DrawerHeader>
@@ -513,7 +428,7 @@ export function ShareButton({
               <div className="space-y-4 relative z-10 flex-1 overflow-auto">
                 <div className="text-center mb-4">
                   <h4 className="text-sm font-medium text-gray-300 mb-2">
-                    Select a template to customize your card
+                    选择模板，定制你的名片
                   </h4>
                 </div>
 
@@ -571,7 +486,7 @@ export function ShareButton({
                   onClick={() => setIsThemePanelOpen(false)}
                   className="btn btn-outline btn-block btn-neutral"
                 >
-                  Close Panel
+                  关闭面板
                 </button>
               </div>
             </div>

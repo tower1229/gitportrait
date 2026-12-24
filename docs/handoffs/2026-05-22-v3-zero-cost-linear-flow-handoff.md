@@ -74,6 +74,6 @@
 | Area | Path |
 |------|------|
 | Router + gates | `src/client/router.tsx`, `src/client/components/auth/DataSyncGate.tsx` |
-| Quota / 403 | `src/services/portrait/analysis-quota-service.ts`, `src/api/routes/analysis.ts` |
+| Quota / 403 | `src/services/ai-analysis/analysis-quota-service.ts`, `src/api/routes/analysis.ts` |
 | Pro locks | `src/client/components/my-space/ProFeatureLock.tsx` |
 | Tests | `src/__tests__/services/portrait/v3-quota-policy.test.ts` |

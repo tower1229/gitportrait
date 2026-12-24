@@ -1,20 +1,19 @@
 import { Component, ErrorInfo, ReactNode } from "react";
 import { Toaster } from "react-hot-toast";
 import { AppRouter } from "./router";
-import { LocaleSync } from "./components/locale-sync";
 
 // Error Boundary to catch and display runtime errors
 class ErrorBoundary extends Component<
   { children: ReactNode },
-  { hasError: boolean; error: Error | null }
+  { hasError: boolean }
 > {
   constructor(props: { children: ReactNode }) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error };
+  static getDerivedStateFromError() {
+    return { hasError: true };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -27,18 +26,13 @@ class ErrorBoundary extends Component<
         <div className="min-h-screen flex items-center justify-center bg-red-50 p-8">
           <div className="max-w-2xl bg-white rounded-lg shadow-lg p-6">
             <h1 className="text-2xl font-bold text-red-600 mb-4">
-              Something went wrong
+              页面暂时无法显示，请重新加载。
             </h1>
-            <pre className="bg-gray-100 p-4 rounded overflow-auto text-sm">
-              {this.state.error?.message}
-              {"\n\n"}
-              {this.state.error?.stack}
-            </pre>
             <button
               className="mt-4 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
               onClick={() => window.location.reload()}
             >
-              Reload Page
+              重新加载
             </button>
           </div>
         </div>
@@ -52,7 +46,6 @@ class ErrorBoundary extends Component<
 export default function App() {
   return (
     <ErrorBoundary>
-      <LocaleSync />
       <AppRouter />
       <Toaster position="top-center" />
     </ErrorBoundary>

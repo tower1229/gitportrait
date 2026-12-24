@@ -27,6 +27,31 @@ const mockGithubTokens = "test-token";
 // Setup drizzle mock
 vi.mocked(drizzle).mockReturnValue(mockDb as any);
 
+function buildCoreRecord(recentRepoNames: string[]) {
+  return {
+    commitsData: JSON.stringify(
+      recentRepoNames.map((repository) => ({
+        sha: `${repository}-sha`,
+        message: "msg",
+        author: {
+          name: "a",
+          email: "a@example.com",
+          date: "2024-01-01T00:00:00Z",
+        },
+        committer: {
+          name: "a",
+          email: "a@example.com",
+          date: "2024-01-01T00:00:00Z",
+        },
+        repository,
+      }))
+    ),
+    recentRepositoriesData: JSON.stringify(
+      recentRepoNames.map((fullName) => ({ fullName }))
+    ),
+  };
+}
+
 describe("GitHubExtendedService - Time Stats Incremental Update", () => {
   let service: GitHubExtendedService;
   let originalDateNow: typeof Date.now;
@@ -163,15 +188,13 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
     it("BE-010: 首次获取时应该返回全量更新模式", () => {
       // Arrange
       const syncState: TimeStatsSyncState | null = null;
-      const recentRepositoriesData = JSON.stringify([
-        { fullName: "user/repo1" },
-      ]);
+      const coreRecord = buildCoreRecord(["user/repo1"]);
       const force = false;
 
       // Act
       const result = (service as any).shouldUpdateTimeStats(
         syncState,
-        recentRepositoriesData,
+        coreRecord,
         force
       );
 
@@ -191,15 +214,13 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
         syncedRepositories: ["user/repo1"],
         version: "1.0.0",
       };
-      const recentRepositoriesData = JSON.stringify([
-        { fullName: "user/repo1" },
-      ]);
+      const coreRecord = buildCoreRecord(["user/repo1"]);
       const force = false;
 
       // Act
       const result = (service as any).shouldUpdateTimeStats(
         syncState,
-        recentRepositoriesData,
+        coreRecord,
         force
       );
 
@@ -218,15 +239,13 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
         syncedRepositories: ["user/repo1"],
         version: "1.0.0",
       };
-      const recentRepositoriesData = JSON.stringify([
-        { fullName: "user/repo1" },
-      ]);
+      const coreRecord = buildCoreRecord(["user/repo1"]);
       const force = true;
 
       // Act
       const result = (service as any).shouldUpdateTimeStats(
         syncState,
-        recentRepositoriesData,
+        coreRecord,
         force
       );
 
@@ -250,16 +269,13 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
         syncedRepositories: ["user/repo1"],
         version: "1.0.0",
       };
-      const recentRepositoriesData = JSON.stringify([
-        { fullName: "user/repo1" },
-        { fullName: "user/repo2" },
-      ]);
+      const coreRecord = buildCoreRecord(["user/repo1", "user/repo2"]);
       const force = false;
 
       // Act
       const result = (service as any).shouldUpdateTimeStats(
         syncState,
-        recentRepositoriesData,
+        coreRecord,
         force
       );
 
@@ -280,15 +296,13 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
         syncedRepositories: ["user/repo1"],
         version: "1.0.0",
       };
-      const recentRepositoriesData = JSON.stringify([
-        { fullName: "user/repo1" },
-      ]);
+      const coreRecord = buildCoreRecord(["user/repo1"]);
       const force = false;
 
       // Act
       const result = (service as any).shouldUpdateTimeStats(
         syncState,
-        recentRepositoriesData,
+        coreRecord,
         force
       );
 
@@ -309,15 +323,13 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
         syncedRepositories: ["user/repo1", "user/repo2"],
         version: "1.0.0",
       };
-      const recentRepositoriesData = JSON.stringify([
-        { fullName: "user/repo1" },
-      ]);
+      const coreRecord = buildCoreRecord(["user/repo1"]);
       const force = false;
 
       // Act
       const result = (service as any).shouldUpdateTimeStats(
         syncState,
-        recentRepositoriesData,
+        coreRecord,
         force
       );
 
@@ -336,16 +348,13 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
         syncedRepositories: ["user/repo1"],
         version: "1.0.0",
       };
-      const recentRepositoriesData = JSON.stringify([
-        { fullName: "user/repo1" },
-        { fullName: "user/repo2" },
-      ]);
+      const coreRecord = buildCoreRecord(["user/repo1", "user/repo2"]);
       const force = true;
 
       // Act
       const result = (service as any).shouldUpdateTimeStats(
         syncState,
-        recentRepositoriesData,
+        coreRecord,
         force
       );
 
@@ -365,15 +374,13 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
         syncedRepositories: ["user/repo1"],
         version: "1.0.0",
       };
-      const recentRepositoriesData = JSON.stringify([
-        { fullName: "user/repo1" },
-      ]);
+      const coreRecord = buildCoreRecord(["user/repo1"]);
       const force = true;
 
       // Act
       const result = (service as any).shouldUpdateTimeStats(
         syncState,
-        recentRepositoriesData,
+        coreRecord,
         force
       );
 
@@ -392,15 +399,13 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
         syncedRepositories: ["user/repo1"],
         version: "1.0.0",
       };
-      const recentRepositoriesData = JSON.stringify([
-        { fullName: "user/repo1" },
-      ]);
+      const coreRecord = buildCoreRecord(["user/repo1"]);
       const force = false;
 
       // Act
       const result = (service as any).shouldUpdateTimeStats(
         syncState,
-        recentRepositoriesData,
+        coreRecord,
         force
       );
 
@@ -418,15 +423,13 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
         syncedRepositories: ["user/repo1"],
         version: "1.0.0",
       };
-      const recentRepositoriesData = JSON.stringify([
-        { fullName: "user/repo1" },
-      ]);
+      const coreRecord = buildCoreRecord(["user/repo1"]);
       const force = false;
 
       // Act
       const result = (service as any).shouldUpdateTimeStats(
         syncState,
-        recentRepositoriesData,
+        coreRecord,
         force
       );
 
@@ -444,12 +447,14 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
           repository: "user/repo1",
           punchCard: [[1, 2, 3]],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
         {
           repository: "user/repo2",
           punchCard: [[4, 5, 6]],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];
@@ -458,12 +463,14 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
           repository: "user/repo2",
           punchCard: [[7, 8, 9]],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
         {
           repository: "user/repo3",
           punchCard: [[10, 11, 12]],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];
@@ -492,6 +499,7 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
           repository: "user/repo1",
           punchCard: [],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];
@@ -511,6 +519,7 @@ describe("GitHubExtendedService - Time Stats Incremental Update", () => {
           repository: "user/repo1",
           punchCard: [],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];

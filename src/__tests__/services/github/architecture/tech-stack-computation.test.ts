@@ -26,7 +26,7 @@
  * 12. analyzer-map.ts 中 tech_stack_list.requiresLLM 应该为 false
  * 13. getLLMItems() 函数不应该包含 tech_stack_list
  * 14. getAlgorithmItems() 函数应该包含 tech_stack_list
- * 15. PortraitAnalyzerModule 中 tech_stack_list 的 usedLLM 标记应该为 false
+ * 15. AnalysisAnalyzerModule 中 tech_stack_list 的 usedLLM 标记应该为 false
  */
 
 // =====================
@@ -149,7 +149,7 @@ import { AnalysisComputationService } from "@/services/github/architecture/analy
 import { AnalysisCacheService } from "@/services/github/architecture/analysis-cache-service";
 import { RepositoryArchitectureService } from "@/services/github/architecture/repository-analysis-service";
 import { DataVersionService } from "@/services/data-version-service";
-import type { RuleEngineResult, ArchitectureSignal } from "@shared/types/core/github";
+import type { RuleEngineResult, ArchitectureSignal } from "@/shared/types/core/github";
 import { ANALYZER_MAP, getLLMItems, getAlgorithmItems } from "@/services/ai-analysis/analyzers/analyzer-map";
 
 // Mock config loader

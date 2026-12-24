@@ -4,7 +4,7 @@
  * 仓库架构分析服务，集成文件解析器和规则引擎
  */
 
-import type { TechStackFileData, RuleEngineResult } from "@shared/types/core/github";
+import type { TechStackFileData, RuleEngineResult } from "@/shared/types/core/github";
 import { TechStackParserFactory, type ParsedTechStackFile } from "./tech-stack-parser";
 import { ArchitectureRuleEngine } from "./rule-engine";
 

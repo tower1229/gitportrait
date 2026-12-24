@@ -46,16 +46,15 @@ export class LeaderboardErrorBoundary extends React.Component<
               />
             </svg>
           </div>
-          <h3 className="title-card text-primary mb-2">Something went wrong</h3>
+          <h3 className="title-card text-primary mb-2">排行榜加载失败</h3>
           <p className="text-neutral-content mb-4">
-            We encountered an error loading the leaderboard. Please try
-            refreshing the page.
+            暂时无法获取排名，请刷新页面。
           </p>
           <button
             onClick={() => window.location.reload()}
             className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-secondary transition-colors"
           >
-            Refresh Page
+            刷新页面
           </button>
         </div>
       );

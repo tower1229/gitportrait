@@ -63,7 +63,7 @@ export function ProfileFlomoPage({
   if (!data || !multiDimensionScore)
     return (
       <div className="bg-linear-to-b flex min-h-screen from-primary via-primary-focus to-base-300 text-primary-content items-center justify-center">
-        User not found
+        未找到该用户
       </div>
     );
 
@@ -108,19 +108,19 @@ export function ProfileFlomoPage({
         >
           {[
             {
-              label: "Public Repos",
+              label: "公开仓库",
               value: data.userData.publicRepos,
             },
             {
-              label: "Followers",
+              label: "关注者",
               value: data.userData.followers,
             },
             {
-              label: "Total Stars",
+              label: "累计星标",
               value: data.userData.totalStars,
             },
             {
-              label: "Total Commits",
+              label: "累计提交",
               value: data.userData.commits,
             },
             {

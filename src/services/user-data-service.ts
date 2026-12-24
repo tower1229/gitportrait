@@ -14,17 +14,19 @@ import {
   contributeDatas,
   shareLinks,
   users,
-  aiAnalyses,
   aiPortraits,
 } from "./db/schema";
 import {
   calculateMultiDimensionScores,
   GitHubService,
-  createGitHubService,
+  createGitHubServiceFromPat,
 } from "./github";
-import { KV_CACHE_CONFIG } from "@shared/constants/github-extended-cache";
-import { AnalysisService } from "./ai-analysis/analysis-service";
-import type { AIBindings } from "./llm-clients/clients/types";
+import { createGitHubFetchContext } from "./github/github-fetch-context";
+import { formatGitHubRateLimitError } from "./github/github-api-client";
+import { sanitizeShareResponse } from "./github/share-data-sanitizer";
+import type { Bindings } from "@/shared/types/platform/bindings";
+import { KV_CACHE_CONFIG } from "@/shared/constants/github-extended-cache";
+import { readAnalysisDetail } from "./ai-analysis/analysis-detail";
 import type { SharedCardResponse } from "../shared/types/core/user";
 import { formatPortraitImageUrl } from "../shared/utils/image-url";
 
@@ -147,11 +149,11 @@ export class UserDataService {
   constructor(
     d1Binding: D1Database,
     kvBinding: AnyKVNamespace | undefined,
-    githubTokens: string
+    githubService: GitHubService
   ) {
     this.db = drizzle(d1Binding);
     this.cacheManager = createCacheManager(kvBinding);
-    this.githubService = createGitHubService(githubTokens);
+    this.githubService = githubService;
   }
 
   // ==================== Status Management Methods ====================
@@ -351,6 +353,7 @@ export class UserDataService {
     userId: string,
     options: {
       forceRefresh?: boolean;
+      skipExternalFetch?: boolean;
       waitUntil?: (promise: Promise<any>) => void;
     } = {}
   ): Promise<{
@@ -408,6 +411,7 @@ export class UserDataService {
       // Step 4: Get raw data and transform (will handle status marking internally)
       const userData = await this.getUserDataFromDB(userId, {
         forceRefresh: options.forceRefresh,
+        skipExternalFetch: options.skipExternalFetch,
       });
 
       // Step 5: Calculate multi-dimension scores
@@ -609,13 +613,9 @@ export class UserDataService {
   /**
    * Get user data by share token (for /api/share/validate/:token)
    * @param token - Share link token
-   * @param d1Database - Optional D1Database for creating AnalysisService (required for ai-portrait template)
-   * @param bindings - Optional AI bindings for fetching analysis data (required for ai-portrait template)
    */
   async getUserDataByShareToken(
-    token: string,
-    d1Database?: D1Database,
-    bindings?: AIBindings
+    token: string
   ): Promise<{
     success: boolean;
     data?: SharedCardResponse;
@@ -673,7 +673,7 @@ export class UserDataService {
             console.log(
               `🚀 Cache HIT: Share data for token ${token}, hasPortraitResult: ${!!cached.portraitResult}`
             );
-            return { success: true, data: cached };
+            return { success: true, data: sanitizeShareResponse(cached) };
           }
         }
       } catch (error) {
@@ -682,7 +682,8 @@ export class UserDataService {
 
       // 3. Get complete user data
       const completeDataResponse = await this.getUserCompleteData(
-        shareLink.userId
+        shareLink.userId,
+        { skipExternalFetch: true }
       );
 
       if (!completeDataResponse.success || !completeDataResponse.data) {
@@ -701,40 +702,19 @@ export class UserDataService {
         expiresAt: shareLink.expiresAt,
       };
 
-      // 4.5. If template is ai-portrait, fetch AI analysis and portrait data
-      console.log(
-        `🔍 [UserDataService] Processing share link for token ${token}, templateType: ${shareLink.templateType}, aiPortraitId: ${shareLink.aiPortraitId}, aiAnalysisId: ${shareLink.aiAnalysisId}`
-      );
       if (shareLink.templateType === "ai-portrait") {
-        // Fetch AI Analysis data if aiAnalysisId exists (requires bindings)
-        if (shareLink.aiAnalysisId && d1Database && bindings) {
+        if (shareLink.aiAnalysisId) {
           try {
-            const analysisService = new AnalysisService(d1Database, bindings);
-            const analysisDetail = await analysisService.getDetail(
+            const detail = await readAnalysisDetail(
+              this.db,
               shareLink.userId,
               shareLink.aiAnalysisId
             );
-
-            if (
-              analysisDetail &&
-              analysisDetail.status === "done" &&
-              analysisDetail.result
-            ) {
-              shareData.analysisResult = analysisDetail.result;
-              console.log(
-                `✅ [UserDataService] Added AI analysis result to share data for token ${token}`
-              );
-            } else {
-              console.log(
-                `⚠️ [UserDataService] AI analysis ${shareLink.aiAnalysisId} not found or not completed`
-              );
+            if (detail?.result) {
+              shareData.analysisResult = detail.result;
             }
           } catch (error) {
-            console.warn(
-              `⚠️ [UserDataService] Failed to fetch AI analysis data for token ${token}:`,
-              error
-            );
-            // Don't fail the entire request if analysis fetch fails
+            console.warn("[UserDataService] Failed to read shared analysis", error);
           }
         }
 
@@ -796,22 +776,24 @@ export class UserDataService {
         }
       }
 
+      const sanitizedShareData = sanitizeShareResponse(shareData);
+
       // 5. Cache result
       try {
-        await this.cacheManager.set(cacheKey, shareData, {
+        await this.cacheManager.set(cacheKey, sanitizedShareData, {
           expirationTtl: UNIFIED_CACHE_CONFIG.TTL.SHARE_TOKEN,
         });
         console.log(
-          `💾 Cached share data for token ${token}, hasPortraitResult: ${!!shareData.portraitResult}`
+          `💾 Cached share data for token ${token}, hasPortraitResult: ${!!sanitizedShareData.portraitResult}`
         );
       } catch (error) {
         console.warn(`Cache set failed for share token ${token}:`, error);
       }
 
       console.log(
-        `✅ [UserDataService] Returning share data for token ${token}, hasPortraitResult: ${!!shareData.portraitResult}, hasAnalysisResult: ${!!shareData.analysisResult}`
+        `✅ [UserDataService] Returning share data for token ${token}, hasPortraitResult: ${!!sanitizedShareData.portraitResult}, hasAnalysisResult: ${!!sanitizedShareData.analysisResult}`
       );
-      return { success: true, data: shareData };
+      return { success: true, data: sanitizedShareData };
     } catch (error: any) {
       console.error(`Error in getUserDataByShareToken for ${token}:`, error);
       return {
@@ -832,7 +814,7 @@ export class UserDataService {
    */
   private async getUserDataFromDB(
     userId: string,
-    options: { forceRefresh?: boolean } = {}
+    options: { forceRefresh?: boolean; skipExternalFetch?: boolean } = {}
   ): Promise<UserData> {
     const cacheKey = generateUnifiedCacheKey("GITHUB_RAW", userId);
 
@@ -863,7 +845,9 @@ export class UserDataService {
       !!githubData &&
       (!githubData.lastFullUpdate ||
         now - githubData.lastFullUpdate > DEFAULT_AUTO_FULL_REFRESH_INTERVAL);
-    const needsFetch = !githubData || options.forceRefresh || isAutoStale;
+    const needsFetch =
+      !options.skipExternalFetch &&
+      (!githubData || options.forceRefresh || isAutoStale);
 
     if (needsFetch) {
       // Get user info for GitHub username
@@ -974,9 +958,9 @@ export class UserDataService {
         if (!githubData) {
           throw new Error("Failed to fetch and save data from GitHub.");
         }
-      } catch (error: any) {
-        // Mark as failed on error
-        await this.markAsFailed(userId, error.message);
+      } catch (error: unknown) {
+        const message = formatGitHubRateLimitError(error);
+        await this.markAsFailed(userId, message);
         throw error;
       }
     }
@@ -1036,6 +1020,55 @@ export class UserDataService {
   }
 
   /**
+   * Read stored user data from DB without triggering GitHub fetch.
+   */
+  async getStoredUserData(userId: string): Promise<UserData | null> {
+    const githubData = await this.db
+      .select()
+      .from(contributeDatas)
+      .where(eq(contributeDatas.userId, userId))
+      .get();
+
+    if (!githubData || githubData.updateStatus !== "completed") {
+      return null;
+    }
+
+    let languageStats = null;
+    if (githubData.languageStats) {
+      try {
+        languageStats = JSON.parse(githubData.languageStats);
+      } catch (error) {
+        console.warn("Failed to parse language stats:", error);
+      }
+    }
+
+    return {
+      login: githubData.login,
+      name: githubData.name || "",
+      username: githubData.login,
+      avatarUrl: githubData.avatarUrl,
+      bio: githubData.bio || "",
+      blog: githubData.blog || "",
+      location: githubData.location || "",
+      twitterUsername: githubData.twitterUsername || "",
+      publicRepos: githubData.publicRepos,
+      followers: githubData.followers,
+      following: githubData.following,
+      totalStars: githubData.totalStars,
+      totalForks: githubData.totalForks,
+      contributionScore: githubData.contributionScore,
+      commits: githubData.commits,
+      pullRequests: githubData.pullRequests,
+      issues: githubData.issues,
+      reviews: githubData.reviews,
+      contributedRepos: githubData.contributedRepos,
+      languageStats: languageStats,
+      createdAt: githubData.userCreatedAt,
+      updatedAt: Date.now(),
+    };
+  }
+
+  /**
    * Initialize user data silently (for login hook)
    * This method is designed to be called with waitUntil
    */
@@ -1084,7 +1117,27 @@ export class UserDataService {
 export function createUserDataService(
   d1Binding: D1Database,
   kvBinding: AnyKVNamespace | undefined,
-  githubTokens: string
+  githubService: GitHubService
 ): UserDataService {
-  return new UserDataService(d1Binding, kvBinding, githubTokens);
+  return new UserDataService(d1Binding, kvBinding, githubService);
+}
+
+/** DB-only reads (status checks, stored data). GitHub API is never invoked. */
+export function createReadOnlyUserDataService(
+  d1Binding: D1Database,
+  kvBinding: AnyKVNamespace | undefined
+): UserDataService {
+  return createUserDataService(
+    d1Binding,
+    kvBinding,
+    createGitHubServiceFromPat("__db_read_only__", kvBinding)
+  );
+}
+
+export async function createUserDataServiceForUser(
+  env: Bindings,
+  userId: string
+): Promise<UserDataService> {
+  const fetchContext = await createGitHubFetchContext(env, userId);
+  return createUserDataService(env.DB, env.KV, fetchContext.githubService);
 }

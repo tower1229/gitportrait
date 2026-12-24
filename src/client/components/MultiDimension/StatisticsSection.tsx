@@ -12,7 +12,7 @@ import {
   BookMarked,
 } from "lucide-react";
 import type { UserData } from '@/types';
-import { formatNumber } from "./utils";
+import { formatNumber, getBestDimension } from "./utils";
 import { MultiDimensionScore } from '@/types';
 import { getAllDimensionConfigs } from "@/constants";
 
@@ -32,7 +32,7 @@ export function StatisticsSection({
   className,
 }: StatisticsSectionProps) {
   // Get the best dimension configuration
-  const bestDimensionLabel = multiDimensionScore.bestDimension;
+  const bestDimensionLabel = getBestDimension(multiDimensionScore);
   const bestDimensionConfig = getAllDimensionConfigs().find(
     (config) => config.label === bestDimensionLabel
   );
@@ -44,27 +44,27 @@ export function StatisticsSection({
       return [
         {
           value: formatNumber(userProfile.followers),
-          label: "Followers",
+          label: "关注者",
           icon: Users,
           hasBg: true,
         },
         {
           value: formatNumber(userProfile.publicRepos),
-          label: "Repos",
+          label: "仓库",
           icon: BookMarked,
           hasBg: true,
         },
         {
           value: formatNumber(userProfile.totalStars),
-          label: "Stars",
+          label: "星标",
           icon: Star,
           hasBg: true,
         },
         {
           value: `${new Date().getFullYear() -
             new Date(userProfile.createdAt).getFullYear()
-            } Years`,
-          label: "Account Age",
+            } 年`,
+          label: "账号年龄",
           icon: Calendar,
           hasBg: true,
         },
@@ -77,27 +77,27 @@ export function StatisticsSection({
         return [
           {
             value: formatNumber(userProfile.commits || 0),
-            label: "Commits",
+            label: "提交",
             icon: Code,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.contributedRepos || 0),
-            label: "Contributed Repos",
+            label: "参与仓库",
             icon: GitFork,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.publicRepos),
-            label: "Public Repos",
+            label: "公开仓库",
             icon: BookMarked,
             hasBg: true,
           },
           {
             value: `${new Date().getFullYear() -
               new Date(userProfile.createdAt).getFullYear()
-              } Years`,
-            label: "Coding Experience",
+              } 年`,
+            label: "开发年限",
             icon: Calendar,
             hasBg: true,
           },
@@ -108,25 +108,25 @@ export function StatisticsSection({
         return [
           {
             value: formatNumber(userProfile.pullRequests || 0),
-            label: "Pull Requests",
+            label: "拉取请求",
             icon: GitPullRequest,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.reviews || 0),
-            label: "Code Reviews",
+            label: "代码审查",
             icon: Eye,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.issues || 0),
-            label: "Issues",
+            label: "议题",
             icon: GitFork,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.followers),
-            label: "Followers",
+            label: "关注者",
             icon: Users,
             hasBg: true,
           },
@@ -137,25 +137,25 @@ export function StatisticsSection({
         return [
           {
             value: formatNumber(userProfile.totalStars),
-            label: "Total Stars",
+            label: "累计星标",
             icon: Star,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.totalForks || 0),
-            label: "Total Forks",
+            label: "累计派生",
             icon: GitFork,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.followers),
-            label: "Followers",
+            label: "关注者",
             icon: Users,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.publicRepos),
-            label: "Public Repos",
+            label: "公开仓库",
             icon: BookMarked,
             hasBg: true,
           },
@@ -166,27 +166,27 @@ export function StatisticsSection({
         return [
           {
             value: formatNumber(userProfile.publicRepos),
-            label: "Repositories",
+            label: "仓库",
             icon: BookOpen,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.following),
-            label: "Following",
+            label: "正在关注",
             icon: Users,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.languageStats?.totalLanguages || 0),
-            label: "Languages",
+            label: "编程语言",
             icon: Code,
             hasBg: true,
           },
           {
             value: `${new Date().getFullYear() -
               new Date(userProfile.createdAt).getFullYear()
-              } Years`,
-            label: "Learning Journey",
+              } 年`,
+            label: "学习年限",
             icon: Calendar,
             hasBg: true,
           },
@@ -197,27 +197,27 @@ export function StatisticsSection({
         return [
           {
             value: formatNumber(userProfile.followers),
-            label: "Followers",
+            label: "关注者",
             icon: Users,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.publicRepos),
-            label: "Repos",
+            label: "仓库",
             icon: GitFork,
             hasBg: true,
           },
           {
             value: formatNumber(userProfile.totalStars),
-            label: "Stars",
+            label: "星标",
             icon: Star,
             hasBg: true,
           },
           {
             value: `${new Date().getFullYear() -
               new Date(userProfile.createdAt).getFullYear()
-              } Years`,
-            label: "Account Age",
+              } 年`,
+            label: "账号年龄",
             icon: Calendar,
             hasBg: true,
           },
@@ -229,19 +229,19 @@ export function StatisticsSection({
 
   // Generate dynamic title based on best dimension
   const getDynamicTitle = () => {
-    if (!bestDimensionConfig) return "GitHub Statistics";
+    if (!bestDimensionConfig) return "GitHub 数据";
 
     switch (bestDimensionConfig.key) {
       case "commit":
-        return "Code Creation Metrics";
+        return "代码产出";
       case "collaboration":
-        return "Collaboration Metrics";
+        return "社区协作";
       case "influence":
-        return "Impact & Influence";
+        return "开源影响力";
       case "exploration":
-        return "Learning & Exploration";
+        return "学习与探索";
       default:
-        return "GitHub Statistics";
+        return "GitHub 数据";
     }
   };
 

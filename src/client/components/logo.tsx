@@ -13,7 +13,7 @@ export const Logo: React.FC<LogoProps> = ({ className = "", href }) => {
   const LogoImage = ({ className }: { className?: string }) => (
     <img
       src="/logo.png"
-      alt="GitPortrait Logo"
+      alt="GitPortrait 标志"
       className={`w-auto ${className}`}
     />
   );

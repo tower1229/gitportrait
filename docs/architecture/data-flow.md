@@ -125,6 +125,47 @@ Time statistics (step 5) are fetched separately when user manually triggers:
 - Core data update preserves existing `timeStatsData` if present
 - Time statistics update only modifies `timeStatsData` and `timeStatsCount` fields
 
+## Private Repository Access Flow
+
+Private repo inclusion is gated by a three-state machine derived from `user_settings.include_private_repos` and the GitHub account OAuth scope:
+
+```
+                    includePrivateRepos = false
+                              │
+                              ▼
+                        ┌───────────┐
+                        │ disabled  │ ──► Public-only fetch path
+                        └───────────┘     GET /user/repos?visibility=public
+                              │           (or /users/:login/repos fallback)
+
+                    includePrivateRepos = true
+                              │
+              ┌───────────────┴───────────────┐
+              │                               │
+     missing repo scope                repo scope granted
+              │                               │
+              ▼                               ▼
+       ┌─────────────┐                 ┌───────────┐
+       │ needs_reauth│                 │  active   │
+       └─────────────┘                 └───────────┘
+              │                               │
+              ▼                               ▼
+   Owner routes → 412                  Full owner fetch
+   Settings re-auth link               GET /user/repos?visibility=all
+   Skip post-login init                 affiliation=owner,collaborator,
+                                        organization_member
+```
+
+### Fetch Branch
+
+| Status | Repo list API | Token source | Owner route behavior |
+| ------ | ------------- | ------------ | -------------------- |
+| `disabled` | `/user/repos` (public) or `/users/:login/repos` | User OAuth (preferred) or PAT fallback | Normal fetch |
+| `active` | `/user/repos` with `visibility=all` + affiliation filter | User OAuth only | Normal fetch with private repos |
+| `needs_reauth` | N/A (blocked) | — | **412** on owner mutate/fetch routes; validity/settings still report status |
+
+Re-authorization updates the GitHub `account` row; `account.update.after` triggers `initializeUserGitHubData()` when status becomes `active`.
+
 ## Share Link Flow
 
 ### Auto-Generation on Page Load
@@ -318,29 +359,6 @@ Time statistics (step 5) are fetched separately when user manually triggers:
    - Change Background: 更新 Store (预览)，不更新分享链接
    - Apply Background: 调用 API 更新分享链接的 backgroundId
 
-## Subscription Flow
-
-```
-┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
-│  User Clicks │────▶│ POST /api/   │────▶│ Create Stripe       │
-│  Subscribe   │     │ stripe/      │     │ Checkout Session    │
-└──────────────┘     │ checkout     │     └──────────────────────┘
-                     └──────────────┘              │
-                                                   ▼
-┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
-│  Redirect    │◀────│ Stripe       │◀────│ Return Session URL   │
-│  to Stripe   │     │ Checkout     │     │                      │
-└──────────────┘     └──────────────┘     └──────────────────────┘
-       │
-       │ Payment Complete
-       ▼
-┌──────────────┐     ┌──────────────┐     ┌──────────────────────┐
-│  Stripe      │────▶│ POST /api/   │────▶│ Update Subscription  │
-│  Webhook     │     │ stripe/      │     │ in D1                │
-└──────────────┘     │ webhook      │     └──────────────────────┘
-                     └──────────────┘
-```
-
 ## State Synchronization
 
 ### Client State (Zustand)
@@ -357,7 +375,6 @@ useShareLinksStore; // Current share link state
 // Cached and revalidated automatically
 useGithubData(); // GitHub profile data
 useExtendedData(); // Extended analytics
-useSubscription(); // Subscription status
 ```
 
 ### Data Consistency

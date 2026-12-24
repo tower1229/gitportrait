@@ -30,7 +30,7 @@ export default function LeaderboardList() {
     return (
       <div className="text-center py-16">
         <div className="loading loading-spinner loading-lg"></div>
-        <p className="mt-4 text-base-content/70">Loading leaderboard...</p>
+        <p className="mt-4 text-base-content/70">正在加载排行榜…</p>
       </div>
     );
   }
@@ -54,11 +54,10 @@ export default function LeaderboardList() {
           </svg>
         </div>
         <h3 className="title-card text-primary mb-2">
-          Unable to Load Rankings
+          排行榜加载失败
         </h3>
         <p className="text-primary">
-          We&apos;re having trouble loading the leaderboard right now. Please
-          try again later.
+          暂时无法获取排名，请稍后重试。
         </p>
       </div>
     );

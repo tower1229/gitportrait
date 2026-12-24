@@ -9,30 +9,15 @@ export function AuthError() {
   const getErrorMessage = (error: string | null) => {
     switch (error) {
       case "internal_server_error":
-        return t(
-          "authError.internalServerError",
-          "An internal server error occurred. Please try again later."
-        );
+        return t("authError.internalServerError");
       case "unable_to_create_user":
-        return t(
-          "authError.unableToCreateUser",
-          "We couldn't create your account. Please try again."
-        );
+        return t("authError.unableToCreateUser");
       case "access_denied":
-        return t(
-          "authError.accessDenied",
-          "Access was denied. Please authorize the application."
-        );
+        return t("authError.accessDenied");
       case "configuration_error":
-        return t(
-          "authError.configurationError",
-          "There's a configuration issue. Please contact support."
-        );
+        return t("authError.configurationError");
       default:
-        return t(
-          "authError.unknownError",
-          "An unknown error occurred. Please try again."
-        );
+        return t("authError.unknownError");
     }
   };
 
@@ -41,27 +26,27 @@ export function AuthError() {
       <div className="max-w-md mx-auto text-center">
         <div className="text-error text-6xl mb-6">⚠️</div>
         <h1 className="text-3xl font-bold mb-4">
-          {t("authError.title", "Authentication Error")}
+          {t("authError.title")}
         </h1>
         <p className="text-base-content/70 mb-8">{getErrorMessage(error)}</p>
 
         {error && (
           <div className="bg-error/10 border border-error/30 rounded-lg p-4 mb-8">
             <p className="text-sm text-error">
-              {t("authError.errorCode", "Error code:")} <code>{error}</code>
+              {t("authError.errorCode")} <code>{error}</code>
             </p>
           </div>
         )}
 
         <div className="flex flex-col gap-4">
           <Link to="/" className="btn btn-primary">
-            {t("authError.returnHome", "Return Home")}
+            {t("authError.returnHome")}
           </Link>
           <button
             onClick={() => window.location.reload()}
             className="btn btn-outline"
           >
-            {t("authError.tryAgain", "Try Again")}
+            {t("authError.tryAgain")}
           </button>
         </div>
       </div>

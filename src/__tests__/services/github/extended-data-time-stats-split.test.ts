@@ -136,6 +136,23 @@ describe("GitHubExtendedService.fetchTimeStatsData", () => {
       ];
       const mockRecord = {
         userId,
+        commitsData: JSON.stringify([
+          {
+            sha: "abc",
+            message: "msg",
+            author: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            committer: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            repository: "testuser/repo1",
+          },
+        ]),
         recentRepositoriesData: JSON.stringify(mockRecentRepos),
       };
 
@@ -149,6 +166,7 @@ describe("GitHubExtendedService.fetchTimeStatsData", () => {
           repository: "testuser/repo1",
           punchCard: [],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];
@@ -283,6 +301,23 @@ describe("GitHubExtendedService.updateTimeStatsData", () => {
       const mockUser = { id: userId, username: "testuser" };
       const mockRecord = {
         userId,
+        commitsData: JSON.stringify([
+          {
+            sha: "abc",
+            message: "msg",
+            author: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            committer: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            repository: "testuser/repo1",
+          },
+        ]),
         recentRepositoriesData: JSON.stringify([
           { fullName: "testuser/repo1", pushedAt: "2024-01-01T00:00:00Z" },
         ]),
@@ -294,6 +329,7 @@ describe("GitHubExtendedService.updateTimeStatsData", () => {
           repository: "testuser/repo1",
           punchCard: [],
           commitActivity: [],
+          codeFrequency: [],
           contributors: [],
         },
       ];
@@ -329,13 +365,30 @@ describe("GitHubExtendedService.updateTimeStatsData", () => {
       vi.useRealTimers();
     });
 
-    it("应该在超时时抛出错误并设置 updateStatus 为 failed", async () => {
+    it("应该在超时时抛出错误且不污染 core updateStatus", async () => {
       // Arrange: timeout 50ms, fetch resolves after 500ms so timeout always wins
       const userId = "user-123";
       const timeoutMs = 50;
       const mockUser = { id: userId, username: "testuser" };
       const mockRecord = {
         userId,
+        commitsData: JSON.stringify([
+          {
+            sha: "abc",
+            message: "msg",
+            author: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            committer: {
+              name: "a",
+              email: "a@example.com",
+              date: "2024-01-01T00:00:00Z",
+            },
+            repository: "testuser/repo1",
+          },
+        ]),
         recentRepositoriesData: JSON.stringify([
           { fullName: "testuser/repo1", pushedAt: "2024-01-01T00:00:00Z" },
         ]),
@@ -356,14 +409,11 @@ describe("GitHubExtendedService.updateTimeStatsData", () => {
         service.updateTimeStatsData(userId, { timeoutMs })
       ).rejects.toThrow("Time stats update timeout");
 
-      // Verify updateStatus was set to failed (allow time for catch block to run)
       await new Promise((r) => setTimeout(r, 20));
-      expect(mockUpdateQuery.set).toHaveBeenCalledWith(
-        expect.objectContaining({
-          updateStatus: "failed",
-          errorMessage: expect.stringContaining("timeout"),
-        })
+      const failedStatusUpdates = mockUpdateQuery.set.mock.calls.filter(
+        (call: [{ updateStatus?: string }]) => call[0]?.updateStatus === "failed"
       );
+      expect(failedStatusUpdates).toHaveLength(0);
     }, 5000);
   });
 });
@@ -402,6 +452,9 @@ describe("GitHubExtendedService.saveExtendedData (via updateExtendedDataInBackgr
         },
         newSyncState: {},
       }),
+      getApiClient: vi.fn(function (this: { fetchWithAuth: ReturnType<typeof vi.fn> }) {
+        return { fetchWithAuth: this.fetchWithAuth };
+      }),
     };
     (service as any).fetchService = mockFetchService;
   });
@@ -411,7 +464,7 @@ describe("GitHubExtendedService.saveExtendedData (via updateExtendedDataInBackgr
       // Arrange
       const userId = "user-123";
       const existingTimeStatsData = JSON.stringify([
-        { repository: "testuser/repo1", punchCard: [], commitActivity: [], contributors: [] },
+        { repository: "testuser/repo1", punchCard: [], commitActivity: [], codeFrequency: [], contributors: [] },
       ]);
       const mockUser = { id: userId, username: "testuser" };
       const existingRecord = {
@@ -582,7 +635,10 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
   });
 
   describe("BE-010: checkExtendedDataStatus 返回 timeStatsValid 和 timeStatsExists", () => {
-    it("应该在 timeStatsData 存在且有效时返回 timeStatsExists = true, timeStatsValid = true", async () => {
+    it.each([
+      { participation: { owner: [1], all: [1] }, valid: true },
+      { participation: undefined, valid: false },
+    ])("有活动记录时，采集完整度仍取决于 participation，timeStatsValid = $valid", async ({ participation, valid }) => {
       // Arrange
       const userId = "user-123";
       const mockRecord = {
@@ -593,7 +649,19 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
         commitsData: JSON.stringify([{}]),
         readmeData: JSON.stringify([{}]),
         techStackFilesData: JSON.stringify([{}]),
-        timeStatsData: JSON.stringify([{ repository: "test/repo" }]),
+        timeStatsData: JSON.stringify([
+          {
+            repository: "test/repo",
+            punchCard: [[0, 0, 1]],
+            commitActivity: [
+              { week: 1, days: [1, 0, 0, 0, 0, 0, 0], total: 1 },
+            ],
+            participation,
+            codeFrequency: [[1700000000, 100, 20]],
+            contributors: [],
+            fetchStatus: "ok",
+          },
+        ]),
         fetchedAt: Date.now() - 1000,
         expiresAt: Date.now() + 86400000,
       };
@@ -605,7 +673,7 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
 
       // Assert
       expect(result.timeStatsExists).toBe(true);
-      expect(result.timeStatsValid).toBe(true);
+      expect(result.timeStatsValid).toBe(valid);
     });
 
     it("应该在 timeStatsData 存在但为空数组时返回 timeStatsExists = true, timeStatsValid = false", async () => {
@@ -754,19 +822,18 @@ describe("POST /api/github/extended/time-stats API Logic", () => {
         const expectedResponse = {
           success: false,
           error: "核心扩展数据是必需的，请先获取核心扩展数据",
-          code: "CORE_DATA_REQUIRED",
+          code: "TIME_STATS_CORE_REQUIRED",
         };
 
         expect(status.coreDataValid).toBe(false);
         expect(expectedResponse.error).toBe("核心扩展数据是必需的，请先获取核心扩展数据");
-        expect(expectedResponse.code).toBe("CORE_DATA_REQUIRED");
+        expect(expectedResponse.code).toBe("TIME_STATS_CORE_REQUIRED");
       }
     });
   });
 
-  describe("BE-013: API 端点检查时间统计数据是否已存在", () => {
-    it("应该在 timeStatsExists 和 timeStatsValid 都为 true 时返回错误响应", async () => {
-      // Arrange
+  describe("BE-013: 已有 timeStats 时 POST 仍可调用（由 orchestrator 决定 skipped/already_done）", () => {
+    it("应该在 timeStatsExists 为 true 时仍允许触发并返回 skipped/already_done", async () => {
       const userId = "user-123";
       const mockRecord = {
         userId,
@@ -783,28 +850,30 @@ describe("POST /api/github/extended/time-stats API Logic", () => {
 
       mockSelectQuery.get.mockResolvedValue(mockRecord);
 
-      // Act
       const status = await service.checkExtendedDataStatus(userId);
+      const startSpy = vi
+        .spyOn(service, "startOrContinueTimeStatsFetch")
+        .mockResolvedValue({
+          actionTaken: "already_done",
+          timeStatsFetchStatus: "completed",
+          skipped: true,
+          skippedReason: "recently_synced",
+        });
 
-      // Assert - 模拟 API 端点的验证逻辑
-      if (status.timeStatsExists && status.timeStatsValid) {
-        const expectedResponse = {
-          success: false,
-          error: "时间统计数据已存在，无需重复获取",
-          code: "ALREADY_EXISTS",
-        };
+      expect(status.timeStatsExists).toBe(true);
+      expect(status.coreDataValid).toBe(true);
 
-        expect(status.timeStatsExists).toBe(true);
-        expect(status.timeStatsValid).toBe(true);
-        expect(expectedResponse.error).toBe("时间统计数据已存在，无需重复获取");
-        expect(expectedResponse.code).toBe("ALREADY_EXISTS");
-      }
+      const result = await service.startOrContinueTimeStatsFetch(userId, {
+        force: false,
+      });
+
+      expect(startSpy).toHaveBeenCalledWith(userId, { force: false });
+      expect(result.actionTaken).toBe("already_done");
     });
   });
 
-  describe("BE-014: API 端点成功触发时间统计数据获取", () => {
-    it("应该在验证通过后调用 markAsUpdating 和 updateTimeStatsData", async () => {
-      // Arrange
+  describe("BE-014: API 端点成功触发多步 time stats 获取", () => {
+    it("应该在验证通过后调用 startOrContinueTimeStatsFetch 且不调用 markAsUpdating", async () => {
       const userId = "user-123";
       const mockRecord = {
         userId,
@@ -821,30 +890,28 @@ describe("POST /api/github/extended/time-stats API Logic", () => {
 
       mockSelectQuery.get.mockResolvedValue(mockRecord);
 
-      // Mock markAsUpdating and updateTimeStatsData
-      const markAsUpdatingSpy = vi.spyOn(service, "markAsUpdating").mockResolvedValue(undefined);
-      const updateTimeStatsDataSpy = vi
-        .spyOn(service, "updateTimeStatsData")
+      const markAsUpdatingSpy = vi
+        .spyOn(service, "markAsUpdating")
         .mockResolvedValue(undefined);
+      const startSpy = vi
+        .spyOn(service, "startOrContinueTimeStatsFetch")
+        .mockResolvedValue({
+          actionTaken: "new",
+          timeStatsFetchStatus: "fetching",
+          progress: { current: 0, total: 1 },
+        });
 
-      // Act - 模拟 API 端点的验证和调用逻辑
       const status = await service.checkExtendedDataStatus(userId);
       if (status.coreDataValid && !status.timeStatsExists) {
-        await service.markAsUpdating(userId);
-        await service.updateTimeStatsData(userId);
+        const result = await service.startOrContinueTimeStatsFetch(userId, {
+          force: false,
+        });
 
-        const expectedResponse = {
-          success: true,
-          message: "时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态",
-        };
-
-        // Assert
         expect(status.coreDataValid).toBe(true);
         expect(status.timeStatsExists).toBe(false);
-        expect(markAsUpdatingSpy).toHaveBeenCalledWith(userId);
-        expect(updateTimeStatsDataSpy).toHaveBeenCalledWith(userId);
-        expect(expectedResponse.success).toBe(true);
-        expect(expectedResponse.message).toBe("时间统计数据获取已开始，预计需要15-30秒，请稍后查看状态");
+        expect(markAsUpdatingSpy).not.toHaveBeenCalled();
+        expect(startSpy).toHaveBeenCalledWith(userId, { force: false });
+        expect(result.actionTaken).toBe("new");
       }
     });
   });

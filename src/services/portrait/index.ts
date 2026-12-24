@@ -4,14 +4,6 @@
  * AI Portrait Draw feature (PRD-06) service exports.
  */
 
-// Quota Service
-export {
-  QuotaService,
-  MONTHLY_QUOTA_MAX,
-  type QuotaCheckResult,
-  type QuotaDisplayInfo,
-} from "./quota-service";
-
 // Image Service
 export {
   PortraitImageService,
@@ -25,7 +17,6 @@ export {
   // PRD-08 新增类型
   type AnalysisStatus,
   type AnalysisStage,
-  type ImageStatus,
   type PortraitDetailItem,
 } from "./image-service";
 

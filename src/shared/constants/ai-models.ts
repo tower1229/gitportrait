@@ -2,10 +2,10 @@
  * AI model tier and stage resolution for DeepSeek V4.
  */
 
-import type { Bindings } from "@shared/types/platform/bindings";
+import type { Bindings } from "@/shared/types/platform/bindings";
 
 export const DEFAULT_DEEPSEEK_MODEL_PRO = "deepseek-v4-pro";
-export const DEFAULT_DEEPSEEK_MODEL_FLASH = "deepseek-v4-flash";
+export const DEFAULT_DEEPSEEK_MODEL_FLASH = "deepseek-flash";
 
 /** Pro + thinking stages: reasoning can consume thousands of tokens before content. */
 export const PRO_THINKING_STAGE_MAX_TOKENS = 8192;
@@ -64,9 +64,11 @@ export function resolveThinkingForStage(
 ): DeepSeekThinkingOptions {
   switch (stage) {
     case "insight":
-    case "gaze":
     case "writer":
       return { type: "enabled" };
+    case "gaze":
+      // Gaze runs in a single 28s waitUntil window; thinking often exceeds the budget.
+      return { type: "disabled" };
     default:
       return { type: "disabled" };
   }
@@ -77,9 +79,10 @@ export function resolveReasoningEffortForStage(
 ): string | undefined {
   switch (stage) {
     case "insight":
-    case "gaze":
     case "writer":
       return "high";
+    case "gaze":
+      return undefined;
     default:
       return undefined;
   }

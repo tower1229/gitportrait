@@ -34,7 +34,7 @@ export function DimensionBreakdownSection({
     <div className={className || ''}>
       {showTitle && (
         <h4 className="font-semibold text-base text-center mb-4">
-          Dimension Breakdown
+          四维能力
         </h4>
       )}
 
@@ -73,7 +73,7 @@ export function DimensionBreakdownSection({
       <div className="border-t border-white/30 mt-4 pt-4 overflow-hidden">
         <div className="rounded-xl text-xs text-center p-3 liquidGlass-wrapper overflow-hidden">
           <div className="liquidGlass-shine"> </div>
-          🏆 Specialties: {bestDimension}
+          🏆 擅长领域 {bestDimension}
         </div>
       </div>
     </div>

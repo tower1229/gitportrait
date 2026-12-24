@@ -7,6 +7,8 @@
 | Date    | 2025-12-31                                            |
 | Scope   | 7 个新分析项（3 commits + 4 timeStats）× 前端 Tooltip |
 
+> **2026-05 更新（Commit output）**：行数类分析项已更名为 `total_commit_output`、`weekly_commit_trend`、`monthly_commit_stats`；JSON 使用 `commits` 字段。下文若仍出现 `total_lines_of_code` / `analyzeTotalLinesOfCode` 等，请按新 ID 与 `docs/prd/2026-05-28-time-stats-commit-output-prd.md` 对照执行。
+
 ---
 
 ## 1. 测试环境与前置条件
@@ -19,7 +21,7 @@
 - **数据准备**：
   - 用户 A 的 commits 包含多个仓库的提交记录
   - 用户 A 的 commits 包含连续提交天数记录（如连续 30 天）
-  - 用户 A 的 timeStats 包含 contributors.weeks 和 commitActivity 数据
+  - 用户 A 的 timeStats 包含 `codeFrequency`（或 legacy `contributors.weeks`）和 `commitActivity` 数据
 - **依赖服务**：
   - AI 分析管道正常运行
   - 数据库连接正常
@@ -427,7 +429,7 @@
 
 ### EM-EDGE-004 timeStats.weeks 数据为空
 
-- **前置**：用户有 timeStats 但 contributors.weeks 为空
+- **前置**：用户有 timeStats 但 `codeFrequency` 为空且无 legacy contributor weeks
 - **步骤**：
   1. 调用 `analyzeTotalLinesOfCode`
   2. 调用 `analyzeWeeklyCodeTrend`
@@ -696,11 +698,8 @@
 {
   "timeStats": [
     {
-      "contributors": [
-        {
-          "weeks": [{ "w": 1704672000, "a": 1523, "d": 342, "c": 15 }]
-        }
-      ],
+      "codeFrequency": [[1704672000, 1523, 342]],
+      "contributors": [],
       "commitActivity": [
         {
           "week": 1704672000,

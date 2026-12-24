@@ -10,7 +10,7 @@ export const HeroSection = () => {
                     transition={{ duration: 0.6 }}
                 >
                     <span className="mb-6 inline-block rounded-full border border-orange-500/30 bg-orange-500/10 px-4 py-1.5 text-sm font-medium text-orange-300 backdrop-blur-md">
-                        V4.2 Intelligent Analysis Engine
+                        关于 GitPortrait
                     </span>
                 </motion.div>
 
@@ -20,9 +20,9 @@ export const HeroSection = () => {
                     transition={{ duration: 0.6, delay: 0.2 }}
                     className="mb-8 bg-gradient-to-r from-white via-gray-200 to-gray-400 bg-clip-text text-5xl font-bold tracking-tight text-transparent md:text-7xl"
                 >
-                    Decoding Your <br />
+                    从提交记录里<br />
                     <span className="bg-gradient-to-r from-orange-400 via-orange-500 to-red-500 bg-clip-text text-transparent">
-                        Developer DNA
+                        读懂一个人
                     </span>
                 </motion.h1>
 
@@ -32,7 +32,7 @@ export const HeroSection = () => {
                     transition={{ duration: 0.6, delay: 0.4 }}
                     className="mx-auto mb-12 max-w-2xl text-xl text-gray-400"
                 >
-                    GitPortrait goes beyond simple statistics. We use advanced AI to analyze code quality, architecture patterns, and community impact to generate your unique developer identity.
+                    有人连续几个月维护同一个仓库，有人只在周末集中写代码。GitPortrait 把这些习惯和你的代表作放在一起，从文学与电影经典中找出与你相似的角色。
                 </motion.p>
             </div>
 

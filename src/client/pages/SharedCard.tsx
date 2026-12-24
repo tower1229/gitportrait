@@ -133,7 +133,7 @@ export function SharedCard() {
 
   useEffect(() => {
     if (!token) {
-      setError("Invalid share link");
+      setError("分享链接无效");
       setLoading(false);
       return;
     }
@@ -147,9 +147,7 @@ export function SharedCard() {
         setData(cardData);
       } catch (err) {
         console.error("Error fetching share data:", err);
-        setError(
-          err instanceof Error ? err.message : "An unknown error occurred"
-        );
+        setError("分享链接可能已过期，或名片暂时无法加载。");
 
         // Redirect to home after 4 seconds on error
         setTimeout(() => {
@@ -174,15 +172,15 @@ export function SharedCard() {
       <div className="flex flex-col min-h-screen bg-base-100 text-base-content p-4 items-center justify-center">
         <div className="rounded-lg max-w-md bg-base-200 shadow-md w-full p-6">
           <h1 className="font-bold text-center mb-4 text-2xl text-error">
-            Error
+            名片加载失败
           </h1>
           <p className="text-center mb-6">{error}</p>
           <p className="text-center text-base-content/60 text-sm mb-4">
-            Redirecting to home page...
+            即将返回首页…
           </p>
           <div className="flex justify-center">
             <Link to="/" className="btn btn-primary">
-              Return to Home
+              返回首页
             </Link>
           </div>
         </div>
@@ -196,14 +194,14 @@ export function SharedCard() {
       <div className="flex flex-col min-h-screen bg-base-100 text-base-content p-4 items-center justify-center">
         <div className="rounded-lg max-w-md bg-base-200 shadow-md w-full p-6">
           <h1 className="font-bold text-center mb-4 text-2xl">
-            No Data Available
+            暂无数据
           </h1>
           <p className="text-center mb-6">
-            The shared GitPortrait card data could not be found.
+            未找到这张名片的数据。
           </p>
           <div className="flex justify-center">
             <Link to="/" className="btn btn-primary">
-              Return to Home
+              返回首页
             </Link>
           </div>
         </div>
@@ -218,17 +216,17 @@ export function SharedCard() {
         <div className="card bg-base-200 shadow-xl max-w-md">
           <div className="card-body text-center">
             <h2 className="card-title justify-center text-error text-2xl">
-              Link Expired
+              分享链接已过期
             </h2>
             <p className="text-base-content/70 mt-2">
-              This share link expired on{" "}
+              此分享链接的过期日期为{" "}
               <span className="font-semibold">
-                {new Date(data.expiresAt).toLocaleDateString()}
+                {new Date(data.expiresAt).toLocaleDateString("zh-CN")}
               </span>
             </p>
             <div className="card-actions justify-center mt-6">
               <Link to="/" className="btn btn-primary">
-                Create Your Own Card
+                生成我的名片
               </Link>
             </div>
           </div>
@@ -242,7 +240,7 @@ export function SharedCard() {
     ? data.templateType
     : "linktree";
   const TemplateComponent = templates[templateType];
-  const username = data.userData?.username || "Unknown";
+  const username = data.userData?.username || data.userData?.login || "未知用户";
 
   // Render the template with CTA
   return (
@@ -264,7 +262,7 @@ export function SharedCard() {
         <div className="fixed bottom-0 left-0 right-0 bg-base-100/60 backdrop-blur-sm border-t border-base-200 p-3 z-50">
           <Link to="/" className="flex items-center justify-center gap-3 max-w-lg mx-auto">
             <span className="text-sm text-base-content/70 sm:inline">
-              Create your own GitPortrait card
+              生成我的代码灵魂海报
             </span>
           </Link>
         </div>

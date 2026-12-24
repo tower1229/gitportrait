@@ -32,7 +32,7 @@ export function ActivityChartSection({
     <div className={"space-y-4 " + (className || "")}>
       {showTitle && (
         <h4 className="font-semibold text-base text-center mb-4">
-          Development Activity Analysis
+          开发活跃度
         </h4>
       )}
 

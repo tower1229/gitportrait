@@ -1,202 +1,101 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBackgroundStore } from "@/stores";
-import Loading from "./loading";
+import alpine from "../assets/alpine.webp";
+import skyline from "../assets/skyline.webp";
+import temple from "../assets/temple.webp";
+import signalPhoto from "../assets/signal.webp";
+
+// Keep this order stable so a historical share ID always resolves to the same photo.
+const backgrounds = [
+  { id: "legacy-wallpaper-alpine", src: alpine },
+  { id: "legacy-wallpaper-skyline", src: skyline },
+  { id: "legacy-wallpaper-temple", src: temple },
+  { id: "legacy-wallpaper-signal", src: signalPhoto },
+];
+
+function resolveBackground(id: string) {
+  const localBackground = backgrounds.find((background) => background.id === id);
+  if (localBackground) return localBackground;
+
+  let hash = 0;
+  for (let index = 0; index < id.length; index++) {
+    hash = (Math.imul(hash, 31) + id.charCodeAt(index)) >>> 0;
+  }
+  return backgrounds[hash % backgrounds.length];
+}
+
+type BackgroundProps = {
+  className?: string;
+  backgroundId?: string | null;
+  templateType: string;
+};
+
+function BackgroundImage({
+  className,
+  backgroundId,
+  templateType,
+  src,
+}: Required<Omit<BackgroundProps, "backgroundId">> & {
+  backgroundId: string;
+  src: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const attributes = {
+    className,
+    id: "bg-id",
+    "data-bg-id": backgroundId,
+    "data-template": templateType,
+  };
+
+  return failed ? (
+    <div {...attributes} aria-hidden="true" />
+  ) : (
+    <img {...attributes} src={src} alt="背景图片" onError={() => setFailed(true)} />
+  );
+}
 
 export function BingImg({
   className = "",
   backgroundId,
   templateType,
-}: {
-  className?: string;
-  backgroundId?: string;
-  templateType: string;
-}) {
-  const [bgUrl, setBgUrl] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+}: BackgroundProps) {
+  // A share supplies an ID or null. Only editable templates use the local store.
+  const storedId = useBackgroundStore((state) =>
+    backgroundId === undefined ? state.backgrounds[templateType] ?? null : null
+  );
+  const refreshRequested = storedId?.startsWith("refresh-");
+  const defaultBackground = resolveBackground(templateType);
+  const id = backgroundId || (refreshRequested ? null : storedId) || defaultBackground.id;
+  const background = resolveBackground(id);
+  const previous = useRef<{ template: string; id: string } | null>(null);
 
-  // Track what image is currently displayed to prevent redundant fetches
-  const displayedImageIdRef = useRef<string | null>(null);
-
-  // Use Zustand store for background state
-  const setBackgroundId = useBackgroundStore((state) => state.setBackgroundId);
-
-  const controllerRef = useRef<AbortController | null>(null);
-  const isMounted = useRef<boolean>(false);
-
-  // Determine if we need to fetch based on backgroundId prop
-  const shouldFetch = useCallback((propBackgroundId: string | undefined): boolean => {
-    // Refresh request (temporary ID) - always fetch new random background
-    if (propBackgroundId?.startsWith("refresh-")) {
-      if (import.meta.env.DEV) {
-        console.log("🔄 [BingImg] Refresh requested for template:", templateType);
-      }
-      return true;
-    }
-
-    // No prop and nothing displayed yet - fetch initial random background
-    if (!propBackgroundId && !displayedImageIdRef.current) {
-      if (import.meta.env.DEV) {
-        console.log("🆕 [BingImg] Initial load - fetching random background for template:", templateType);
-      }
-      return true;
-    }
-
-    // Specific ID requested and different from what's displayed - fetch that ID
-    if (propBackgroundId && propBackgroundId !== displayedImageIdRef.current) {
-      if (import.meta.env.DEV) {
-        console.log("🔀 [BingImg] Different backgroundId requested:", propBackgroundId, "current:", displayedImageIdRef.current, "template:", templateType);
-      }
-      return true;
-    }
-
-    // Same ID as displayed or no change needed - skip fetch
-    if (import.meta.env.DEV) {
-      console.log("⏭️ [BingImg] Skip fetch - already displaying:", displayedImageIdRef.current, "template:", templateType);
-    }
-    return false;
-  }, [templateType]);
-
-  // Background fetch function
-  const fetchBackground = useCallback(async (requestedId: string | undefined) => {
-    if (import.meta.env.DEV) {
-      console.log("🖼️ [BingImg] Starting background fetch for:", requestedId || "random", "template:", templateType);
-    }
-
-    // Cancel previous request
-    if (controllerRef.current) {
-      controllerRef.current.abort();
-    }
-
-    const controller = new AbortController();
-    controllerRef.current = controller;
-
-    try {
-      setIsLoading(true);
-
-      // Build URL: for refresh requests, don't pass backgroundId (get random)
-      // For specific IDs, pass the backgroundId to get that exact image
-      const isRefreshRequest = requestedId?.startsWith("refresh-");
-      let queryParam = "";
-      if (isRefreshRequest) {
-        // Add refresh parameter and timestamp to bypass browser cache
-        queryParam = `?refresh=true&_t=${Date.now()}`;
-      } else if (requestedId) {
-        queryParam = `?backgroundId=${requestedId}`;
-      }
-
-      // Fetch background - API returns either:
-      // 1. 302 redirect to same-origin /api/background/image/:id (production)
-      // 2. 200 with SVG content (development mock)
-      // Both cases set Image-Id header on the final response
-      // For refresh requests, use no-cache to bypass browser cache and ensure new image
-      const fetchOptions: RequestInit = {
-        signal: controller.signal,
-        cache: isRefreshRequest ? "no-cache" : "default",
-      };
-
-      const response = await fetch(`/api/background${queryParam}`, fetchOptions);
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch background: ${response.status}`);
-      }
-
-      // Extract imageId from response headers
-      // The /api/background/image/:id endpoint sets Image-Id header
-      const headerImageId = response.headers.get("Image-Id");
-      const fetchedImageId = headerImageId || `bg-${Date.now().toString(36)}`;
-
-      if (import.meta.env.DEV) {
-        console.log("📦 [BingImg] Response received, Image-Id:", fetchedImageId, "(from header:", !!headerImageId, ") template:", templateType);
-      }
-
-      const imageBlob = await response.blob();
-      const url = URL.createObjectURL(imageBlob);
-
-
-      // Only update state if component is still mounted
-      if (isMounted.current) {
-        setBgUrl((prevUrl) => {
-          if (prevUrl) URL.revokeObjectURL(prevUrl);
-          return url;
-        });
-
-        // Update displayed ID ref
-        displayedImageIdRef.current = fetchedImageId;
-        setIsLoading(false);
-
-        // Update background ID in store for this specific template
-        setBackgroundId(templateType, fetchedImageId);
-        if (import.meta.env.DEV) {
-          console.log("🔗 [BingImg] Updated backgroundId in store for template:", templateType, "id:", fetchedImageId);
-        }
-      } else {
-        // Clean up URL if component unmounted
-        URL.revokeObjectURL(url);
-      }
-    } catch (error: unknown) {
-      if (error instanceof Error && error.name === "AbortError") {
-        if (import.meta.env.DEV) {
-          console.log("🔄 [BingImg] Request aborted");
-        }
-        return;
-      }
-      console.error("Error fetching background URL:", error);
-      if (isMounted.current) {
-        setIsLoading(false);
-      }
-    } finally {
-      if (controllerRef.current === controller) {
-        controllerRef.current = null;
-      }
-    }
-  }, [setBackgroundId, templateType]);
-
-  // Fetch background on mount and when backgroundId changes
   useEffect(() => {
-    isMounted.current = true;
+    if (backgroundId !== undefined) return;
 
-    if (import.meta.env.DEV) {
-      console.log("🔧 [BingImg] Effect triggered, backgroundId prop:", backgroundId, "displayed:", displayedImageIdRef.current, "template:", templateType);
+    const store = useBackgroundStore.getState();
+    if ((store.backgrounds[templateType] ?? null) !== storedId) return;
+
+    if (refreshRequested) {
+      const currentId = previous.current?.template === templateType
+        ? previous.current.id
+        : defaultBackground.id;
+      const alternatives = backgrounds.filter(({ id }) => id !== currentId);
+      const next = alternatives[Math.floor(Math.random() * alternatives.length)];
+      store.setBackgroundId(templateType, next.id);
+      return;
     }
 
-    // Only fetch if needed
-    if (shouldFetch(backgroundId)) {
-      fetchBackground(backgroundId);
-    }
+    previous.current = { template: templateType, id: background.id };
+    if (!storedId) store.setBackgroundId(templateType, background.id);
+  }, [backgroundId, templateType, storedId, refreshRequested, defaultBackground.id, background.id]);
 
-    return () => {
-      isMounted.current = false;
-      if (import.meta.env.DEV) {
-        console.log("🔧 [BingImg] Component unmounted");
-      }
-      if (controllerRef.current) {
-        controllerRef.current.abort();
-      }
-    };
-  }, [backgroundId, shouldFetch, fetchBackground, templateType]);
-
-  // Cleanup URL on unmount
-  useEffect(() => {
-    return () => {
-      if (bgUrl) {
-        URL.revokeObjectURL(bgUrl);
-      }
-    };
-  }, [bgUrl]);
-
-  return bgUrl ? (
-    <img
-      src={bgUrl}
+  return (
+    <BackgroundImage
+      key={id}
       className={className}
-      alt="Background image"
-      key={bgUrl}
-      data-bg-id={displayedImageIdRef.current}
-      data-template={templateType}
-      id="bg-id"
+      backgroundId={id}
+      templateType={templateType}
+      src={background.src}
     />
-  ) : (
-    <div className={className + " flex items-center justify-center"}>
-      <Loading />
-    </div>
   );
 }

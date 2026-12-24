@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN" class="verdict">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>判词 · 私人阅览</title>
+<link rel="stylesheet" href="/review.css">
+<link rel="stylesheet" href="/verdict.css">
+<header>
+  <h1><svg viewBox="0 0 24 24" width="24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="3"/><path d="M6 6H18M6 10H18M6 14H12M6 18H12M15 14H18V18H15Z"/></svg><span id="deckTitle">判词</span></h1>
+  <nav aria-label="跳转到判词"></nav>
+  <div><span id="status" role="status">正在读取…</span> <button id="retry" hidden>重试</button></div>
+</header>
+<main hidden>
+  <article>
+    <h2 tabindex="-1"></h2>
+    <div id="letter"></div>
+    <svg viewBox="0 0 126 30" width="126" fill="none" stroke="currentColor" aria-hidden="true">
+      <circle cx="77" cy="9" r="7" />
+      <path d="M1 24L26 17L36 19L55 7L85 24M73 17L94 12L125 24M23 26H100M42 29H72"/>
+    </svg>
+  </article>
+  <aside>
+    <h3>读完这条判词，你觉得呢？</h3>
+    <p>1 完全不同意　·　3 一般　·　5 非常同意</p>
+    <div id="scores"></div>
+    <label for="feedback">想留下的话 <small>选填</small></label>
+    <textarea maxlength="2000" rows="2" id="feedback" placeholder="哪些字说中了你？哪里让你出戏？"></textarea>
+    <div class="actions"><button id="back">← 上一条</button><button id="next" class="primary"></button></div>
+  </aside>
+</main>
+<section hidden>
+  <h2 tabindex="-1">回顾评分</h2>
+  <p id="check"></p>
+  <div id="summary"></div>
+  <fieldset><legend>你最喜欢哪一条？</legend><div id="choice"></div><p id="choiceHint" aria-live="polite" hidden>请选择最喜欢的一条或“都没有”，再完成盲评。</p></fieldset>
+  <div class="actions"><button id="read">← 回看判词</button><button class="primary" id="finish" aria-describedby="choiceHint">完成盲评</button></div>
+  <div id="revealWrap" hidden><p id="revealHint">查看后，评分、留言和选择将锁定。</p><button id="reveal" class="primary" aria-describedby="revealHint">查看依据</button></div>
+  <div id="evidence"></div>
+</section>
+<script src="/review.js" type="module"></script>
+</html>

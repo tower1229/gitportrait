@@ -58,7 +58,7 @@ export const fetchWithAuth = async (
         } catch {
           // JSON parsing failed, use default error
         }
-        throw new Error(errorPayload.message || "Request failed");
+        throw new Error(errorPayload.message || "请求失败");
       }
 
       return response;

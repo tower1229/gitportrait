@@ -1,5 +1,7 @@
 # PRD: Extended 数据拆分 - 时间统计作为可选数据
 
+> **实现演进（2026-05）**：`POST /api/github/extended/time-stats` 使用 **v1.1 多步流程**：每个 HTTP 请求 poll **一个 stats endpoint**（非整仓库），支持多轮 `retry_partial` 续拉直至 aggregate `ready` 或 step 预算耗尽。行数类指标改用 GitHub `stats/code_frequency`（替代 legacy `stats/contributors`）。详见 `docs/implementation/extended-data-time-stats-split.md` 与 `TimeStatsFetchOrchestrator`。
+
 | 属性     | 值         |
 | -------- | ---------- |
 | 版本     | 1.0        |

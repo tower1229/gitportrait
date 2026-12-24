@@ -121,7 +121,7 @@ export async function loadShareLinks(): Promise<void> {
       console.log("✅ [ShareLinksStore] Loaded share links:", linksMap);
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
+    const message = error instanceof Error ? error.message : "发生未知错误";
     console.error("❌ [ShareLinksStore] Error loading share links:", message);
     setError(message);
     // Don't throw - allow fallback to create new link
@@ -184,7 +184,7 @@ export async function generateShareLink(
     setShareLink(templateType, data);
     return data;
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
+    const message = error instanceof Error ? error.message : "发生未知错误";
     console.error("❌ [ShareLinksStore] Error generating share link:", message);
     setError(message);
     throw error;

@@ -9,8 +9,8 @@ import type { ILLMClient } from "../../llm-clients/clients/types";
 import {
   type AiStageModels,
   resolveMaxTokensForStage,
-} from "@shared/constants/ai-models";
-import { PortraitBaseModule } from "./base-module";
+} from "@/shared/constants/ai-models";
+import { AnalysisBaseModule } from "./base-module";
 import type {
   InsightInput,
   AnalysisItem,
@@ -26,7 +26,7 @@ import {
  * 执行洞见分析，从 12 项分析数据中发现模式和特征
  * 返回 insightText 字符串
  */
-export class PortraitInsightModule extends PortraitBaseModule<
+export class AnalysisInsightModule extends AnalysisBaseModule<
   InsightInput,
   string
 > {
@@ -34,7 +34,7 @@ export class PortraitInsightModule extends PortraitBaseModule<
     client: ILLMClient,
     private readonly stageModels: AiStageModels
   ) {
-    super("Portrait Insight", "insight", client);
+    super("Analysis Insight", "insight", client);
   }
 
   protected async process(input: InsightInput, signal?: AbortSignal): Promise<string> {

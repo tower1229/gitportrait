@@ -6,9 +6,10 @@
  */
 
 import type { UserData, GitHubExtendedData } from "@/shared/types/core";
+import { getTopLanguageNames } from "@/shared/utils/language-stats";
 import type { ILLMClient } from "../../llm-clients/clients/types";
-import type { AiStageModels } from "@shared/constants/ai-models";
-import { resolveThinkingForStage } from "@shared/constants/ai-models";
+import type { AiStageModels } from "@/shared/constants/ai-models";
+import { resolveThinkingForStage } from "@/shared/constants/ai-models";
 import { extractTopReadmes } from "./personality-readme-extractor";
 
 /**
@@ -161,10 +162,7 @@ export function buildTechStackPrompt(
   const techInfo: string[] = [];
 
   if (languageStats) {
-    const topLangs = Object.entries(languageStats)
-      .sort(([, a], [, b]) => (b as number) - (a as number))
-      .slice(0, 10)
-      .map(([lang]) => lang);
+    const topLangs = getTopLanguageNames(languageStats, 10);
     if (topLangs.length > 0) {
       techInfo.push(`Top Languages by usage: ${topLangs.join(", ")}`);
     }

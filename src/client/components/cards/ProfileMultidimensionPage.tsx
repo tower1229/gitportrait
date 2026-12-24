@@ -261,7 +261,7 @@ export function ProfileMultiDimensionPage({
                     <span className="text-blue-400">🔄 实时数据</span>
                   )}
                   <span className="text-base-content/70">
-                    加载时间: {performanceInfo.responseTime}ms
+                    加载用时 {performanceInfo.responseTime} 毫秒
                   </span>
                 </div>
                 <div className="text-xs text-base-content/50">

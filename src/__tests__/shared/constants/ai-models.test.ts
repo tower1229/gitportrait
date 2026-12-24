@@ -9,7 +9,7 @@ import {
   DEFAULT_DEEPSEEK_MODEL_PRO,
   DEFAULT_DEEPSEEK_MODEL_FLASH,
   PRO_THINKING_STAGE_MAX_TOKENS,
-} from "@shared/constants/ai-models";
+} from "@/shared/constants/ai-models";
 
 describe("ai-models", () => {
   it("resolves default DeepSeek tiers from bindings", () => {
@@ -30,14 +30,17 @@ describe("ai-models", () => {
     expect(stageModels.promptJson).toBe("deepseek-v4-flash");
   });
 
-  it("enables thinking for pro stages only", () => {
+  it("enables thinking for insight and writer; disables for gaze (28s budget)", () => {
     expect(resolveThinkingForStage("insight")).toEqual({ type: "enabled" });
     expect(resolveThinkingForStage("writer")).toEqual({ type: "enabled" });
+    expect(resolveThinkingForStage("gaze")).toEqual({ type: "disabled" });
     expect(resolveThinkingForStage("promptJson")).toEqual({ type: "disabled" });
   });
 
-  it("sets high reasoning effort for pro stages", () => {
-    expect(resolveReasoningEffortForStage("gaze")).toBe("high");
+  it("sets high reasoning effort only for thinking-enabled pro stages", () => {
+    expect(resolveReasoningEffortForStage("insight")).toBe("high");
+    expect(resolveReasoningEffortForStage("writer")).toBe("high");
+    expect(resolveReasoningEffortForStage("gaze")).toBeUndefined();
     expect(resolveReasoningEffortForStage("personalityMerge")).toBeUndefined();
   });
 

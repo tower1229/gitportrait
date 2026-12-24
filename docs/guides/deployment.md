@@ -8,7 +8,6 @@ GitPortrait is deployed to Cloudflare Workers. This guide covers the full deploy
 - Wrangler CLI (`npm install -g wrangler`)
 - Cloudflare account
 - GitHub OAuth App (production)
-- Stripe account (for payments)
 
 ## Architecture Overview
 
@@ -86,10 +85,6 @@ wrangler secret put GITHUB_TOKENS  # Comma-separated PATs for API rate limiting
 # Better Auth (session encryption)
 wrangler secret put BETTER_AUTH_SECRET
 
-# Stripe (server-side only, no client SDK needed)
-wrangler secret put STRIPE_SECRET_KEY
-wrangler secret put STRIPE_WEBHOOK_SECRET
-
 # Image APIs
 wrangler secret put PEXELS_API_KEY
 wrangler secret put PIXABAY_API_KEY
@@ -99,9 +94,6 @@ wrangler secret put UNSPLASH_ACCESS_KEY
 wrangler secret put AI_GATEWAY_API_KEY
 wrangler secret put OPENROUTER_API_KEY
 ```
-
-> **Note:** Stripe uses server-side checkout session redirect. No client-side
-> `VITE_STRIPE_PUBLISHABLE_KEY` is needed as the app uses Stripe Checkout URLs.
 
 ### Production Config
 

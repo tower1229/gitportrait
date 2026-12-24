@@ -29,7 +29,7 @@ export function ProfileTotal({ userData }: { userData: UserData }) {
       >
         <OptimizedImage
           src={userData.avatarUrl}
-          alt="Profile"
+          alt="开发者头像"
           className="rounded-full h-full object-cover w-full"
           fill
           sizes="(max-width: 640px) 112px, 128px"
@@ -42,7 +42,7 @@ export function ProfileTotal({ userData }: { userData: UserData }) {
       <h1 className="font-bold mb-2 text-2xl">
         {userData.name || userData.login}
       </h1>
-      <p className="text-gray-200">{userData.bio || "No bio available"}</p>
+      <p className="text-gray-200">{userData.bio || "暂无个人简介"}</p>
     </div>
   );
 }

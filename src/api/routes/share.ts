@@ -1,6 +1,6 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, desc, sql } from "drizzle-orm";
 import {
@@ -10,20 +10,17 @@ import {
   aiAnalyses,
   aiPortraits,
 } from "../../services/db/schema";
-import { createUserDataService } from "../../services/user-data-service";
-import { errorResponse, handleError, HttpStatus } from "../utils/response";
-import { normalizePlanId } from "../../shared/constants/subscription";
+import { createReadOnlyUserDataService } from "../../services/user-data-service";
+import { errorResponse, handleError, HttpStatus, needsReauthResponse } from "../utils/response";
+import { assertOwnerDataAccess, loadPrivateAccessStatus } from "../../services/github/private-access-gate";
 
 const share = new Hono<{ Bindings: Bindings }>();
 
 // Unified expiration: 30 days for all users
-// Pro users get auto-renewed by daily cron job (see share-link-cleanup.ts)
 const DEFAULT_EXPIRATION_MS = 30 * 24 * 60 * 60 * 1000;
 
-// Helper function to check Pro status (imported from ai.ts pattern)
-
 // POST /api/share - Create a new share link
-async function createShareLink(c: any) {
+async function createShareLink(c: Context<{ Bindings: Bindings }>) {
   const { user } = c.get("auth");
   const body = (await c.req.json()) as {
     templateType: string;
@@ -33,6 +30,13 @@ async function createShareLink(c: any) {
     expiresIn?: number;
     forceUpdate?: boolean;
   };
+
+  const privateAccessStatus = await loadPrivateAccessStatus(c.env.DB, user.id);
+  try {
+    assertOwnerDataAccess(privateAccessStatus);
+  } catch {
+    return needsReauthResponse(c);
+  }
 
   try {
     const db = drizzle(c.env.DB);
@@ -175,7 +179,6 @@ async function createShareLink(c: any) {
 
     // Generate unique token
     const linkToken = crypto.randomUUID().slice(0, 8);
-    // All users get 30 days; Pro users auto-renewed by cron job
     const expiresAt = now + (body.expiresIn || DEFAULT_EXPIRATION_MS);
 
     // Create share link in database
@@ -228,10 +231,6 @@ async function createShareLink(c: any) {
 
 share.post("/", authMiddleware, createShareLink);
 share.post("/create", authMiddleware, createShareLink); // Alias for /api/share/create
-
-// Constants for expiration
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 // =================================================================
 // v1.1: PV Analytics helpers
@@ -293,7 +292,6 @@ function calcSharePct(part: number, total: number): number {
 }
 
 // GET /api/share/links - List user's share links
-// PRD-07: Pro users get auto-renewed when accessing this endpoint
 share.get("/links", authMiddleware, async (c) => {
   const { user } = c.get("auth");
 
@@ -309,54 +307,6 @@ share.get("/links", authMiddleware, async (c) => {
 
     // Filter out expired links
     const activeLinks = links.filter((link) => link.expiresAt > now);
-
-    // PRD-07: Auto-renew for Pro users if link expires within 7 days
-    // Check if user is Pro (import subscription service)
-    const { createSubscriptionService } = await import(
-      "../../services/stripe/subscription"
-    );
-    const subscriptionService = createSubscriptionService(
-      c.env.DB,
-      c.env.STRIPE_SECRET_KEY
-    );
-    const subscription = await subscriptionService.getUserSubscription(user.id);
-
-    const planId = normalizePlanId(subscription?.planId);
-    const isPro =
-      subscription?.status === "active" &&
-      subscription?.currentPeriodEnd > now &&
-      planId === "pro";
-
-    if (isPro) {
-      // Find links expiring within 7 days and renew them
-      const linksToRenew = activeLinks.filter(
-        (link) => link.expiresAt - now < SEVEN_DAYS_MS
-      );
-
-      if (linksToRenew.length > 0) {
-        const renewIds = linksToRenew.map((l) => l.id);
-        const newExpiresAt = now + THIRTY_DAYS_MS;
-
-        // Batch update expiration
-        for (const id of renewIds) {
-          await db
-            .update(shareLinks)
-            .set({ expiresAt: newExpiresAt })
-            .where(eq(shareLinks.id, id));
-        }
-
-        // Update local data for response
-        for (const link of activeLinks) {
-          if (renewIds.includes(link.id)) {
-            link.expiresAt = newExpiresAt;
-          }
-        }
-
-        console.log(
-          `[Share Links] Auto-renewed ${linksToRenew.length} links for Pro user ${user.id}`
-        );
-      }
-    }
 
     return c.json({
       success: true,
@@ -745,17 +695,9 @@ share.get("/:token", optionalAuthMiddleware, async (c) => {
     }
 
     // Get user data using the service
-    const userDataService = createUserDataService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
-    );
+    const userDataService = createReadOnlyUserDataService(c.env.DB, c.env.KV);
 
-    const result = await userDataService.getUserDataByShareToken(
-      token,
-      c.env.DB,
-      c.env
-    );
+    const result = await userDataService.getUserDataByShareToken(token);
 
     if (!result.success) {
       return errorResponse(
@@ -832,17 +774,9 @@ share.get("/validate/:token", optionalAuthMiddleware, async (c) => {
     }
 
     // Get user data
-    const userDataService = createUserDataService(
-      c.env.DB,
-      c.env.KV,
-      c.env.GITHUB_TOKENS
-    );
+    const userDataService = createReadOnlyUserDataService(c.env.DB, c.env.KV);
 
-    const result = await userDataService.getUserDataByShareToken(
-      token,
-      c.env.DB,
-      c.env
-    );
+    const result = await userDataService.getUserDataByShareToken(token);
 
     if (!result.success) {
       return c.json(

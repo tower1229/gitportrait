@@ -256,24 +256,26 @@ src/services/ai-analysis/
 **POST /api/ai/analysis/trigger**
 
 ```typescript
-// Request
+// Request — server loads userData and extendedData from D1
 {
-  userData: UserData;
-  extendedData: GitHubExtendedData;
   reason?: "data_refresh" | "manual";
-  locale?: "en" | "zh";
 }
 
 // Response
 {
   success: boolean;
-  data: {
-    analysisId: string;
-    status: "generating" | "done" | "failed";
-  };
+  status: "generating_analyzer" | "ready_insight" | ...;
+  analysisId: string;
   error?: string;
+  code?: "extended_data_required" | "user_data_required";
 }
 ```
+
+**Notes:**
+
+- Client must not send `userData` / `extendedData` in the body; the route reads stored data via `getStoredUserData()` and `getStoredExtendedDataForAnalysis()`.
+- Returns `400 extended_data_required` when core extended data is invalid.
+- Returns `400 user_data_required` when basic user data is missing from D1.
 
 **GET /api/ai/analysis/status**
 
@@ -416,7 +418,7 @@ export function useTriggerAnalysis() {
 
 ### 7.2 配额服务
 
-**服务**：`AnalysisQuotaService` (`src/services/portrait/analysis-quota-service.ts`)
+**服务**：`AnalysisQuotaService` (`src/services/ai-analysis/analysis-quota-service.ts`)
 
 **方法**：
 

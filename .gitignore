@@ -4,6 +4,7 @@ node_modules/
 # Build outputs
 dist/
 .wrangler/
+/scripts/wallpapers/release/
 
 # Environment
 .env
@@ -36,3 +37,8 @@ coverage/
 
 # Session-level context (ephemeral, not a knowledge base)
 .cursor/.lingxi/context/session/
+
+# Local-only wallpaper inventory, reports and source caches
+/.wallpaper-refill/
+# Original design lab with unpublished image caches and manual reviews
+/prototypes/poster-lab/

@@ -4,7 +4,7 @@
  * 解析 Cargo.toml 文件（Rust）
  */
 
-import type { TechStackFileData } from "@shared/types/core/github";
+import type { TechStackFileData } from "@/shared/types/core/github";
 import type { TechStackParser, ParsedTechStackFile } from "../tech-stack-parser";
 
 export class CargoTomlParser implements TechStackParser {

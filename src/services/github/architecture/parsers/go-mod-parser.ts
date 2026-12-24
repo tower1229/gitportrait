@@ -4,7 +4,7 @@
  * 解析 go.mod 文件（Go）
  */
 
-import type { TechStackFileData } from "@shared/types/core/github";
+import type { TechStackFileData } from "@/shared/types/core/github";
 import type { TechStackParser, ParsedTechStackFile } from "../tech-stack-parser";
 
 export class GoModParser implements TechStackParser {

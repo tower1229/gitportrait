@@ -69,7 +69,7 @@ export function CurrentUserRank({ currentUser }: CurrentUserRankProps) {
             <div className="absolute inset-0 rounded-full border-2 border-orange-start animate-ping opacity-30" />
           </div>
           <span className="text-xs font-mono text-orange-start font-semibold">
-            YOU
+            我
           </span>
         </div>
 
@@ -108,7 +108,7 @@ export function CurrentUserRank({ currentUser }: CurrentUserRankProps) {
               </span>
               <div className="px-2 py-1 bg-orange-500/20 border border-orange-start/30 rounded-full">
                 <span className="text-xs font-mono text-orange-start font-semibold">
-                  YOUR RANK
+                  我的排名
                 </span>
               </div>
             </div>
@@ -123,9 +123,9 @@ export function CurrentUserRank({ currentUser }: CurrentUserRankProps) {
         {/* Score with enhanced styling */}
         <div className="col-span-3 text-right">
           <div className="data-display text-xl text-orange-start font-bold">
-            {score.toLocaleString()}
+            {score.toLocaleString("zh-CN")}
           </div>
-          <div className="text-xs text-base-content/70 font-mono">points</div>
+          <div className="text-xs text-base-content/70 font-mono">分</div>
         </div>
 
         {/* Grade Column (Hidden on mobile) */}
@@ -145,7 +145,7 @@ export function CurrentUserRank({ currentUser }: CurrentUserRankProps) {
       <div className="px-6 pb-3">
         <div className="text-center">
           <p className="text-xs text-base-content/70">
-            🎉 Keep coding to climb higher in the rankings!
+            🎉 持续贡献，争取更高排名！
           </p>
         </div>
       </div>

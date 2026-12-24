@@ -8,24 +8,17 @@ alwaysApply: true
 
 # Project Architecture
 
+> Canonical architecture reference: `docs/architecture/overview.md`
+
 GitPortrait V2 is a full-stack application built with Hono (backend) + React SPA (frontend), deployed on Cloudflare Workers.
 
 ## Technology Stack
 
-| Layer         | Technology                 | Purpose                 |
-| ------------- | -------------------------- | ----------------------- |
-| Frontend      | React 18 + TypeScript      | UI Components           |
-| Routing       | React Router DOM v6        | Client-side routing     |
-| Styling       | Tailwind CSS 4 + daisyUI 5 | UI styling              |
-| Data Fetching | SWR                        | Remote data caching     |
-| State         | Zustand                    | Client state management |
-| Backend       | Hono                       | Edge API framework      |
-| Auth          | Better Auth                | Authentication          |
-| Database      | Cloudflare D1 (SQLite)     | Persistent storage      |
-| Cache         | Cloudflare KV              | Key-value cache         |
-| Storage       | Cloudflare R2              | Object storage          |
-| Build         | Vite                       | Frontend bundling       |
-| Deploy        | Wrangler                   | Cloudflare deployment   |
+- Frontend: React + TypeScript, React Router, Tailwind + daisyUI
+- Data/state: SWR + Zustand
+- Backend: Hono on Cloudflare Workers
+- Storage: D1, KV, R2
+- Tooling: Vite + Wrangler
 
 ## Directory Structure
 
@@ -46,7 +39,7 @@ src/
 │   ├── cloudflare/         # KV, R2 services
 │   ├── db/                 # Drizzle schema
 │   ├── github/             # GitHub API integration
-│   └── stripe/             # Payment processing
+│   └── portrait/           # AI portrait generation and storage
 ├── shared/                 # Shared code (client + server)
 │   ├── constants/          # Configuration constants
 │   └── types/              # TypeScript types
@@ -159,8 +152,8 @@ export const useExampleStore = create<ExampleState>((set) => ({
 | Alias        | Path            | Usage                       |
 | ------------ | --------------- | --------------------------- |
 | `@/`         | `src/client/`   | Client-side imports         |
-| `@shared/`   | `src/shared/`   | Shared types/constants      |
-| `@services/` | `src/services/` | Service layer (server-only) |
+| `@/shared/`  | `src/shared/`   | Shared types/constants      |
+| `@/services/` | `src/services/` | Service layer (server-only) |
 
 ## Environment Variables
 

@@ -19,13 +19,11 @@ The GitPortrait backend runs on Cloudflare Workers using the Hono framework, pro
 src/
 ├── api/                    # Hono API routes
 │   └── routes/
-│       ├── analysis.ts   # AI Analysis endpoints
-│       ├── portrait.ts   # AI Portrait endpoints
-│       ├── github.ts      # GitHub data endpoints
-│       ├── leaderboard.ts # Leaderboard endpoints
-│       ├── share.ts       # Share link endpoints
-│       ├── stripe.ts      # Payment endpoints
-│       └── subscription.ts # Subscription endpoints
+│       ├── profile.ts     # Public data, soul reading and free portrait
+│       ├── portrait.ts    # R2 image proxy and cleanup
+│       ├── github.ts      # GitHub data
+│       ├── share.ts       # Existing share links
+│       └── settings.ts    # Preferences and data history
 ├── auth/
 │   └── index.ts           # Better Auth configuration
 ├── services/              # Business logic
@@ -37,7 +35,7 @@ src/
 │   ├── llm-clients/      # LLM client implementations
 │   ├── portrait/         # AI Portrait image generation service
 │   ├── share-link-cleanup.ts  # Cron: share link expiration
-│   ├── stripe/           # Payment service
+│   ├── soul/             # Soul readings
 │   └── user-data-service.ts
 └── worker/
     └── index.ts           # Worker entry point (fetch + scheduled)
@@ -290,7 +288,7 @@ export default {
 
 | Task                  | Trigger Time | Description                             |
 | --------------------- | ------------ | --------------------------------------- |
-| Share link expiration | UTC 00:00    | Auto-renew Pro links, delete Free links |
+| Share link expiration | UTC 00:00    | Delete expired links |
 
 ### Constraints
 

@@ -9,7 +9,7 @@ export function LeaderboardClient({
   totalUsers,
   lastUpdated,
 }: LeaderboardClientProps) {
-  const formattedLastUpdated = new Date(lastUpdated).toLocaleString("en-US", {
+  const formattedLastUpdated = new Date(lastUpdated).toLocaleString("zh-CN", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -28,15 +28,15 @@ export function LeaderboardClient({
             <div className="flex items-center gap-2">
               <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
               <span className="font-mono text-sm text-base-content/70">
-                ACTIVE
+                活跃
               </span>
             </div>
             <div className="w-px h-4 bg-border-light" />
             <div className="flex items-center gap-2">
               <span className="metric-number-small text-primary">
-                {totalUsers.toLocaleString()}
+                {totalUsers.toLocaleString("zh-CN")}
               </span>
-              <span className="text-sm text-neutral-content">developers</span>
+              <span className="text-sm text-neutral-content">名开发者</span>
             </div>
           </div>
 
@@ -55,7 +55,7 @@ export function LeaderboardClient({
                 d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
               />
             </svg>
-            <span>Updated {formattedLastUpdated}</span>
+            <span>更新于 {formattedLastUpdated}</span>
           </div>
         </div>
       </div>
@@ -64,16 +64,16 @@ export function LeaderboardClient({
       <div className=" border-b border-base-300 px-6 py-3">
         <div className="grid grid-cols-12 gap-4 items-center">
           <div className="col-span-1 text-center">
-            <span className="tech-label text-base-content/70">Rank</span>
+            <span className="tech-label text-base-content/70">排名</span>
           </div>
           <div className="col-span-6 sm:col-span-5">
-            <span className="tech-label text-base-content/70">Developer</span>
+            <span className="tech-label text-base-content/70">开发者</span>
           </div>
           <div className="col-span-3 text-right">
-            <span className="tech-label text-base-content/70">Score</span>
+            <span className="tech-label text-base-content/70">评分</span>
           </div>
           <div className="col-span-2 text-right hidden sm:block">
-            <span className="tech-label text-base-content/70">Grade</span>
+            <span className="tech-label text-base-content/70">等级</span>
           </div>
         </div>
       </div>
@@ -103,7 +103,7 @@ export function LeaderboardClient({
                     </div>
                     <div className="relative flex justify-center">
                       <span className=" px-3 text-xs text-base-content/70 font-mono">
-                        YOUR RANK
+                        我的排名
                       </span>
                     </div>
                   </div>
@@ -128,9 +128,9 @@ export function LeaderboardClient({
                 />
               </svg>
             </div>
-            <h3 className="title-card text-primary mb-2">No Rankings Yet</h3>
+            <h3 className="title-card text-primary mb-2">暂无排名</h3>
             <p className="text-neutral-content text-primary">
-              Be the first to make your code glow and claim the top spot!
+              成为第一位上榜的开发者吧！
             </p>
           </div>
         )}

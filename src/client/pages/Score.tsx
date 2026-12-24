@@ -33,8 +33,8 @@ export default function ScorePage() {
         setIsLoading(true);
         const result = await apiGet<CompleteUserResponse>("/api/github/data");
         setData(result ?? null);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "An error occurred");
+      } catch {
+        setError("评分加载失败，请稍后重试。");
       } finally {
         setIsLoading(false);
       }
@@ -46,7 +46,7 @@ export default function ScorePage() {
   // Handle unauthenticated state
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
-      toast.error("Please sign in to access Score");
+      toast.error("请登录后查看评分");
       navigate("/");
     }
   }, [isAuthenticated, authLoading, navigate]);
@@ -65,8 +65,8 @@ export default function ScorePage() {
   if (!data) {
     return (
       <PageStateEmpty 
-        title="No Data" 
-        message="Your GitHub data is being processed, please try again later" 
+        title="暂无数据"
+        message="正在处理你的 GitHub 数据，请稍后重试。"
       />
     );
   }
@@ -75,8 +75,8 @@ export default function ScorePage() {
     <div data-theme="admin" className="min-h-screen bg-base-100 text-base-content font-sans">
       <div className="max-w-4xl mx-auto pt-24 pb-20 px-4">
         <PageHeader 
-          title="Developer Score" 
-          subtitle="A comprehensive evaluation of your GitHub impact and coding habits."
+          title="开发者评分"
+          subtitle="了解你在 GitHub 上的影响力与编程习惯。"
           align="center"
         />
 
@@ -90,13 +90,13 @@ export default function ScorePage() {
             {/* Leaderboard Entry Button */}
             <div className="flex justify-center mb-12">
               <Link to="/leaderboard" className="btn btn-outline">
-                {t("cta.viewRankings", "View Rankings")}
+                {t("cta.viewRankings")}
               </Link>
             </div>
             {/* Data Version Annotation - PRD: GitHub数据版本管理与配额体系 */}
             <div className="text-center mb-4">
               <p className="text-xs text-base-content/50">
-                Analysis based on: <span className="font-mono text-primary/70">{settings?.dataVersionLabel || "Initial Data"}</span>
+                分析依据 <span className="font-mono text-primary/70">{settings?.dataVersionLabel || "初始数据"}</span>
               </p>
             </div>
           </div>

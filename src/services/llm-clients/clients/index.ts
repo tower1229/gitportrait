@@ -60,6 +60,7 @@ export {
 // Image Clients (New Architecture)
 // =================================================================
 
+export { GeminiImageClient } from "./gemini-image";
 export { OpenRouterImageClient } from "./openrouter-image";
 export { AIGatewayImageClient } from "./aigateway-image";
 

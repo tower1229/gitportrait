@@ -4,7 +4,7 @@
  * Format field names and values for display, with fallback handling.
  */
 
-import { getMappedText, hasMapping, extractPeakTime } from "@/components/ai-portrait/field-mappings";
+import { getMappedText, hasMapping, extractPeakTime } from "@/components/ai-analysis/field-mappings";
 import type { AnalysisItem } from "@/shared/types/ai/core";
 
 /**
@@ -30,16 +30,16 @@ export function formatFieldName(name: string): string {
 export function formatFieldValue(value: string, fieldName: string): string {
   // Handle special values
   if (value === "analysis_failed") {
-    return "Analysis Failed";
+    return "分析失败";
   }
   if (value === "insufficient_data") {
-    return "Insufficient Data";
+    return "数据不足";
   }
   if (value === "requires_time_stats") {
-    return "Requires Time Statistics Data";
+    return "需要活跃时间统计数据";
   }
   if (value === "inactive" && fieldName === "active_hours") {
-    return "Inactive";
+    return "无活动";
   }
 
   // Try to parse as JSON
@@ -76,12 +76,11 @@ export function formatFieldValue(value: string, fieldName: string): string {
  */
 export function getFieldMapping(
   fieldName: string,
-  value: string,
-  locale: string
+  value: string
 ): string {
   // Check if field has mapping
   if (hasMapping(fieldName)) {
-    const mapped = getMappedText(fieldName, value, locale);
+    const mapped = getMappedText(fieldName, value);
     // If mapping returned original value, it means no match found
     if (mapped !== value) {
       return mapped;
@@ -95,26 +94,20 @@ export function getFieldMapping(
 /**
  * Format project type array for display
  */
-export function formatProjectTypeArray(
-  value: string,
-  locale: string
-): string {
+export function formatProjectTypeArray(value: string): string {
+  let types: unknown = value;
   try {
-    const parsed = JSON.parse(value);
-    if (Array.isArray(parsed)) {
-      // Map each type to translated text
-      const typeLabels = parsed.map((type) => {
-        const mapped = getMappedText("project_type", type, locale);
-        return mapped !== type ? mapped : formatFieldName(type);
-      });
-      return typeLabels.join(" / ");
-    }
+    types = JSON.parse(value);
   } catch {
-    // Not JSON, try direct mapping
-    return getMappedText("project_type", value, locale);
+    // 旧名片也可能直接保存单个项目类型。
   }
-
-  return formatFieldValue(value, "project_type");
+  const items = Array.isArray(types) ? types : [types];
+  const labels = items.map((type) => {
+    if (typeof type !== "string") return "其他项目";
+    const mapped = getMappedText("project_type", type);
+    return typeof mapped === "string" && mapped !== type ? mapped : "其他项目";
+  });
+  return [...new Set(labels)].join(" / ") || "暂无记录";
 }
 
 /**
@@ -139,15 +132,12 @@ export function formatTechStackList(value: string): string {
 /**
  * Format active hours with peak time
  */
-export function formatActiveHours(value: string, locale: string): string {
+export function formatActiveHours(value: string): string {
   const peakTime = extractPeakTime(value);
-  const baseText = getMappedText("active_hours", value, locale);
+  const baseText = getMappedText("active_hours", value);
 
   if (peakTime) {
-    const peakText = locale.startsWith("zh")
-      ? `（${peakTime} 最集中）`
-      : ` (peak ${peakTime})`;
-    return baseText + peakText;
+    return baseText + `（${peakTime} 最集中）`;
   }
 
   return baseText;
@@ -157,12 +147,10 @@ export function formatActiveHours(value: string, locale: string): string {
  * Get display text for an analysis item
  * Returns both the mapped text and the raw value for tooltip
  * @param item Analysis item
- * @param locale Language locale
  * @param mode Display mode: 'overview' for simplified display, 'detail' for full information (default: 'detail')
  */
 export function getDisplayText(
   item: AnalysisItem,
-  locale: string,
   mode: DisplayMode = "detail"
 ): { display: string; raw: string } {
   const { name, value } = item;
@@ -178,7 +166,7 @@ export function getDisplayText(
   // Special handling for different field types
   if (name === "project_type") {
     return {
-      display: formatProjectTypeArray(value, locale),
+      display: formatProjectTypeArray(value),
       raw: value,
     };
   }
@@ -192,7 +180,7 @@ export function getDisplayText(
 
   if (name === "active_hours") {
     return {
-      display: formatActiveHours(value, locale),
+      display: formatActiveHours(value),
       raw: value,
     };
   }
@@ -207,29 +195,27 @@ export function getDisplayText(
   // Handle new JSON format fields with mode support
   if (
     name === "top_repositories" ||
-    name === "total_lines_of_code" ||
-    name === "weekly_code_trend" ||
-    name === "monthly_code_stats" ||
+    name === "total_commit_output" ||
+    name === "weekly_commit_trend" ||
+    name === "monthly_commit_stats" ||
     name === "busiest_day"
   ) {
     try {
       const parsed = JSON.parse(value);
 
-      // total_lines_of_code: overview mode shows only net, detail mode shows all
-      if (name === "total_lines_of_code" && typeof parsed === "object") {
+      if (name === "total_commit_output" && typeof parsed === "object") {
+        const total = Number(parsed.totalCommits) || 0;
         if (mode === "overview") {
-          const netFormatted = (parsed.net || 0).toLocaleString();
-          const label = locale.startsWith("zh") ? "行代码" : " lines of code";
           return {
-            display: `${netFormatted}${label}`,
-            raw: value,
-          };
-        } else {
-          return {
-            display: `Added: ${parsed.added?.toLocaleString() || 0}, Deleted: ${parsed.deleted?.toLocaleString() || 0}, Net: ${parsed.net?.toLocaleString() || 0}`,
+            display: `${total.toLocaleString("zh-CN")} 次提交`,
             raw: value,
           };
         }
+        const activeWeeks = Number(parsed.activeWeeks) || 0;
+        return {
+          display: `总提交 ${total.toLocaleString("zh-CN")}，活跃 ${activeWeeks} 周`,
+          raw: value,
+        };
       }
 
       // top_repositories: overview mode shows only first repo, detail mode shows all
@@ -238,12 +224,12 @@ export function getDisplayText(
           if (parsed.length > 0) {
             const first = parsed[0];
             return {
-              display: `${first.repository} (${first.commits} commits)`,
+              display: `${first.repository} (${first.commits} 次提交)`,
               raw: value,
             };
           } else {
             return {
-              display: locale.startsWith("zh") ? "暂无仓库数据" : "No repository data",
+              display: "暂无仓库数据",
               raw: value,
             };
           }
@@ -259,27 +245,25 @@ export function getDisplayText(
         }
       }
 
-      // weekly_code_trend: show summary in both modes (chart handles visualization)
-      if (name === "weekly_code_trend" && Array.isArray(parsed)) {
-        const weeksLabel = locale.startsWith("zh") ? "周" : "weeks";
+      // weekly_commit_trend: show summary in both modes (chart handles visualization)
+      if (name === "weekly_commit_trend" && Array.isArray(parsed)) {
         return {
-          display: `${parsed.length} ${weeksLabel}`,
+          display: `${parsed.length} 周`,
           raw: value,
         };
       }
 
-      // monthly_code_stats: show summary in both modes (chart handles visualization)
-      if (name === "monthly_code_stats" && Array.isArray(parsed)) {
-        const monthsLabel = locale.startsWith("zh") ? "个月" : "months";
+      // monthly_commit_stats: show summary in both modes (chart handles visualization)
+      if (name === "monthly_commit_stats" && Array.isArray(parsed)) {
         return {
-          display: `${parsed.length} ${monthsLabel}`,
+          display: `${parsed.length} 个月`,
           raw: value,
         };
       }
 
       if (name === "busiest_day" && typeof parsed === "object") {
         return {
-          display: `${parsed.date} (${parsed.commits} commits)`,
+          display: `${parsed.date} (${parsed.commits} 次提交)`,
           raw: value,
         };
       }
@@ -297,13 +281,13 @@ export function getDisplayText(
       };
     }
     return {
-      display: `${value} days`,
+      display: `${value} 天`,
       raw: value,
     };
   }
 
   // Default: use mapping with fallback
-  const mapped = getFieldMapping(name, value, locale);
+  const mapped = getFieldMapping(name, value);
   return {
     display: mapped,
     raw: value,

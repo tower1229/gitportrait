@@ -1,13 +1,29 @@
 
-import React, { useState, useEffect, lazy, Suspense } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
+import type { Props } from "react-github-calendar";
 import { BlurFade } from "./blur-fade";
 
 // Lazy import for the calendar component (named export)
-const GitHubCalendar = lazy(() =>
+const Calendar = lazy(() =>
   import("react-github-calendar").then((mod) => ({
     default: mod.GitHubCalendar,
   }))
 );
+
+export function GitHubCalendar(props: Props) {
+  return (
+    <Calendar
+      {...props}
+      errorMessage="暂时无法加载贡献日历。"
+      labels={{
+        months: Array.from({ length: 12 }, (_, i) => `${i + 1}月`),
+        weekdays: ["日", "一", "二", "三", "四", "五", "六"],
+        totalCount: props.year ? "{{year}} 年共 {{count}} 次贡献" : "近一年共 {{count}} 次贡献",
+        legend: { less: "少", more: "多" },
+      }}
+    />
+  );
+}
 
 interface GitHubCalendarProps {
   username: string;

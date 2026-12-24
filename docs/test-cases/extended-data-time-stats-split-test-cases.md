@@ -167,59 +167,69 @@
 - **预期结果**:
   - 返回 400 状态码
   - 错误信息包含 "核心扩展数据是必需的"
-  - 错误码为 "CORE_DATA_REQUIRED"
+  - 错误码为 `TIME_STATS_CORE_REQUIRED`
 - **优先级**: 必须
 
-#### TC-BE-014: 验证 API 检查时间统计数据是否已存在
+#### TC-BE-014: 验证 API 在 timeStats 已存在时返回 already_done/skipped（非 400）
 - **前置条件**:
   - 用户已保存核心 extended 数据
-  - 用户已保存时间统计数据（timeStatsValid = true）
+  - 用户已保存时间统计数据且数据较新
 - **测试步骤**:
-  1. 调用 `POST /api/github/extended/time-stats`
+  1. 调用 `POST /api/github/extended/time-stats`（不带 force）
 - **预期结果**:
-  - 返回 400 状态码
-  - 错误信息包含 "时间统计数据已存在"
-  - 错误码为 "ALREADY_EXISTS"
+  - 返回 200 状态码
+  - `data.actionTaken` 为 `already_done` 或 `skipped`
+  - 不调用 `markAsUpdating`
 - **优先级**: 必须
 
-#### TC-BE-015: 验证 API 成功触发时间统计数据获取
+#### TC-BE-015: 验证 API 成功触发多步 time stats 获取
 - **前置条件**:
   - 用户已保存核心 extended 数据
   - 用户没有时间统计数据
 - **测试步骤**:
   1. 调用 `POST /api/github/extended/time-stats`
   2. 检查响应
-  3. 等待一段时间后检查数据库
+  3. 轮询 `GET /api/github/data/validity` 并在 `timeStatsActionRequired === "continue"` 时再次 POST
 - **预期结果**:
-  - 返回 200 状态码
-  - 响应包含成功消息
-  - `updateStatus` 设置为 "updating"
-  - 后台任务开始执行
+  - 首次返回 200，`data.actionTaken` 为 `new`
+  - 响应包含 `progress`（current/total）
+  - 不设置 core `updateStatus` 为 `updating`
+  - 多步完成后 `timeStatsValid = true`
 - **优先级**: 必须
 
-#### TC-BE-016: 验证 API 使用 waitUntil 绑定后台任务
+#### TC-BE-016: 验证 API 使用 waitUntil 绑定单仓库后台任务
 - **前置条件**: 用户已保存核心 extended 数据
 - **测试步骤**:
   1. 调用 `POST /api/github/extended/time-stats`
   2. 立即检查响应（不等待）
-  3. 等待一段时间后检查数据库
+  3. 等待单步完成后检查 `timeStatsSyncState.fetchJob`
 - **预期结果**:
   - API 立即返回响应
-  - 后台任务继续执行
-  - 最终 `updateStatus` 更新为 "completed" 或 "failed"
+  - 单步 background 任务继续执行
+  - `fetchJob.status` 变为 `ready_continue` 或 `completed`（非 core `updateStatus` failed）
 - **优先级**: 必须
 
 ### 1.7 GET /api/github/data/validity 增强测试
 
 #### TC-BE-017: 验证 API 返回新增的时间统计状态字段
-- **前置条件**: 用户已保存 extended 数据
+- **前置条件**: 用户已保存 extended 数据（或正在进行 multi-step fetch）
 - **测试步骤**:
   1. 调用 `GET /api/github/data/validity`
   2. 检查响应中的 `extendedData` 字段
 - **预期结果**:
-  - 响应包含 `coreDataValid` 字段
-  - 响应包含 `timeStatsValid` 字段
-  - 响应包含 `timeStatsExists` 字段
+  - 响应包含 `coreDataValid`、`timeStatsValid`、`timeStatsExists`
+  - 多步 fetch 进行中时包含 `timeStatsFetchStatus`、`timeStatsFetchProgress`
+  - `ready_continue` 时包含 `timeStatsActionRequired: "continue"`
+- **优先级**: 必须
+
+#### TC-BE-018: 验证 time stats 失败不污染 coreDataValid
+- **前置条件**: 用户 core extended 数据有效，time stats job 失败
+- **测试步骤**:
+  1. 模拟 `fetchJob.status = failed`
+  2. 调用 `GET /api/github/data/validity`
+- **预期结果**:
+  - `extendedData.coreDataValid === true`
+  - `extendedData.updateStatus !== "failed"`（除非 core 本身失败）
 - **优先级**: 必须
 
 ## 2. 前端 UI 交互测试

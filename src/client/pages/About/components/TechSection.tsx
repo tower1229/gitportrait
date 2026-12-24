@@ -5,22 +5,22 @@ const techStack = [
     {
         name: "Cloudflare Workers",
         icon: Cloud,
-        desc: "Edge-native execution",
+        desc: "边缘计算",
     },
     {
         name: "Hono",
         icon: Zap,
-        desc: "Ultrafast web framework",
+        desc: "服务端框架",
     },
     {
         name: "React 19",
         icon: Layers,
-        desc: "Modern UI library",
+        desc: "界面开发",
     },
     {
         name: "TypeScript",
         icon: Cpu,
-        desc: "Type-safe development",
+        desc: "类型安全",
     },
 ];
 
@@ -35,7 +35,7 @@ export const TechSection = () => {
                     className="rounded-3xl bg-gradient-to-r from-orange-900/20 to-purple-900/20 px-6 py-12 backdrop-blur-3xl sm:px-12 sm:py-16"
                 >
                     <div className="text-center">
-                        <h2 className="mb-8 text-2xl font-bold text-white">Built on the Edge</h2>
+                        <h2 className="mb-8 text-2xl font-bold text-white">技术栈</h2>
                         <div className="flex flex-wrap justify-center gap-8 md:gap-16">
                             {techStack.map((tech, index) => (
                                 <motion.div

@@ -56,12 +56,6 @@
       "@/shared/*": [
         "./src/shared/*"
       ],
-      "@shared": [
-        "./src/shared"
-      ],
-      "@shared/*": [
-        "./src/shared/*"
-      ],
       "@/client/*": [
         "./src/client/*"
       ],
@@ -74,7 +68,8 @@
     },
     "types": [
       "@cloudflare/workers-types",
-      "vite/client"
+      "vite/client",
+      "vitest/globals"
     ]
   },
   "include": [
@@ -84,6 +79,7 @@
   ],
   "exclude": [
     "node_modules",
-    "dist"
+    "dist",
+    "src/**/__tests__/**"
   ]
 }

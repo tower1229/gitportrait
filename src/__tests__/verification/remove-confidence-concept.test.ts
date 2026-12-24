@@ -6,11 +6,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { PortraitInsightModule } from "@/services/ai-analysis/pipeline/insight";
-import { PortraitGazeModule } from "@/services/ai-analysis/pipeline/gaze";
+import { AnalysisInsightModule } from "@/services/ai-analysis/pipeline/insight";
+import { AnalysisGazeModule } from "@/services/ai-analysis/pipeline/gaze";
 import type { ILLMClient } from "@/services/llm-clients/clients/types";
 import type { InsightInput, GazeInput } from "@/services/ai-analysis/pipeline/types";
-import { resolveAiStageModels } from "@shared/constants/ai-models";
+import { resolveAiStageModels } from "@/shared/constants/ai-models";
 
 const TEST_STAGE_MODELS = resolveAiStageModels({
   pro: "deepseek-v4-pro",
@@ -18,8 +18,8 @@ const TEST_STAGE_MODELS = resolveAiStageModels({
 });
 
 describe("Remove Confidence Concept Verification", () => {
-  let insightModule: PortraitInsightModule;
-  let gazeModule: PortraitGazeModule;
+  let insightModule: AnalysisInsightModule;
+  let gazeModule: AnalysisGazeModule;
   let mockLLMClient: ILLMClient;
 
   beforeEach(() => {
@@ -28,8 +28,8 @@ describe("Remove Confidence Concept Verification", () => {
       chatStream: vi.fn(),
     } as unknown as ILLMClient;
 
-    insightModule = new PortraitInsightModule(mockLLMClient, TEST_STAGE_MODELS);
-    gazeModule = new PortraitGazeModule(mockLLMClient, TEST_STAGE_MODELS);
+    insightModule = new AnalysisInsightModule(mockLLMClient, TEST_STAGE_MODELS);
+    gazeModule = new AnalysisGazeModule(mockLLMClient, TEST_STAGE_MODELS);
   });
 
   describe("AI Analysis Metadata Cleanliness", () => {

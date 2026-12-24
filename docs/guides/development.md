@@ -9,12 +9,12 @@ Complete guide for local development of GitPortrait v2.
 │                     Development Setup                        │
 ├──────────────────────────┬──────────────────────────────────┤
 │    Vite Dev Server       │      Wrangler Dev Server         │
-│    (Port 3000)           │      (Port 8787)                 │
+│    (Port 3000)           │      (Port 8797)                 │
 ├──────────────────────────┼──────────────────────────────────┤
 │  • React SPA             │  • Hono API                      │
 │  • Hot Module Reload     │  • Local D1 Database             │
 │  • Tailwind CSS          │  • Local KV Namespace            │
-│  • Proxies /api → 8787   │  • Better Auth                   │
+│  • Proxies /api → 8797   │  • Better Auth                   │
 └──────────────────────────┴──────────────────────────────────┘
 ```
 
@@ -24,37 +24,48 @@ Complete guide for local development of GitPortrait v2.
 
 | Command          | Description                                   |
 | ---------------- | --------------------------------------------- |
-| `yarn dev`       | Start both frontend (3000) and backend (8787) |
-| `yarn dev:fresh` | Clean cache, apply migrations, then start     |
-| `yarn dev:reset` | Full reset: clean all, reinstall, then start  |
-| `yarn dev:api`   | Start only the API server with watch mode     |
+| `npm run dev`       | Start both frontend (3000) and backend (8797) |
+| `npm run dev:fresh` | Clean cache, apply migrations, then start     |
+| `npm run dev:reset` | Remove local state, apply migrations, then start  |
+| `npm run dev:api`   | Start only the API server with watch mode     |
 
 ### Build
 
 | Command             | Description                                 |
 | ------------------- | ------------------------------------------- |
-| `yarn build`        | Build both client and worker for production |
-| `yarn build:client` | Build only the React SPA                    |
-| `yarn build:worker` | Build only the Cloudflare Worker            |
+| `npm run build`        | Build both client and worker for production |
+| `npm run build:client` | Build only the React SPA                    |
+| `npm run build:worker` | Build only the Cloudflare Worker            |
 
 ### Database
 
 | Command               | Description                                |
 | --------------------- | ------------------------------------------ |
-| `yarn db:generate`    | Generate new migration from schema changes |
-| `yarn db:push`        | Apply migrations to local D1 database      |
-| `yarn db:push-remote` | Apply migrations to production D1          |
-| `yarn db:reset-data`  | Clear all data in local D1 (keeps schema)  |
-| `yarn db:reset-user`  | Clear only user-related data for testing   |
+| `npm run db:generate`    | Generate new migration from schema changes |
+| `npm run db:push`        | Apply migrations to local D1 database      |
+| `npm run db:push-remote` | Apply migrations to production D1          |
+| `npm run db:reset-data`  | Clear all data in local D1 (keeps schema)  |
+| `npm run db:reset-user`  | Clear only user-related data for testing   |
 
 ### Utilities
 
 | Command            | Description                          |
 | ------------------ | ------------------------------------ |
-| `yarn clean:cache` | Clear Vite and Wrangler caches       |
-| `yarn clean:all`   | Clear all caches and build artifacts |
-| `yarn typecheck`   | Run TypeScript type checking         |
-| `yarn lint`        | Run ESLint                           |
+| `npm run clean:cache` | Clear Vite and Wrangler caches       |
+| `npm run clean:all`   | Clear all caches and build artifacts |
+| `npm run typecheck`   | Run TypeScript type checking         |
+| `npm run lint`        | Run ESLint                           |
+
+### Testing
+
+| Command               | Description                                      |
+| --------------------- | ------------------------------------------------ |
+| `npm run test`           | Run all unit tests once                          |
+| `npm run test:watch`     | Run tests in watch mode                          |
+| `npm run test:ci`        | Run all tests with coverage (non-interactive)    |
+| `npm run test:gaze-timing` | Opt-in Gaze LLM timing integration test        |
+
+See [Testing Organization](../architecture/testing-organization.md) for file layout and conventions.
 
 ## Hot Reload
 
@@ -91,7 +102,7 @@ src/
 │   ├── cloudflare/         # KV, R2 services
 │   ├── db/                 # Drizzle schema
 │   ├── github/             # GitHub API integration
-│   └── stripe/             # Payment processing
+│   └── portrait/           # AI portrait generation and storage
 ├── shared/                 # Shared code
 │   ├── constants/          # Configuration constants
 │   └── types/              # TypeScript types
@@ -126,7 +137,7 @@ GITHUB_TOKENS=ghp_your_token
 R2_PUBLIC_URL=https://pub-xxx.r2.dev
 ```
 
-**For complete environment variable documentation including all optional variables (Stripe, AI services, image providers, etc.), see [Environment Variables Guide](./environment-variables.md).**
+**For complete environment variable documentation including all optional variables (AI services, image providers, etc.), see [Environment Variables Guide](./environment-variables.md).**
 
 ### Client-Side Environment
 
@@ -146,19 +157,19 @@ const isDev = process.env.NODE_ENV === "development";
 ### Schema Changes
 
 1. Edit `src/services/db/schema.ts`
-2. Generate migration: `yarn db:generate`
-3. Apply locally: `yarn db:push`
+2. Generate migration: `npm run db:generate`
+3. Apply locally: `npm run db:push`
 4. Test the changes
-5. Apply to production: `yarn db:push-remote`
+5. Apply to production: `npm run db:push-remote`
 
 ### Reset Local Database
 
 ```bash
 # Clear wrangler cache (resets D1)
-yarn clean:cache
+npm run clean:cache
 
 # Reapply migrations
-yarn db:push
+npm run db:push
 ```
 
 ### Testing GitHub Data Initialization
@@ -167,13 +178,13 @@ To test the post-login data initialization flow:
 
 ```bash
 # Method 1: Reset only user data (faster, recommended)
-yarn db:reset-user
+npm run db:reset-user
 
 # Method 2: Reset all data
-yarn db:reset-data
+npm run db:reset-data
 
 # Then restart dev server and log in again
-yarn dev
+npm run dev
 ```
 
 After logging in, check terminal logs for:
@@ -304,12 +315,12 @@ Open browser DevTools → Network tab to see all API calls.
 
 ### View Wrangler Logs
 
-Wrangler outputs logs to the terminal where `yarn dev` is running.
+Wrangler outputs logs to the terminal where `npm run dev` is running.
 
 ### Check TypeScript Errors
 
 ```bash
-yarn typecheck
+npm run typecheck
 ```
 
 ### Inspect Local Database
@@ -370,7 +381,7 @@ Available status codes: `OK`, `CREATED`, `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDD
 Run ESLint to check for issues:
 
 ```bash
-yarn lint
+npm run lint
 ```
 
 Key rules enforced:

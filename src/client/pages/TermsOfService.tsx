@@ -8,7 +8,7 @@ export default function TermsOfService() {
       <div className="mb-8">
         <h1 className="text-4xl font-bold mb-4">{t("terms.title")}</h1>
         <p className="text-base-content/70">
-          {t("terms.lastUpdated")}: {t("terms.lastUpdatedDate")}
+          {t("terms.lastUpdated")}于 {t("terms.lastUpdatedDate")}
         </p>
       </div>
 
@@ -87,39 +87,12 @@ export default function TermsOfService() {
           </div>
         </section>
 
-        {/* Refund Policy Section */}
-        <section className="mb-12">
-          <h2 className="text-3xl font-bold mb-6">{t("terms.refundPolicy.title")}</h2>
-          
-          <div className="space-y-4 text-base-content/90">
-            <div>
-              <h3 className="text-xl font-semibold mb-2">{t("terms.refundPolicy.guarantee.title")}</h3>
-              <p>{t("terms.refundPolicy.guarantee.content")}</p>
-            </div>
-
-            <div>
-              <h3 className="text-xl font-semibold mb-2">{t("terms.refundPolicy.process.title")}</h3>
-              <p>{t("terms.refundPolicy.process.content")}</p>
-            </div>
-
-            <div>
-              <h3 className="text-xl font-semibold mb-2">{t("terms.refundPolicy.conditions.title")}</h3>
-              <p>{t("terms.refundPolicy.conditions.content")}</p>
-            </div>
-
-            <div>
-              <h3 className="text-xl font-semibold mb-2">{t("terms.refundPolicy.contact.title")}</h3>
-              <p>{t("terms.refundPolicy.contact.content")}</p>
-            </div>
-          </div>
-        </section>
-
         {/* Contact Section */}
         <section className="mb-8">
           <h2 className="text-3xl font-bold mb-6">{t("terms.contact.title")}</h2>
           <p className="text-base-content/90">{t("terms.contact.content")}</p>
           <p className="text-base-content/90 mt-2">
-            <strong>{t("terms.contact.email")}</strong>:{" "}
+            <strong>{t("terms.contact.email")}</strong>{" "}
             <a 
               href="mailto:tower1229@gmail.com" 
               className="link link-primary"

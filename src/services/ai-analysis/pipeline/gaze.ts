@@ -9,8 +9,8 @@ import type { ILLMClient } from "../../llm-clients/clients/types";
 import {
   type AiStageModels,
   resolveMaxTokensForStage,
-} from "@shared/constants/ai-models";
-import { PortraitBaseModule } from "./base-module";
+} from "@/shared/constants/ai-models";
+import { AnalysisBaseModule } from "./base-module";
 import type {
   GazeInput,
 } from "./types";
@@ -25,7 +25,7 @@ import {
  * 执行凝视分析，基于洞见生成深度人物画像
  * 返回 portraitText 字符串
  */
-export class PortraitGazeModule extends PortraitBaseModule<
+export class AnalysisGazeModule extends AnalysisBaseModule<
   GazeInput,
   string
 > {
@@ -33,7 +33,7 @@ export class PortraitGazeModule extends PortraitBaseModule<
     client: ILLMClient,
     private readonly stageModels: AiStageModels
   ) {
-    super("Portrait Gaze", "gaze", client);
+    super("Analysis Gaze", "gaze", client);
   }
 
   protected async process(input: GazeInput, signal?: AbortSignal): Promise<string> {

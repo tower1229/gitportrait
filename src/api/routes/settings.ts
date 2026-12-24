@@ -1,141 +1,81 @@
-/**
- * Settings API Routes
- *
- * PRD-02: User Settings endpoints for privacy, display preferences, and locale.
- * PRD: GitHub数据版本管理与配额体系 - Data version and quota endpoints
- */
-
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import type { APIContracts } from "@/shared/types/api/contracts";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
-import { userSettings, contributeDatas } from "../../services/db/schema";
-import { createSubscriptionService } from "../../services/stripe/subscription";
 import { errorResponse, handleError, HttpStatus } from "../utils/response";
-import { normalizePlanId } from "../../shared/constants/subscription";
+import { userSettings, contributeDatas } from "../../services/db/schema";
 import { DataVersionService } from "../../services/data-version-service";
-import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
-import { QuotaService } from "../../services/portrait/quota-service";
-import {
-  serializeAnalysisQuotaForSettings,
-  serializePortraitQuotaForSettings,
-} from "../../shared/types/quota-api";
+import { getProfileCacheKey } from "../../services/github/graphql-profile-fetcher";
+import { evaluatePrivateAccess } from "../../services/github/user-github-token";
 
 const settings = new Hono<{ Bindings: Bindings }>();
 
-// Valid locale values
-const VALID_LOCALES = ["en", "zh"] as const;
-type ValidLocale = (typeof VALID_LOCALES)[number];
+type Preferences = Pick<
+  typeof userSettings.$inferSelect,
+  "leaderboardVisible" | "locale" | "includePrivateRepos"
+>;
 
-function isValidLocale(locale: string): locale is ValidLocale {
-  return VALID_LOCALES.includes(locale as ValidLocale);
-}
+const defaults: Preferences = {
+  leaderboardVisible: true,
+  locale: "zh",
+  includePrivateRepos: true,
+};
 
-// Response type for settings API
-interface SettingsResponse {
-  leaderboardVisible: boolean;
-  locale: ValidLocale;
-  plan: "free" | "pro";
-  // Data version info (PRD: GitHub数据版本管理)
-  dataVersionLabel: string | null;
-  // Data refresh info
-  lastUpdated: number | null;
-  updateStatus: string | null;
-  // Pro refresh quota info
-  canRefresh: boolean;
-  nextRefreshAt: number | null;
-}
-
-/**
- * GET /api/settings - Get current user's settings
- */
-settings.get("/", authMiddleware, async (c) => {
-  const { user } = c.get("auth");
-  const db = drizzle(c.env.DB);
-
-  try {
-    // Get user settings (may not exist yet)
-    const existingSettings = await db
-      .select()
-      .from(userSettings)
-      .where(eq(userSettings.userId, user.id))
-      .limit(1);
-
-    // Get user's subscription plan
-    const subscriptionService = createSubscriptionService(
-      c.env.DB,
-      c.env.STRIPE_SECRET_KEY
-    );
-    const userSubscription = await subscriptionService.getUserSubscription(
-      user.id
-    );
-
-    const plan =
-      userSubscription?.status === "active"
-        ? normalizePlanId(userSubscription.planId)
-        : "free";
-
-    // Get contribution data for lastUpdated, updateStatus, and dataVersionLabel
-    const contributeData = await db
+async function getSettingsResponse(
+  binding: D1Database,
+  userId: string,
+  preferences: Preferences
+): Promise<APIContracts.Settings.Response> {
+  const [[contribution], refresh, access] = await Promise.all([
+    drizzle(binding)
       .select({
         lastUpdated: contributeDatas.lastUpdated,
         updateStatus: contributeDatas.updateStatus,
         dataVersionLabel: contributeDatas.dataVersionLabel,
       })
       .from(contributeDatas)
-      .where(eq(contributeDatas.userId, user.id))
+      .where(eq(contributeDatas.userId, userId))
+      .limit(1),
+    new DataVersionService(binding).checkRefreshQuota(userId),
+    evaluatePrivateAccess(binding, userId),
+  ]);
+
+  return {
+    success: true,
+    data: {
+      leaderboardVisible: preferences.leaderboardVisible,
+      locale: "zh",
+      includePrivateRepos: preferences.includePrivateRepos,
+      privateAccessStatus: access.status,
+      dataVersionLabel: contribution?.dataVersionLabel ?? null,
+      lastUpdated: contribution?.lastUpdated ?? null,
+      updateStatus: contribution?.updateStatus ?? null,
+      canRefresh: refresh.canRefresh,
+      nextRefreshAt: refresh.canRefresh ? null : refresh.nextRefreshAt,
+    },
+  };
+}
+
+settings.get("/", authMiddleware, async (c) => {
+  const { user } = c.get("auth");
+  const db = drizzle(c.env.DB);
+
+  try {
+    const [existing] = await db
+      .select()
+      .from(userSettings)
+      .where(eq(userSettings.userId, user.id))
       .limit(1);
 
-    // Calculate refresh quota (Pro users: once per day)
-    // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
-    // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
-    const isPro = plan === "pro";
-    const dataVersionService = new DataVersionService(c.env.DB);
-    const refreshQuota = await dataVersionService.checkRefreshQuota(
-      user.id,
-      isPro
-    );
-    const canRefresh = refreshQuota.canRefresh;
-    const nextRefreshAt = refreshQuota.nextRefreshAt;
-
-    // If settings don't exist, create default settings
-    if (existingSettings.length === 0) {
-      await db.insert(userSettings).values({
-        userId: user.id,
-        leaderboardVisible: true,
-        locale: "en",
-      });
-
-      const response: SettingsResponse = {
-        leaderboardVisible: true,
-        locale: "en",
-        plan,
-        dataVersionLabel: contributeData[0]?.dataVersionLabel ?? null,
-        lastUpdated: contributeData[0]?.lastUpdated ?? null,
-        updateStatus: contributeData[0]?.updateStatus ?? null,
-        canRefresh,
-        nextRefreshAt: canRefresh ? null : nextRefreshAt,
-      };
-
-      return c.json({ success: true, data: response });
+    if (!existing) {
+      await db.insert(userSettings).values({ userId: user.id, ...defaults });
     }
 
-    const userSettingsData = existingSettings[0];
-    const response: SettingsResponse = {
-      leaderboardVisible: userSettingsData.leaderboardVisible,
-      locale: (userSettingsData.locale as ValidLocale) || "en",
-      plan,
-      dataVersionLabel: contributeData[0]?.dataVersionLabel ?? null,
-      lastUpdated: contributeData[0]?.lastUpdated ?? null,
-      updateStatus: contributeData[0]?.updateStatus ?? null,
-      canRefresh,
-      nextRefreshAt: canRefresh ? null : nextRefreshAt,
-    };
-
-    return c.json({ success: true, data: response });
+    return c.json(await getSettingsResponse(c.env.DB, user.id, existing ?? defaults));
   } catch (error) {
-    return handleError(c, error, "Failed to fetch settings");
+    return handleError(c, error, "暂时无法读取设置。");
   }
 });
 
@@ -147,34 +87,23 @@ settings.put("/", authMiddleware, async (c) => {
   const db = drizzle(c.env.DB);
 
   try {
-    const body = await c.req.json<{
-      leaderboardVisible?: boolean;
-      locale?: string;
-    }>();
+    const body = await c.req.json<Partial<Preferences>>();
 
     // Validate locale if provided
-    if (body.locale !== undefined && !isValidLocale(body.locale)) {
+    if (body.locale !== undefined && body.locale !== "zh") {
       return errorResponse(
         c,
         HttpStatus.BAD_REQUEST,
-        `Invalid locale. Must be one of: ${VALID_LOCALES.join(", ")}`
+        "仅支持中文（zh）。"
       );
     }
 
-    // Build update object with only provided fields
-    const updateData: Partial<{
-      leaderboardVisible: boolean;
-      locale: string;
-      updatedAt: number;
-    }> = {
-      updatedAt: Date.now(),
-    };
-
+    const updates: Partial<Preferences> = { locale: "zh" };
     if (body.leaderboardVisible !== undefined) {
-      updateData.leaderboardVisible = body.leaderboardVisible;
+      updates.leaderboardVisible = body.leaderboardVisible;
     }
-    if (body.locale !== undefined) {
-      updateData.locale = body.locale;
+    if (body.includePrivateRepos !== undefined) {
+      updates.includePrivateRepos = body.includePrivateRepos;
     }
 
     // Ensure settings row exists (upsert pattern)
@@ -188,15 +117,31 @@ settings.put("/", authMiddleware, async (c) => {
       // Create with defaults + provided values
       await db.insert(userSettings).values({
         userId: user.id,
-        leaderboardVisible: body.leaderboardVisible ?? true,
-        locale: body.locale ?? "en",
+        ...defaults,
+        ...updates,
       });
     } else {
       // Update existing settings
       await db
         .update(userSettings)
-        .set(updateData)
+        .set({ ...updates, updatedAt: Date.now() })
         .where(eq(userSettings.userId, user.id));
+    }
+
+    // Clear both views before the owner reloads their profile.
+    if (
+      body.includePrivateRepos !== undefined &&
+      body.includePrivateRepos !== existingSettings[0]?.includePrivateRepos &&
+      user.username &&
+      c.env.KV
+    ) {
+      const results = await Promise.allSettled([
+        c.env.KV.delete(getProfileCacheKey(user.username, false)),
+        c.env.KV.delete(getProfileCacheKey(user.username, true)),
+      ]);
+      if (results.some((result) => result.status === "rejected")) {
+        console.warn("[Settings] Failed to invalidate profile cache");
+      }
     }
 
     // Fetch updated settings to return
@@ -206,58 +151,9 @@ settings.put("/", authMiddleware, async (c) => {
       .where(eq(userSettings.userId, user.id))
       .limit(1);
 
-    // Get subscription plan
-    const subscriptionService = createSubscriptionService(
-      c.env.DB,
-      c.env.STRIPE_SECRET_KEY
-    );
-    const userSubscription = await subscriptionService.getUserSubscription(
-      user.id
-    );
-
-    const plan =
-      userSubscription?.status === "active"
-        ? normalizePlanId(userSubscription.planId)
-        : "free";
-
-    // Get contribution data for lastUpdated, updateStatus, and dataVersionLabel
-    const contributeData = await db
-      .select({
-        lastUpdated: contributeDatas.lastUpdated,
-        updateStatus: contributeDatas.updateStatus,
-        dataVersionLabel: contributeDatas.dataVersionLabel,
-      })
-      .from(contributeDatas)
-      .where(eq(contributeDatas.userId, user.id))
-      .limit(1);
-
-    // Calculate refresh quota (Pro users: once per day)
-    // 使用 DataVersionService 统一判断刷新配额（基于 userQuotas.dataRefreshLastAt）
-    // 而不是 contributeDatas.lastFullUpdate，因为 fix data 也会更新 lastFullUpdate
-    const isPro = plan === "pro";
-    const dataVersionService = new DataVersionService(c.env.DB);
-    const refreshQuota = await dataVersionService.checkRefreshQuota(
-      user.id,
-      isPro
-    );
-    const canRefresh = refreshQuota.canRefresh;
-    const nextRefreshAt = refreshQuota.nextRefreshAt;
-
-    const userSettingsData = updatedSettings[0];
-    const response: SettingsResponse = {
-      leaderboardVisible: userSettingsData.leaderboardVisible,
-      locale: (userSettingsData.locale as ValidLocale) || "en",
-      plan,
-      dataVersionLabel: contributeData[0]?.dataVersionLabel ?? null,
-      lastUpdated: contributeData[0]?.lastUpdated ?? null,
-      updateStatus: contributeData[0]?.updateStatus ?? null,
-      canRefresh,
-      nextRefreshAt: canRefresh ? null : nextRefreshAt,
-    };
-
-    return c.json({ success: true, data: response });
+    return c.json(await getSettingsResponse(c.env.DB, user.id, updatedSettings[0]));
   } catch (error) {
-    return handleError(c, error, "Failed to update settings");
+    return handleError(c, error, "暂时无法保存设置。");
   }
 });
 
@@ -279,55 +175,7 @@ settings.get("/data-history", authMiddleware, async (c) => {
       },
     });
   } catch (error) {
-    return handleError(c, error, "Failed to fetch data history");
-  }
-});
-
-/**
- * GET /api/settings/quota - Get user's quota information
- * PRD: GitHub数据版本管理与配额体系
- */
-settings.get("/quota", authMiddleware, async (c) => {
-  const { user } = c.get("auth");
-
-  try {
-    // Get subscription status
-    const subscriptionService = createSubscriptionService(
-      c.env.DB,
-      c.env.STRIPE_SECRET_KEY
-    );
-    const userSubscription = await subscriptionService.getUserSubscription(
-      user.id
-    );
-
-    const plan =
-      userSubscription?.status === "active"
-        ? normalizePlanId(userSubscription.planId)
-        : "free";
-    const isPro = plan === "pro";
-
-    // Get all quota information
-    const [analysisQuota, imageQuota, refreshQuota] = await Promise.all([
-      new AnalysisQuotaService(c.env.DB).checkQuota(user.id, isPro),
-      new QuotaService(c.env.DB).checkQuota(user.id, isPro),
-      new DataVersionService(c.env.DB).checkRefreshQuota(user.id, isPro),
-    ]);
-
-    return c.json({
-      success: true,
-      data: {
-        plan,
-        isPro,
-        dataRefresh: {
-          canRefresh: refreshQuota.canRefresh,
-          nextRefreshAt: refreshQuota.nextRefreshAt,
-        },
-        aiAnalysis: serializeAnalysisQuotaForSettings(analysisQuota, isPro),
-        aiPortrait: serializePortraitQuotaForSettings(imageQuota, isPro),
-      },
-    });
-  } catch (error) {
-    return handleError(c, error, "Failed to fetch quota information");
+    return handleError(c, error, "暂时无法读取更新记录。");
   }
 });
 

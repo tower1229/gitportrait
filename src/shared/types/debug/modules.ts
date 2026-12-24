@@ -98,9 +98,9 @@ export type AnalysisItemName =
   | "max_consecutive_days"
   | "top_repositories"
   | "longest_break"
-  | "total_lines_of_code"
-  | "weekly_code_trend"
-  | "monthly_code_stats"
+  | "total_commit_output"
+  | "weekly_commit_trend"
+  | "monthly_commit_stats"
   | "busiest_day";
 
 /**
@@ -663,9 +663,9 @@ export const ALGORITHM_ITEMS: AnalysisItemName[] = [
   "max_consecutive_days",
   "top_repositories",
   "longest_break",
-  "total_lines_of_code",
-  "weekly_code_trend",
-  "monthly_code_stats",
+  "total_commit_output",
+  "weekly_commit_trend",
+  "monthly_commit_stats",
   "busiest_day",
 ];
 

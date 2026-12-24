@@ -157,10 +157,10 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       // We mocked runPromptGeneration so we just need flow to reach it
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
-      expect(mockQuotaService.consumeQuota).toHaveBeenCalledWith(userId, true);
+      expect(mockQuotaService.consumeQuota).toHaveBeenCalledWith(userId);
       expect(result.actionTaken).toBe("new");
       expect(result.quotaConsumed).toBe(true);
     });
@@ -189,10 +189,10 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       });
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
-      expect(mockQuotaService.consumeQuota).toHaveBeenCalledWith(userId, true);
+      expect(mockQuotaService.consumeQuota).toHaveBeenCalledWith(userId);
       expect(result.actionTaken).toBe("new"); // Re-run as new/regen
       expect(result.quotaConsumed).toBe(true);
       expect(result.resumedFrom).toBe("prompt"); // Actually it's generating prompt again
@@ -215,7 +215,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(mockQuotaService.consumeQuota).not.toHaveBeenCalled();
@@ -241,7 +241,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(mockQuotaService.consumeQuota).not.toHaveBeenCalled();
@@ -275,7 +275,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       });
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(mockQuotaService.consumeQuota).not.toHaveBeenCalled();
@@ -308,7 +308,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       });
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(mockQuotaService.consumeQuota).not.toHaveBeenCalled();
@@ -335,7 +335,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(result.status).toBe("done");
@@ -362,7 +362,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       ]);
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(result.status).toBe("generating_prompt");
@@ -458,7 +458,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       // We expect `currentStatus` logic to handle the transition.
       // If there's a bug in code, this test will fail (or timeout/throw).
       // But let's write what SHOULD happen.
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       // Should mark failed
@@ -501,7 +501,7 @@ describe("PortraitImageService - Three Stage Workflow", () => {
       });
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       // Should mark failed

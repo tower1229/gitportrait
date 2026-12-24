@@ -23,22 +23,158 @@ import type { UserData, GitHubExtendedData } from "../core";
 // =================================================================
 
 /**
- * AI 分析状态
+ * AI 分析状态（四阶段独立 HTTP 触发）
  */
 export type AnalysisStatus =
   | "idle"
+  | "done"
+  | "failed"
+  // Stage 1
+  | "generating_analyzer"
+  | "ready_insight"
+  // Stage 2
+  | "generating_insight"
+  | "ready_gaze"
+  // Stage 3
+  | "generating_gaze"
+  | "ready_writer"
+  // Stage 4
+  | "generating_writer"
+  // Legacy statuses (read-only compat)
   | "generating"
   | "analyzer"
   | "insight"
   | "gaze"
-  | "writer"
-  | "done"
-  | "failed";
+  | "writer";
 
 /**
  * AI 分析阶段
  */
 export type AnalysisStage = "analyzer" | "insight" | "gaze" | "writer";
+
+/** Failed stage identifier (same as AnalysisStage) */
+export type AnalysisFailedStage = AnalysisStage;
+
+/** Legacy in-progress status values (pre four-stage split) */
+export const LEGACY_ANALYSIS_IN_PROGRESS_STATUSES = [
+  "generating",
+  "analyzer",
+  "insight",
+  "gaze",
+  "writer",
+] as const;
+
+/** Current in-progress status values */
+export const ANALYSIS_IN_PROGRESS_STATUSES = [
+  "generating_analyzer",
+  "ready_insight",
+  "generating_insight",
+  "ready_gaze",
+  "generating_gaze",
+  "ready_writer",
+  "generating_writer",
+  ...LEGACY_ANALYSIS_IN_PROGRESS_STATUSES,
+] as const;
+
+export type AnalysisInProgressStatus =
+  (typeof ANALYSIS_IN_PROGRESS_STATUSES)[number];
+
+/**
+ * Whether analysis is still in progress (including ready_* waiting for continue)
+ */
+export function isAnalysisInProgress(status: AnalysisStatus): boolean {
+  return (ANALYSIS_IN_PROGRESS_STATUSES as readonly string[]).includes(status);
+}
+
+/**
+ * Map status (+ optional stage) to UI progress percentage
+ */
+export function getAnalysisProgress(
+  status: AnalysisStatus,
+  stage?: AnalysisStage
+): number {
+  switch (status) {
+    case "generating_analyzer":
+    case "analyzer":
+      return 12;
+    case "ready_insight":
+      return 25;
+    case "generating_insight":
+    case "insight":
+      return 37;
+    case "ready_gaze":
+      return 50;
+    case "generating_gaze":
+    case "gaze":
+      return 62;
+    case "ready_writer":
+      return 75;
+    case "generating_writer":
+    case "writer":
+      return 87;
+    case "generating":
+      return stage ? getAnalysisProgress(stage as AnalysisStatus, stage) : 0;
+    case "done":
+      return 100;
+    default:
+      if (stage) {
+        switch (stage) {
+          case "analyzer":
+            return 25;
+          case "insight":
+            return 50;
+          case "gaze":
+            return 75;
+          case "writer":
+            return 90;
+        }
+      }
+      return 0;
+  }
+}
+
+/**
+ * Derive active stage for UI from status
+ */
+export function getAnalysisStageFromStatus(
+  status: AnalysisStatus,
+  stage?: AnalysisStage
+): AnalysisStage | undefined {
+  switch (status) {
+    case "generating_analyzer":
+    case "ready_insight":
+      return "analyzer";
+    case "generating_insight":
+    case "ready_gaze":
+      return "insight";
+    case "generating_gaze":
+    case "ready_writer":
+      return "gaze";
+    case "generating_writer":
+      return "writer";
+    case "generating":
+    case "analyzer":
+    case "insight":
+    case "gaze":
+    case "writer":
+      return stage ?? (status === "generating" ? undefined : (status as AnalysisStage));
+    default:
+      return stage;
+  }
+}
+
+/**
+ * Whether frontend should call POST /continue
+ */
+export function analysisStatusRequiresContinue(
+  status: AnalysisStatus
+): boolean {
+  return (
+    status === "ready_insight" ||
+    status === "ready_gaze" ||
+    status === "ready_writer"
+  );
+}
 
 // =================================================================
 // 分析结果类型
@@ -85,6 +221,7 @@ export interface AnalysisAnalyzerOutput extends ModuleOutput {
     llmCallCount: number;
     timestamp: number;
     errors?: string[];
+    itemTimings?: Partial<Record<string, number>>;
     summary?: {
       successCount: number;
       totalCount: number;
@@ -137,6 +274,9 @@ export interface AnalysisWriterOutput extends ModuleOutput {
     generatedText: string;
     usedTemplate: string;
     iterations?: number;
+    tagline?: string;
+    why?: string[];
+    locale?: "en" | "zh";
   };
   /** 元数据 */
   metadata: {
@@ -148,7 +288,69 @@ export interface AnalysisWriterOutput extends ModuleOutput {
     templateBased: boolean;
     templatePath?: string;
     llmModel: string;
+    writerModuleVersion?: string;
   };
+}
+
+// =================================================================
+// Pipeline 配置类型
+// =================================================================
+
+/**
+ * 分析项名称
+ */
+export type AnalysisItemName = string;
+
+/**
+ * 分析项配置
+ */
+export interface AnalysisItemConfig {
+  name: AnalysisItemName;
+  enabled: boolean;
+  config?: Record<string, unknown>;
+}
+
+/**
+ * Analyzer 配置映射
+ */
+export type AnalyzerConfigMap = Record<AnalysisItemName, AnalysisItemConfig>;
+
+/**
+ * Analysis Analyzer 配置
+ */
+export interface AnalysisAnalyzerConfig {
+  includeItems?: AnalysisItemName[];
+  excludeItems?: AnalysisItemName[];
+  enableLLM?: boolean;
+  llmTimeout?: number;
+}
+
+/**
+ * Analysis LLM 配置
+ */
+export interface AnalysisLLMConfig {
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+}
+
+/**
+ * 默认 Analysis LLM 配置
+ */
+export const DEFAULT_ANALYSIS_LLM_CONFIG: AnalysisLLMConfig = {
+  model: "gpt-4o-mini",
+  temperature: 0.7,
+  maxTokens: 2000,
+};
+
+/**
+ * Analysis Pipeline 配置
+ */
+export interface AnalysisConfig {
+  analyzer?: AnalysisAnalyzerConfig;
+  llmOverrides?: AnalysisLLMConfig;
+  timeout?: number;
+  verbose?: boolean;
 }
 
 // =================================================================
@@ -159,6 +361,8 @@ export interface AnalysisWriterOutput extends ModuleOutput {
  * Analysis Pipeline 输入
  */
 export interface AnalysisPipelineInput {
+  /** 用户ID（用于缓存和版本检查） */
+  userId?: string;
   /** GitHub 用户基础数据 */
   userData: UserData;
   /** GitHub 扩展数据 */
@@ -166,21 +370,7 @@ export interface AnalysisPipelineInput {
   /** 用户语言偏好 */
   locale?: "en" | "zh";
   /** Pipeline 配置 */
-  config?: {
-    analyzer?: {
-      includeItems?: string[];
-      excludeItems?: string[];
-      enableLLM?: boolean;
-      llmTimeout?: number;
-    };
-    llmOverrides?: {
-      model?: string;
-      temperature?: number;
-      maxTokens?: number;
-    };
-    timeout?: number;
-    verbose?: boolean;
-  };
+  config?: AnalysisConfig;
 }
 
 /**
@@ -260,6 +450,10 @@ export interface AnalysisStatusResponse {
   currentDataVersion?: string | null;
   /** 进度百分比 (0-100) */
   progress?: number;
+  /** Frontend should call POST /continue when set */
+  actionRequired?: "continue";
+  /** Analyzer output uses legacy line-metric keys or lacks commit-output keys */
+  analyzerStale?: boolean;
 }
 
 /**

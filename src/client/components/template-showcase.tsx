@@ -49,11 +49,11 @@ function TemplateModal({
               {isLoading ? (
                 <>
                   <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                  Creating...
+                  生成中…
                 </>
               ) : (
                 <>
-                  Generate Your Card
+                  生成你的名片
                   <ArrowRight className="ml-2 h-5 w-5" />
                 </>
               )}
@@ -74,7 +74,7 @@ function TemplateModal({
         <button
           onClick={onClose}
           className="absolute right-4 top-4 rounded-full p-2 bg-base-100/80 hover:bg-base-100 border border-base-300 transition-colors shadow-md cursor-pointer"
-          aria-label="Close"
+          aria-label="关闭"
         >
           <X className="h-5 w-5 text-primary" />
         </button>
@@ -308,7 +308,7 @@ export function TemplateShowcase() {
                       onClick={() => handleExploreClick(index)}
                       className="btn btn-outline btn-secondary btn-sm flex-1"
                     >
-                      Preview
+                      预览
                     </button>
                     <button
                       onClick={() => handleCreateCard(template.value)}
@@ -318,11 +318,11 @@ export function TemplateShowcase() {
                       {loadingTemplates[template.value] ? (
                         <>
                           <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                          Creating...
+                          生成中…
                         </>
                       ) : (
                         <>
-                          Create
+                          生成
                           <ArrowRight className="ml-1 h-3 w-3" />
                         </>
                       )}
@@ -340,8 +340,7 @@ export function TemplateShowcase() {
         <div className="flex items-center gap-2 text-primary/70 text-sm">
           <ArrowRight size={16} className="animate-pulse" />
           <span>
-            Scroll or drag to explore more templates • Hover to pause
-            auto-scroll
+            滚动或拖动查看更多模板，鼠标悬停时暂停自动滚动
           </span>
         </div>
       </div>

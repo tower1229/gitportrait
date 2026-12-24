@@ -19,17 +19,38 @@ import type {
   TimeStatsData,
   RawTimeStatsData,
   CommitActivityWeek,
-  ContributorStats,
   CommitSyncState,
   CommitSyncHistoryEntry,
   IncrementalUpdateResult,
+  TimeStatsStatsEndpoint,
 } from "../../shared/types";
 import { normalizeTimeStatsData } from "../../shared/types";
+import type { TimeStatsEndpointFetchResult } from "./time-stats-job-utils";
+import {
+  buildActivityStepResult,
+  mergeActivityPhaseIntoRepoData,
+  mergeStatsPhaseIntoRepoData,
+} from "./time-stats-job-utils";
 import {
   API_CACHE_CONFIG,
   EXTENDED_FETCH_CONFIG,
-} from "@shared/constants/github-extended-cache";
-import { GitHubTokenManager, createTokenManager } from "./token-manager";
+  SMART_FILTER_CONFIG,
+  TIME_STATS_ACTIVITY_COMMITS_CONFIG,
+  TIME_STATS_ORCHESTRATOR_CONFIG,
+} from "@/shared/constants/github-extended-cache";
+import type { GitHubApiClient } from "./github-api-client";
+import { createPatGitHubApiClient } from "./github-api-client";
+import type { AnyKVNamespace } from "../cloudflare/kv-service";
+import { categorizeRepositoriesForExtendedFetch } from "./smart-repository-filtering";
+
+export type ParticipationFetchResult =
+  | {
+      outcome: "ready";
+      participation: { owner: number[]; all: number[] };
+    }
+  | { outcome: "pending"; httpStatus: 202 }
+  | { outcome: "unavailable"; httpStatus: number; message: string }
+  | { outcome: "invalid"; message: string };
 
 // ==================== Configuration ====================
 
@@ -114,11 +135,15 @@ class RepositoryProcessingTracker {
  * Handles all extended data fetching with dependency injection
  */
 export class ExtendedFetchService {
-  private tokenManager: GitHubTokenManager;
+  private apiClient: GitHubApiClient;
   private repositoryTracker = new RepositoryProcessingTracker();
 
-  constructor(githubTokens: string) {
-    this.tokenManager = createTokenManager(githubTokens);
+  constructor(apiClient: GitHubApiClient) {
+    this.apiClient = apiClient;
+  }
+
+  getApiClient(): GitHubApiClient {
+    return this.apiClient;
   }
 
   /**
@@ -128,36 +153,7 @@ export class ExtendedFetchService {
     url: string,
     options: RequestInit = {}
   ): Promise<Response> {
-    const token = this.tokenManager.getBestAvailableToken();
-
-    if (!token) {
-      throw new Error("No available GitHub tokens");
-    }
-
-    const headers = {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github.v3+json",
-      "User-Agent": "gitportrait-app",
-      ...options.headers,
-    };
-
-    try {
-      const response = await fetch(url, { ...options, headers });
-
-      if (response.ok) {
-        this.tokenManager.recordTokenSuccess(token);
-      } else if (response.status === 401 || response.status === 403) {
-        this.tokenManager.recordTokenError(
-          token,
-          new Error(`HTTP ${response.status}: ${response.statusText}`)
-        );
-      }
-
-      return response;
-    } catch (error) {
-      this.tokenManager.recordTokenError(token, error as Error);
-      throw error;
-    }
+    return this.apiClient.fetchWithAuth(url, options);
   }
 
   /**
@@ -168,12 +164,37 @@ export class ExtendedFetchService {
   }
 
   /**
+   * Fetch GitHub stats endpoint with retry for 202 Accepted responses.
+   */
+  private async fetchStatsWithRetry(
+    url: string,
+    options: { maxAttempts?: number; retryDelayMs?: number } = {}
+  ): Promise<Response> {
+    const maxAttempts = options.maxAttempts ?? 3;
+    const retryDelayMs = options.retryDelayMs ?? 5000;
+
+    let lastResponse: Response | null = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      await this.smartDelay(attempt === 1 ? 200 : retryDelayMs);
+      lastResponse = await this.fetchWithAuth(url);
+
+      if (lastResponse.status !== 202 || attempt === maxAttempts) {
+        return lastResponse;
+      }
+    }
+
+    return lastResponse!;
+  }
+
+  /**
    * Fetch extended GitHub data for a user
    */
   async fetchExtendedGitHubData(
     username: string,
     repos: any[],
-    providedCommits?: CommitDetailData[]
+    providedCommits?: CommitDetailData[],
+    options: { includePrivateRepos?: boolean } = {}
   ): Promise<GitHubExtendedData> {
     console.log(
       `🔧 [ExtendedFetch] Starting extended data fetch for ${username}, ${repos.length} repos`
@@ -198,7 +219,7 @@ export class ExtendedFetchService {
       // 1. Fetch and categorize repositories
       console.log(`📦 [ExtendedFetch] Categorizing repositories`);
       const { recentRepos, popularRepos } =
-        await this.fetchAndCategorizeRepositories(username, repos);
+        await this.fetchAndCategorizeRepositories(username, repos, options);
 
       extendedData.recentRepositories = recentRepos;
       extendedData.popularRepositories = popularRepos;
@@ -264,11 +285,58 @@ export class ExtendedFetchService {
   }
 
   /**
+   * Ensure recently pushed private repos are represented in recent selection
+   * so time stats targets can include private activity after re-auth.
+   */
+  private mergePrivateReposIntoRecentSelection<T extends { full_name?: string; private?: boolean; pushed_at?: string | null }>(
+    recentReposRaw: T[],
+    allRepos: T[],
+    maxRecent: number
+  ): T[] {
+    const selected = new Map<string, T>();
+    for (const repo of recentReposRaw) {
+      if (repo.full_name) {
+        selected.set(repo.full_name, repo);
+      }
+    }
+
+    const privateCandidates = allRepos
+      .filter((repo) => repo.private && repo.full_name && !selected.has(repo.full_name))
+      .sort((a, b) => {
+        const timeA = a.pushed_at ? new Date(a.pushed_at).getTime() : 0;
+        const timeB = b.pushed_at ? new Date(b.pushed_at).getTime() : 0;
+        return timeB - timeA;
+      });
+
+    for (const repo of privateCandidates) {
+      if (!repo.full_name || selected.has(repo.full_name)) {
+        continue;
+      }
+
+      if (selected.size < maxRecent) {
+        selected.set(repo.full_name, repo);
+        continue;
+      }
+
+      const evictable = Array.from(selected.entries()).find(([, candidate]) => !candidate.private);
+      if (!evictable) {
+        break;
+      }
+
+      selected.delete(evictable[0]);
+      selected.set(repo.full_name, repo);
+    }
+
+    return Array.from(selected.values()).slice(0, maxRecent);
+  }
+
+  /**
    * Fetch and categorize repositories
    */
   private async fetchAndCategorizeRepositories(
     username: string,
-    repos: any[]
+    repos: any[],
+    options: { includePrivateRepos?: boolean } = {}
   ): Promise<{
     recentRepos: RepositoryDetailData[];
     popularRepos: RepositoryDetailData[];
@@ -282,28 +350,24 @@ export class ExtendedFetchService {
       this.repositoryTracker.shouldProcessRepository(repo)
     );
 
-    // 存储逻辑：完全按照原始定义存储"最近"和"热门"仓库
-    // "最近"仓库：按 pushed_at 时间排序，取前 N 个
-    const recentReposRaw = [...filteredRepos]
-      .sort((a, b) => {
-        const timeA = a.pushed_at ? new Date(a.pushed_at).getTime() : 0;
-        const timeB = b.pushed_at ? new Date(b.pushed_at).getTime() : 0;
-        return timeB - timeA; // 降序：最新的在前
-      })
-      .slice(0, DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES);
+    const { recentReposRaw, popularReposRaw } =
+      categorizeRepositoriesForExtendedFetch(filteredRepos, username, {
+        enabled: SMART_FILTER_CONFIG.enabled,
+        maxRecent: DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES,
+        maxPopular: DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES,
+      });
 
-    // "热门"仓库：按 stargazers_count 排序，取前 M 个（排除已在"最近"中的）
-    const recentRepoIds = new Set(recentReposRaw.map((repo) => repo.full_name));
-    const popularReposRaw = [...filteredRepos]
-      .filter((repo) => !recentRepoIds.has(repo.full_name))
-      .sort((a, b) => {
-        const starsA = a.stargazers_count || 0;
-        const starsB = b.stargazers_count || 0;
-        return starsB - starsA; // 降序：Star 多的在前
-      })
-      .slice(0, DATA_FETCH_CONSTANTS.MAX_POPULAR_REPOSITORIES);
+    const mergedRecentReposRaw = options.includePrivateRepos
+      ? this.mergePrivateReposIntoRecentSelection(
+          recentReposRaw,
+          filteredRepos,
+          DATA_FETCH_CONSTANTS.MAX_RECENT_REPOSITORIES
+        )
+      : recentReposRaw;
 
-    // 合并去重（已经有 recentRepoIds，现在获取 popularRepoIds）
+    const recentRepoIds = new Set(
+      mergedRecentReposRaw.map((repo) => repo.full_name)
+    );
     const popularRepoIds = new Set(
       popularReposRaw.map((repo) => repo.full_name)
     );
@@ -328,7 +392,7 @@ export class ExtendedFetchService {
     }
 
     // Categorize results
-    const recentRepos = recentReposRaw
+    const recentRepos = mergedRecentReposRaw
       .map((repo) => repoDetailsMap.get(repo.full_name))
       .filter(Boolean) as RepositoryDetailData[];
 
@@ -937,94 +1001,384 @@ export class ExtendedFetchService {
   }
 
   /**
+   * Poll a single GitHub /stats/* endpoint within one orchestrator step.
+   */
+  async fetchTimeStatsEndpoint(
+    fullName: string,
+    endpoint: TimeStatsStatsEndpoint | "commit_activity",
+    options: { maxPollAttempts?: number; pollDelayMs?: number } = {}
+  ): Promise<TimeStatsEndpointFetchResult> {
+    if (endpoint === "commit_activity") {
+      throw new Error(
+        "commit_activity stats endpoint is removed; use fetchRepoActivityCommits"
+      );
+    }
+
+    const maxPollAttempts =
+      options.maxPollAttempts ??
+      TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS;
+    const pollDelayMs =
+      options.pollDelayMs ?? TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_DELAY_MS;
+    const url = this.getStatsEndpointUrl(fullName, endpoint);
+
+    try {
+      const response = await this.fetchStatsWithRetry(url, {
+        maxAttempts: maxPollAttempts,
+        retryDelayMs: pollDelayMs,
+      });
+
+      if (response.status === 202) {
+        return {
+          endpoint,
+          payload: {},
+          outcome: "pending",
+          httpStatus: 202,
+        };
+      }
+
+      if (response.status === 422) {
+        return {
+          endpoint,
+          payload: {},
+          outcome: "error",
+          httpStatus: 422,
+          errorMessage: `Repository exceeds 10,000 commits (${endpoint})`,
+        };
+      }
+
+      if (!response.ok) {
+        return {
+          endpoint,
+          payload: {},
+          outcome: "error",
+          httpStatus: response.status,
+          errorMessage: `HTTP ${response.status} for ${endpoint}`,
+        };
+      }
+
+      const payload = await this.parseStatsEndpointPayload(endpoint, response);
+      return {
+        endpoint,
+        payload,
+        outcome: "ready",
+        httpStatus: response.status,
+      };
+    } catch (error) {
+      return {
+        endpoint,
+        payload: {},
+        outcome: "error",
+        errorMessage:
+          error instanceof Error ? error.message : "Unknown fetch error",
+      };
+    }
+  }
+
+  private getStatsEndpointUrl(
+    fullName: string,
+    endpoint: TimeStatsStatsEndpoint
+  ): string {
+    const base = `https://api.github.com/repos/${fullName}/stats`;
+    switch (endpoint) {
+      case "punch_card":
+        return `${base}/punch_card`;
+      case "code_frequency":
+        return `${base}/code_frequency`;
+    }
+  }
+
+  private async parseStatsEndpointPayload(
+    endpoint: TimeStatsStatsEndpoint,
+    response: Response
+  ): Promise<
+    Partial<
+      Pick<
+        RawTimeStatsData,
+        "punchCard" | "commitActivity" | "codeFrequency" | "contributors"
+      >
+    >
+  > {
+    const data = await response.json();
+
+    switch (endpoint) {
+      case "punch_card":
+        return Array.isArray(data) ? { punchCard: data } : {};
+      case "code_frequency":
+        return {
+          codeFrequency: Array.isArray(data)
+            ? (data as Array<[number, number, number]>)
+            : [],
+        };
+    }
+  }
+
+  async fetchRepoCommitsPage(
+    fullName: string,
+    options: {
+      author: string;
+      since: string;
+      until?: string;
+      page: number;
+      perPage?: number;
+    }
+  ): Promise<CommitDetailData[]> {
+    const perPage =
+      options.perPage ?? TIME_STATS_ACTIVITY_COMMITS_CONFIG.PER_PAGE;
+    const params = new URLSearchParams({
+      author: options.author,
+      since: options.since,
+      per_page: String(perPage),
+      page: String(options.page),
+    });
+    if (options.until) {
+      params.set("until", options.until);
+    }
+
+    const url = `https://api.github.com/repos/${fullName}/commits?${params.toString()}`;
+    const response = await this.fetchWithAuth(url);
+
+    if (!response.ok) {
+      throw new Error(
+        `Failed to list commits for ${fullName} page ${options.page}: HTTP ${response.status}`
+      );
+    }
+
+    const items = (await response.json()) as Array<{
+      sha: string;
+      commit: {
+        message: string;
+        author: { name: string; email: string; date: string };
+        committer: { name: string; email: string; date: string };
+      };
+    }>;
+
+    return items.map((item) => ({
+      sha: item.sha,
+      message: item.commit.message,
+      author: {
+        name: item.commit.author.name,
+        email: item.commit.author.email,
+        date: item.commit.author.date,
+      },
+      committer: {
+        name: item.commit.committer.name,
+        email: item.commit.committer.email,
+        date: item.commit.committer.date,
+      },
+      repository: fullName,
+    }));
+  }
+
+  async fetchRepoActivityCommits(
+    fullName: string,
+    username: string,
+    options: {
+      startPage?: number;
+      maxPages?: number;
+    } = {}
+  ): Promise<{
+    commits: CommitDetailData[];
+    truncated: boolean;
+    pagesFetched: number;
+    hasMorePages: boolean;
+  }> {
+    const startPage = options.startPage ?? 1;
+    const maxPages =
+      options.maxPages ??
+      TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_STEP;
+    const maxPagesPerRepo = TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_REPO;
+    const sinceDate = new Date(
+      Date.now() -
+        TIME_STATS_ACTIVITY_COMMITS_CONFIG.SINCE_DAYS * 24 * 60 * 60 * 1000
+    ).toISOString();
+
+    const commits: CommitDetailData[] = [];
+    let pagesFetched = 0;
+    let truncated = false;
+    let hasMorePages = false;
+
+    for (
+      let page = startPage;
+      page < startPage + maxPages && page <= maxPagesPerRepo;
+      page++
+    ) {
+      if (pagesFetched > 0) {
+        await this.smartDelay(TIME_STATS_ACTIVITY_COMMITS_CONFIG.REQUEST_DELAY_MS);
+      }
+
+      const pageCommits = await this.fetchRepoCommitsPage(fullName, {
+        author: username,
+        since: sinceDate,
+        page,
+      });
+
+      pagesFetched += 1;
+      commits.push(...pageCommits);
+
+      if (pageCommits.length < TIME_STATS_ACTIVITY_COMMITS_CONFIG.PER_PAGE) {
+        hasMorePages = false;
+        break;
+      }
+
+      if (page >= maxPagesPerRepo) {
+        truncated = true;
+        hasMorePages = false;
+        break;
+      }
+
+      if (page === startPage + maxPages - 1) {
+        hasMorePages = true;
+      }
+    }
+
+    return { commits, truncated, pagesFetched, hasMorePages };
+  }
+
+  async fetchParticipation(
+    fullName: string
+  ): Promise<ParticipationFetchResult> {
+    const url = `https://api.github.com/repos/${fullName}/stats/participation`;
+    const response = await this.fetchStatsWithRetry(url, {
+      maxAttempts: TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS,
+      retryDelayMs: TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_DELAY_MS,
+    });
+
+    if (response.status === 202) {
+      return { outcome: "pending", httpStatus: 202 };
+    }
+
+    if (response.status === 422) {
+      return {
+        outcome: "unavailable",
+        httpStatus: 422,
+        message: `Participation stats unavailable for ${fullName} (HTTP 422)`,
+      };
+    }
+
+    if (!response.ok) {
+      return {
+        outcome: "unavailable",
+        httpStatus: response.status,
+        message: `Failed to fetch participation for ${fullName}: HTTP ${response.status}`,
+      };
+    }
+
+    const data = (await response.json()) as {
+      all?: number[];
+      owner?: number[];
+    };
+
+    if (!Array.isArray(data.owner) || !Array.isArray(data.all)) {
+      return {
+        outcome: "invalid",
+        message: `Participation response missing owner/all arrays for ${fullName}`,
+      };
+    }
+
+    if (!data.owner.some((count) => count > 0)) {
+      return {
+        outcome: "invalid",
+        message: `Participation owner series has no commits for ${fullName}`,
+      };
+    }
+
+    return {
+      outcome: "ready",
+      participation: { owner: data.owner, all: data.all },
+    };
+  }
+
+  /**
+   * @deprecated Production uses TimeStatsFetchOrchestrator. Stats-only legacy path.
+   */
+  async fetchTimeStatsForRepo(
+    fullName: string,
+    username?: string
+  ): Promise<TimeStatsData> {
+    try {
+      let merged: TimeStatsData | undefined;
+      const pendingStats: TimeStatsStatsEndpoint[] = [];
+
+      for (const endpoint of ["punch_card", "code_frequency"] as const) {
+        const result = await this.fetchTimeStatsEndpoint(fullName, endpoint, {
+          maxPollAttempts:
+            endpoint === "code_frequency"
+              ? TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_ATTEMPTS
+              : TIME_STATS_ORCHESTRATOR_CONFIG.PUNCH_CARD_MAX_POLL_ATTEMPTS,
+          pollDelayMs:
+            endpoint === "code_frequency"
+              ? TIME_STATS_ORCHESTRATOR_CONFIG.STEP_POLL_DELAY_MS
+              : TIME_STATS_ORCHESTRATOR_CONFIG.PUNCH_CARD_POLL_DELAY_MS,
+        });
+
+        if (result.outcome === "pending") {
+          pendingStats.push(result.endpoint);
+        }
+
+        merged = mergeStatsPhaseIntoRepoData(merged, fullName, result);
+      }
+
+      if (username) {
+        const activity = await this.fetchRepoActivityCommits(fullName, username, {
+          maxPages: TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_REPO,
+        });
+        const step = buildActivityStepResult(activity.commits, {
+          hasMorePages: activity.hasMorePages,
+          truncated: activity.truncated,
+        });
+        merged = mergeActivityPhaseIntoRepoData(merged, fullName, step);
+      }
+
+      const fetchStatus = merged?.fetchStatus ?? "failed";
+      const fetchError =
+        fetchStatus === "partial" && pendingStats.length > 0
+          ? `GitHub stats still computing (202): ${pendingStats.join(", ")}`
+          : merged?.fetchError;
+
+      return {
+        ...(merged ?? {
+          repository: fullName,
+          punchCard: [],
+          commitActivity: [],
+          codeFrequency: [],
+          contributors: [],
+        }),
+        fetchStatus,
+        fetchError,
+        fetchedAt: Date.now(),
+      };
+    } catch (error) {
+      console.error(`❌ Error fetching time stats for ${fullName}:`, error);
+      return {
+        repository: fullName,
+        punchCard: [],
+        commitActivity: [],
+        codeFrequency: [],
+        contributors: [],
+        fetchStatus: "failed",
+        fetchError:
+          error instanceof Error ? error.message : "Unknown fetch error",
+        fetchedAt: Date.now(),
+      };
+    }
+  }
+
+  /**
    * Fetch time statistics
    */
   async fetchTimeStats(
     username: string,
-    repos: any[]
+    repos: Array<{ full_name: string; pushed_at?: number | string; archived?: boolean }>
   ): Promise<TimeStatsData[]> {
     const timeStatsData: TimeStatsData[] = [];
     const maxRepos = DATA_FETCH_CONSTANTS.MAX_TIME_STATS_REPOS;
 
     const targetRepos = repos
       .filter((repo) => repo && repo.full_name && !repo.archived)
-      .sort(
-        (a, b) =>
-          new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime()
-      )
       .slice(0, maxRepos);
 
     for (const repo of targetRepos) {
-      try {
-        const rawTimeStats: RawTimeStatsData = {
-          repository: repo.full_name,
-          punchCard: null,
-          commitActivity: null,
-          contributors: null,
-        };
-
-        // Fetch punch card (最重要的活跃度数据)
-        await this.smartDelay(200);
-        const punchCardResponse = await this.fetchWithAuth(
-          `https://api.github.com/repos/${repo.full_name}/stats/punch_card`
-        );
-        if (punchCardResponse.ok && punchCardResponse.status !== 202) {
-          const punchCardData = await punchCardResponse.json();
-          if (Array.isArray(punchCardData)) {
-            rawTimeStats.punchCard = punchCardData;
-          }
-        }
-
-        // Fetch commit activity (优化：减少延迟以提升性能)
-        await this.smartDelay(200);
-        const commitActivityResponse = await this.fetchWithAuth(
-          `https://api.github.com/repos/${repo.full_name}/stats/commit_activity`
-        );
-        if (commitActivityResponse.ok && commitActivityResponse.status !== 202) {
-          const commitActivityData = await commitActivityResponse.json();
-          // GitHub API 可能返回对象（202 Accepted 响应），需要验证
-          rawTimeStats.commitActivity =
-            commitActivityData as
-              | CommitActivityWeek[]
-              | Record<string, unknown>
-              | null;
-        }
-
-        // Fetch contributors (优化：减少延迟以提升性能)
-        await this.smartDelay(200);
-        const contributorsResponse = await this.fetchWithAuth(
-          `https://api.github.com/repos/${repo.full_name}/stats/contributors`
-        );
-        if (contributorsResponse.ok && contributorsResponse.status !== 202) {
-          const contributorsData = await contributorsResponse.json();
-          // GitHub API 可能返回对象（202 Accepted 响应），需要验证
-          rawTimeStats.contributors =
-            contributorsData as
-              | ContributorStats[]
-              | Record<string, unknown>
-              | null;
-        }
-
-        // 规范化数据，确保类型安全
-        const normalizedTimeStats = normalizeTimeStatsData(rawTimeStats);
-
-        // 调试日志：检查规范化后的数据
-        const hasValidData =
-          normalizedTimeStats.commitActivity.length > 0 ||
-          normalizedTimeStats.contributors.length > 0;
-
-        if (!hasValidData) {
-          console.warn(
-            `⚠️ [ExtendedFetch] No valid timeStats data for ${repo.full_name} after normalization. ` +
-            `Raw: commitActivity=${rawTimeStats.commitActivity ? 'exists' : 'null'}, ` +
-            `contributors=${rawTimeStats.contributors ? 'exists' : 'null'}`
-          );
-        }
-
-        timeStatsData.push(normalizedTimeStats);
-      } catch (error) {
-        console.error(`❌ Error fetching time stats for ${repo.full_name}:`, error);
-      }
+      timeStatsData.push(await this.fetchTimeStatsForRepo(repo.full_name));
     }
 
     return timeStatsData;
@@ -1048,8 +1402,23 @@ export class ExtendedFetchService {
 /**
  * Factory function to create ExtendedFetchService
  */
-export function createExtendedFetchService(
-  githubTokens: string
+export function createExtendedFetchServiceFromClient(
+  apiClient: GitHubApiClient
 ): ExtendedFetchService {
-  return new ExtendedFetchService(githubTokens);
+  return new ExtendedFetchService(apiClient);
+}
+
+/** @deprecated PAT pool — tests only */
+export function createExtendedFetchServiceFromPat(
+  githubTokens: string,
+  kv?: AnyKVNamespace
+): ExtendedFetchService {
+  return new ExtendedFetchService(createPatGitHubApiClient(githubTokens, kv));
+}
+
+export function createExtendedFetchService(
+  githubTokens: string,
+  kv?: AnyKVNamespace
+): ExtendedFetchService {
+  return createExtendedFetchServiceFromPat(githubTokens, kv);
 }

@@ -8,7 +8,7 @@
  * - 核心业务类型（用户、GitHub、评分）
  * - API 相关类型（契约、响应、路由）
  * - 调试相关类型（模块、日志）
- * - 平台特定类型（Cloudflare、Stripe、认证）
+ * - 平台特定类型（Cloudflare、认证）
  * - 服务相关类型（图片、请求）
  * - AI 系统类型（生成、分析、流式）
  * - 常用组合类型
@@ -44,7 +44,7 @@ export * from "./ai";
 
 // ============================================================================
 // Debug and Development Types
-// 注意：debug 模块中的 AnalysisItemName 和 AnalysisItemConfig 与 ai/portrait 重复
+// 注意：debug 模块中的 AnalysisItemName 和 AnalysisItemConfig 与 ai/analysis 重复
 // AI 类型优先，debug 模块的重复类型重命名后导出
 // ============================================================================
 export {

@@ -68,6 +68,12 @@ interface UserQuota {
 interface ContributeData {
   user_id: string;
   last_full_update: number | null;
+  data_version_label: string | null;
+}
+
+interface DataRefreshQuota {
+  user_id: string;
+  data_refresh_last_at: number | null;
 }
 
 function parseD1Result<T>(output: string): T[] {
@@ -111,10 +117,22 @@ function getUserQuota(userId: string, remote: boolean = false): UserQuota | null
 
 function getContributeData(userId: string, remote: boolean = false): ContributeData | null {
   const result = execD1(
-    `SELECT user_id, last_full_update FROM contribute_datas WHERE user_id = '${userId}';`,
+    `SELECT user_id, last_full_update, data_version_label FROM contribute_datas WHERE user_id = '${userId}';`,
     remote
   );
   const data = parseD1Result<ContributeData>(result);
+  return data.length > 0 ? data[0] : null;
+}
+
+function getDataRefreshQuota(
+  userId: string,
+  remote: boolean = false
+): DataRefreshQuota | null {
+  const result = execD1(
+    `SELECT user_id, data_refresh_last_at FROM user_quotas WHERE user_id = '${userId}';`,
+    remote
+  );
+  const data = parseD1Result<DataRefreshQuota>(result);
   return data.length > 0 ? data[0] : null;
 }
 
@@ -144,6 +162,7 @@ function formatCooldown(timestamp: number | null): string {
 function showStatus(user: User, remote: boolean = false): void {
   const quota = getUserQuota(user.id, remote);
   const contributeData = getContributeData(user.id, remote);
+  const refreshQuota = getDataRefreshQuota(user.id, remote);
 
   console.log("\n📊 Current Quota Status\n");
   console.log(`   User: ${user.username} (${user.email})`);
@@ -179,14 +198,20 @@ function showStatus(user: User, remote: boolean = false): void {
   );
   console.log("   ├─────────────────────────────────────────────────────────────┤");
 
-  // GitHub Refresh
-  const refreshLastAt = contributeData?.last_full_update || null;
+  // GitHub Refresh (manual refresh quota via user_quotas.data_refresh_last_at)
+  const refreshLastAt = refreshQuota?.data_refresh_last_at ?? null;
   console.log(
     `   │  GitHub Refresh    │  ${formatTime(refreshLastAt).padEnd(21)} │`
   );
   console.log(
     `   │                    │  ${formatCooldown(refreshLastAt).padEnd(21)} │`
   );
+  if (contributeData?.data_version_label) {
+    console.log("   ├─────────────────────────────────────────────────────────────┤");
+    console.log(
+      `   │  Data Version      │  ${contributeData.data_version_label.padEnd(21)} │`
+    );
+  }
   console.log("   └─────────────────────────────────────────────────────────────┘\n");
 }
 
@@ -231,12 +256,21 @@ function resetAnalysisQuota(userId: string, remote: boolean = false): void {
 }
 
 function resetRefreshQuota(userId: string, remote: boolean = false): void {
-  // Set to 2 days ago to bypass 24h cooldown
   const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60 * 1000;
-  execD1(
-    `UPDATE contribute_datas SET last_full_update = ${twoDaysAgo} WHERE user_id = '${userId}';`,
-    remote
-  );
+  const existing = getDataRefreshQuota(userId, remote);
+
+  if (existing) {
+    execD1(
+      `UPDATE user_quotas SET data_refresh_last_at = ${twoDaysAgo}, updated_at = ${Date.now()} WHERE user_id = '${userId}';`,
+      remote
+    );
+  } else {
+    execD1(
+      `INSERT INTO user_quotas (user_id, image_gen_lifetime_used, image_gen_monthly_used, ai_analysis_lifetime_used, ai_analysis_monthly_used, data_refresh_last_at, updated_at) VALUES ('${userId}', 0, 0, 0, 0, ${twoDaysAgo}, ${Date.now()});`,
+      remote
+    );
+  }
+
   log("GitHub refresh quota reset - can refresh now", "success");
 }
 

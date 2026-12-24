@@ -11,7 +11,7 @@
 
 import { Hono } from "hono";
 import { authMiddleware, optionalAuthMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { drizzle } from "drizzle-orm/d1";
 import { eq, and, desc, lt, sql } from "drizzle-orm";
 import {
@@ -22,7 +22,6 @@ import {
 } from "../../services/db/schema";
 import { errorResponse, HttpStatus, handleError } from "../utils/response";
 import { createRenderingService } from "../../services/dynamic-cover";
-import { SubscriptionService } from "../../services/stripe/subscription";
 import type {
   DynamicCoverStatusResponse,
   SetDynamicCoverResponse,
@@ -34,23 +33,6 @@ import type {
 } from "@/shared/types/api/responses";
 
 const dynamicCover = new Hono<{ Bindings: Bindings }>();
-
-async function checkProStatus(
-  db: D1Database,
-  userId: string
-): Promise<boolean> {
-  const subscriptionService = new SubscriptionService(db);
-  const subscription = await subscriptionService.getUserSubscription(userId);
-
-  if (!subscription) {
-    return false;
-  }
-
-  const isActive = subscription.status === "active";
-  const isNotExpired = subscription.currentPeriodEnd > Date.now();
-
-  return isActive && isNotExpired;
-}
 
 // Create a separate router for the public git-card route
 const gitCard = new Hono<{ Bindings: Bindings }>();
@@ -126,15 +108,6 @@ gitCard.get("/:username", optionalAuthMiddleware, async (c) => {
  */
 dynamicCover.post("/set", authMiddleware, async (c) => {
   const { user } = c.get("auth");
-
-  const isPro = await checkProStatus(c.env.DB, user.id);
-  if (!isPro) {
-    return errorResponse(
-      c,
-      HttpStatus.FORBIDDEN,
-      "Dynamic Cover is a Pro feature. Upgrade to Pro to unlock!"
-    );
-  }
 
   const body = (await c.req.json()) as {
     linkToken: string;
@@ -360,15 +333,6 @@ dynamicCover.get("/status", authMiddleware, async (c) => {
  */
 dynamicCover.delete("/revoke", authMiddleware, async (c) => {
   const { user } = c.get("auth");
-
-  const isPro = await checkProStatus(c.env.DB, user.id);
-  if (!isPro) {
-    return errorResponse(
-      c,
-      HttpStatus.FORBIDDEN,
-      "Dynamic Cover is a Pro feature. Upgrade to Pro to unlock!"
-    );
-  }
 
   try {
     const db = drizzle(c.env.DB);

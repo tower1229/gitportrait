@@ -8,13 +8,28 @@
 import type {
   UserData,
   GitHubExtendedData,
+  CommitDetailData,
   RuleEngineResult,
 } from "@/shared/types/core";
-import type { AnalysisItemName } from "@/shared/types/ai/portrait";
+import type { AnalysisItemName } from "@/shared/types/ai/analysis";
 import type {
   AnalysisComputationService,
   ProjectTypeResult,
 } from "../../github/architecture/analysis-computation-service";
+import {
+  getLanguageCount,
+  getTopLanguageNames,
+} from "@/shared/utils/language-stats";
+import {
+  hasCommitActivityDays,
+} from "@/services/github/time-stats-quality";
+import {
+  analyzeMonthlyCommitStats,
+  analyzeTotalCommitOutput,
+  analyzeWeeklyCommitTrend,
+  analyzeWeeklyCommitTrendFromCommits,
+  resolveCommitTrendDataSource,
+} from "./commit-output-analyzers";
 
 /**
  * 提交密度分析
@@ -115,6 +130,32 @@ function aggregateMonthlyDistribution(
   return monthly;
 }
 
+/** Approximate monthly activity from 52-week participation.owner (weaker than day-level). */
+function aggregateMonthlyFromParticipation(
+  timeStats: GitHubExtendedData["timeStats"]
+): number[] {
+  const monthly: number[] = new Array(12).fill(0);
+  if (!timeStats?.length) {
+    return monthly;
+  }
+
+  const now = Date.now();
+  for (const repoStats of timeStats) {
+    const owner = repoStats.participation?.owner;
+    if (!owner?.length) {
+      continue;
+    }
+
+    for (let i = 0; i < owner.length; i++) {
+      const weekMs = now - (owner.length - 1 - i) * 7 * 24 * 60 * 60 * 1000;
+      const monthIndex = new Date(weekMs).getMonth();
+      monthly[monthIndex] += owner[i] ?? 0;
+    }
+  }
+
+  return monthly;
+}
+
 /**
  * 提交一致性分析
  */
@@ -179,11 +220,15 @@ export function analyzeCommitActivityType(
     return "sporadic_updates";
   }
 
-  const monthlyData = aggregateMonthlyDistribution(timeStats);
-  const total = monthlyData.reduce((a, b) => a + b, 0);
+  let monthlyData = aggregateMonthlyDistribution(timeStats);
+  let total = monthlyData.reduce((a, b) => a + b, 0);
 
   if (total === 0) {
-    // 回退逻辑
+    monthlyData = aggregateMonthlyFromParticipation(timeStats);
+    total = monthlyData.reduce((a, b) => a + b, 0);
+  }
+
+  if (total === 0) {
     if (commits > 1000) return "steady_output";
     if (commits > 500) return "early_productive";
     return "sporadic_updates";
@@ -368,7 +413,7 @@ export function analyzeLanguageDiversity(
     return "mono";
   }
 
-  const languageCount = Object.keys(languageStats).length;
+  const languageCount = getLanguageCount(languageStats);
 
   if (languageCount >= 10) {
     return "chaotic";
@@ -471,11 +516,9 @@ export function analyzeProjectType(
   extendedData: GitHubExtendedData
 ): string {
   // 降级逻辑：基于语言和仓库特征推断（后续将被新逻辑替换）
-  const languageStats = userData.languageStats || {};
-  const topLanguages = Object.entries(languageStats)
-    .sort(([, a], [, b]) => (b as number) - (a as number))
-    .slice(0, 3)
-    .map(([lang]) => lang.toLowerCase());
+  const topLanguages = getTopLanguageNames(userData.languageStats, 3).map(
+    (lang) => lang.toLowerCase()
+  );
 
   // 基于主要语言推断项目类型
   if (
@@ -657,266 +700,89 @@ export function analyzeLongestBreak(
   return String(maxBreak);
 }
 
-/**
- * 累计代码量分析
- */
-export function analyzeTotalLinesOfCode(
-  userData: UserData,
-  extendedData: GitHubExtendedData
-): string {
-  const timeStats = extendedData.timeStats;
+function getIsoWeekStart(dateStr: string): string {
+  const date = new Date(dateStr);
+  const utc = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+  );
+  const day = utc.getUTCDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  utc.setUTCDate(utc.getUTCDate() + diff);
+  return utc.toISOString().split("T")[0];
+}
 
-  if (!timeStats || timeStats.length === 0) {
-    return "requires_time_stats";
+function analyzeBusiestDayFromCommits(
+  commits: CommitDetailData[]
+): string | null {
+  if (!commits.length) {
+    return null;
   }
 
-  let totalAdded = 0;
-  let totalDeleted = 0;
-  let hasValidData = false;
+  const dayMap = new Map<string, number>();
 
-  // 遍历所有仓库的timeStats数据
-  for (const repoStats of timeStats) {
-    // 确保 contributors 是数组（处理向后兼容：可能是对象）
-    const contributors = Array.isArray(repoStats.contributors)
-      ? repoStats.contributors
-      : [];
+  for (const commit of commits) {
+    const date = commit.author?.date || commit.committer?.date;
+    if (!date) continue;
+    const dateStr = date.split("T")[0];
+    dayMap.set(dateStr, (dayMap.get(dateStr) ?? 0) + 1);
+  }
 
-    for (const contributor of contributors) {
-      if (contributor.weeks && Array.isArray(contributor.weeks)) {
-        for (const week of contributor.weeks) {
-          const added = week.a || 0;
-          const deleted = week.d || 0;
-          totalAdded += added;
-          totalDeleted += deleted;
-          // 如果至少有一个有效的周数据，标记为有有效数据
-          if (added > 0 || deleted > 0) {
-            hasValidData = true;
-          }
-        }
-      }
+  if (dayMap.size === 0) {
+    return null;
+  }
+
+  let busiestDate = "";
+  let maxCommits = 0;
+
+  for (const [date, count] of dayMap.entries()) {
+    if (count > maxCommits) {
+      maxCommits = count;
+      busiestDate = date;
     }
   }
 
-  // 如果 timeStats 存在但没有任何有效的 contributors 数据，返回 requires_time_stats
-  if (!hasValidData) {
-    return "requires_time_stats";
-  }
-
-  const net = totalAdded - totalDeleted;
-
   return JSON.stringify({
-    added: totalAdded,
-    deleted: totalDeleted,
-    net: net,
+    date: busiestDate,
+    commits: maxCommits,
   });
 }
 
-/**
- * 52 周代码趋势分析
- */
-export function analyzeWeeklyCodeTrend(
-  userData: UserData,
+export function resolveTimeDependentDataSource(
+  itemName: "busiest_day" | "weekly_commit_trend",
+  value: string,
   extendedData: GitHubExtendedData
-): string {
-  const timeStats = extendedData.timeStats;
-
-  if (!timeStats || timeStats.length === 0) {
-    return "requires_time_stats";
+): "commits" | "time_stats" | undefined {
+  if (
+    !value ||
+    value === "requires_time_stats" ||
+    value === "insufficient_data"
+  ) {
+    return undefined;
   }
 
-  // 使用Map按周时间戳聚合数据
-  const weekMap = new Map<number, { added: number; deleted: number }>();
-
-  // 遍历所有仓库的timeStats数据
-  for (const repoStats of timeStats) {
-    // 确保 contributors 是数组（处理向后兼容：可能是对象）
-    const contributors = Array.isArray(repoStats.contributors)
-      ? repoStats.contributors
-      : [];
-
-    for (const contributor of contributors) {
-      if (contributor.weeks && Array.isArray(contributor.weeks)) {
-        for (const week of contributor.weeks) {
-          const weekTimestamp = week.w;
-          const existing = weekMap.get(weekTimestamp) || { added: 0, deleted: 0 };
-          weekMap.set(weekTimestamp, {
-            added: existing.added + (week.a || 0),
-            deleted: existing.deleted + (week.d || 0),
-          });
-        }
-      }
-    }
+  if (itemName === "weekly_commit_trend") {
+    return resolveCommitTrendDataSource(itemName, value, extendedData);
   }
 
-  // 转换为数组并按周时间戳升序排序
-  const allWeeks = Array.from(weekMap.entries())
-    .map(([weekTimestamp, data]) => {
-      const added = data.added;
-      const deleted = data.deleted;
-      const net = added - deleted;
-      return {
-        week: new Date(weekTimestamp * 1000).toISOString().split("T")[0],
-        weekTimestamp: weekTimestamp,
-        added: added,
-        deleted: deleted,
-        net: net,
-      };
-    })
-    .sort((a, b) => a.week.localeCompare(b.week));
-
-  // 如果数据不足52周，确保显示最近52周的所有周（包括0数据的周）
-  if (allWeeks.length > 0) {
-    // 获取最新周的时间戳
-    const latestWeek = allWeeks[allWeeks.length - 1];
-    const latestWeekTimestamp = latestWeek.weekTimestamp;
-    const latestDate = new Date(latestWeekTimestamp * 1000);
-
-    // 生成最近52周的所有周（从最早到最晚）
-    // GitHub API 的 week.w 是周日 00:00:00 UTC 的时间戳
-    const last52Weeks: Array<{ week: string; weekTimestamp: number }> = [];
-    for (let i = 51; i >= 0; i--) {
-      // 计算目标周：从最新周往前推 i 周
-      const targetDate = new Date(latestDate);
-      targetDate.setUTCDate(targetDate.getUTCDate() - i * 7);
-
-      // 获取该周的周日（GitHub API 使用周日作为周的开始）
-      const dayOfWeek = targetDate.getUTCDay();
-      const sundayOffset = -dayOfWeek; // 周日是0，所以偏移量是 -dayOfWeek
-      targetDate.setUTCDate(targetDate.getUTCDate() + sundayOffset);
-
-      // 设置为周日 00:00:00 UTC
-      targetDate.setUTCHours(0, 0, 0, 0);
-
-      const weekTimestamp = Math.floor(targetDate.getTime() / 1000);
-      const weekStr = targetDate.toISOString().split("T")[0];
-
-      last52Weeks.push({ week: weekStr, weekTimestamp });
-    }
-
-    // 创建周时间戳到数据的映射
-    const weekDataMap = new Map<number, { added: number; deleted: number; net: number }>();
-    for (const weekData of allWeeks) {
-      weekDataMap.set(weekData.weekTimestamp, {
-        added: weekData.added,
-        deleted: weekData.deleted,
-        net: weekData.net,
-      });
-    }
-
-    // 生成最近52周的数据，缺失的周填充为0
-    const trend = last52Weeks.map(({ week, weekTimestamp }) => {
-      const data = weekDataMap.get(weekTimestamp) || { added: 0, deleted: 0, net: 0 };
-      return {
-        week: week,
-        added: data.added,
-        deleted: data.deleted,
-        net: data.net,
-      };
-    });
-
-    return JSON.stringify(trend);
+  if (hasCommitActivityDays(extendedData.timeStats)) {
+    return "time_stats";
   }
 
-  // 如果没有数据，返回空数组
-  return JSON.stringify([]);
+  if (extendedData.commits?.length) {
+    return "commits";
+  }
+
+  return undefined;
 }
 
-/**
- * 最近 12 个月代码量统计
- */
-export function analyzeMonthlyCodeStats(
-  userData: UserData,
-  extendedData: GitHubExtendedData
-): string {
-  const timeStats = extendedData.timeStats;
-
-  if (!timeStats || timeStats.length === 0) {
-    return "requires_time_stats";
-  }
-
-  // 使用Map按月份聚合数据
-  const monthMap = new Map<string, { added: number; deleted: number }>();
-
-  // 遍历所有仓库的timeStats数据
-  for (const repoStats of timeStats) {
-    // 确保 contributors 是数组（处理向后兼容：可能是对象）
-    const contributors = Array.isArray(repoStats.contributors)
-      ? repoStats.contributors
-      : [];
-
-    for (const contributor of contributors) {
-      if (contributor.weeks && Array.isArray(contributor.weeks)) {
-        for (const week of contributor.weeks) {
-          const weekTimestamp = week.w;
-          const date = new Date(weekTimestamp * 1000);
-          const monthStr = `${date.getUTCFullYear()}-${String(
-            date.getUTCMonth() + 1
-          ).padStart(2, "0")}`;
-
-          const existing = monthMap.get(monthStr) || { added: 0, deleted: 0 };
-          monthMap.set(monthStr, {
-            added: existing.added + (week.a || 0),
-            deleted: existing.deleted + (week.d || 0),
-          });
-        }
-      }
-    }
-  }
-
-  // 转换为数组，按月份升序排序，并计算 net
-  const allStats = Array.from(monthMap.entries())
-    .map(([month, data]) => ({
-      month,
-      added: data.added,
-      deleted: data.deleted,
-      net: data.added - data.deleted,
-    }))
-    .sort((a, b) => a.month.localeCompare(b.month));
-
-  if (allStats.length === 0) {
-    return JSON.stringify([]);
-  }
-
-  // 找到第一个非0的月份（只考虑 added > 0）
-  const firstNonZeroIndex = allStats.findIndex((stat) => stat.added > 0);
-  if (firstNonZeroIndex === -1) {
-    return JSON.stringify([]);
-  }
-
-  // 获取第一个非0月份和最新月份
-  const firstNonZeroMonth = allStats[firstNonZeroIndex].month;
-  const latestMonth = allStats[allStats.length - 1].month;
-
-  // 解析月份并创建数据映射
-  const [firstYear, firstMonthNum] = firstNonZeroMonth.split("-").map(Number);
-  const [latestYear, latestMonthNum] = latestMonth.split("-").map(Number);
-  const statsMap = new Map(allStats.map((stat) => [stat.month, stat]));
-
-  // 生成从第一个非0月份到最新月份的所有月份，并填充数据
-  const stats: Array<{
-    month: string;
-    added: number;
-    deleted: number;
-    net: number;
-  }> = [];
-  const currentDate = new Date(firstYear, firstMonthNum - 1, 1);
-  const latestDate = new Date(latestYear, latestMonthNum - 1, 1);
-
-  while (currentDate <= latestDate) {
-    const monthStr = `${currentDate.getFullYear()}-${String(
-      currentDate.getMonth() + 1
-    ).padStart(2, "0")}`;
-    const data = statsMap.get(monthStr) || {
-      added: 0,
-      deleted: 0,
-      net: 0,
-    };
-    stats.push({ month: monthStr, ...data });
-    currentDate.setMonth(currentDate.getMonth() + 1);
-  }
-
-  return JSON.stringify(stats);
-}
+/** @deprecated Use analyzeTotalCommitOutput */
+export const analyzeTotalLinesOfCode = analyzeTotalCommitOutput;
+/** @deprecated Use analyzeWeeklyCommitTrend */
+export const analyzeWeeklyCodeTrend = analyzeWeeklyCommitTrend;
+/** @deprecated Use analyzeMonthlyCommitStats */
+export const analyzeMonthlyCodeStats = analyzeMonthlyCommitStats;
+/** @deprecated Use analyzeWeeklyCommitTrendFromCommits */
+export const analyzeWeeklyCodeTrendFromCommits = analyzeWeeklyCommitTrendFromCommits;
 
 /**
  * 最繁忙的一天分析
@@ -928,7 +794,8 @@ export function analyzeBusiestDay(
   const timeStats = extendedData.timeStats;
 
   if (!timeStats || timeStats.length === 0) {
-    return "requires_time_stats";
+    const commitsResult = analyzeBusiestDayFromCommits(extendedData.commits);
+    return commitsResult ?? "requires_time_stats";
   }
 
   // 使用Map按日期聚合提交数
@@ -965,9 +832,10 @@ export function analyzeBusiestDay(
     }
   }
 
-  // 如果 timeStats 存在但没有任何有效的 commitActivity 数据，返回 requires_time_stats
+  // 如果 timeStats 存在但没有任何有效的 commitActivity 数据，尝试 commits 降级
   if (!hasValidData || dayMap.size === 0) {
-    return "requires_time_stats";
+    const commitsResult = analyzeBusiestDayFromCommits(extendedData.commits);
+    return commitsResult ?? "requires_time_stats";
   }
 
   let busiestDate = "";
@@ -1007,9 +875,9 @@ export const ALGORITHM_ANALYZERS: Record<
   max_consecutive_days: analyzeMaxConsecutiveDays,
   top_repositories: analyzeTopRepositories,
   longest_break: analyzeLongestBreak,
-  total_lines_of_code: analyzeTotalLinesOfCode,
-  weekly_code_trend: analyzeWeeklyCodeTrend,
-  monthly_code_stats: analyzeMonthlyCodeStats,
+  total_commit_output: analyzeTotalCommitOutput,
+  weekly_commit_trend: analyzeWeeklyCommitTrend,
+  monthly_commit_stats: analyzeMonthlyCommitStats,
   busiest_day: analyzeBusiestDay,
   // LLM 分析项设为 null
   personality_analysis: null,

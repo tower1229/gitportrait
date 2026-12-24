@@ -215,6 +215,8 @@ export interface CommitSyncState {
   totalCount: number;
   /** 同步历史记录（最近 5 次） */
   syncHistory: CommitSyncHistoryEntry[];
+  /** Whether commits were synced with private repository access enabled */
+  includePrivateRepos?: boolean;
 }
 
 /**
@@ -358,14 +360,46 @@ export interface ContributorStats {
   weeks: ContributorWeek[];
 }
 
+/** Weekly repo-level line changes from GET /stats/code_frequency: [unixWeek, additions, deletions] */
+export type CodeFrequencyWeek = [number, number, number];
+
 /**
  * 时间分布统计数据
  * 包含仓库的提交时间分布、活动统计和贡献者信息
  *
  * 注意：此类型定义了理想的数据结构。实际从 GitHub API 获取时，
- * contributors 和 commitActivity 可能是对象（当 API 返回 202 Accepted 时）。
- * 使用 validateTimeStatsData 函数来验证和规范化数据。
+ * commitActivity / codeFrequency 可能是对象（当 API 返回 202 Accepted 时）。
+ * contributors 为 legacy 字段（新 fetch 使用 code_frequency）。
+ * 使用 normalizeTimeStatsData 函数来验证和规范化数据。
  */
+export type TimeStatsFetchStatus =
+  | "ok"
+  | "partial"
+  | "failed"
+  | "pending"
+  | "in_progress";
+
+/** Per-endpoint capability status for Settings UI (behavior / activity / lines) */
+export type TimeStatsCapabilityStatus =
+  | "not_started"
+  | "ready"
+  | "fetching"
+  | "waiting_github"
+  | "unavailable"
+  | "failed";
+
+export interface TimeStatsRepoCapabilities {
+  behavior: TimeStatsCapabilityStatus;
+  activity: TimeStatsCapabilityStatus;
+  commit_output: TimeStatsCapabilityStatus;
+}
+
+/** 52-week participation from GET /stats/participation (P1) */
+export interface TimeStatsParticipation {
+  owner: number[];
+  all: number[];
+}
+
 export interface TimeStatsData {
   /** 仓库名称 */
   repository: string;
@@ -373,8 +407,39 @@ export interface TimeStatsData {
   punchCard: Array<[number, number, number]>;
   /** 每周提交活动 */
   commitActivity: CommitActivityWeek[];
-  /** 贡献者统计 */
+  /** 仓库级每周行数变更（code_frequency） */
+  codeFrequency: CodeFrequencyWeek[];
+  /** Weekly commit counts (owner vs all); optional P1 */
+  participation?: TimeStatsParticipation;
+  /** 贡献者统计（legacy；新 fetch 不再拉取） */
   contributors: ContributorStats[];
+  /** Per-repo fetch quality (optional for legacy rows) */
+  fetchStatus?: TimeStatsFetchStatus;
+  /** Optional fetch error message */
+  fetchError?: string;
+  /** When this repo row was last fetched */
+  fetchedAt?: number;
+}
+
+export interface TimeStatsRepoSummary {
+  repository: string;
+  source: "commits" | "recent";
+  fetchStatus: TimeStatsFetchStatus;
+  fetchedAt?: number;
+  capabilities: TimeStatsRepoCapabilities;
+  fetchError?: string;
+}
+
+export interface TimeStatsSummary {
+  state: "none" | "partial" | "ready";
+  selectedRepos: string[];
+  /** At least one selected repo has punch_card data */
+  behaviorReady: boolean;
+  /** At least one selected repo has commit_activity days */
+  activityReady: boolean;
+  /** At least one selected repo has participation or activity-based commit output */
+  commitOutputReady: boolean;
+  repos: TimeStatsRepoSummary[];
 }
 
 /**
@@ -388,8 +453,11 @@ export interface RawTimeStatsData {
   punchCard?: Array<[number, number, number]> | null;
   /** 每周提交活动（可能是数组或对象） */
   commitActivity?: CommitActivityWeek[] | Record<string, unknown> | null;
-  /** 贡献者统计（可能是数组或对象） */
+  /** 仓库级每周行数变更 */
+  codeFrequency?: CodeFrequencyWeek[] | Record<string, unknown> | null;
+  /** 贡献者统计（legacy，可能是数组或对象） */
   contributors?: ContributorStats[] | Record<string, unknown> | null;
+  participation?: TimeStatsParticipation | null;
 }
 
 /**
@@ -406,6 +474,16 @@ export function isCommitActivityWeek(
     week.days.length === 7 &&
     week.days.every((d) => typeof d === "number") &&
     typeof week.total === "number"
+  );
+}
+
+export function isCodeFrequencyWeek(value: unknown): value is CodeFrequencyWeek {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    typeof value[0] === "number" &&
+    typeof value[1] === "number" &&
+    typeof value[2] === "number"
   );
 }
 
@@ -453,13 +531,19 @@ export function isContributorStats(value: unknown): value is ContributorStats {
 export function isTimeStatsData(value: unknown): value is TimeStatsData {
   if (!value || typeof value !== "object") return false;
   const data = value as Record<string, unknown>;
+  const contributors = data.contributors;
+  const contributorsValid =
+    Array.isArray(contributors) &&
+    (contributors.length === 0 || contributors.every(isContributorStats));
+
   return (
     typeof data.repository === "string" &&
     Array.isArray(data.punchCard) &&
     Array.isArray(data.commitActivity) &&
     data.commitActivity.every(isCommitActivityWeek) &&
-    Array.isArray(data.contributors) &&
-    data.contributors.every(isContributorStats)
+    Array.isArray(data.codeFrequency) &&
+    data.codeFrequency.every(isCodeFrequencyWeek) &&
+    contributorsValid
   );
 }
 
@@ -467,11 +551,11 @@ export function isTimeStatsData(value: unknown): value is TimeStatsData {
  * 规范化时间统计数据
  * 将可能包含对象格式的原始数据转换为标准的 TimeStatsData 格式
  *
- * @param rawData 原始数据（可能包含对象格式的 contributors 或 commitActivity）
- * @returns 规范化后的 TimeStatsData，确保 contributors 和 commitActivity 是数组
+ * @param rawData 原始数据（可能包含对象格式的 commitActivity 或 codeFrequency）
+ * @returns 规范化后的 TimeStatsData，确保数组字段始终是数组
  */
 export function normalizeTimeStatsData(
-  rawData: RawTimeStatsData
+  rawData: RawTimeStatsData & Partial<Pick<TimeStatsData, "fetchStatus" | "fetchError" | "fetchedAt">>
 ): TimeStatsData {
   return {
     repository: rawData.repository,
@@ -479,9 +563,20 @@ export function normalizeTimeStatsData(
     commitActivity: Array.isArray(rawData.commitActivity)
       ? rawData.commitActivity.filter(isCommitActivityWeek)
       : [],
-    contributors: Array.isArray(rawData.contributors)
-      ? rawData.contributors.filter(isContributorStats)
-      : [],
+    codeFrequency: [],
+    contributors: [],
+    participation:
+      rawData.participation &&
+      Array.isArray(rawData.participation.owner) &&
+      Array.isArray(rawData.participation.all)
+        ? {
+            owner: rawData.participation.owner,
+            all: rawData.participation.all,
+          }
+        : undefined,
+    fetchStatus: rawData.fetchStatus,
+    fetchError: rawData.fetchError,
+    fetchedAt: rawData.fetchedAt,
   };
 }
 
@@ -497,6 +592,102 @@ export function normalizeTimeStatsDataArray(
   return rawDataArray.map(normalizeTimeStatsData);
 }
 
+/** Orchestrator phase (per-repo step) */
+export type TimeStatsPhase =
+  | "punch_card"
+  | "activity_commits"
+  | "code_frequency"
+  | "participation";
+
+/** GitHub /stats/* endpoints still used in production (no commit_activity) */
+export type TimeStatsStatsEndpoint = "punch_card" | "code_frequency";
+
+/**
+ * @deprecated Use TimeStatsPhase for jobs; commit_activity is legacy-only in normalize.
+ */
+export type TimeStatsEndpoint =
+  | TimeStatsStatsEndpoint
+  | "commit_activity";
+
+/** Per-repo fetch progress within a multi-step job */
+export interface TimeStatsRepoFetchState {
+  repository: string;
+  pendingPhases: TimeStatsPhase[];
+  stepCounts: Partial<Record<TimeStatsPhase, number>>;
+  /** Next page for activity_commits (1-based) */
+  activityCommitsPage?: number;
+  /** Commits accumulated across activity_commits steps */
+  activityCommitsBuffer?: CommitDetailData[];
+  /** Steps consumed on this repo in the current job (enforces per-repo budget) */
+  stepsCompleted?: number;
+  /** @deprecated Read via pendingPhases after normalize */
+  pendingEndpoints?: TimeStatsEndpoint[];
+}
+
+/** Multi-step time stats fetch job status */
+export type TimeStatsFetchJobStatus =
+  | "fetching"
+  | "ready_continue"
+  | "completed"
+  | "failed";
+
+/** Unified POST /time-stats action result */
+export type TimeStatsFetchActionTaken =
+  | "new"
+  | "continued"
+  | "in_progress"
+  | "already_done"
+  | "skipped";
+
+/**
+ * In-progress multi-step fetch job (stored in time_stats_sync_state JSON)
+ */
+export interface TimeStatsFetchJob {
+  status: TimeStatsFetchJobStatus;
+  mode: "full" | "incremental";
+  /** Repositories to fetch this job (owner/repo) */
+  targetRepos: string[];
+  force?: boolean;
+  phase: "initial" | "retry_partial";
+  repoStates: TimeStatsRepoFetchState[];
+  currentRepoIndex: number;
+  currentPhase: TimeStatsPhase;
+  /** @deprecated Use currentPhase; normalized from legacy jobs */
+  currentEndpoint?: TimeStatsEndpoint;
+  totalStepsCompleted: number;
+  maxTotalSteps: number;
+  maxStepsPerPhase: number;
+  /** @deprecated Use maxStepsPerPhase */
+  maxStepsPerEndpoint?: number;
+  startedAt: number;
+  updatedAt: number;
+  errorMessage?: string;
+  /** Incremented when phase_check spawns retry_partial (prevents infinite loops) */
+  retryRound?: number;
+}
+
+export interface TimeStatsFetchProgress {
+  current: number;
+  total: number;
+  currentRepo?: string;
+  currentPhase?: TimeStatsPhase;
+  /** @deprecated Use currentPhase */
+  currentEndpoint?: TimeStatsEndpoint;
+  phase?: "initial" | "retry_partial";
+}
+
+/** Response shape for POST /api/github/extended/time-stats */
+export interface TimeStatsFetchResult {
+  actionTaken: TimeStatsFetchActionTaken;
+  timeStatsFetchStatus: TimeStatsFetchJobStatus | "idle";
+  progress?: TimeStatsFetchProgress;
+  skipped?: boolean;
+  skippedReason?: string;
+  mode?: "full" | "incremental";
+  /** Set when job reaches completed */
+  aggregateState?: TimeStatsSummary["state"];
+}
+
 /**
  * 时间统计同步状态
  * 用于增量更新机制，记录上次同步时间和已同步的仓库列表
@@ -508,6 +699,8 @@ export interface TimeStatsSyncState {
   syncedRepositories: string[];
   /** 数据版本（默认 "1.0.0"） */
   version: string;
+  /** Active or last multi-step fetch job */
+  fetchJob?: TimeStatsFetchJob;
 }
 
 // ==================== 运行时计算类型定义 ====================
@@ -897,6 +1090,14 @@ export interface ExtendedDataStatusInfo {
   timeStatsExists?: boolean;
   /** 时间统计数据最后一次获取时间（毫秒时间戳，可选） */
   timeStatsFetchedAt?: number;
+  /** Time stats aggregate + per-repo summary */
+  timeStatsSummary?: TimeStatsSummary;
+  /** Multi-step fetch job status */
+  timeStatsFetchStatus?: TimeStatsFetchJobStatus;
+  /** Multi-step fetch progress */
+  timeStatsFetchProgress?: TimeStatsFetchProgress;
+  /** Frontend should POST /time-stats again to continue */
+  timeStatsActionRequired?: "continue";
   /** 错误信息（如果更新失败） */
   errorMessage?: string;
 }
@@ -907,23 +1108,22 @@ export interface ExtendedDataStatusInfo {
  * 分析错误类型
  * 用于分类不同类型的分析错误
  */
-export type AnalysisErrorType =
+export type GitHubAnalysisErrorType =
   | "data_insufficient"
   | "llm_error"
   | "parsing_error";
 
 /**
- * 分析错误类
- * 扩展标准Error类，添加错误类型和上下文信息
+ * GitHub 分析错误类
  */
-export class AnalysisError extends Error {
+export class GitHubAnalysisError extends Error {
   constructor(
     message: string,
-    public readonly type: AnalysisErrorType,
-    public readonly context: any
+    public readonly type: GitHubAnalysisErrorType,
+    public readonly context: unknown
   ) {
     super(message);
-    this.name = "AnalysisError";
+    this.name = "GitHubAnalysisError";
   }
 }
 

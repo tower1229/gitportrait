@@ -36,7 +36,7 @@ Custom React hooks use kebab-case with `use-` prefix:
 ✅ Good:
 src/client/hooks/use-auth.ts
 src/client/hooks/use-github-data.ts
-src/client/hooks/use-subscription.ts
+src/client/hooks/use-settings.ts
 
 ❌ Bad:
 src/client/hooks/useAuth.ts
@@ -231,7 +231,7 @@ import DashboardPage from "@/pages/Dashboard";
 // src/client/hooks/index.ts
 export { useAuth } from "./use-auth";
 export { useGitHubData } from "./use-github-data";
-export { useSubscription } from "./use-subscription";
+export { useSettings } from "./use-settings";
 
 // Usage
 import { useAuth, useGitHubData } from "@/hooks";

@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { PortraitImageService, PortraitServiceError } from "@/services/portrait/image-service";
+import { PortraitImageService } from "@/services/portrait/image-service";
 import type { GenerateImageRequest } from "@/services/portrait/image-service";
 import { QuotaService } from "@/services/portrait/quota-service";
 import { ImageClientFactory, ImageClientError } from "@/services/llm-clients/clients";
@@ -54,6 +54,10 @@ vi.mock("@/services/db/schema", () => ({
     name: "name",
     login: "login",
   },
+  userSettings: {
+    userId: "userId",
+    locale: "locale",
+  },
 }));
 
 describe("PortraitImageService - Timeout Handling", () => {
@@ -64,16 +68,13 @@ describe("PortraitImageService - Timeout Handling", () => {
   let mockQuotaService: any;
   let mockSelectChain: any;
   let mockUpdateChain: any;
-  let selectCallCount: number; // 跟踪 select() 调用次数
 
   beforeEach(() => {
-    // 重置计数器
-    selectCallCount = 0;
-
     // Setup database mock chains
     mockSelectChain = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
       limit: vi.fn().mockResolvedValue([]),
     };
 
@@ -147,6 +148,8 @@ describe("PortraitImageService - Timeout Handling", () => {
         insightText: "test insight text",
         analyzerOutput: "test analyzer output",
         imagePrompt: "test image prompt",
+        movieWork: "Inception",
+        movieRole: "Cobb",
       };
 
       // Mock image generation success - use valid base64
@@ -172,7 +175,7 @@ describe("PortraitImageService - Timeout Handling", () => {
       // Act
       // Access private method via type casting (for testing only)
       const runImageGeneration = (service as any).runImageGeneration.bind(service);
-      await runImageGeneration(userId, false, portraitId, portrait);
+      await runImageGeneration(userId, portraitId, portrait);
 
       // Assert
       expect(mockDb.update).toHaveBeenCalled();
@@ -202,6 +205,8 @@ describe("PortraitImageService - Timeout Handling", () => {
         insightText: "test insight text",
         analyzerOutput: "test analyzer output",
         imagePrompt: "test image prompt",
+        movieWork: "Inception",
+        movieRole: "Cobb",
       };
 
       // Mock image generation failure - use actual ImageClientError
@@ -224,11 +229,9 @@ describe("PortraitImageService - Timeout Handling", () => {
       // Mock lock acquisition
       mockKv.get.mockResolvedValue(null);
 
-      // Act & Assert
+      // Act
       const runImageGeneration = (service as any).runImageGeneration.bind(service);
-      await expect(
-        runImageGeneration(userId, false, portraitId, portrait)
-      ).rejects.toThrow();
+      await runImageGeneration(userId, portraitId, portrait);
 
       // Assert
       // Verify lock was released in finally block
@@ -250,13 +253,14 @@ describe("PortraitImageService - Timeout Handling", () => {
       // Mock current status query
       mockSelectChain.limit.mockResolvedValueOnce([
         {
+          id: "portrait-1",
           status: "done",
           imageGenerationStartedAt: null,
         },
       ]);
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(result.status).toBe("done");
@@ -277,18 +281,39 @@ describe("PortraitImageService - Timeout Handling", () => {
       // Mock current status query
       mockSelectChain.limit.mockResolvedValueOnce([
         {
+          id: "portrait-1",
           status: "failed",
+          failedStage: "image",
           imageGenerationStartedAt: null,
         },
       ]);
+      vi.spyOn(service as any, "getPortraitDataForGeneration").mockResolvedValue({
+        id: "portrait-1",
+        username: "test-user",
+        finalText: "final",
+        portraitText: "portrait",
+        insightText: "insight",
+        analyzerOutput: "[]",
+        imagePrompt: null,
+        movieWork: "Inception",
+        movieRole: "Cobb",
+      });
+      vi.spyOn(service as any, "resumeFromImage").mockResolvedValue({
+        portraitId: "portrait-1",
+        status: "generating_image",
+        remainingQuota: 10,
+        actionTaken: "resumed",
+        resumedFrom: "image",
+        quotaConsumed: false,
+      });
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
-      expect(result.status).toBe("failed");
+      expect(result.status).toBe("generating_image");
       expect(result.portraitId).toBe("portrait-1");
-      expect(mockKv.get).not.toHaveBeenCalled(); // Lock should not be acquired
+      expect(mockKv.get).toHaveBeenCalled();
     });
   });
 
@@ -304,86 +329,53 @@ describe("PortraitImageService - Timeout Handling", () => {
       const now = Date.now();
       const startedAt = now - 35 * 1000; // 35 seconds ago
 
-      // Mock 数据库查询 - 按调用顺序设置返回值
-      // 查询顺序：
-      // 1. generateImage 中检查当前状态
-      // 2. getPortraitDataForGeneration 中查询 portrait
-      // 3. getPortraitDataForGeneration 中查询 analysis
-      // 4. getUserNameById 中查询 name
-      // 5. runImageGeneration 中可能还有状态查询
-
-      // 重置 limit mock，然后按顺序设置返回值
       mockSelectChain.limit.mockReset();
-      mockSelectChain.limit
-        .mockResolvedValueOnce([
-          {
-            status: "generating_image",
-            imageGenerationStartedAt: startedAt,
-          },
-        ])
-        .mockResolvedValueOnce([
-          {
-            id: "portrait-1",
-            userId: "user-1",
-            analysisId: "analysis-1",
-            imagePrompt: "test prompt",
-          },
-        ])
-        .mockResolvedValueOnce([
-          {
-            finalText: "test final text",
-            portraitText: "test portrait text",
-            insightText: "test insight text",
-            analyzerOutput: "test analyzer output",
-            status: "done",
-          },
-        ])
-        .mockResolvedValueOnce([
-          {
-            name: "test-user",
-          },
-        ])
-        // getUserNameById 可能还会查询 login（如果 name 查询失败），但这里 name 查询应该成功
-        // Mock runImageGeneration 中的状态查询（在 catch 块中）
-        .mockResolvedValueOnce([
-          { status: "generating_image" },
-        ])
-        // Mock runImageGeneration 中设置 imageGenerationStartedAt 后的状态查询
-        .mockResolvedValueOnce([
-          { status: "generating_image" },
-        ])
-        // 默认返回值
-        .mockResolvedValue([
-          { status: "generating_image" },
-        ]);
-
-      // Mock image generation (will be called in runImageGeneration) - use valid base64
-      vi.mocked(ImageClientFactory.executeWithFallback).mockResolvedValue({
-        base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-        mimeType: "image/png",
+      mockSelectChain.limit.mockResolvedValueOnce([
+        {
+          id: "portrait-1",
+          status: "generating_image",
+          failedStage: null,
+          imageGenerationStartedAt: startedAt,
+          promptGenerationStartedAt: null,
+          uploadStartedAt: null,
+          movieWork: "Inception",
+          movieRole: "Cobb",
+        },
+      ]);
+      const resumeSpy = vi
+        .spyOn(service as any, "resumeFromImage")
+        .mockResolvedValue({
+          portraitId: "portrait-1",
+          status: "generating_image",
+          remainingQuota: 9,
+          actionTaken: "resumed",
+          resumedFrom: "image",
+          quotaConsumed: false,
+        });
+      vi.spyOn(service as any, "getPortraitDataForGeneration").mockResolvedValue({
+        id: "portrait-1",
+        username: "test-user",
+        finalText: "final",
+        portraitText: "portrait",
+        insightText: "insight",
+        analyzerOutput: "[]",
+        imagePrompt: null,
+        movieWork: "Inception",
+        movieRole: "Cobb",
       });
-
-      // Mock R2 upload
-      mockR2.put.mockResolvedValue({
-        key: "test-key",
-        httpEtag: "test-etag",
-      });
-
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(result.status).toBe("generating_image");
       expect(result.portraitId).toBe("portrait-1");
-      // Lock should be released and re-acquired
-      expect(mockKv.delete).toHaveBeenCalled();
-      expect(mockKv.put).toHaveBeenCalled();
+      expect(resumeSpy).toHaveBeenCalled();
     });
   });
 
   describe("BE-6: generateImage rejects retry when generating_image and task may be running", () => {
-    it("should reject retry when elapsed time is less than or equal to 30 seconds", async () => {
+    it("should return in_progress when elapsed time is less than or equal to 30 seconds", async () => {
       // Arrange
       const userId = "user-1";
       const request: GenerateImageRequest = {
@@ -394,60 +386,25 @@ describe("PortraitImageService - Timeout Handling", () => {
       const now = Date.now();
       const startedAt = now - 10 * 1000; // 10 seconds ago
 
-      // Mock 数据库查询 - 按调用顺序设置返回值
-      // 注意：由于所有查询共享同一个 mockSelectChain.limit，需要按顺序设置
       mockSelectChain.limit.mockReset();
-      mockSelectChain.limit
-        .mockResolvedValueOnce([
-          {
-            status: "generating_image",
-            imageGenerationStartedAt: startedAt,
-          },
-        ])
-        .mockResolvedValueOnce([
-          {
-            id: "portrait-1",
-            userId: "user-1",
-            analysisId: "analysis-1",
-            imagePrompt: "test prompt",
-          },
-        ])
-        .mockResolvedValueOnce([
-          {
-            finalText: "test final text",
-            portraitText: "test portrait text",
-            insightText: "test insight text",
-            analyzerOutput: "test analyzer output",
-            status: "done",
-          },
-        ])
-        .mockResolvedValueOnce([
-          {
-            name: "test-user",
-          },
-        ])
-        // getUserNameById 可能还会查询 login（如果 name 查询失败），但这里 name 查询应该成功;
+      mockSelectChain.limit.mockResolvedValueOnce([
+        {
+          id: "portrait-1",
+          status: "generating_image",
+          imageGenerationStartedAt: startedAt,
+          promptGenerationStartedAt: null,
+          uploadStartedAt: null,
+          failedStage: null,
+        },
+      ]);
 
-      // Mock lock - lock is held and task is still running
-      mockKv.get.mockResolvedValue(Date.now().toString());
+      // Act
+      const result = await service.generateImage(userId, request, true);
 
-      // Act & Assert
-      const error = await service
-        .generateImage(userId, true, request, true)
-        .catch((e) => e);
-      expect(error).toBeInstanceOf(PortraitServiceError);
-      if (error instanceof PortraitServiceError) {
-        // 当锁被占用时，应该抛出 "Image generation is still in progress" 错误
-        // 但如果代码继续执行到 getPortraitDataForGeneration 并返回 null，
-        // 会抛出 "No ready portrait found for image generation"
-        // 我们需要检查实际的错误消息
-        const errorMessage = error.message.toLowerCase();
-        expect(
-          errorMessage.includes("image generation is still in progress") ||
-          errorMessage.includes("another image generation is in progress") ||
-          errorMessage.includes("no ready portrait found")
-        ).toBe(true);
-      }
+      // Assert
+      expect(result.status).toBe("generating_image");
+      expect(result.actionTaken).toBe("in_progress");
+      expect(result.quotaConsumed).toBe(false);
     });
   });
 
@@ -460,77 +417,39 @@ describe("PortraitImageService - Timeout Handling", () => {
         portraitId: "portrait-1",
       };
 
-      // Mock 数据库查询 - 按调用顺序设置返回值
       mockSelectChain.limit.mockReset();
-      mockSelectChain.limit
-        .mockResolvedValueOnce([
-          {
-            status: "ready_prompt",
-            imageGenerationStartedAt: null,
-          },
-        ])
-        .mockResolvedValueOnce([
-          {
-            id: "portrait-1",
-            userId: "user-1",
-            analysisId: "analysis-1",
-            imagePrompt: "test prompt",
-          },
-        ])
-        .mockResolvedValueOnce([
-          {
-            finalText: "test final text",
-            portraitText: "test portrait text",
-            insightText: "test insight text",
-            analyzerOutput: "test analyzer output",
-            status: "done",
-          },
-        ])
-        .mockResolvedValueOnce([
-          {
-            name: "test-user",
-          },
-        ])
-        // getUserNameById 可能还会查询 login（如果 name 查询失败），但这里 name 查询应该成功
-        // Mock runImageGeneration 中的状态查询（在 catch 块中）
-        .mockResolvedValueOnce([
-          { status: "generating_image" },
-        ])
-        // Mock runImageGeneration 中设置 imageGenerationStartedAt 后的状态查询
-        .mockResolvedValueOnce([
-          { status: "generating_image" },
-        ])
-        // 默认返回值
-        .mockResolvedValue([
-          { status: "generating_image" },
-        ]);
-
-      // Mock lock acquisition
-      mockKv.get.mockResolvedValue(null);
-
-      // Mock image generation - use valid base64
-      vi.mocked(ImageClientFactory.executeWithFallback).mockResolvedValue({
-        base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", // 1x1 PNG in base64
-        mimeType: "image/png",
-      });
-
-      // Mock R2 upload
-      mockR2.put.mockResolvedValue({
-        key: "test-key",
-        httpEtag: "test-etag",
-      });
-
+      mockSelectChain.limit.mockResolvedValueOnce([
+        {
+          id: "portrait-1",
+          status: "ready_prompt",
+          imageGenerationStartedAt: null,
+          promptGenerationStartedAt: null,
+          uploadStartedAt: null,
+          failedStage: null,
+        },
+      ]);
+      const resumeSpy = vi
+        .spyOn(service as any, "resumeFromImage")
+        .mockResolvedValue({
+          portraitId: "portrait-1",
+          status: "generating_image",
+          remainingQuota: 10,
+          actionTaken: "resumed",
+          resumedFrom: "image",
+          quotaConsumed: false,
+          canResume: true,
+          resumeFrom: "image",
+        });
 
       // Act
-      const result = await service.generateImage(userId, true, request, true);
+      const result = await service.generateImage(userId, request, true);
 
       // Assert
       expect(result.status).toBe("generating_image");
       expect(result.portraitId).toBe("portrait-1");
       expect(result.canResume).toBe(true);
       expect(result.resumeFrom).toBe("image");
-      // Lock should be acquired
-      expect(mockKv.put).toHaveBeenCalled();
+      expect(resumeSpy).toHaveBeenCalled();
     });
   });
 });

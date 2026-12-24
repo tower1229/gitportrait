@@ -2,7 +2,7 @@
  * Zustand stores barrel export
  *
  * Import stores from this file:
- * import { useBackgroundStore, useShareLinksStore, usePortraitManagerStore } from "@/stores";
+ * import { useBackgroundStore, useShareLinksStore } from "@/stores";
  */
 
 export { useBackgroundStore } from "./background-store";
@@ -12,9 +12,3 @@ export {
   loadShareLinks,
   type ShareLinkResponse,
 } from "./share-links-store";
-export {
-  usePortraitManagerStore,
-  matchesFilters,
-  type StatusFilter,
-  type TimeRangeFilter,
-} from "./portrait-manager-store";

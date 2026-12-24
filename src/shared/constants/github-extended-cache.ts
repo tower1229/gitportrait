@@ -39,9 +39,66 @@ export const DATABASE_CONFIG = {
   MAX_UPDATE_ATTEMPTS: 3,
   /** 更新超时时间（毫秒）28秒，留2秒余地避免超过 waitUntil 的30秒限制 */
   UPDATE_TIMEOUT_MS: 28000,
+  /** Single-repo fetch step timeout (same as UPDATE_TIMEOUT_MS) */
+  TIME_STATS_STEP_TIMEOUT_MS: 28000,
+  /** Mark fetching job stale after waitUntil window + buffer */
+  TIME_STATS_FETCH_STALE_MS: 120_000,
+  /** KV lock TTL for time stats fetch (seconds) */
+  TIME_STATS_LOCK_TTL_SECONDS: 60,
   /** 后台更新延迟（毫秒） */
   BACKGROUND_UPDATE_DELAY: 1000,
 } as const;
+
+/**
+ * GitHub /stats/* polling — endpoints often return 202 while computing.
+ * Production orchestrator uses punch_card + participation only (activity via REST commits).
+ */
+export const TIME_STATS_GITHUB_STATS_CONFIG = {
+  MAX_ATTEMPTS: 5,
+  RETRY_DELAY_MS: 4500,
+  PUNCH_CARD_MAX_ATTEMPTS: 2,
+} as const;
+
+/**
+ * Multi-step orchestrator: one waitUntil step runs one phase per repo.
+ */
+export const TIME_STATS_ORCHESTRATOR_CONFIG = {
+  STEP_POLL_ATTEMPTS: 6,
+  STEP_POLL_DELAY_MS: 4000,
+  PUNCH_CARD_MAX_POLL_ATTEMPTS: 2,
+  PUNCH_CARD_POLL_DELAY_MS: 500,
+  MAX_STEPS_PER_PHASE: 4,
+  /** Stop creating retry_partial jobs after this many phase_check cycles */
+  MAX_RETRY_PARTIAL_ROUNDS: 2,
+  /** One orchestrator step per POST so Settings progress advances by 1 per continue */
+  STEPS_PER_REQUEST_BURST: 1,
+  PHASE_ORDER: ["punch_card", "participation", "activity_commits"] as const,
+  /** @deprecated Use PHASE_ORDER */
+  ENDPOINT_ORDER: ["punch_card", "activity_commits"] as const,
+} as const;
+
+export const TIME_STATS_ACTIVITY_COMMITS_CONFIG = {
+  SINCE_DAYS: 365,
+  PER_PAGE: 100,
+  MAX_PAGES_PER_STEP: 3,
+  MAX_PAGES_PER_REPO: 10,
+  REQUEST_DELAY_MS: 100,
+} as const;
+
+export function computeTimeStatsMaxTotalSteps(repoCount: number): number {
+  return Math.max(repoCount * computeTimeStatsMaxStepsPerRepo(), 1);
+}
+
+/** Worst-case steps for one repository (shared global budget is repoCount × this). */
+export function computeTimeStatsMaxStepsPerRepo(): number {
+  const phaseRetries = TIME_STATS_ORCHESTRATOR_CONFIG.MAX_STEPS_PER_PHASE;
+  const phases = TIME_STATS_ORCHESTRATOR_CONFIG.PHASE_ORDER.length;
+  const activitySteps = Math.ceil(
+    TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_REPO /
+      TIME_STATS_ACTIVITY_COMMITS_CONFIG.MAX_PAGES_PER_STEP
+  );
+  return phases * phaseRetries + activitySteps;
+}
 
 /**
  * KV缓存层配置
@@ -76,6 +133,29 @@ export const API_CACHE_CONFIG = {
   REVALIDATE_SECONDS: GITHUB_EXTENDED_CACHE_DURATION.SECONDS,
   /** 获取配置中的缓存有效期（小时） */
   VALIDITY_HOURS: GITHUB_EXTENDED_CACHE_DURATION.HOURS,
+} as const;
+
+// ==================== 智能仓库筛选配置 ====================
+
+/**
+ * 智能仓库筛选配置
+ * 用于 extended-fetch 中的多维度仓库评分与筛选
+ */
+export const SMART_FILTER_CONFIG = {
+  /** 是否启用智能筛选；false 时回退到 pushed_at / stars 排序 */
+  enabled: true,
+  /** 评分权重（与 calculateRepoSmartScore 维度对应） */
+  weights: {
+    popularity: 0.25,
+    activity: 0.25,
+    completeness: 0.25,
+    codeQuality: 0.15,
+    relevance: 0.1,
+  },
+  /** 活跃度衰减系数（每天） */
+  activityDecayPerDay: 0.1,
+  /** 描述最小有效长度 */
+  minDescriptionLength: 10,
 } as const;
 
 // ==================== 获取配置 ====================
@@ -167,3 +247,8 @@ export type KVExtendedCacheConfig = typeof KV_EXTENDED_CACHE_CONFIG;
  * API缓存配置类型
  */
 export type APICacheConfig = typeof API_CACHE_CONFIG;
+
+/**
+ * 智能筛选配置类型
+ */
+export type SmartFilterConfig = typeof SMART_FILTER_CONFIG;

@@ -42,6 +42,7 @@ export class MetaInjector implements HTMLRewriterElementContentHandlers {
     const metaTags = `
     <!-- OG Meta Tags (injected by Worker) -->
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
     <meta property="og:title" content="${escapeHtml(title)}" />
     <meta property="og:description" content="${escapeHtml(description)}" />
     <meta property="og:image" content="${escapeHtml(imageUrl)}" />

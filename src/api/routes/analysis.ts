@@ -2,24 +2,31 @@
  * AI Analysis API Routes
  *
  * Handles AI Analysis endpoints:
- * - POST /api/ai/analysis/trigger - Trigger analysis
+ * - POST /api/ai/analysis/trigger - Trigger analysis (stage 1: Analyzer)
+ * - POST /api/ai/analysis/continue - Continue analysis (stages 2-4)
  * - GET /api/ai/analysis/status - Get analysis status
  * - GET /api/ai/analysis/detail - Get analysis detail
  * - GET /api/ai/analysis/history - Get analysis history
  * - POST /api/ai/analysis/reset - Reset analysis (debug)
  */
 
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { AnalysisService } from "../../services/ai-analysis";
-import { AnalysisQuotaService } from "../../services/portrait/analysis-quota-service";
-import { SubscriptionService } from "../../services/stripe/subscription";
-import { errorResponse, handleError, HttpStatus } from "../utils/response";
+import { AnalysisQuotaService } from "../../services/ai-analysis/analysis-quota-service";
+import { errorResponse, handleError, HttpStatus, needsReauthResponse } from "../utils/response";
 import type { AnalysisPipelineInput } from "@/shared/types/ai/analysis";
-import type { UserData, GitHubExtendedData } from "@/shared/types";
+import {
+  createReadOnlyUserDataService,
+} from "../../services/user-data-service";
+import { createReadOnlyGitHubExtendedService } from "../../services/github/extended-service";
+import {
+  assertOwnerRouteAccess,
+  NeedsReauthError,
+} from "../utils/owner-github-access";
 import { userSettings } from "@/services/db/schema";
 
 // =================================================================
@@ -70,32 +77,18 @@ async function getUserLocale(
   return "en"; // Default locale
 }
 
-/**
- * Check if user has active Pro subscription
- */
-async function checkProStatus(
-  db: D1Database,
-  userId: string
-): Promise<boolean> {
-  const subscriptionService = new SubscriptionService(db);
-  const subscription = await subscriptionService.getUserSubscription(userId);
-
-  if (!subscription) {
-    return false;
-  }
-
-  // Check if subscription is active and not expired
-  const isActive = subscription.status === "active";
-  const isNotExpired = subscription.currentPeriodEnd > Date.now();
-
-  return isActive && isNotExpired;
-}
-
 // =================================================================
 // Route Definitions
 // =================================================================
 
 const analysis = new Hono<{ Bindings: Bindings }>();
+
+function handleOwnerAccessError(c: Context, error: unknown): Response | null {
+  if (error instanceof NeedsReauthError) {
+    return needsReauthResponse(c);
+  }
+  return null;
+}
 
 /**
  * POST /api/ai/analysis/trigger - Trigger analysis
@@ -112,38 +105,59 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     const { user } = c.get("auth");
     console.log(`[Analysis Route] User authenticated: ${user.id}`);
 
-    const body = await c.req.json<{
-      userData: UserData;
-      extendedData: GitHubExtendedData;
-      reason?: "data_refresh" | "manual";
-    }>();
+    const body: { reason?: "data_refresh" | "manual" } = await c.req
+      .json<{ reason?: "data_refresh" | "manual" }>()
+      .catch(() => ({}));
     console.log(`[Analysis Route] Request body parsed: reason=${body.reason}`);
 
-    // Validate required fields
-    if (!body.userData || !body.extendedData) {
-      console.log(
-        "[Analysis Route] Validation failed: Missing userData or extendedData"
-      );
-      return errorResponse(
-        c,
-        HttpStatus.BAD_REQUEST,
-        "Missing userData or extendedData"
+    await assertOwnerRouteAccess(c.env, user.id);
+
+    const userDataService = createReadOnlyUserDataService(c.env.DB, c.env.KV);
+    const extendedService = createReadOnlyGitHubExtendedService(
+      c.env.DB,
+      c.env.KV
+    );
+
+    const extendedStatus = await extendedService.checkExtendedDataStatus(user.id);
+    if (!extendedStatus.coreDataValid) {
+      return c.json(
+        {
+          success: false,
+          error: "Core extended data is required before analysis",
+          code: "extended_data_required",
+        },
+        HttpStatus.BAD_REQUEST
       );
     }
 
-    const isPro = await checkProStatus(c.env.DB, user.id);
+    const userData = await userDataService.getStoredUserData(user.id);
+    if (!userData) {
+      return c.json(
+        {
+          success: false,
+          error: "User GitHub data is required before analysis",
+          code: "user_data_required",
+        },
+        HttpStatus.BAD_REQUEST
+      );
+    }
 
-    if (!isPro) {
-      return errorResponse(
-        c,
-        HttpStatus.FORBIDDEN,
-        "AI Analysis is a Pro feature. Upgrade to Pro to unlock!"
+    const extendedData =
+      await extendedService.getStoredExtendedDataForAnalysis(user.id);
+    if (!extendedData) {
+      return c.json(
+        {
+          success: false,
+          error: "Extended data is required before analysis",
+          code: "extended_data_required",
+        },
+        HttpStatus.BAD_REQUEST
       );
     }
 
     // Check AI analysis quota
     const quotaService = new AnalysisQuotaService(c.env.DB);
-    const quotaCheck = await quotaService.checkQuota(user.id, isPro);
+    const quotaCheck = await quotaService.checkQuota(user.id);
 
     if (!quotaCheck.canAnalyze) {
       console.log(`[Analysis Route] Quota exhausted for user ${user.id}`);
@@ -164,8 +178,8 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     );
 
     const input: AnalysisPipelineInput = {
-      userData: body.userData,
-      extendedData: body.extendedData,
+      userData,
+      extendedData,
       locale,
     };
 
@@ -178,17 +192,15 @@ analysis.post("/trigger", authMiddleware, async (c) => {
       input,
       body.reason || "data_refresh",
       false, // syncMode - do NOT block the request
-      c.executionCtx.waitUntil.bind(c.executionCtx),
-      isPro
+      c.executionCtx.waitUntil.bind(c.executionCtx)
     );
     console.log(
       `[Analysis Route] Trigger result: status=${result.status}, analysisId=${result.analysisId}`
     );
 
-    // Consume quota on new analysis only (not resume)
     if (result.status !== "failed" && !result.resumed) {
       try {
-        await quotaService.consumeQuota(user.id, isPro);
+        await quotaService.consumeQuota(user.id);
         console.log(`[Analysis Route] Quota consumed for user ${user.id}`);
       } catch (quotaError) {
         console.error("[Analysis Route] Failed to consume quota:", quotaError);
@@ -202,6 +214,9 @@ analysis.post("/trigger", authMiddleware, async (c) => {
     });
   } catch (error) {
     console.error("[Analysis Route] Analysis trigger failed:", error);
+
+    const reauth = handleOwnerAccessError(c, error);
+    if (reauth) return reauth;
 
     // 处理并发冲突错误
     if (error instanceof Error && error.message === "Analysis already running") {
@@ -222,6 +237,65 @@ analysis.post("/trigger", authMiddleware, async (c) => {
 });
 
 /**
+ * POST /api/ai/analysis/continue - Continue analysis from ready_* status
+ */
+analysis.post("/continue", authMiddleware, async (c) => {
+  try {
+    const { user } = c.get("auth");
+    const body = await c.req.json<{ analysisId: string }>();
+
+    if (!body.analysisId) {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Missing analysisId"
+      );
+    }
+
+    await assertOwnerRouteAccess(c.env, user.id);
+
+    const locale = await getUserLocale(c.env.DB, user.id);
+    const analysisService = new AnalysisService(c.env.DB, c.env);
+
+    const result = await analysisService.continueAnalysis(
+      user.id,
+      body.analysisId,
+      locale,
+      false,
+      c.executionCtx.waitUntil.bind(c.executionCtx)
+    );
+
+    return c.json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    console.error("[Analysis Route] Continue failed:", error);
+
+    const reauth = handleOwnerAccessError(c, error);
+    if (reauth) return reauth;
+
+    if (error instanceof Error) {
+      if (error.message === "Analysis already running") {
+        return errorResponse(c, HttpStatus.TOO_MANY_REQUESTS, error.message);
+      }
+      if (error.message === "Analysis not found") {
+        return errorResponse(c, HttpStatus.NOT_FOUND, error.message);
+      }
+      if (error.message.includes("Cannot continue")) {
+        return errorResponse(c, HttpStatus.BAD_REQUEST, error.message);
+      }
+    }
+
+    return errorResponse(
+      c,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      error instanceof Error ? error.message : "Failed to continue analysis"
+    );
+  }
+});
+
+/**
  * GET /api/ai/analysis/status - Get analysis status
  *
  * Returns current analysis status and final text (if completed)
@@ -230,11 +304,8 @@ analysis.get("/status", authMiddleware, async (c) => {
   try {
     const { user } = c.get("auth");
 
-    // Check Pro subscription status
-    const isPro = await checkProStatus(c.env.DB, user.id);
-
     const analysisService = new AnalysisService(c.env.DB, c.env);
-    const status = await analysisService.getStatus(user.id, isPro);
+    const status = await analysisService.getStatus(user.id);
 
     return c.json({
       success: true,
@@ -378,6 +449,9 @@ analysis.delete("/:id", authMiddleware, async (c) => {
   try {
     const { user } = c.get("auth");
     const analysisId = c.req.param("id");
+    if (!analysisId) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "Analysis ID is required");
+    }
 
     const analysisService = new AnalysisService(c.env.DB, c.env);
     const success = await analysisService.deleteAnalysis(user.id, analysisId);

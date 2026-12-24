@@ -1,34 +1,10 @@
 import { Hono } from "hono";
-import { authMiddleware } from "../middleware/auth";
-import type { Bindings } from "../../worker/index";
+import type { Bindings } from "@/shared/types/platform/bindings";
 import { AIConfigFactory, LLMClientFactory } from "../../services/llm-clients";
-import { SubscriptionService } from "../../services/stripe/subscription";
-import { errorResponse, HttpStatus } from "../utils/response";
 
 // =================================================================
 // Helper Functions
 // =================================================================
-
-/**
- * Check if user has active Pro subscription
- */
-async function checkProStatus(
-  db: D1Database,
-  userId: string
-): Promise<boolean> {
-  const subscriptionService = new SubscriptionService(db);
-  const subscription = await subscriptionService.getUserSubscription(userId);
-
-  if (!subscription) {
-    return false;
-  }
-
-  // Check if subscription is active and not expired
-  const isActive = subscription.status === "active";
-  const isNotExpired = subscription.currentPeriodEnd > Date.now();
-
-  return isActive && isNotExpired;
-}
 
 const ai = new Hono<{ Bindings: Bindings }>();
 

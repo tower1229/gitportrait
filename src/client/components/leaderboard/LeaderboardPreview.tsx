@@ -43,13 +43,10 @@ export function LeaderboardPreview() {
         {/* Header - unified style with other sections */}
         <div className="text-center mb-16">
           <h2 className="title-section mb-4 text-primary">
-            {t("leaderboard.preview.title", "Developer Rankings")}
+            {t("leaderboard.preview.title")}
           </h2>
           <p className="text-neutral-content max-w-2xl mx-auto">
-            {t(
-              "leaderboard.preview.subtitle",
-              "See how top developers rank on GitPortrait"
-            )}
+            {t("leaderboard.preview.subtitle")}
           </p>
         </div>
 
@@ -61,14 +58,14 @@ export function LeaderboardPreview() {
                 <div className="flex items-center gap-3">
                   <span className="loading loading-spinner loading-md text-primary"></span>
                   <span className="text-base-content/70">
-                    {t("leaderboard.loading", "Loading top ranks…")}
+                    {t("leaderboard.loading")}
                   </span>
                 </div>
               </div>
             ) : error ? (
               <div className="p-6">
                 <div className="alert alert-warning alert-soft">
-                  <span>{t("leaderboard.error", "Unable to load rankings")}</span>
+                  <span>{t("leaderboard.error")}</span>
                 </div>
               </div>
             ) : items.length === 0 ? (
@@ -76,10 +73,7 @@ export function LeaderboardPreview() {
                 <div className="alert alert-info alert-soft">
                   <Sparkles className="h-5 w-5" />
                   <span>
-                    {t(
-                      "leaderboard.empty",
-                      "No rankings available yet. Be the first!"
-                    )}
+                    {t("leaderboard.empty")}
                   </span>
                 </div>
               </div>
@@ -104,7 +98,7 @@ export function LeaderboardPreview() {
                     </div>
                     <div className="text-right">
                       <div className="badge badge-primary badge-outline">
-                        {t("leaderboard.grade", "Grade")} {u.grade}
+                        {t("leaderboard.grade")} {u.grade}
                       </div>
                     </div>
                   </Link>
@@ -114,10 +108,7 @@ export function LeaderboardPreview() {
 
             <div className="px-6 py-4 border-t border-base-300 text-xs text-base-content/60">
               <span>
-                {t(
-                  "leaderboard.optOutInfo",
-                  "Rankings are public by default (opt-out available in Settings)."
-                )}
+                {t("leaderboard.optOutInfo")}
               </span>
             </div>
           </div>
@@ -126,7 +117,7 @@ export function LeaderboardPreview() {
         {/* CTA Buttons - below the card */}
         <div className="flex flex-wrap justify-center gap-3 mt-8">
           <Link to="/leaderboard" className="btn btn-outline">
-            {t("leaderboard.cta.viewLeaderboard", "View Leaderboard")}
+            {t("leaderboard.cta.viewLeaderboard")}
             <ArrowRight className="ml-2 h-4 w-4" />
           </Link>
         </div>

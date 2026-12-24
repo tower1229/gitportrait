@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import build from "@hono/vite-build/cloudflare-workers";
 import path from "path";
+import { local98Server, localWallpaperPlugin, releaseWallpaperPlugin } from "./scripts/wallpapers/vite";
 
 export default defineConfig(({ mode }) => {
   if (mode === "worker") {
@@ -14,6 +15,7 @@ export default defineConfig(({ mode }) => {
       ],
       build: {
         outDir: "dist",
+        emptyOutDir: false,
       },
       resolve: {
         alias: [
@@ -54,10 +56,6 @@ export default defineConfig(({ mode }) => {
             find: "@/shared",
             replacement: path.resolve(__dirname, "./src/shared"),
           },
-          {
-            find: "@shared",
-            replacement: path.resolve(__dirname, "./src/shared"),
-          },
           { find: "@", replacement: path.resolve(__dirname, "./src") },
         ],
       },
@@ -65,7 +63,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react()],
+    plugins: [react(), localWallpaperPlugin(), releaseWallpaperPlugin()],
     resolve: {
       alias: [
         // More specific paths must come first
@@ -110,10 +108,6 @@ export default defineConfig(({ mode }) => {
           find: "@/shared",
           replacement: path.resolve(__dirname, "./src/shared"),
         },
-        {
-          find: "@shared",
-          replacement: path.resolve(__dirname, "./src/shared"),
-        },
         // Generic @ alias must come last
         { find: "@", replacement: path.resolve(__dirname, "./src") },
       ],
@@ -127,11 +121,25 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      port: 3000,
-      open: true,
+      ...(mode === "local98" || mode === "local-public" ? local98Server : { port: 3000, open: true }),
+      fs: {
+        deny: [
+          "**/.wallpaper-refill/**",
+          "**/.wrangler/**",
+          "**/.dev.vars",
+          "**/.dev.vars.*",
+          ".env",
+          ".env.*",
+          "*.{crt,pem}",
+          "**/.git/**",
+          "**/prototypes/**",
+          "**/scripts/local98/**",
+          "**/scripts/wallpapers/**",
+        ],
+      },
       proxy: {
         "/api": {
-          target: "http://localhost:8787",
+          target: "http://127.0.0.1:8797",
           changeOrigin: true,
         },
       },

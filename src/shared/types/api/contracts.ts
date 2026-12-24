@@ -8,15 +8,20 @@
  * - GitHub 数据 API 契约
  * - GitHub 扩展数据 API 契约
  * - 排行榜 API 契约
- * - 订阅管理 API 契约
  * - AI 流式生成 API 契约
  *
  * 版本：V2.0 - 类型系统重构完成
  * 状态：统一 API 契约定义，提供完整的类型安全
  */
 
+import type {
+  GitHubExtendedData,
+  TimeStatsFetchJobStatus,
+  TimeStatsFetchProgress,
+  TimeStatsSummary,
+} from "../core/github";
+import type { PrivateAccessStatus } from "../core/private-access";
 import type { CompleteUserResponse, UserData } from "../core/user";
-import type { GitHubExtendedData } from "../core/github";
 
 // ==================== API 契约命名空间 ====================
 
@@ -155,12 +160,44 @@ export namespace APIContracts {
           timeStatsValid?: boolean; // 时间统计数据是否有效
           timeStatsExists?: boolean; // 时间统计数据是否存在
           timeStatsFetchedAt?: number; // 时间统计数据最后一次获取时间（毫秒时间戳）
+          timeStatsSummary?: TimeStatsSummary;
+          timeStatsFetchStatus?: TimeStatsFetchJobStatus;
+          timeStatsFetchProgress?: TimeStatsFetchProgress;
+          timeStatsActionRequired?: "continue";
           errorMessage?: string; // 错误信息（如果更新失败）
         };
         isComplete: boolean;
         requiresRetry: boolean;
+        privateAccessStatus: PrivateAccessStatus;
       };
     }
+  }
+
+  // ==================== Settings API ====================
+
+  export namespace Settings {
+    export interface Response {
+      success: true;
+      data: {
+        leaderboardVisible: boolean;
+        locale: "zh";
+        includePrivateRepos: boolean;
+        privateAccessStatus: PrivateAccessStatus;
+        dataVersionLabel: string | null;
+        lastUpdated: number | null;
+        updateStatus: string | null;
+        canRefresh: boolean;
+        nextRefreshAt: number | null;
+      };
+    }
+  }
+
+  /** 412 Precondition Failed when GitHub re-authorization is required */
+  export interface NeedsReauthErrorResponse {
+    success: false;
+    code: "needs_reauth";
+    privateAccessStatus: "needs_reauth";
+    message: string;
   }
 
   // ==================== 数据重试 API ====================
@@ -287,57 +324,6 @@ export namespace APIContracts {
     }
   }
 
-  // ==================== 订阅管理 API ====================
-
-  /**
-   * 订阅管理 API 契约
-   * 端点：GET /api/subscription
-   */
-  export namespace Subscription {
-    /**
-     * 订阅计划信息
-     */
-    export interface Plan {
-      id: string;
-      name: string;
-      description: string;
-      price: number;
-      currency: string;
-      interval: string;
-      features: string[];
-    }
-
-    /**
-     * 用户订阅信息
-     */
-    export interface UserSubscription {
-      id: string;
-      userId: string;
-      planId: string;
-      status: string;
-      priceId: string;
-      currentPeriodStart: number;
-      currentPeriodEnd: number;
-      cancelAt?: number;
-      cancelAtPeriodEnd: boolean;
-      createdAt?: string;
-      updatedAt?: string;
-      plan: Plan;
-    }
-
-    /**
-     * API 响应（可能为 null 表示无订阅）
-     */
-    export type Response = UserSubscription | null;
-
-    /**
-     * 错误响应
-     */
-    export interface ErrorResponse {
-      error: string;
-    }
-  }
-
   // ==================== AI 流式生成 API ====================
 
   /**
@@ -408,54 +394,6 @@ export namespace APIContracts {
       status: "healthy";
       timestamp: number;
       version: string;
-    }
-  }
-
-  // ==================== 分析统计 API ====================
-
-  /**
-   * 分析统计 API 契约
-   * 端点：GET /api/dashboard/analytics, GET /api/profile/stats
-   */
-  export namespace Analytics {
-    /**
-     * 用户统计信息
-     */
-    export interface UserStats {
-      totalUsers: number;
-      activeUsers: number;
-      proUsers: number;
-      totalGenerations: number;
-    }
-
-    /**
-     * AI 使用统计
-     */
-    export interface AIUsageStats {
-      totalRequests: number;
-      successfulRequests: number;
-      failedRequests: number;
-      averageProcessingTime: number;
-    }
-
-    /**
-     * 仪表板分析响应
-     */
-    export interface DashboardResponse {
-      userStats: UserStats;
-      aiStats: AIUsageStats;
-      generatedAt: string;
-    }
-
-    /**
-     * 用户档案统计响应
-     */
-    export interface ProfileStatsResponse {
-      userId: string;
-      totalGenerations: number;
-      lastGenerated?: string;
-      subscriptionStatus: string;
-      generatedAt: string;
     }
   }
 
@@ -544,55 +482,11 @@ export namespace APIContracts {
     export type Response = SuccessResponse | ErrorResponse;
   }
 
-  // ==================== Stripe 支付 API ====================
-
-  /**
-   * Stripe 支付 API 契约
-   * 端点：POST /api/stripe/create-checkout
-   */
-  export namespace StripePayment {
-    /**
-     * 创建结账会话请求
-     */
-    export interface CreateCheckoutRequest {
-      priceId: string;
-      successUrl?: string;
-      cancelUrl?: string;
-    }
-
-    /**
-     * 创建结账会话响应
-     */
-    export interface CreateCheckoutResponse {
-      sessionId: string;
-      url: string;
-    }
-
-    /**
-     * Webhook 事件类型
-     */
-    export type WebhookEventType =
-      | "customer.subscription.created"
-      | "customer.subscription.updated"
-      | "customer.subscription.deleted"
-      | "invoice.payment_succeeded"
-      | "invoice.payment_failed";
-
-    /**
-     * Webhook 响应
-     */
-    export interface WebhookResponse {
-      received: true;
-      processed: boolean;
-      eventType: WebhookEventType;
-    }
-  }
-
   // ==================== 定时任务 API ====================
 
   /**
    * 定时任务 API 契约
-   * 端点：GET /api/cron/clean-expired-data, GET /api/cron/check-subscriptions
+   * 端点：GET /api/cron/clean-expired-data
    */
   export namespace CronJobs {
     /**
@@ -604,19 +498,6 @@ export namespace APIContracts {
       stats: {
         deletedLinks: number;
         deletedSessions: number;
-        processingTime: number;
-      };
-    }
-
-    /**
-     * 检查订阅状态响应
-     */
-    export interface CheckSubscriptionsResponse {
-      success: true;
-      message: string;
-      stats: {
-        checkedSubscriptions: number;
-        updatedSubscriptions: number;
         processingTime: number;
       };
     }
@@ -698,15 +579,9 @@ export type APIEndpoint =
   | "/api/github-data"
   | "/api/github-extended"
   | "/api/leaderboard"
-  | "/api/subscription"
   | "/api/ai/stream"
-  | "/api/dashboard/analytics"
-  | "/api/profile/stats"
   | "/api/debug/ai-modules"
-  | "/api/stripe/create-checkout"
-  | "/api/stripe/webhook"
-  | "/api/cron/clean-expired-data"
-  | "/api/cron/check-subscriptions";
+  | "/api/cron/clean-expired-data";
 
 /**
  * HTTP 方法类型

@@ -97,7 +97,7 @@ describe("GitHubExtendedService.checkExtendedDataStatus", () => {
         commitsData: '{"commits": []}',
         readmeData: '{"readmes": []}',
         techStackFilesData: '{"files": []}',
-        timeStatsData: '[{"repository":"a/b","punchCard":[],"commitActivity":[],"contributors":[]}]',
+        timeStatsData: '[{"repository":"a/b","punchCard":[[0,0,1]],"commitActivity":[{"week":1,"days":[1,0,0,0,0,0,0],"total":1}],"participation":{"owner":[1],"all":[1]},"fetchStatus":"ok"}]',
         updateStatus: "completed",
         fetchedAt: Date.now() - 1000,
         expiresAt: Date.now() + 86400000,
