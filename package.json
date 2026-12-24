@@ -104,7 +104,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
-    "@cloudflare/puppeteer": "^1.4.0",
+    "@cloudflare/puppeteer": "^3.0.0",
     "@cloudflare/workers-types": "^4.20260702.1",
     "@eslint/js": "^9.39.5",
     "@hono/vite-build": "^1.13.0",
