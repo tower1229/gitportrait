@@ -247,10 +247,7 @@ async function main() {
     writeFile(path.join(FAVICON_DIR, "android-chrome-512x512.png"), png512),
   ]);
 
-  // 5. Primary Brand Logo PNG (512x512)
-  await writeFile(path.join(PUBLIC_DIR, "logo.png"), png512);
-
-  // 6. Default OG / Twitter Share Card (1200x630)
+  // 5. Default OG / Twitter Share Card (1200x630)
   const ogSvg = buildOgDefaultSvg();
   const ogPng = await renderSvgToPng(ogSvg, 1200, 630);
   await writeFile(path.join(PUBLIC_DIR, "og-default.png"), ogPng);
@@ -261,7 +258,6 @@ async function main() {
   console.log("- public/favicon/favicon-16x16.png & favicon-32x32.png");
   console.log("- public/favicon/apple-touch-icon.png (180x180)");
   console.log("- public/favicon/android-chrome-192x192.png & 512x512.png");
-  console.log("- public/logo.png (512x512)");
   console.log("- public/og-default.png (1200x630)");
 }
 

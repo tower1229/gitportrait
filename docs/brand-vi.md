@@ -63,5 +63,4 @@ npm run brand:assets
 - `public/favicon/favicon-16x16.png` / `favicon-32x32.png`
 - `public/favicon/apple-touch-icon.png` — `180×180` 满出血方形图标（遵循 Apple HIG）
 - `public/favicon/android-chrome-192x192.png` / `android-chrome-512x512.png`
-- `public/logo.png` — `512×512` 品牌主标 PNG
 - `public/og-default.png` — `1200×630` 默认社交分享图（由 [src/services/seo/profile-og.ts](../src/services/seo/profile-og.ts) 兜底引用）
