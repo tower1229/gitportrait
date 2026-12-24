@@ -11,7 +11,11 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 
 const HOST = "127.0.0.1";
-const IDS = Array.from({ length: 60 }, (_, i) => `p${String(i + 1).padStart(2, "0")}`);
+const FIRST_ROUND = {
+  version: 1,
+  segments: [],
+  ids: Array.from({ length: 60 }, (_, i) => `p${String(i + 1).padStart(2, "0")}`),
+};
 const ASSETS = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
@@ -65,18 +69,19 @@ function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-function loadDataset(base, previous) {
+function loadDataset(base, round, previous) {
   const images = directory(base, "images");
   const { version, items } = JSON.parse(read(join(base, "private.json")));
-  check(version === 1 && Array.isArray(items) && items.length === IDS.length);
+  check(version === round.version && Array.isArray(items) && items.length === round.ids.length);
   const files = new Map();
-  const entries = IDS.map((id, index) => {
+  const entries = round.ids.map((id, index) => {
     const { id: mappedId, key, variant } = items[index];
     check(mappedId === id && [key, variant].every(v => typeof v === "string" && v.trim()));
+    check(!round.variants || round.variants.includes(variant));
     const name = `${id}.jpg`;
     const path = join(images, name);
     const url = `/images/${name}`;
-    // Avoid rereading all 60 JPEGs on every keypress. Always hash the actual
+    // Avoid rereading every JPEG on each keypress. Always hash the actual
     // bytes again when serving an image or when its file metadata changes.
     const stat = lstatSync(path, { bigint: true });
     check(stat.isFile(), 403);
@@ -100,22 +105,22 @@ function exactKeys(value, keys) {
 
 const FIELDS = ["dataset", "revision", "ratings", "cursor"];
 
-function validSelection({ ratings, cursor, revision }) {
-  return IDS.includes(cursor) && Number.isSafeInteger(revision) && revision >= 0 &&
+function validSelection({ ratings, cursor, revision }, ids) {
+  return ids.includes(cursor) && Number.isSafeInteger(revision) && revision >= 0 &&
     isObject(ratings) && Object.entries(ratings).every(([id, grade]) =>
-      IDS.includes(id) && ["A", "B", "C"].includes(grade));
+      ids.includes(id) && ["A", "B", "C"].includes(grade));
 }
 
-function getState(folder, dataset) {
+function getState(folder, dataset, { version, ids }) {
   const path = join(folder, "ratings.json");
   if (!lstatSync(path, { throwIfNoEntry: false })) {
-    return { version: 1, dataset, revision: 0, ids: IDS, ratings: {}, cursor: IDS[0], updatedAt: null };
+    return { version, dataset, revision: 0, ids, ratings: {}, cursor: ids[0], updatedAt: null };
   }
   const state = JSON.parse(read(path));
   check(exactKeys(state, [...FIELDS, "version", "ids", "updatedAt"]) &&
-    state.version === 1 && state.dataset === dataset &&
-    JSON.stringify(state.ids) === JSON.stringify(IDS) &&
-    validSelection(state) && state.revision > 0 &&
+    state.version === version && state.dataset === dataset &&
+    JSON.stringify(state.ids) === JSON.stringify(ids) &&
+    validSelection(state, ids) && state.revision > 0 &&
     typeof state.updatedAt === "string" && Number.isFinite(Date.parse(state.updatedAt)) &&
     new Date(state.updatedAt).toISOString() === state.updatedAt, 409);
   return state;
@@ -129,9 +134,9 @@ function writeNew(path, state) {
 
 // No awaits between checking the current revision and replacing it. One local
 // listener per mode serializes writes, even if two tabs finish a POST together.
-function save(folder, dataset, input) {
-  check(exactKeys(input, FIELDS) && validSelection(input) && typeof input.dataset === "string");
-  const current = getState(folder, dataset);
+function save(folder, dataset, input, round) {
+  check(exactKeys(input, FIELDS) && validSelection(input, round.ids) && typeof input.dataset === "string");
+  const current = getState(folder, dataset, round);
   check(input.dataset === dataset && input.revision === current.revision, 409);
   check(Object.keys(current.ratings).every(id => Object.hasOwn(input.ratings, id)));
   const revision = current.revision + 1;
@@ -170,13 +175,20 @@ async function parseBody(req) {
   }
 }
 
-export async function startTasteServer({ root = process.cwd(), demo = false, port = demo ? 47862 : 47861 } = {}) {
-  const dataPath = () => directory(root, ".wallpaper-refill", "qa", "taste");
-  const { files, dataset } = loadDataset(dataPath());
+function indexWithTotal(bytes, total) {
+  const html = bytes.toString("utf8")
+    .replace(/(<span id="total">)\d+(<\/span>)/, (_, start, end) => `${start}${total}${end}`)
+    .replace(/(<progress id="progress"[^>]*\bmax=")\d+"/, (_, start) => `${start}${total}"`);
+  return Buffer.from(html);
+}
+
+export async function startSingleTasteServer({ root, demo, port }, round) {
+  const dataPath = () => directory(root, ".wallpaper-refill", "qa", "taste", ...round.segments);
+  const { files, dataset } = loadDataset(dataPath(), round);
   function progressPath(write = false) {
     const base = dataPath();
     // A sampler rerun must never silently attach old grades to new images.
-    check(loadDataset(base, files).dataset === dataset, 409);
+    check(loadDataset(base, round, files).dataset === dataset, 409);
     if (!demo) return base;
     if (write) return ensureDirectory(base, "demo");
     const path = join(base, "demo");
@@ -200,11 +212,11 @@ export async function startTasteServer({ root = process.cwd(), demo = false, por
       if (req.method === "POST" && req.url === "/state") {
         check(req.headers.origin === origin, 403);
         const input = await parseBody(req);
-        return send(200, save(progressPath(true), dataset, input));
+        return send(200, save(progressPath(true), dataset, input, round));
       }
       check(req.method === "GET", 405);
       if (req.url === "/state" || req.url === "/export.json") {
-        const state = getState(progressPath(), dataset);
+        const state = getState(progressPath(), dataset, round);
         if (req.url === "/export.json") {
           res.setHeader("Content-Disposition", 'attachment; filename="ratings.json"');
         }
@@ -213,7 +225,11 @@ export async function startTasteServer({ root = process.cwd(), demo = false, por
       const asset = ASSETS.get(req.url);
       if (asset) {
         const path = join(directory(root, "scripts", "wallpapers", "taste"), asset[0]);
-        return send(200, read(path), asset[1]);
+        const bytes = read(path);
+        if (asset[0] === "index.html" && round.ids.length !== FIRST_ROUND.ids.length) {
+          return send(200, indexWithTotal(bytes, round.ids.length), asset[1]);
+        }
+        return send(200, bytes, asset[1]);
       }
       const image = files.get(req.url);
       check(image, 404);
@@ -228,6 +244,10 @@ export async function startTasteServer({ root = process.cwd(), demo = false, por
   server.listen(port, HOST);
   await once(server, "listening");
   return server;
+}
+
+export async function startTasteServer({ root = process.cwd(), demo = false, port = demo ? 47862 : 47861 } = {}) {
+  return startSingleTasteServer({ root, demo, port }, FIRST_ROUND);
 }
 
 if (import.meta.main) {
