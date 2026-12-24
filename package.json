@@ -75,7 +75,7 @@
     "@cloudflare/workers-types": "^5.20261217.1",
     "@eslint/js": "^10.0.1",
     "@hono/vite-build": "^1.13.0",
-    "@types/node": "^25.9.13",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
