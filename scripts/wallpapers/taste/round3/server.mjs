@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import console from "node:console";
 import process from "node:process";
 import { startSingleTasteServer } from "../server.mjs";
@@ -13,7 +14,7 @@ export async function startTasteServer({ root = process.cwd(), demo = false, por
   return startSingleTasteServer({ root, demo, port }, ROUND);
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   if (args.length && (args.length !== 1 || args[0] !== "--demo")) {
     throw new Error("Usage: node scripts/wallpapers/taste/round3/server.mjs [--demo]");

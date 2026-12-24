@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "dev": "concurrently -k -n \"API,CLIENT\" -c \"cyan,green\" \"npm run dev:api\" \"npm run dev:client\"",
@@ -15,6 +15,11 @@
     "dev:api:watch": "vite build --mode worker --watch",
     "dev:api:serve": "wrangler dev --ip 0.0.0.0 --port 8797",
     "dev:client": "vite --port 3000",
+    "dev:public": "npm run build:worker && concurrently -k -n \"API,CLIENT\" -c \"cyan,green\" \"npm run dev:98:api\" \"vite --mode local-public\"",
+    "doctor:98": "node scripts/local98/doctor.mjs",
+    "test:98": "npm run build:worker && node --test scripts/local98/*.test.mjs scripts/local98/letter-review/serve.test.mjs",
+    "test:98:pool": "node --import tsx --test scripts/wallpapers/local98.test.ts",
+    "test:handoff": "npm run typecheck && npm run test:98 && npm run test:refill && npm run test:taste && npm test -- --maxWorkers=4",
     "dev:98": "vite --mode local98",
     "dev:98:api": "node scripts/local98/serve.mjs",
     "dev:98:full": "npm run build:worker && concurrently -k -n \"API,CLIENT\" -c \"cyan,green\" \"npm run dev:98:api\" \"npm run dev:98\"",
@@ -57,7 +62,7 @@
     "benchmark:code-frequency": "npx tsx scripts/benchmark-code-frequency.ts",
     "wallpapers:refill": "node --import tsx scripts/wallpapers/refill/cli.ts",
     "wallpapers:taste": "node scripts/wallpapers/taste/server.mjs",
-    "test:taste": "node --test scripts/wallpapers/taste/*.test.mjs",
+    "test:taste": "node --test scripts/wallpapers/taste/*.test.mjs scripts/wallpapers/taste/round2/*.test.mjs scripts/wallpapers/taste/round3/*.test.mjs",
     "test:refill": "tsc -p scripts/wallpapers/refill && node --import tsx --test scripts/wallpapers/refill/*.test.ts"
   },
   "dependencies": {
@@ -119,6 +124,7 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.26",
     "globals": "^17.0.0",
+    "miniflare": "4.20260526.0",
     "postcss": "^8.5.6",
     "sharp": "0.34.5",
     "tsx": "^4.21.0",

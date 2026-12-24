@@ -1,4 +1,6 @@
 /* global console, Buffer, URL */
+import { pathToFileURL } from "node:url";
+import process from "node:process";
 import { createServer } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 import { constants, openSync, closeSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -172,7 +174,7 @@ export function reviewServer(dir) {
   });
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { dir: { type: "string" }, port: { type: "string", default: "47869" } } });
   const port = Number(values.port);
   if (!values.dir || !Number.isInteger(port) || port < 1 || port > 65535) throw Error("Expected --dir DIR --port PORT");

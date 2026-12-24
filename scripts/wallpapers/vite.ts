@@ -105,17 +105,22 @@ export function localWallpaperPlugin(): Plugin {
     async configureServer(server) {
       const local98 = server.config.mode === "local98";
       let pool: ReturnType<typeof readLocalWallpapers> | undefined;
-      if (local98) {
+      const builtInOnly = server.config.mode === "local-public";
+      const localProfile = local98 || builtInOnly;
+      if (localProfile) {
         const { host, port, strictPort } = server.config.server;
         if (host !== local98Server.host || port !== local98Server.port || !strictPort) {
-          throw new Error("本机 98 张素材仅限 127.0.0.1:47867");
+          throw new Error("本机公开资料预览仅限 127.0.0.1:47867");
         }
-        pool = await readLocal98(server.config.root);
+        // Never consult an optional lab or the frozen 98-image pool in a clean checkout.
+        pool = builtInOnly
+          ? { manifest: JSON.stringify({ version: 1, items: [] }), load: () => null }
+          : await readLocal98(server.config.root);
       }
       server.middlewares.use((request, response, next) => {
         const path = (request.url ?? "").split("?")[0];
         if (path !== manifestRoute && !path.startsWith(wallPrefix)) return next();
-        const allowed = local98
+        const allowed = localProfile
           ? request.socket.remoteAddress === local98Server.host && request.socket.localPort === local98Server.port &&
             request.headers.host === `${local98Server.host}:${local98Server.port}`
           : isLoopback(request);

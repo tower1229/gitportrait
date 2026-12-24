@@ -40,3 +40,5 @@ coverage/
 
 # Local-only wallpaper inventory, reports and source caches
 /.wallpaper-refill/
+# Original design lab with unpublished image caches and manual reviews
+/prototypes/poster-lab/

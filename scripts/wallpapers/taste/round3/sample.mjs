@@ -1,4 +1,5 @@
 // Local QA only. Replay the final active pool, excluding already rated versions.
+import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import console from "node:console";
 import { createHash } from "node:crypto";
@@ -80,7 +81,7 @@ export function sample(check = true) {
   return { items, rows, receipt };
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   assert(process.argv.length === 2 || (process.argv.length === 3 && process.argv[2] === "--check"));
   const { receipt } = sample(process.argv[2] === "--check");
   console.log(JSON.stringify(receipt));

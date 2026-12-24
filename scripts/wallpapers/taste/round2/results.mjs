@@ -1,4 +1,6 @@
 // Offline only. Never expose pool memberships, previous votes or side assignments to the rating UI.
+import { pathToFileURL } from "node:url";
+import process from "node:process";
 import assert from "node:assert/strict";
 import console from "node:console";
 import { join } from "node:path";
@@ -83,7 +85,7 @@ export function tabulate({ first, previous, manifest, policy, state }) {
   };
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { readRound2State } = await import("./server.mjs");
   sample(true);
   const load = name => JSON.parse(read(join(output, name + ".json")));

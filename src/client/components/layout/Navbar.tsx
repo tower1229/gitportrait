@@ -19,7 +19,8 @@ export function Navbar() {
   const { pathname } = useLocation();
   // The same wallpaper pool can also run against the ordinary login-enabled API.
   const { data: preview, isLoading: checkingPreview } = useSWR(
-    import.meta.env.DEV && import.meta.env.MODE === "local98" ? "/api/local98/status" : null,
+    import.meta.env.DEV && ["local98", "local-public"].includes(import.meta.env.MODE)
+      ? "/api/local98/status" : null,
     apiGet<{ publicCalendar: boolean }>,
     { shouldRetryOnError: false, revalidateOnFocus: false }
   );

@@ -155,6 +155,33 @@ describe("poster wallpaper asset validation", () => {
     expect(get(labPath, "[::1]:4195", "::1").body).toEqual(jpeg);
   });
 
+  it("uses only the bundled photos for local-public even with a complete lab", async () => {
+    seedLab();
+    const hook = localWallpaperPlugin().configureServer;
+    if (typeof hook !== "function") throw new Error("Missing dev middleware");
+    let run!: (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
+    const start = (host: string) => hook.call({} as ThisParameterType<typeof hook>, {
+      config: { root, mode: "local-public", server: { host, port: 47867, strictPort: true } },
+      middlewares: { use: (handler: typeof run) => { run = handler; } },
+    } as unknown as ViteDevServer);
+    await expect(start("0.0.0.0")).rejects.toThrow("127.0.0.1");
+    await start("127.0.0.1");
+    function get(url: string, host = "127.0.0.1:47867") {
+      let body: unknown;
+      const response = {
+        statusCode: 200,
+        setHeader: () => undefined,
+        end: (data: unknown) => { body = data; },
+      };
+      run({ method: "GET", url, headers: { host }, socket: { remoteAddress: "127.0.0.1", localPort: 47867 } } as IncomingMessage,
+        response as unknown as ServerResponse, () => { throw new Error("Unexpected fallback"); });
+      return { status: response.statusCode, body };
+    }
+    expect(get("/wallpapers.json")).toEqual({ status: 200, body: JSON.stringify({ version: 1, items: [] }) });
+    expect(get(labPath).status).toBe(404);
+    expect(get("/wallpapers.json", "example.test:47867").status).toBe(404);
+  });
+
   it("emits a local-only-free default build and publishes only approval-matched bytes", async () => {
     seedLab();
     write("index.html", "<!doctype html><html><title>Fixture</title></html>");

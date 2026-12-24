@@ -1,4 +1,5 @@
 // Offline settlement. The local rating UI does not import this file.
+import { pathToFileURL } from "node:url";
 import console from "node:console";
 import { createHash } from "node:crypto";
 import { closeSync, constants, lstatSync, openSync, readFileSync, realpathSync } from "node:fs";
@@ -203,7 +204,7 @@ export function readRound3Results(root = resolve(import.meta.dirname, "../../../
   };
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     console.log(JSON.stringify(readRound3Results(), null, 2));
   } catch (error) {

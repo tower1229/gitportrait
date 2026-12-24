@@ -17,8 +17,11 @@ function read(file: string): Buffer {
   return readFileSync(file);
 }
 
-function save(file: string, data: Buffer) {
-  if (!existsSync(file)) writeFileSync(file, data, { flag: "wx", mode: 0o600 });
+function save(file: string, data: Buffer, readOnly: boolean) {
+  if (!existsSync(file)) {
+    if (readOnly) return;
+    writeFileSync(file, data, { flag: "wx", mode: 0o600 });
+  }
   check(read(file).equals(data));
 }
 
@@ -30,7 +33,7 @@ interface Row {
   bytes: number;
 }
 
-export async function readLocal98(projectRoot: string) {
+export async function readLocal98(projectRoot: string, { readOnly = false } = {}) {
   const qa = join(realpathSync(projectRoot), ".wallpaper-refill", "qa");
   const final = join(qa, "final");
   const evidence = read(join(final, "evidence.sha256"));
@@ -42,11 +45,14 @@ export async function readLocal98(projectRoot: string) {
     return JSON.parse(data.toString());
   }
 
-  const files = new Map<string, string>();
+  const files = new Map<string, string | Buffer>();
   const mapping = [];
   const output = join(qa, "integration98", "pool");
   for (const directory of [join(qa, "integration98"), output]) {
-    if (!existsSync(directory)) mkdirSync(directory, { mode: 0o700 });
+    if (!existsSync(directory)) {
+      if (readOnly) continue;
+      mkdirSync(directory, { mode: 0o700 });
+    }
     check(realpathSync(directory) === directory && lstatSync(directory).isDirectory());
   }
   for (const group of "ABCDEF") {
@@ -73,20 +79,21 @@ export async function readLocal98(projectRoot: string) {
           const { default: sharp } = await import("sharp");
           data = await sharp(data).jpeg({ quality: 70, mozjpeg: true }).toBuffer();
           check(digest(data) === derivativeHash);
-          save(file, data);
+          save(file, data, readOnly);
         }
         check(digest(data) === derivativeHash && imageFormat(data) === "jpg");
       }
 
       const path = "/static/wall/" + digest(data) + ".jpg";
       check(data.length <= MAX_IMAGE_BYTES && !files.has(path));
-      files.set(path, file);
+      // A fresh checkout can verify the derivative without materialising it.
+      files.set(path, readOnly && key === "E-4-04" ? data : file);
       mapping.push({ key, path, move, method });
     }
   }
 
   check(files.size === 98);
-  save(join(output, "map.json"), Buffer.from(JSON.stringify(mapping, null, 2) + "\n"));
+  save(join(output, "map.json"), Buffer.from(JSON.stringify(mapping, null, 2) + "\n"), readOnly);
   const items = mapping.map(({ path, move, method }) => ({ path, move, method }));
   return {
     manifest: JSON.stringify({ version: 1, items }),
@@ -94,7 +101,7 @@ export async function readLocal98(projectRoot: string) {
       const file = files.get(path);
       if (!file) return null;
       try {
-        const data = read(file);
+        const data = typeof file === "string" ? read(file) : Buffer.from(file);
         return data.length <= MAX_IMAGE_BYTES && "/static/wall/" + digest(data) + ".jpg" === path ? data : null;
       } catch {
         return null;

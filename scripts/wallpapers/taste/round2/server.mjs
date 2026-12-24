@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { Buffer } from "node:buffer";
 import console from "node:console";
 import process from "node:process";
@@ -300,7 +301,7 @@ export async function startRound2Server({ root = process.cwd(), demo = false, po
   return server;
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   if (args.length && (args.length !== 1 || args[0] !== "--demo")) {
     throw new Error("Usage: node scripts/wallpapers/taste/round2/server.mjs [--demo]");

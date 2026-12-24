@@ -121,7 +121,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      ...(mode === "local98" ? local98Server : { port: 3000, open: true }),
+      ...(mode === "local98" || mode === "local-public" ? local98Server : { port: 3000, open: true }),
       fs: {
         deny: [
           "**/.wallpaper-refill/**",
