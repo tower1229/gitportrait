@@ -4,26 +4,26 @@
 
 ```text
 src/
-├── worker/          # Cloudflare Worker 入口、R2 壁纸代理与定时清理任务
+├── worker/          # Cloudflare Worker 入口、安全响应头、R2 壁纸代理与定时清理任务
 ├── api/
 │   ├── middleware/  # Better Auth 会话鉴权中间件
 │   ├── routes/      # /health、/auth、/profile、/ai/portrait、/settings、/wallpapers
-│   └── utils/       # 统一 HTTP 响应工具
-├── auth/            # Better Auth GitHub OAuth 配置（含 token 静态加密）
+│   └── utils/       # 统一 HTTP 响应、脱敏错误处理、入参校验、CORS 源校验与结构化日志
+├── auth/            # Better Auth GitHub OAuth 配置（最小权限 + 增量授权 + Token 静态加密）
 ├── services/
 │   ├── anti-abuse/  # IP 限流、全站 UTC 日配额、Turnstile 与账号资格校验
 │   ├── db/          # Drizzle D1 表结构（仅保留 Lean v4 活跃的 6 张表）
 │   ├── github/      # GraphQL 数据抓取、指标分析、评分、Token 加密与私有库访问
-│   ├── portrait/    # 免费本人肖像生成、R2 孤立图片清理与图像客户端
+│   ├── portrait/    # 免费本人肖像生成（含 D1 占坑锁）、R2 孤立图片清理与图像客户端
 │   ├── seo/         # /p/:username 服务端 OG meta 注入（HTMLRewriter）
-│   ├── soul/        # DeepSeek Flash role-card-v2.1 SSE 流式解读
+│   ├── soul/        # 角色解读服务（OpenAI gpt-6.2-sol 主用 + DeepSeek Flash 回退，role-card-v2.1 SSE 流式输出）
 │   └── wallpapers/  # R2 manifest/文件校验读写与 KV 默认海报偏好
 ├── shared/
 │   ├── constants/   # 评分与维度权重常量
 │   ├── poster.ts    # 前后端共享的构图方法、manifest 与偏好校验单一事实源
 │   ├── types/       # 精简后的共享类型（profile、bindings、api）
 │   └── utils/       # 紧凑数字格式化与肖像 URL 工具
-└── client/          # React 19 + Vite 8 + Tailwind v4 SPA（Poster Canvas 渲染）
+└── client/          # React 19 + Vite 8 纯手写暗房 CSS SPA（纯中文 UI + Poster Canvas 渲染）
 ```
 
 ## 核心数据流
@@ -39,7 +39,7 @@ src/
 
 3. **电影肖像 (`GET /api/profile/:username/portrait/status`, `POST .../portrait/generate`, `GET /api/ai/portrait/view/:id`)**
    - 仅限本人触发；要求账号满 7 天、非空活动、未超过单人上限（默认 2）与全站 UTC 日上限（默认 40）。
-   - 图片保存至 R2 `ai-portraits/<userId>/<portraitId>.<ext>`，元数据写入 D1 `ai_portraits` 表；每天 UTC 00:00 Cron 清理孤立 R2 对象。
+   - 生成前先通过 D1 占坑锁（写入进行中记录）防止并发请求突破单人配额上限；图片保存至 R2 `ai-portraits/<userId>/<portraitId>.<ext>`，元数据与最终状态写入 D1 `ai_portraits` 表；每天 UTC 00:00 Cron 清理孤立 R2 对象。
 
 4. **海报偏好与分享锁定**
    - 切换背景图或 4 项指标时，通过 `history.replaceState` 同步 URL `?w=<id>&m=...`。
@@ -51,14 +51,14 @@ src/
 | 路由 | 鉴权 | 说明 |
 | --- | --- | --- |
 | `GET /api/health` | 公开 | 服务健康检查，返回 `{ status: "ok", timestamp }` |
-| `GET/POST /api/auth/*` | Better Auth | GitHub OAuth 登录、回调、会话查询与登出 |
+| `GET/POST /api/auth/*` | Better Auth | GitHub OAuth 登录、增量授权回调、会话查询与登出 |
 | `GET /api/profile/:username` | 公开（本人会话可选） | L1 GitHub 档案数据、缓存角色解读、最新肖像、日配额状态与海报偏好 |
 | `POST /api/profile/:username/soul/stream` | 公开（防刷保护） | L2 角色解读 SSE 流式生成（7d KV 缓存） |
 | `GET /api/profile/:username/portrait/status` | 公开（本人会话可选） | 查询本人电影肖像绘制资格与配额状态 |
-| `POST /api/profile/:username/portrait/generate` | 登录本人 | 触发本人电影肖像生成（要求已有角色解读） |
+| `POST /api/profile/:username/portrait/generate` | 登录本人 | 触发本人电影肖像生成（要求已有角色解读，受 D1 占坑锁与配额保护） |
 | `PUT /api/profile/:username/preference` | 登录本人 | 保存本人默认海报壁纸与指标偏好至 KV |
 | `GET /api/ai/portrait/view/:id` | 公开 | 代理输出 R2 电影肖像图片 |
-| `POST /api/ai/portrait/admin` | Bearer 管理令牌 | 孤立肖像 R2 文件清理与状态巡检（`cleanup` / `stats`） |
+| `POST /api/ai/portrait/admin` | `cleanup`: Bearer 管理令牌；`stats`/`health_check`: 公开状态探测 | 孤立肖像 R2 文件清理（fail-closed 管理鉴权）与清理能力状态探测（不含敏感数据） |
 | `GET /api/settings` / `PUT /api/settings` | 登录用户 | 读取/更新私有仓库贡献开关与 OAuth 私有访问状态，变更时失效本人档案缓存 |
 | `/api/wallpapers/admin/*` | Bearer 管理令牌 | R2 壁纸图库运维（`GET /status`、`GET/HEAD /files/:file`、`PUT /files/:file`、`PUT /manifest`、`POST /rollback`） |
 
@@ -66,9 +66,13 @@ Worker 侧同时处理非 API 路由：`/p/:username`（OG meta 注入）、`/wa
 
 ## 鉴权与安全边界
 
-- **管理接口鉴权**：`/api/wallpapers/admin/*` 与 `/api/ai/portrait/admin` 统一校验 `Authorization: Bearer <REFRESH_CACHE_TOKEN>`，采用恒定时间比对（constant-time comparison）并遵循 **fail-closed** 原则——当 `REFRESH_CACHE_TOKEN` 未配置时直接拒绝请求（`503`），绝不放行。
-- **CORS 策略**：`/api/*` 仅允许 `APP_URL` 及本地开发 origin（如 `http://localhost:*` / `http://127.0.0.1:*`）携带凭据访问，避免任意 origin 反射。
-- **用户态隔离**：`/api/settings`、`/api/profile/:username/preference` 与 `/api/profile/:username/portrait/generate` 通过 Better Auth 会话验证身份，涉及本人操作时严格校验会话用户名匹配；GitHub OAuth token 经静态加密后存入 D1。
+- **OAuth 最小权限与增量授权**：GitHub OAuth 登录默认仅申请 `read:user` 与 `user:email`；仅在用户于设置页主动开启「包含私有仓库贡献」时，再按需增量申请 `repo` 权限，最小化默认凭证权限面。
+- **HKDF v2 Token 静态加密**：GitHub OAuth Access/Refresh Token 写入 D1 前采用 Web Crypto AES-GCM 静态加密，使用 HKDF-SHA256 派生独立密钥（`enc:v2:` 格式，同时向后兼容解密历史 `enc:v1:` 密文）；生产环境推荐配置独立 `TOKEN_ENCRYPTION_KEY` 与会话签名密钥 `BETTER_AUTH_SECRET` 分离。
+- **生产 CORS 收紧**：`/api/*` 在生产环境仅允许 `APP_URL` 精确同源携带凭据访问，不再对生产域名放行本地 `localhost` / `127.0.0.1` origin；本地开发 origin 仅在本地运行环境（`APP_URL` 为本地地址）放行。
+- **安全响应头**：Worker 响应统一注入安全响应头（包括 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy` 以及适用的 `Content-Security-Policy` / HSTS 策略），防御点击劫持、MIME 嗅探与常见前端注入风险。
+- **D1 生图占坑锁**：本人电影肖像生成在调用上游图像模型前先在 D1 中原子占坑并校验单人已用/进行中次数，弥补 KV 最终一致性锁在并发竞争下的配额超发风险；任务失败或超时时清理/标记失败状态，成功后更新为 `done`。
+- **管理接口 Fail-Closed**：`/api/wallpapers/admin/*` 及 `/api/ai/portrait/admin` 的 `cleanup` 动作统一校验 `Authorization: Bearer <REFRESH_CACHE_TOKEN>`（恒定时间比对），遵循 **fail-closed** 原则——当 `REFRESH_CACHE_TOKEN` 未配置时直接拒绝请求（`503`），绝不放行。`/api/ai/portrait/admin` 的 `stats` / `health_check` 仅返回 R2 是否可用与默认清理参数，不暴露任何用户或内部数据。
+- **用户态隔离**：`/api/settings`、`/api/profile/:username/preference` 与 `/api/profile/:username/portrait/generate` 均通过 Better Auth 会话验证身份，涉及本人操作时严格校验会话用户名与目标路径一致。
 
 ## AI 模型回退与配额熔断
 
@@ -76,8 +80,8 @@ Worker 侧同时处理非 API 路由：`/p/:username`（OG meta 注入）、`/wa
 - **生图 Provider 优先级与自动回退**：按配置依次注册 `GEMINI_API_KEY`（Gemini）→ `OPENROUTER_API_KEY`（OpenRouter）→ `AI_GATEWAY_API_KEY`（AI Gateway），主 provider 失败时自动回退至次选 provider。可通过 `IMAGE_MODEL` 覆盖默认模型，通过 `IMAGE_GENERATION_TIMEOUT` 覆盖默认超时（`28000` ms）。
 - **配额与紧急熔断**：全站 UTC 日配额与单人上限由环境变量控制（默认 `DAILY_AI_TEXT_LIMIT=1000`、`DAILY_PORTRAIT_LIMIT=40`、`USER_PORTRAIT_LIMIT=2`）。将任一配额设为 `0` 即可立即熔断停用对应功能（角色解读或电影肖像），不影响档案读取与海报渲染。
 
-## 数据库迁移冻结策略
+## 数据库基线与迁移冻结策略
 
-- `drizzle/migrations/` 中的现有历史迁移文件已应用于生产 D1，且包含 `0026`–`0039` 历史同前缀文件。
-- 为保持与生产 D1 迁移记录表一致，**所有历史迁移文件保持冻结，禁止修改、删除或重编号**。
-- 后续所有 schema 变更仅通过 `npm run db:generate` 追加新的迁移文件，并使用 `npm run db:push`（本地）或 `npm run db:push-remote`（线上）顺序应用。
+- **全新自托管基线 (`drizzle/bootstrap.sql`)**：提供干净幂等（`CREATE TABLE IF NOT EXISTS`）的 Lean v4 6 张活跃表基线脚本（`users`、`session`、`account`、`verification`、`user_settings`、`ai_portraits` 及对应索引），适合全新自托管部署直接通过 `npx wrangler d1 execute <DB> --remote --file=drizzle/bootstrap.sql` 初始化。
+- **历史迁移冻结 (`drizzle/migrations/`)**：现有历史迁移文件已应用于生产 D1，且包含 `0026`–`0039` 历史同前缀文件。为保持与生产 D1 `d1_migrations` 记录表一致，**所有历史迁移文件保持冻结，禁止修改、删除或重编号**。
+- **增量演进与 CI 校验**：后续所有 Schema 变更仅通过 `npm run db:generate` 追加新的迁移文件，同步更新 `drizzle/bootstrap.sql`，并使用 `npm run db:push`（本地）或 `npm run db:push-remote`（线上）顺序应用。CI（`.github/workflows/ci.yml`）已包含空库本地 D1 迁移冒烟测试，保障完整迁移链路始终可从零执行通过。

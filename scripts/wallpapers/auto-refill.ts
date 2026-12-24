@@ -29,7 +29,6 @@ interface AcceptedPhoto {
   aiScore?: number;
 }
 
-const DEFAULT_APP_URL = "https://gitportrait.refined-x.workers.dev";
 const CONTENT_PATH = /^\/static\/wall\/([a-f0-9]{64})\.(jpg|png|webp)$/;
 
 const COMMONS_TOPICS: Array<[string, string[]]> = [
@@ -247,6 +246,7 @@ function writeStepSummary(summary: Record<string, unknown>) {
 
 function usage(): string {
   return `npm run wallpapers:auto -- [options]
+  --app-url URL         目标站点地址（也可通过 WALLPAPERS_APP_URL / APP_URL 环境变量或 .dev.vars 配置）
   --max-add N           每次最多新增张数（默认 4，范围 1..16）
   --cap N               活跃随机池上限（默认 360，范围 1..512，超限 FIFO 滚出清单但保留 R2 文件）
   --sources list        逗号分隔图源（默认 bing,commons）
@@ -254,9 +254,24 @@ function usage(): string {
   --dry-run             仅演练拉取/压缩/去重/质检，不写入 R2`;
 }
 
+function resolveAppUrl(cliUrl?: string): string {
+  const raw =
+    cliUrl ||
+    process.env.WALLPAPERS_APP_URL ||
+    process.env.APP_URL ||
+    readEnvKey(".dev.vars", "WALLPAPERS_APP_URL") ||
+    readEnvKey(".dev.vars", "APP_URL");
+  const normalized = raw.trim().replace(/\/+$/, "");
+  if (normalized && !/^https?:\/\//i.test(normalized)) {
+    throw new Error(`无效的 APP_URL：${normalized}（必须以 http:// 或 https:// 开头）`);
+  }
+  return normalized;
+}
+
 async function main() {
   const { values } = parseArgs({
     options: {
+      "app-url": { type: "string" },
       "max-add": { type: "string" },
       cap: { type: "string" },
       sources: { type: "string" },
@@ -290,18 +305,25 @@ async function main() {
     throw new Error("--sources 至少包含 bing 或 commons");
   }
 
-  const appUrl = (
-    process.env.WALLPAPERS_APP_URL ||
-    process.env.APP_URL ||
-    DEFAULT_APP_URL
-  ).replace(/\/+$/, "");
+  const appUrl = resolveAppUrl(values["app-url"]);
   const token = process.env.REFRESH_CACHE_TOKEN || readEnvKey(".dev.vars", "REFRESH_CACHE_TOKEN");
   const geminiKey = process.env.GEMINI_API_KEY || readEnvKey(".dev.vars", "GEMINI_API_KEY");
+  if (!dryRun && !appUrl) {
+    throw new Error(
+      "非 dry-run 模式需要配置 APP_URL（请通过 --app-url 参数、WALLPAPERS_APP_URL / APP_URL 环境变量或 .dev.vars 指定，例如 https://your-gitportrait.workers.dev）",
+    );
+  }
   if (!dryRun && !token) {
     throw new Error("非 dry-run 模式需要配置 REFRESH_CACHE_TOKEN（环境变量或 .dev.vars）");
   }
 
-  const live = await fetchLiveManifest(appUrl);
+  let live: ManifestPayload;
+  if (appUrl) {
+    live = await fetchLiveManifest(appUrl);
+  } else {
+    console.warn("[wallpapers:auto] 未配置 APP_URL，dry-run 将跳过线上 /wallpapers.json 去重基线");
+    live = { version: 1, items: [] };
+  }
   const seenHashes = new Set(live.items.map((item) => hashOf(item.path)).filter(Boolean));
   const seenDHashes: string[] = [];
   const sources = createSources({});

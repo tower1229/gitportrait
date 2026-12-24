@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import type { CompositionMethod } from "../../src/shared/poster";
 import { evaluateComposition, optimizeImage } from "./process-image";
 import { digest } from "./release";
@@ -20,10 +21,35 @@ interface StagedImportItem {
 }
 
 const SUPPORTED_EXT = new Set([".jpg", ".jpeg", ".png", ".webp"]);
-const DEFAULT_APP_URL = "https://gitportrait.refined-x.workers.dev";
 
-async function fetchLiveHashes(): Promise<Set<string>> {
-  const appUrl = (process.env.WALLPAPERS_APP_URL || process.env.APP_URL || DEFAULT_APP_URL).replace(/\/+$/, "");
+function readEnvKey(file: string, key: string): string {
+  if (!existsSync(file)) return "";
+  const text = readFileSync(file, "utf8");
+  const re = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*)\\s*$`, "m");
+  const match = text.match(re);
+  if (!match) return "";
+  return match[1].trim().replace(/^["']|["']$/g, "");
+}
+
+function resolveAppUrl(cliUrl?: string): string {
+  const raw =
+    cliUrl ||
+    process.env.WALLPAPERS_APP_URL ||
+    process.env.APP_URL ||
+    readEnvKey(".dev.vars", "WALLPAPERS_APP_URL") ||
+    readEnvKey(".dev.vars", "APP_URL");
+  const normalized = raw.trim().replace(/\/+$/, "");
+  if (normalized && !/^https?:\/\//i.test(normalized)) {
+    throw new Error(`无效的 APP_URL：${normalized}（必须以 http:// 或 https:// 开头）`);
+  }
+  return normalized;
+}
+
+async function fetchLiveHashes(appUrl: string): Promise<Set<string>> {
+  if (!appUrl) {
+    console.warn("未配置 APP_URL（可通过 --app-url、环境变量或 .dev.vars 指定），仅执行本地批次去重");
+    return new Set();
+  }
   try {
     const res = await fetch(`${appUrl}/wallpapers.json?t=${Date.now()}`, {
       signal: AbortSignal.timeout(8000),
@@ -99,7 +125,23 @@ function buildPreviewHtml(stagedPath: string, items: StagedImportItem[]): string
 }
 
 async function main() {
-  const inputDir = resolve(process.argv[2] || ".wallpaper-refill/inbox");
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: {
+      "app-url": { type: "string" },
+      help: { type: "boolean" },
+    },
+  });
+  if (values.help) {
+    console.log(
+      `npm run wallpapers:import -- [dir] [--app-url URL]\n` +
+        `  dir           待导入图片目录（默认 .wallpaper-refill/inbox）\n` +
+        `  --app-url URL 可选线上站点地址，用于拉取 /wallpapers.json 去重（也可通过 APP_URL 配置）`,
+    );
+    return;
+  }
+
+  const inputDir = resolve(positionals[0] || ".wallpaper-refill/inbox");
   if (!existsSync(inputDir) || !statSync(inputDir).isDirectory()) {
     throw new Error(`未找到输入目录：${inputDir}\n请先创建目录并放入下载好的 .jpg/.png/.webp 图片，或指定路径：npm run wallpapers:import -- <dir>`);
   }
@@ -114,7 +156,8 @@ async function main() {
     throw new Error(`目录 ${inputDir} 中没有找到 .jpg/.jpeg/.png/.webp 图片`);
   }
 
-  const liveHashes = await fetchLiveHashes();
+  const appUrl = resolveAppUrl(values["app-url"]);
+  const liveHashes = await fetchLiveHashes(appUrl);
   const seen = new Set<string>(liveHashes);
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   const outDir = resolve(".wallpaper-refill/imports", stamp);

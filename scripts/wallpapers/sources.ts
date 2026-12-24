@@ -93,7 +93,9 @@ const positive = (x: unknown): x is number => typeof x === "number" && Number.is
 const config = (id: string) => IMAGE_SOURCES.find(s => s.id === id && s.enabled);
 const bingHosts = ["bing.com", "www.bing.com", "cn.bing.com", "cdn.bimg.cc"];
 const cc0 = "https://creativecommons.org/publicdomain/zero/1.0/";
-const userAgent = "GitPortrait/1.0 (https://github.com/tower1229/gitportrait-v2)";
+const userAgent =
+  process.env.WALLPAPERS_USER_AGENT?.trim() ||
+  "GitPortrait/1.0 (https://github.com/tower1229/gitportrait-v2)";
 
 // Keep only a short, plain display name. Links, HTML, email addresses,
 // controls and other free-form profile fields do not belong in the cache.

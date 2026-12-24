@@ -1,0 +1,66 @@
+// wrangler.example.jsonc - 自托管部署配置模板 (Cloudflare Workers + Hono + React SPA)
+// 使用方式：复制此文件为 wrangler.jsonc，并将下方 <YOUR_...> 占位符替换为你自己的 Cloudflare 资源信息。
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gitportrait",
+  "compatibility_date": "2025-04-02",
+  "main": "dist/worker/index.js",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_als"
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "dist/client",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/wallpapers.json",
+      "/static/wall/*"
+    ]
+  },
+  // 1. 创建 KV 命名空间：npx wrangler kv namespace create KV
+  //    创建预览命名空间：npx wrangler kv namespace create KV --preview
+  "kv_namespaces": [
+    {
+      "binding": "KV",
+      "id": "<YOUR_KV_NAMESPACE_ID>",
+      "preview_id": "<YOUR_KV_PREVIEW_NAMESPACE_ID>"
+    }
+  ],
+  // 2. 创建 D1 数据库：npx wrangler d1 create github-card-db
+  //    新部署推荐执行 drizzle/bootstrap.sql 初始化表结构，或运行 npm run db:push-remote
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "<YOUR_D1_DATABASE_NAME>",
+      "database_id": "<YOUR_D1_DATABASE_ID>",
+      "migrations_dir": "drizzle/migrations"
+    }
+  ],
+  // 3. 创建 R2 存储桶：npx wrangler r2 bucket create <YOUR_R2_BUCKET_NAME>
+  //    预览存储桶：npx wrangler r2 bucket create <YOUR_R2_PREVIEW_BUCKET_NAME>
+  "r2_buckets": [
+    {
+      "binding": "R2",
+      "bucket_name": "<YOUR_R2_BUCKET_NAME>",
+      "preview_bucket_name": "<YOUR_R2_PREVIEW_BUCKET_NAME>"
+    }
+  ],
+  // 4. 非敏感运行变量（敏感密钥请通过 .dev.vars 或 wrangler secret put 配置）
+  "vars": {
+    "APP_URL": "https://<YOUR_WORKER_DOMAIN>",
+    "AI_MODEL_SOUL": "gpt-6.2-sol",
+    "AI_MODEL_FLASH": "deepseek-flash",
+    "DAILY_AI_TEXT_LIMIT": "1000",
+    "DAILY_PORTRAIT_LIMIT": "40",
+    "USER_PORTRAIT_LIMIT": "2"
+  },
+  // 每天 UTC 00:00 清理孤立的 R2 电影肖像文件
+  "triggers": {
+    "crons": [
+      "0 0 * * *"
+    ]
+  }
+}

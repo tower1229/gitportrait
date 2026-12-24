@@ -25,7 +25,6 @@ interface StagedItem {
 }
 
 const CONTENT_PATH = /^\/static\/wall\/([a-f0-9]{64})\.(jpg|png|webp)$/;
-const DEFAULT_APP_URL = "https://gitportrait.refined-x.workers.dev";
 
 function readEnvKey(file: string, key: string): string {
   if (!existsSync(file)) return "";
@@ -36,9 +35,22 @@ function readEnvKey(file: string, key: string): string {
   return match[1].trim().replace(/^["']|["']$/g, "");
 }
 
-function loadConfig() {
-  const rawUrl = process.env.WALLPAPERS_APP_URL || process.env.APP_URL || DEFAULT_APP_URL;
-  const appUrl = rawUrl.replace(/\/+$/, "");
+function loadConfig(cliUrl?: string) {
+  const rawUrl =
+    cliUrl ||
+    process.env.WALLPAPERS_APP_URL ||
+    process.env.APP_URL ||
+    readEnvKey(".dev.vars", "WALLPAPERS_APP_URL") ||
+    readEnvKey(".dev.vars", "APP_URL");
+  const appUrl = rawUrl.trim().replace(/\/+$/, "");
+  if (!appUrl) {
+    throw new Error(
+      "缺少 APP_URL（请通过 --app-url 参数、WALLPAPERS_APP_URL / APP_URL 环境变量或 .dev.vars 指定部署域名，例如 https://your-gitportrait.workers.dev）",
+    );
+  }
+  if (!/^https?:\/\//i.test(appUrl)) {
+    throw new Error(`无效的 APP_URL：${appUrl}（必须以 http:// 或 https:// 开头）`);
+  }
   const token = process.env.REFRESH_CACHE_TOKEN || readEnvKey(".dev.vars", "REFRESH_CACHE_TOKEN");
   if (!token) {
     throw new Error("缺少 REFRESH_CACHE_TOKEN（请在环境变量或 .dev.vars 中配置）");
@@ -242,19 +254,23 @@ function mergeManifest(
 }
 
 function usage(): string {
-  return `npm run wallpapers:sync -- <command>
+  return `npm run wallpapers:sync -- <command> [--app-url URL]
   status                                    查看线上 R2 图库状态与快照
   seed-local98 [--dry-run] [--replace]      将本机已验收 98 张图同步到线上 R2
   push <staged.json> [--cap N] [--exclude id1,id2] [--dry-run]
                                             增量上传新图并合并到线上清单
   remove <idOrPrefix...> [--dry-run]        从活跃清单移出指定图片（保留 R2 文件）
-  rollback [releaseKey]                     回滚到上一版或指定快照`;
+  rollback [releaseKey]                     回滚到上一版或指定快照
+
+通用选项：
+  --app-url URL                             目标站点地址（也可通过 WALLPAPERS_APP_URL / APP_URL 环境变量或 .dev.vars 配置）`;
 }
 
 async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
+      "app-url": { type: "string" },
       "dry-run": { type: "boolean" },
       replace: { type: "boolean" },
       cap: { type: "string" },
@@ -268,7 +284,7 @@ async function main() {
     return;
   }
 
-  const { appUrl, token } = loadConfig();
+  const { appUrl, token } = loadConfig(values["app-url"]);
   const dryRun = Boolean(values["dry-run"]);
   const cap = Number(values.cap ?? MAX_POOL_SIZE);
   if (!Number.isInteger(cap) || cap < 1 || cap > MAX_POOL_SIZE) {

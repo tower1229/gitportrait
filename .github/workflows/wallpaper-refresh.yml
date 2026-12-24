@@ -49,14 +49,18 @@ jobs:
       - name: Run incremental wallpaper refill
         env:
           REFRESH_CACHE_TOKEN: ${{ secrets.REFRESH_CACHE_TOKEN }}
-          APP_URL: ${{ vars.APP_URL || 'https://gitportrait.refined-x.workers.dev' }}
+          APP_URL: ${{ vars.APP_URL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MAX_ADD: ${{ inputs.max_add || '4' }}
           POOL_CAP: ${{ inputs.cap || '360' }}
           DRY_RUN: ${{ inputs.dry_run == true && '--dry-run' || '' }}
         run: |
-          if [ -z "$REFRESH_CACHE_TOKEN" ] && [ -z "$DRY_RUN" ]; then
-            echo "::error::请在仓库 Settings -> Secrets and variables -> Actions 中配置 REFRESH_CACHE_TOKEN"
+          if [ -z "$DRY_RUN" ] && [ -z "$APP_URL" ]; then
+            echo "::error::请在仓库 Settings -> Secrets and variables -> Actions -> Variables 中配置 APP_URL（例如 https://your-gitportrait.workers.dev）"
+            exit 1
+          fi
+          if [ -z "$DRY_RUN" ] && [ -z "$REFRESH_CACHE_TOKEN" ]; then
+            echo "::error::请在仓库 Settings -> Secrets and variables -> Actions -> Secrets 中配置 REFRESH_CACHE_TOKEN"
             exit 1
           fi
           npm run wallpapers:auto -- --max-add "$MAX_ADD" --cap "$POOL_CAP" $DRY_RUN

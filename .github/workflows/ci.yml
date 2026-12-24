@@ -39,5 +39,13 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: D1 migration smoke test
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          rm -rf /tmp/gp-d1-smoke
+          npx wrangler d1 migrations apply github-card-db --local --persist-to /tmp/gp-d1-smoke --force
+          rm -rf /tmp/gp-d1-smoke
+
       - name: Build
         run: npm run build
