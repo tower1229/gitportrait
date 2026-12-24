@@ -5,7 +5,8 @@ import { constants, openSync, closeSync, readFileSync, renameSync, writeFileSync
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-const fields = ["understood", "accurate", "discovery", "moving"];
+const letterFields = ["understood", "accurate", "discovery", "moving"];
+const verdictFields = ["understood", "discovery", "specificity", "moving", "keep"];
 const host = "127.0.0.1";
 
 function read(path) {
@@ -17,7 +18,7 @@ function read(path) {
   }
 }
 
-function validate(data, count) {
+function validate(data, count, fields) {
   const { ratings, current, favorite, completed } = data;
   const index = value => Number.isInteger(value) && value >= 0 && value < count;
   if (!Array.isArray(ratings) || ratings.length !== count ||
@@ -42,10 +43,26 @@ function validate(data, count) {
   };
 }
 
+function readEvidence(dir, ids) {
+  const { entries } = read(join(dir, "reveal.json"));
+  if (!Array.isArray(entries) || entries.length !== ids.length ||
+      new Set(entries.map(item => item.arm)).size !== ids.length) throw Error("Invalid reveal");
+  return ids.map(id => {
+    const { arm, label, evidence, note } = entries.find(item => item.id === id);
+    if (!["A", "B", "C", "D"].includes(arm) || typeof label !== "string" ||
+        !Array.isArray(evidence) || evidence.some(line => typeof line !== "string") ||
+        typeof note !== "string") throw Error("Invalid evidence");
+    return { arm, label, evidence, note };
+  });
+}
+
 export function reviewServer(dir) {
-  const cards = read(join(dir, "deck.json")).cards.map(({ id, text }) => ({ id, text }));
+  const deck = read(join(dir, "deck.json"));
+  const verdict = deck.mode === "verdict";
+  const fields = verdict ? verdictFields : letterFields;
+  const cards = deck.cards.map(({ id, text }) => ({ id, text }));
   const ids = cards.map(card => card.id);
-  if (cards.length < 2 || cards.length > 4 || new Set(ids).size !== cards.length ||
+  if (cards.length < (verdict ? 4 : 2) || cards.length > 4 || new Set(ids).size !== cards.length ||
       cards.some(({ id, text }) => typeof id !== "string" || !id.trim() ||
         typeof text !== "string" || !text.trim())) throw Error("Invalid deck");
   const deckHash = createHash("sha256").update(JSON.stringify(cards)).digest("hex");
@@ -55,7 +72,8 @@ export function reviewServer(dir) {
   let revision = 0;
   let state = {
     current: 0, completed: false,
-    ratings: cards.map(() => ({ understood: null, accurate: null, discovery: null, moving: null, feedback: "" })),
+    ...(verdict && { revealed: false }),
+    ratings: cards.map(() => ({ ...Object.fromEntries(fields.map(key => [key, null])), feedback: "" })),
   };
   try {
     const saved = read(path);
@@ -63,7 +81,11 @@ export function reviewServer(dir) {
         !Number.isSafeInteger(saved.revision) || saved.revision < 1 ||
         saved.ratings.some((row, i) => row.id !== ids[i])) throw Error("Incompatible ratings");
     revision = saved.revision;
-    state = validate({ ...saved, favorite: saved.favorite == null ? saved.favorite : ids.indexOf(saved.favorite) }, cards.length);
+    state = validate({ ...saved, favorite: saved.favorite == null ? saved.favorite : ids.indexOf(saved.favorite) }, cards.length, fields);
+    if (verdict) {
+      if (typeof saved.revealed !== "boolean" || (saved.revealed && !state.completed)) throw Error("Invalid lock");
+      state.revealed = saved.revealed;
+    }
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
@@ -83,10 +105,11 @@ export function reviewServer(dir) {
   }
 
   const assets = new Map([
-    ["/", ["text/html", "index.html"]],
+    ["/", ["text/html", verdict ? "verdict.html" : "index.html"]],
     ["/review.css", ["text/css", "review.css"]],
     ["/review.js", ["text/javascript", "review.js"]],
   ]);
+  if (verdict) assets.set("/verdict.css", ["text/css", "verdict.css"]);
   return createServer(async (req, res) => {
     const { origin, "sec-fetch-site": site } = req.headers;
     const authority = host + ":" + req.socket.localPort;
@@ -106,12 +129,13 @@ export function reviewServer(dir) {
         const [type, file] = assets.get(req.url);
         return reply(200, readFileSync(new URL(file, import.meta.url)), type);
       }
-      if (req.url !== "/api/review") return reply(404);
-      if (req.method === "GET") {
+      const reveal = verdict && req.url === "/api/reveal" && req.method === "POST";
+      if (!reveal && req.url !== "/api/review") return reply(404);
+      if (!reveal && req.method === "GET") {
         return reply(200, JSON.stringify({ session, revision, letters: cards.map(card => card.text), ...state }));
       }
-      if (req.method !== "PUT" || origin !== local || req.headers["content-type"] !== "application/json") return reply(403);
-      let next;
+      if ((!reveal && req.method !== "PUT") || origin !== local || req.headers["content-type"] !== "application/json") return reply(403);
+      let body;
       try {
         const chunks = [];
         let length = 0;
@@ -120,9 +144,22 @@ export function reviewServer(dir) {
           if (length > 65536) return reply(413);
           chunks.push(chunk);
         }
-        const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         if (body.session !== session || body.revision !== revision) return reply(409);
-        next = validate(body, cards.length);
+      } catch {
+        return reply(400);
+      }
+      if (reveal) {
+        if (!state.completed) return reply(403);
+        const entries = readEvidence(dir, ids);
+        if (!state.revealed) save({ ...state, revealed: true });
+        return reply(200, JSON.stringify({ revision, entries }));
+      }
+      if (state.revealed) return reply(409);
+      let next;
+      try {
+        next = validate(body, cards.length, fields);
+        if (verdict) next.revealed = false;
       } catch {
         return reply(400);
       }

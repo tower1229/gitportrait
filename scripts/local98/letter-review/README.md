@@ -25,3 +25,18 @@ node scripts/local98/letter-review/serve.mjs --dir .wallpaper-refill/qa/letters8
 2. 用 `selectCommitProjects(profile)` 选取至多三个本人仓库。仅在准备证据时查询 GitHub 公开提交，按本人账号与快照截止时间筛选，每仓库最多返回九条。按项目 ref 组成 pages，交给 `extractCommitEvidence(profile, pages)`，仅把返回的 commits 合入 input。保留证据来源，不把原始响应传给模型。无足够事实时应允许短写或不生成。
 3. 三种写法分别用 `letterPrompt('work' | 'pattern' | 'letter')`。每次仅请求一种，在同一批快照上独立对照。Flash 1214 关闭思考，温度 0.35，最大输出 1024 tokens，使用 JSON 输出。未授权时不要产生付费请求。实验输出勿写入业务判词缓存。
 4. `readLetter(draft, input)` 检查正文长度和引用编号。`auditLetter(draft, input)` 将带同日表述、找不到同日提交对或存在多日引用歧义的文本列入人工核对，保留原文。多日引用也可能写对，零提示也可能写错。此检查不证明叙事因果、身份、长期倾向或动机。
+
+## 四则判词
+
+沿用同一启动命令，指定独立的数据目录。仅当 `deck.json` 顶层有 `"mode":"verdict"` 时启用，必须恰好四条。卡片仅放随机 id 和正文 text。五项评分依次为 understood（被理解）、discovery（深度与新发现）、specificity（个人专属性）、moving（打动）、keep（收藏意愿），其余填写规则同上。
+
+将依据单独保存在同目录的 `reveal.json`。顶层 entries 数组包含四个对象，各有与卡片匹配的 id、互异的 arm（A 到 D）、label 字符串、evidence 字符串数组和 note 字符串。完成并保存后可点“查看依据”。同源 `POST /api/reveal` 需要当前 session 和 revision，服务按卡片顺序匹配并校验依据，先在 ratings.json 持久化 revealed 为 true，再返回 arm、label、evidence、note。揭晓后评分、留言和选择只读，重启仍然有效。仅限可信本机使用，本机其他进程仍可直接读取文件。
+
+### 短判词的对照输入
+
+本机实验复用公开日历快照和已核验的提交抽样。传入前只选择本人允许用作材料的公开片段。输入的来源归属与访问许可需由准备者检查，模块只做结构和部分敏感格式检查。
+
+- `behaviorFacts(profile, commits)` 计算日历分布、相邻活跃日期的内部间隔、最密四周和抽样改动的类别。周末指周六、周日。未观察到公开记录的日期不能推出停工、休息或动机。
+- `verdictPacket({works, habits, voice}, arm)` 接受三个字符串数组，分别为项目说明、上一步的结果、已核验的本人公开表达。A 只有项目，B 只有行为，C 同时包含两类，D 再加入公开表达。传给模型的字段仅含编号、类别和材料正文。保留原始出处映射在本机。
+- `verdictPrompt` 在各组保持相同。一次请求只生成一条。用 `checkVerdict(draft, packet)` 校验依据编号属于该次输入。长度、来源是否被写进正文、推断是否成立另行评审。比较模型时复用相同的材料、编号与提示，另存模型版本、实际用量和盲评结果。
+- 实验令牌、请求、原文、评分和揭晓映射不得进入前端构建或公开缓存。日常判词入口不自动启用此实验。

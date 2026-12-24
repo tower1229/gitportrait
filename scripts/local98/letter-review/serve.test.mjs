@@ -10,10 +10,10 @@ import { reviewServer } from "./serve.mjs";
 
 const cards = ["left", "right"].map((id, i) => ({ id, text: "信\n" + i, model: "hidden" }));
 
-async function fixture(t) {
+async function fixture(t, data = { cards }) {
   const temp = mkdtempDisposableSync(join(tmpdir(), "letter-review-"));
   const deck = join(temp.path, "deck.json");
-  writeFileSync(deck, JSON.stringify({ cards }));
+  writeFileSync(deck, JSON.stringify(data));
   const server = reviewServer(temp.path).listen(0, "127.0.0.1");
   t.after(async () => {
     await new Promise(resolve => server.close(resolve));
@@ -70,4 +70,56 @@ test("partial edits, explicit completion, stale tabs and deck binding", async t 
   assert.doesNotThrow(() => reviewServer(dir));
   writeFileSync(deck, JSON.stringify({ cards: cards.toReversed() }));
   assert.throws(() => reviewServer(dir), /Incompatible/);
+});
+
+test("verdict reveal requires durable completion and permanently freezes the saved scores", async t => {
+  const rows = Array.from("DCBA", (arm, i) => ({ id: "private" + arm, text: "短句" + i, model: "secret" }));
+  const { origin, dir, api, put } = await fixture(t, { mode: "verdict", cards: rows });
+  const entries = rows.map(({ id }) => ({ id, arm: id.at(-1), label: "secret", evidence: ["hidden"], note: "", extra: "private" }));
+  const revealFile = join(dir, "reveal.json");
+  const saved = () => JSON.parse(readFileSync(join(dir, "ratings.json")));
+  const reveal = body => fetch(origin + "/api/reveal", {
+    method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  writeFileSync(revealFile, JSON.stringify({ entries: entries.toReversed() }));
+  for (const route of ["/", "/review.js", "/review.css", "/verdict.css", "/api/review"]) {
+    assert.doesNotMatch(await (await fetch(origin + route)).text(), /secret|private[A-D]/);
+  }
+  for (const route of ["/api/reveal", "/reveal.json", "/deck.json", "/ratings.json"]) {
+    assert.equal((await fetch(origin + route)).status, 404);
+  }
+  const read = async () => (await fetch(api)).json();
+  const body = await read();
+  assert.deepEqual(Object.keys(body.ratings[0]), ["understood", "discovery", "specificity", "moving", "keep", "feedback"]);
+  Object.assign(body, { completed: true, favorite: null, revealed: true });
+  assert.equal((await reveal(body)).status, 403);
+  for (const row of body.ratings) Object.assign(row, { understood: 1, discovery: 2, specificity: 3, moving: 4 });
+  assert.equal((await put(body)).status, 400);
+  for (const row of body.ratings) row.keep = 5;
+  assert.equal((await put(body)).status, 200);
+  assert.equal(saved().revealed, false);
+  assert.equal((await reveal(body)).status, 409);
+  const completed = await read();
+  writeFileSync(revealFile, JSON.stringify({ entries: [] }));
+  assert.equal((await reveal(completed)).status, 500);
+  assert.equal(saved().revealed, false);
+  writeFileSync(revealFile, JSON.stringify({ entries: entries.toReversed() }));
+  const result = await (await reveal(completed)).json();
+  assert.deepEqual(result.entries, entries.map(({ arm, label, evidence, note }) => ({ arm, label, evidence, note })));
+  assert.equal(saved().revealed, true);
+  assert.equal((await put(completed)).status, 409);
+  const locked = await read();
+  assert.equal((await put({ ...locked, revealed: false, completed: false })).status, 409);
+  assert.equal((await reveal(locked)).status, 200);
+  assert.doesNotMatch(JSON.stringify(locked), /secret|private|hidden/);
+  const restarted = reviewServer(dir).listen(0, "127.0.0.1");
+  t.after(() => new Promise(resolve => restarted.close(resolve)));
+  await once(restarted, "listening");
+  const local = "http://127.0.0.1:" + restarted.address().port;
+  const restored = await (await fetch(local + "/api/review")).json();
+  assert.equal(restored.revealed, true);
+  assert.equal((await fetch(local + "/api/review", {
+    method: "PUT", headers: { origin: local, "content-type": "application/json" },
+    body: JSON.stringify({ ...restored, completed: false }),
+  })).status, 409);
 });

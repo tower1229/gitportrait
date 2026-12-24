@@ -1,0 +1,34 @@
+main {grid-template-columns:minmax(0,1fr) 360px;align-items:center}
+article {display:grid;justify-items:center;gap:clamp(40px,6vw,86px);padding-block:clamp(40px,5vw,80px)}
+article h2 {display:flex;align-items:center;gap:16px;font-size:16px;letter-spacing:.24em;color:var(--seal)}
+article h2::before,article h2::after {content:"";width:38px;border-top:1px solid var(--line)}
+article svg {color:var(--seal);opacity:.75}
+#letter {font-size:clamp(25px,2.5vw,34px);line-height:1.85;text-align:center;text-wrap:balance;line-break:strict}
+aside {position:static;padding:0}
+#scores fieldset {margin-bottom:11px}
+#scores fieldset:first-child legend {color:inherit;font-weight:normal}
+#summary button {display:block}
+#summary span,#summary small {display:block;white-space:normal;overflow-wrap:anywhere}
+#summary small {margin-top:6px}
+#revealWrap {border-top:1px solid var(--line);margin-top:20px;padding-top:10px;text-align:center}
+#revealWrap p {margin-bottom:10px}
+#evidence {overflow-wrap:anywhere;scroll-margin-top:24px}
+#evidence h3 {margin-top:36px;padding-top:20px;border-top:1px solid var(--line);color:var(--seal)}
+blockquote {margin:14px 0;font:20px/1.8 var(--serif);white-space:pre-wrap}
+ul {padding-left:1.3em}
+li {margin-bottom:8px}
+label:has(input:disabled),input:disabled {cursor:default}
+@media(max-width:880px) {
+  body {max-width:540px}
+  article {gap:18px;padding:24px 18px}
+  article svg {width:80px}
+  #letter {font-size:clamp(21px,5.4vw,26px);line-height:1.65}
+  h3 {font-size:18px}
+  aside p {font-size:13px;margin-bottom:14px}
+  aside {margin-top:19px}
+  .group {margin-top:3px}
+  #scores fieldset {margin-bottom:9px}
+  #choice {gap:5px}
+  #choice label {padding:8px 6px;font-size:14px}
+  .actions button {padding:10px}
+}
