@@ -27,7 +27,7 @@ function pillarPath(
 
 function wave(c: Context, y: number, a: Exposure, weeks: number[]) {
   const barW = 6.6;
-  const glow = "hsl(" + a.hue + " 90% 68% / .34)";
+  const glow = "hsl(" + a.hue + " 92% 72% / .46)";
   const scale = c.canvas.width / width;
   c.save();
   c.translate(320, y);
@@ -37,18 +37,18 @@ function wave(c: Context, y: number, a: Exposure, weeks: number[]) {
   ["#ffffff00", a.accent, a.accent, a.accent, "#ffffff00"].forEach((col, i) =>
     beam.addColorStop(i / 4, col),
   );
-  c.globalAlpha = 0.62;
+  c.globalAlpha = 0.72;
   c.fillStyle = beam;
   c.fillRect(-275, -0.45, 550, 0.9);
   const plinthEdge = c.createLinearGradient(-275, 0, 275, 0);
   [
-    "rgba(255,250,242,0)",
-    "rgba(255,250,242,0.55)",
-    "rgba(255,250,242,0.7)",
-    "rgba(255,250,242,0.55)",
-    "rgba(255,250,242,0)",
+    "rgba(255,252,246,0)",
+    "rgba(255,252,246,0.62)",
+    "rgba(255,252,246,0.78)",
+    "rgba(255,252,246,0.62)",
+    "rgba(255,252,246,0)",
   ].forEach((col, i) => plinthEdge.addColorStop(i / 4, col));
-  c.globalAlpha = 0.36;
+  c.globalAlpha = 0.44;
   c.fillStyle = plinthEdge;
   c.fillRect(-275, -0.55, 550, 0.45);
   c.globalAlpha = 1;
@@ -56,8 +56,8 @@ function wave(c: Context, y: number, a: Exposure, weeks: number[]) {
   for (const reflection of [true, false]) {
     c.save();
     if (reflection) {
-      c.scale(1, -1.18);
-      c.globalAlpha = 0.28;
+      c.scale(1, -1.2);
+      c.globalAlpha = 0.31;
     }
     weeks.forEach((value, i) => {
       if (!value) return;
@@ -68,13 +68,13 @@ function wave(c: Context, y: number, a: Exposure, weeks: number[]) {
 
       if (reflection) {
         c.save();
-        c.shadowColor = "hsl(" + a.hue + " 90% 68% / .28)";
-        c.shadowBlur = 5 * scale;
+        c.shadowColor = "hsl(" + a.hue + " 92% 72% / .34)";
+        c.shadowBlur = 6 * scale;
         c.fillStyle = gradient(
           c,
           [
-            [0, withAlpha(a.accent, 0.62)],
-            [0.65, withAlpha(a.accent, 0.16)],
+            [0, withAlpha(a.accent, 0.7)],
+            [0.64, withAlpha(a.accent, 0.2)],
             [1, "rgba(255, 255, 255, 0)"],
           ],
           0,
@@ -86,8 +86,8 @@ function wave(c: Context, y: number, a: Exposure, weeks: number[]) {
         c.strokeStyle = gradient(
           c,
           [
-            [0, "rgba(255, 248, 236, 0.36)"],
-            [0.7, "rgba(255, 248, 236, 0.08)"],
+            [0, "rgba(255, 250, 242, 0.42)"],
+            [0.7, "rgba(255, 250, 242, 0.1)"],
             [1, "rgba(255, 255, 255, 0)"],
           ],
           0,
@@ -108,17 +108,17 @@ function wave(c: Context, y: number, a: Exposure, weeks: number[]) {
         return;
       }
 
-      // 1. Translucent vertical glass body with soft ambient glow
+      // 1. Balanced translucent glass body with restrained ambient glow
       c.save();
       c.shadowColor = glow;
-      c.shadowBlur = 3.5 * scale;
+      c.shadowBlur = 5 * scale;
       c.fillStyle = gradient(
         c,
         [
-          [0, withAlpha(a.accent, 0.22)],
-          [0.42, withAlpha(a.accent, 0.4)],
-          [0.84, withAlpha(a.accent, 0.6)],
-          [1, "rgba(255, 248, 236, 0.8)"],
+          [0, withAlpha(a.accent, 0.3)],
+          [0.44, withAlpha(a.accent, 0.56)],
+          [0.84, withAlpha(a.accent, 0.76)],
+          [1, "rgba(255, 251, 244, 0.9)"],
         ],
         0,
         -h,
@@ -127,29 +127,42 @@ function wave(c: Context, y: number, a: Exposure, weeks: number[]) {
       c.fill();
       c.restore();
 
-      // 2. Clipped prism refraction, diagonal sheen, and flat-top mirror edge
+      // 2. Clipped subtle inner glow core, prism refraction, diagonal sheen, and flat-top mirror edge
       c.save();
       pillarPath(c, left, -h, barW, h, r);
       c.clip();
 
+      // Restrained center light core (keeps glass color & translucency crisp)
+      c.save();
+      c.globalCompositeOperation = "screen";
+      const coreH = c.createLinearGradient(left, 0, left + barW, 0);
+      coreH.addColorStop(0, "rgba(255, 252, 244, 0)");
+      coreH.addColorStop(0.32, "rgba(255, 252, 244, 0.14)");
+      coreH.addColorStop(0.5, "rgba(255, 253, 248, 0.24)");
+      coreH.addColorStop(0.68, "rgba(255, 252, 244, 0.14)");
+      coreH.addColorStop(1, "rgba(255, 252, 244, 0)");
+      c.fillStyle = coreH;
+      c.fillRect(left, -h, barW, h);
+      c.restore();
+
       const prism = c.createLinearGradient(left, 0, left + barW, 0);
-      prism.addColorStop(0, "rgba(255, 252, 245, 0.44)");
-      prism.addColorStop(0.24, "rgba(255, 252, 245, 0.14)");
-      prism.addColorStop(0.55, "rgba(255, 255, 255, 0)");
-      prism.addColorStop(0.82, "rgba(18, 24, 38, 0.08)");
-      prism.addColorStop(1, "rgba(12, 16, 28, 0.24)");
+      prism.addColorStop(0, "rgba(255, 253, 248, 0.52)");
+      prism.addColorStop(0.24, "rgba(255, 253, 248, 0.16)");
+      prism.addColorStop(0.56, "rgba(255, 255, 255, 0)");
+      prism.addColorStop(0.84, "rgba(18, 24, 38, 0.06)");
+      prism.addColorStop(1, "rgba(12, 16, 28, 0.17)");
       c.fillStyle = prism;
       c.fillRect(left, -h, barW, h);
 
       const sheen = c.createLinearGradient(left, -h, left + barW, -h * 0.2);
-      sheen.addColorStop(0, "rgba(255, 252, 245, 0.3)");
-      sheen.addColorStop(0.38, "rgba(255, 252, 245, 0.06)");
-      sheen.addColorStop(0.5, "rgba(255, 255, 255, 0)");
+      sheen.addColorStop(0, "rgba(255, 253, 248, 0.34)");
+      sheen.addColorStop(0.4, "rgba(255, 253, 248, 0.08)");
+      sheen.addColorStop(0.55, "rgba(255, 255, 255, 0)");
       c.fillStyle = sheen;
       c.fillRect(left, -h, barW, h);
 
-      c.fillStyle = "rgba(255, 250, 242, 0.78)";
-      c.fillRect(left + r * 0.4, -h, barW - r * 0.8, 1.2);
+      c.fillStyle = "rgba(255, 251, 244, 0.86)";
+      c.fillRect(left + r * 0.4, -h, barW - r * 0.8, Math.min(1.05, h * 0.22));
       c.restore();
 
       // 3. Crisp inner glass contour stroke
@@ -159,9 +172,9 @@ function wave(c: Context, y: number, a: Exposure, weeks: number[]) {
       c.strokeStyle = gradient(
         c,
         [
-          [0, "rgba(255, 248, 236, 0.16)"],
-          [0.55, withAlpha(a.accent, 0.68)],
-          [1, "rgba(255, 250, 242, 0.88)"],
+          [0, "rgba(255, 250, 242, 0.24)"],
+          [0.52, withAlpha(a.accent, 0.8)],
+          [1, "rgba(255, 251, 244, 0.92)"],
         ],
         0,
         -h,
