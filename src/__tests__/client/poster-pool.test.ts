@@ -292,4 +292,67 @@ describe("poster wallpaper pool", () => {
     expect((await pool.next())?.path).toBe(first);
     expect(request.mock.calls.map(([path]) => path)).toEqual(["/wallpapers.json", "/wallpapers.json", first]);
   });
+
+  it("prioritizes a preferred manifest short ID and avoids immediate repeat on next draw", async () => {
+    const pool = createWallpaperPool("c".repeat(10));
+    const picked = await pool.next();
+    expect(picked).toMatchObject({ id: "c".repeat(10), path: third });
+    const next = await pool.next();
+    expect(next?.path).not.toBe(third);
+    expect([first, second]).toContain(next?.path);
+  });
+
+  it("supports unique 8-to-64 char SHA-256 prefix matching without turning IDs into URLs", async () => {
+    const pool = createWallpaperPool("b".repeat(8));
+    expect(await pool.next()).toMatchObject({ id: "b".repeat(10), path: second, move: true });
+
+    const fullPool = createWallpaperPool("c".repeat(64));
+    expect(await fullPool.next()).toMatchObject({ id: "c".repeat(10), path: third });
+  });
+
+  it("matches built-in short IDs when manifest is empty or unavailable", async () => {
+    request.mockResolvedValueOnce(manifest([]));
+    const pool = createWallpaperPool("temple");
+    const picked = await pool.next();
+    expect(picked?.id).toBe("temple");
+    expect(picked?.path).toMatch(/temple\.webp$/);
+    const next = await pool.next();
+    expect(next?.id).not.toBe("temple");
+  });
+
+  it("keeps the preferred image when the initial draw is aborted (StrictMode) and retries cleanly", async () => {
+    let didStart!: () => void;
+    const started = new Promise<void>((resolve) => { didStart = resolve; });
+    decode.mockImplementationOnce(() => {
+      didStart();
+      return new Promise(() => {});
+    });
+    const pool = createWallpaperPool("b".repeat(10));
+    const controller = new AbortController();
+    const firstTry = pool.next(controller.signal);
+    await started;
+    controller.abort();
+    expect(await firstTry).toBeNull();
+    expect(await pool.next()).toMatchObject({ id: "b".repeat(10), path: second });
+  });
+
+  it("falls back silently when the preferred ID is missing, invalid, or fails to load", async () => {
+    // Unknown ID falls back to random draw
+    const unknown = createWallpaperPool("z".repeat(10));
+    expect((await unknown.next())?.path).toBe(first);
+
+    // Invalid ID never triggers external fetch
+    const external = createWallpaperPool("https://evil.test/x.jpg");
+    expect((await external.next())?.path).toBe(first);
+    expect(request.mock.calls.every(([path]) => !String(path).includes("evil.test"))).toBe(true);
+
+    // Missing preferred picture falls back to another candidate
+    request
+      .mockResolvedValueOnce(manifest())
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+    const broken = createWallpaperPool("c".repeat(10));
+    const fallback = await broken.next();
+    expect(fallback?.path).not.toBe(third);
+    expect([first, second]).toContain(fallback?.path);
+  });
 });

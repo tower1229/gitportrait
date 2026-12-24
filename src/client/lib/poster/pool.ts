@@ -5,6 +5,7 @@ import temple from "../../assets/temple.webp";
 import { compositionMethods, type CompositionMethod } from "./compose";
 
 interface Candidate {
+  id: string;
   path: string;
   move: boolean;
   method: CompositionMethod;
@@ -14,11 +15,18 @@ export interface Wallpaper extends Candidate {
   picture: HTMLImageElement;
 }
 
-const builtIn: Candidate[] = [alpine, skyline, temple, signalPhoto].map((path) => ({
+const builtIn: Candidate[] = [
+  { id: "alpine", path: alpine },
+  { id: "skyline", path: skyline },
+  { id: "temple", path: temple },
+  { id: "signal", path: signalPhoto },
+].map(({ id, path }) => ({
+  id,
   path,
   move: true,
   method: "original",
 }));
+const hashPrefixPattern = /^[a-f0-9]{8,64}$/;
 const manifestPath = "/wallpapers.json";
 const contentPath = /^\/static\/wall\/([a-f0-9]{64})\.(jpg|png|webp)$/;
 const imageMime = /^image\/(jpeg|png|webp)(?:\s*;|$)/i;
@@ -42,7 +50,7 @@ function parseManifest(value: unknown): Candidate[] | null {
     const method = item.method === undefined ? "original" : item.method;
     if (!compositionMethods.includes(method)) return null;
     hashes.add(url[1]);
-    candidates.push({ path: item.path, move: item.move, method });
+    candidates.push({ id: url[1].slice(0, 10), path: item.path, move: item.move, method });
   }
   return candidates;
 }
@@ -134,10 +142,24 @@ function shuffle(candidates: Candidate[]): Candidate[] {
   return shuffled;
 }
 
-export function createWallpaperPool(): { next(signal?: AbortSignal): Promise<Wallpaper | null> } {
+function matchCandidate(pool: Candidate[], preferredId: string): Candidate | undefined {
+  const exact = pool.find((item) => item.id === preferredId);
+  if (exact) return exact;
+  if (!hashPrefixPattern.test(preferredId)) return undefined;
+  const matches = pool.filter((item) => {
+    const hash = contentPath.exec(item.path)?.[1];
+    return hash?.startsWith(preferredId) ?? false;
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function createWallpaperPool(
+  preferredId?: string,
+): { next(signal?: AbortSignal): Promise<Wallpaper | null> } {
   let candidates: Candidate[] | undefined;
   let available: Candidate[] = [];
   let lastPath: string | undefined;
+  let pendingPreferred = preferredId?.trim().toLowerCase() || undefined;
   let queue = Promise.resolve();
 
   async function tryPictures(
@@ -185,6 +207,13 @@ export function createWallpaperPool(): { next(signal?: AbortSignal): Promise<Wal
       const manifest = await withDeadline(fetchManifest, manifestTimeout, signal);
       if (signal?.aborted) return null;
       candidates = manifest ?? builtIn;
+      if (pendingPreferred) {
+        const matched = matchCandidate(candidates, pendingPreferred);
+        pendingPreferred = undefined;
+        if (matched) {
+          available = [matched, ...shuffle(candidates.filter((item) => item !== matched))];
+        }
+      }
     }
 
     // A rollback can remove paths from an open page. Share the original two

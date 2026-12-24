@@ -6,6 +6,12 @@ import type { ProfileView } from "@/shared/types/profile";
 import { createWallpaperPool, type Wallpaper } from "@/lib/poster/pool";
 import { afterPreviewPaint, createWallpaperQueue, watchPrefetch } from "@/lib/poster/prefetch";
 import { prepareWallpaper } from "@/lib/poster/prepare";
+import {
+  buildShareUrl,
+  parseMetricsParam,
+  parseWallpaperParam,
+  syncShareUrl,
+} from "@/lib/poster/share-state";
 import toast from "react-hot-toast";
 import { fetchProfile, requestMessage } from "@/lib/profile";
 import { ProfileSearch } from "@/components/profile/ProfileSearch";
@@ -21,9 +27,9 @@ const ProfilePortrait = memo(PortraitAction);
 
 // Keep one draw bag for this route. Picture requests run alongside GitHub,
 // independently of soul streaming, portrait generation and metric selection.
-function useWallpaper(profileReady: boolean) {
+function useWallpaper(profileReady: boolean, preferredId?: string) {
   const { t } = useTranslation();
-  const [queue] = useState(() => createWallpaperQueue(createWallpaperPool(), prepareWallpaper));
+  const [queue] = useState(() => createWallpaperQueue(createWallpaperPool(preferredId), prepareWallpaper));
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
   const [request, setRequest] = useState(0);
   const [finished, setFinished] = useState(-1);
@@ -57,14 +63,30 @@ function useWallpaper(profileReady: boolean) {
 
 function Stage({
   profile,
+  initialSearch,
   wallpaper,
   changing,
   onChange,
-}: { profile: ProfileView } & ReturnType<typeof useWallpaper>) {
+}: { profile: ProfileView; initialSearch: string } & ReturnType<typeof useWallpaper>) {
   const card = useRef<PosterHandle>(null);
-  const [metrics, setMetrics] = useState(profile.defaultPrideKeys);
+  const [metrics, setMetrics] = useState(() =>
+    parseMetricsParam(initialSearch, profile.prideMetrics, profile.defaultPrideKeys),
+  );
   const [soul, setSoul] = useState(profile.cachedSoul);
   const [portrait, setPortrait] = useState(profile.portraitImage?.imageUrl);
+
+  useEffect(() => {
+    if (!wallpaper?.id && changing) return;
+    syncShareUrl(
+      buildShareUrl({
+        origin: window.location.origin,
+        login: profile.identity.login,
+        wallpaperId: wallpaper?.id,
+        metrics,
+        defaultMetrics: profile.defaultPrideKeys,
+      }),
+    );
+  }, [wallpaper?.id, changing, metrics, profile.identity.login, profile.defaultPrideKeys]);
 
   return (
     <>
@@ -79,6 +101,7 @@ function Stage({
         />
         <PosterActions
           card={card}
+          wallpaperId={wallpaper?.id}
           changing={changing}
           onChange={onChange}
           profile={profile}
@@ -101,9 +124,12 @@ function Stage({
 
 function Profile({ login }: { login: string }) {
   const { t } = useTranslation();
+  const [initialSearch] = useState(() =>
+    typeof window !== "undefined" ? window.location.search : "",
+  );
   const [profile, setProfile] = useState<ProfileView>();
   const [error, setError] = useState("");
-  const background = useWallpaper(!!profile);
+  const background = useWallpaper(!!profile, parseWallpaperParam(initialSearch));
 
   useEffect(() => {
     if (error) return;
@@ -125,7 +151,7 @@ function Profile({ login }: { login: string }) {
     return () => controller.abort();
   }, [login, error]);
 
-  if (profile) return <Stage profile={profile} {...background} />;
+  if (profile) return <Stage profile={profile} initialSearch={initialSearch} {...background} />;
   return (
     <div role="status" className="gp-wait">
       <Aperture className={error ? "" : "gp-spin"} size={32} />

@@ -1,0 +1,144 @@
+import { describe, expect, it, vi } from "vitest";
+import type { PrideMetricKey } from "@/shared/types/profile";
+import {
+  buildShareUrl,
+  isDefaultMetrics,
+  parseMetricsParam,
+  parseWallpaperParam,
+  syncShareUrl,
+} from "@/lib/poster/share-state";
+
+const ALL_METRICS: { key: PrideMetricKey }[] = [
+  { key: "totalStars" },
+  { key: "careerTotal" },
+  { key: "careerCommits" },
+  { key: "longestStreak" },
+  { key: "accountYears" },
+  { key: "totalForks" },
+  { key: "peakDay" },
+  { key: "careerPRs" },
+  { key: "publicRepos" },
+  { key: "followers" },
+];
+const PUBLIC_METRICS = ALL_METRICS.filter(
+  (item) => item.key !== "careerCommits" && item.key !== "careerPRs",
+);
+const DEFAULT_KEYS: PrideMetricKey[] = [
+  "totalStars",
+  "careerTotal",
+  "peakDay",
+  "accountYears",
+];
+
+describe("poster share state helpers", () => {
+  it("parses valid wallpaper IDs and rejects invalid ones", () => {
+    expect(parseWallpaperParam("?w=36fb6b51e8")).toBe("36fb6b51e8");
+    expect(parseWallpaperParam("?w=ALPINE")).toBe("alpine");
+    expect(parseWallpaperParam("?w=%20temple%20")).toBe("temple");
+    expect(parseWallpaperParam("?w=")).toBeUndefined();
+    expect(parseWallpaperParam("?w=ab")).toBeUndefined();
+    expect(parseWallpaperParam("?w=https://evil.test/x.jpg")).toBeUndefined();
+    expect(parseWallpaperParam("?w=../secret")).toBeUndefined();
+    expect(parseWallpaperParam("?other=1")).toBeUndefined();
+  });
+
+  it("parses valid custom metrics and falls back cleanly on any invalid input", () => {
+    expect(
+      parseMetricsParam(
+        "?m=followers,longestStreak,totalStars,peakDay",
+        ALL_METRICS,
+        DEFAULT_KEYS,
+      ),
+    ).toEqual(["followers", "longestStreak", "totalStars", "peakDay"]);
+
+    // Order change alone is preserved
+    expect(
+      parseMetricsParam(
+        "?m=accountYears,peakDay,careerTotal,totalStars",
+        ALL_METRICS,
+        DEFAULT_KEYS,
+      ),
+    ).toEqual(["accountYears", "peakDay", "careerTotal", "totalStars"]);
+
+    // Missing / extra / duplicate / unknown all fall back
+    expect(parseMetricsParam("?m=totalStars,careerTotal,peakDay", ALL_METRICS, DEFAULT_KEYS)).toEqual(DEFAULT_KEYS);
+    expect(parseMetricsParam("?m=totalStars,careerTotal,peakDay,accountYears,followers", ALL_METRICS, DEFAULT_KEYS)).toEqual(DEFAULT_KEYS);
+    expect(parseMetricsParam("?m=totalStars,totalStars,peakDay,accountYears", ALL_METRICS, DEFAULT_KEYS)).toEqual(DEFAULT_KEYS);
+    expect(parseMetricsParam("?m=totalStars,bogus,peakDay,accountYears", ALL_METRICS, DEFAULT_KEYS)).toEqual(DEFAULT_KEYS);
+
+    // Public calendar profile without careerCommits falls back cleanly
+    expect(
+      parseMetricsParam(
+        "?m=totalStars,careerCommits,peakDay,accountYears",
+        PUBLIC_METRICS,
+        DEFAULT_KEYS,
+      ),
+    ).toEqual(DEFAULT_KEYS);
+  });
+
+  it("builds minimal share URLs, omitting m when metrics equal defaults", () => {
+    expect(isDefaultMetrics(DEFAULT_KEYS, [...DEFAULT_KEYS])).toBe(true);
+    expect(
+      isDefaultMetrics(["accountYears", "careerTotal", "peakDay", "totalStars"], DEFAULT_KEYS),
+    ).toBe(false);
+
+    expect(
+      buildShareUrl({
+        origin: "https://gitportrait.example",
+        login: "tower1229",
+        wallpaperId: "36fb6b51e8",
+        metrics: DEFAULT_KEYS,
+        defaultMetrics: DEFAULT_KEYS,
+      }),
+    ).toBe("https://gitportrait.example/p/tower1229?w=36fb6b51e8");
+
+    expect(
+      buildShareUrl({
+        origin: "https://gitportrait.example",
+        login: "tower1229",
+        wallpaperId: "temple",
+        metrics: ["followers", "longestStreak", "totalStars", "peakDay"],
+        defaultMetrics: DEFAULT_KEYS,
+      }),
+    ).toBe(
+      "https://gitportrait.example/p/tower1229?w=temple&m=followers%2ClongestStreak%2CtotalStars%2CpeakDay",
+    );
+
+    expect(
+      buildShareUrl({
+        origin: "https://gitportrait.example",
+        login: "tower1229",
+        wallpaperId: "https://evil.example/a.jpg",
+        metrics: DEFAULT_KEYS,
+        defaultMetrics: DEFAULT_KEYS,
+      }),
+    ).toBe("https://gitportrait.example/p/tower1229");
+  });
+
+  it("syncs browser URL via replaceState while preserving state and hash", () => {
+    const replaceState = vi.fn();
+    const state = { idx: 2, key: "abc" };
+    const win = {
+      location: {
+        origin: "https://gitportrait.example",
+        pathname: "/p/tower1229",
+        search: "?w=old1234567",
+        hash: "#archive",
+      },
+      history: { state, replaceState },
+    } as unknown as Pick<Window, "location" | "history">;
+
+    syncShareUrl("https://gitportrait.example/p/tower1229?w=new1234567", win);
+    expect(replaceState).toHaveBeenCalledOnce();
+    expect(replaceState).toHaveBeenCalledWith(
+      state,
+      "",
+      "/p/tower1229?w=new1234567#archive",
+    );
+
+    // No-op when pathname + search already match
+    replaceState.mockClear();
+    syncShareUrl("https://gitportrait.example/p/tower1229?w=old1234567", win);
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+});

@@ -8,9 +8,11 @@ import type {
 } from "@/shared/types/profile";
 import type { PosterHandle } from "./SoulPosterCard";
 import { downloadPoster } from "./poster-frame";
+import { buildShareUrl } from "@/lib/poster/share-state";
 
 interface ActionProps {
   card: RefObject<PosterHandle | null>;
+  wallpaperId?: string | null;
   changing: boolean;
   onChange: () => void;
   profile: ProfileView;
@@ -20,6 +22,7 @@ interface ActionProps {
 
 export function PosterActions({
   card,
+  wallpaperId,
   changing,
   onChange,
   profile,
@@ -37,7 +40,13 @@ export function PosterActions({
           {changing ? <LoaderCircle className="gp-spin" size={17} /> : <Shuffle size={17} />}
           {t("cinema.shuffle")}
         </button>
-        <PosterControls card={card} profile={profile} metrics={metrics} onMetrics={onMetrics} />
+        <PosterControls
+          card={card}
+          wallpaperId={wallpaperId}
+          profile={profile}
+          metrics={metrics}
+          onMetrics={onMetrics}
+        />
       </div>
     </>
   );
@@ -46,6 +55,7 @@ export function PosterActions({
 // Saving reads the last visible snapshot through the stable card ref.
 const PosterControls = memo(function PosterControls({
   card,
+  wallpaperId,
   profile,
   metrics,
   onMetrics,
@@ -77,7 +87,13 @@ const PosterControls = memo(function PosterControls({
     }
   }
   async function copy() {
-    const url = new URL(`/p/${encodeURIComponent(login)}`, window.location.origin).href;
+    const url = buildShareUrl({
+      origin: window.location.origin,
+      login,
+      wallpaperId,
+      metrics,
+      defaultMetrics: profile.defaultPrideKeys,
+    });
     try {
       await navigator.clipboard.writeText(url);
       toast.success(t("cinema.copied"));
