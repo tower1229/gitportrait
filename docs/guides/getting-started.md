@@ -1,11 +1,11 @@
 # Getting Started
 
-Get GitPortrait v2 running locally in 5 minutes.
+For a public profile preview without OAuth or a private wallpaper collection, follow the [local handoff](../handoffs/antigravity.md). The steps below cover the login-enabled development server.
 
 ## Prerequisites
 
-- **Node.js** 18+ (recommended: 20 LTS)
-- **Yarn** package manager
+- **Node.js** 22.12+ (recommended 24)
+- **npm** package manager
 - **GitHub Account** (for OAuth)
 - **Wrangler CLI** (automatically installed via dependencies)
 
@@ -15,11 +15,11 @@ Get GitPortrait v2 running locally in 5 minutes.
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-org/gitportrait-v2.git
+git clone -b feat-lean-v4 https://github.com/tower1229/gitportrait-v2.git
 cd gitportrait-v2
 
 # Install dependencies
-yarn
+npm ci
 ```
 
 ### 2. Configure Environment
@@ -28,7 +28,7 @@ Create a `.dev.vars` file in the project root:
 
 ```bash
 # Copy the example file
-cp .env.example .dev.vars
+cp -n .env.example .dev.vars
 ```
 
 Edit `.dev.vars` with your credentials. **Required variables:**
@@ -45,7 +45,7 @@ GITHUB_ID=your-github-oauth-app-id
 GITHUB_SECRET=your-github-oauth-app-secret
 
 # GitHub Personal Access Token (for API access)
-GITHUB_TOKENS=ghp_your_personal_access_token
+GITHUB_TOKENS=your_personal_access_token
 
 # R2 Public URL
 R2_PUBLIC_URL=https://pub-xxx.r2.dev
@@ -60,27 +60,27 @@ R2_PUBLIC_URL=https://pub-xxx.r2.dev
 3. Fill in the details:
    - **Application name**: GitPortrait Local
    - **Homepage URL**: `http://localhost:3000`
-   - **Authorization callback URL**: `http://localhost:8787/api/auth/callback/github`
+   - **Authorization callback URL**: `http://localhost:3000/api/auth/callback/github`
 4. Copy the Client ID and Client Secret to your `.dev.vars`
 
 ### 4. Initialize Database
 
 ```bash
 # Apply database migrations to local D1
-yarn db:push
+npm run db:push
 ```
 
 ### 5. Start Development Server
 
 ```bash
 # Start both frontend and backend
-yarn dev
+npm run dev
 ```
 
 The application will be available at:
 
 - **Frontend**: http://localhost:3000
-- **API**: http://localhost:8787
+- **API**: http://localhost:8797
 
 ## Verify Installation
 
@@ -101,28 +101,28 @@ The application will be available at:
 
 ```bash
 # Apply database migrations
-yarn db:push
+npm run db:push
 ```
 
 ### Port already in use
 
 ```bash
-# Kill processes on required ports
-lsof -ti:3000,8787 | xargs kill -9
+# Inspect the listeners and stop your own server from its terminal if needed
+lsof -nP -iTCP:3000 -iTCP:8797 -sTCP:LISTEN
 ```
 
 ### GitHub OAuth callback error
 
 Make sure your OAuth callback URL matches exactly:
 
-- Development: `http://localhost:8787/api/auth/callback/github`
+- Development: `http://localhost:3000/api/auth/callback/github`
 - Production: `https://your-domain.workers.dev/api/auth/callback/github`
 
 ### Stale API responses
 
 ```bash
-# Clear caches and restart
-yarn dev:fresh
+# Only with disposable local state. This clears Wrangler and Vite caches.
+npm run dev:fresh
 ```
 
 See [Troubleshooting Guide](../maintenance/troubleshooting.md) for more solutions.

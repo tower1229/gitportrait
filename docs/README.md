@@ -6,6 +6,7 @@ Welcome to the GitPortrait v2 technical documentation. This documentation covers
 
 | Document                                               | Description              |
 | ------------------------------------------------------ | ------------------------ |
+| [Antigravity 交接](./handoffs/antigravity.md) | 当前开发分支入口、验证与下一步 |
 | [Quick Start](./guides/getting-started.md)             | Get running in 5 minutes |
 | [Development Guide](./guides/development.md)           | Local development setup  |
 | [Environment Variables](./guides/environment-variables.md) | Complete environment variable reference |
@@ -16,7 +17,7 @@ Welcome to the GitPortrait v2 technical documentation. This documentation covers
 | [Test Cases Index](./test-cases/README.md)             | PRD to test coverage mapping |
 | [Refactoring Statistics (Archive)](./archive/refactoring-statistics.md) | Historical refactor report |
 | [Background CPU Report (Archive)](./archive/background-image-cpu-optimization-report.md) | Legacy optimization investigation |
-| [v3 Handoff (zero-cost + linear flow)](./handoffs/2026-05-22-v3-zero-cost-linear-flow-handoff.md) | Active v3 initiative — session handoff & merged plan |
+| [v3 Handoff (zero-cost + linear flow)](./handoffs/2026-05-22-v3-zero-cost-linear-flow-handoff.md) | Historical v3 initiative — session handoff & merged plan |
 | [Migration Checklist](./guides/migration-checklist.md) | 复用旧代码必查清单       |
 
 ## Documentation Structure
