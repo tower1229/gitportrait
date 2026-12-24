@@ -166,6 +166,11 @@ function Contributions({ profile }: { profile: ProfileView }) {
   );
 }
 
+function hasRoleText(field?: string | null) {
+  const text = typeof field === "string" ? field.trim() : "";
+  return text !== "" && text !== "—";
+}
+
 export function Archive({
   profile,
   soul,
@@ -223,19 +228,25 @@ export function Archive({
           <section>
             <h3>{soul.archetypeTitle}<span>{t("cinema.gaze")}</span></h3>
             <p>{soul.gazeParagraph}</p>
-            <h3>{t("cinema.reason")}</h3>
-            <strong>{soul.movieWork} · {soul.movieRole}</strong>
-            {soul.roleReason && <p>{soul.roleReason}</p>}
+            {hasRoleText(soul.movieWork) && hasRoleText(soul.movieRole) && (
+              <>
+                <h3>{t("cinema.reason")}</h3>
+                <strong>{soul.movieWork} · {soul.movieRole}</strong>
+                {hasRoleText(soul.roleReason) && <p>{soul.roleReason}</p>}
+              </>
+            )}
           </section>
-          <section>
-            <h3>{t("cinema.traits")}</h3>
-            {soul.traits.map(({ label, evidence }, index) => (
-              <div className="gp-trait" key={index}>
-                <strong>{label}</strong>
-                <p>{evidence}</p>
-              </div>
-            ))}
-          </section>
+          {soul.traits.length > 0 && (
+            <section>
+              <h3>{t("cinema.traits")}</h3>
+              {soul.traits.map(({ label, evidence }, index) => (
+                <div className="gp-trait" key={index}>
+                  <strong>{label}</strong>
+                  <p>{evidence}</p>
+                </div>
+              ))}
+            </section>
+          )}
         </>
       )}
       <section>

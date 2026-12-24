@@ -57,6 +57,28 @@ const metrics = profile.defaultPrideKeys;
 const input: PosterInput = { profile, metrics, picture: null, avatar: null, move: false };
 
 describe("海报文字和档案", () => {
+  const legacySoul: SoulPortraitResult = {
+    username: "sample", locale: "zh", movieWork: "片名", movieRole: "角色名",
+    roleReason: "对应理由", archetypeTitle: "守望者", tagline: "漫长的句子".repeat(20),
+    traits: [1, 2, 3].map((n) => ({ label: "特质" + n, evidence: "证据" + n })),
+    gazeParagraph: "全文", palette: "noir", generatedAt: 0, model: "test",
+  };
+  const year = { year: 2023, total: 137, commits: null, prs: null, issues: null, reviews: null };
+  const prideMetrics = profile.prideMetrics.filter(m => m.key !== "careerCommits" && m.key !== "careerPRs");
+  const local: ProfileView = {
+    ...profile,
+    meta: { ...profile.meta, includesPrivate: false, publicCalendar: true, yearsPartial: false },
+    stats: {
+      ...profile.stats, careerTotal: 137, careerCommits: null, careerPRs: null,
+      careerIssues: null, careerReviews: null, reviewToPrPct: null,
+    },
+    scores: null,
+    yearlyTrend: [year],
+    peakYear: year,
+    prideMetrics,
+    defaultPrideKeys: prideMetrics.slice(0, 4).map(m => m.key),
+  };
+
   it("无判词时也有读屏可访问的身份、影响力、加入年份和四项指标", () => {
     const card = renderToStaticMarkup(
       createElement(SoulPosterCard, { profile, metrics, ref: null, wallpaper: null })
@@ -68,48 +90,63 @@ describe("海报文字和档案", () => {
   });
 
   it("档案保留长句、电影角色、特质证据、语言、评级和节奏", () => {
-    const soul: SoulPortraitResult = {
-      username: "sample", locale: "zh", movieWork: "片名", movieRole: "角色名",
-      roleReason: "对应理由", archetypeTitle: "守望者", tagline: "漫长的句子".repeat(20),
-      traits: [1, 2, 3].map((n) => ({ label: "特质" + n, evidence: "证据" + n })),
-      gazeParagraph: "全文", palette: "noir", generatedAt: 0, model: "test",
-    };
     const archive = renderToStaticMarkup(
       createElement(Archive, {
         profile: {
           ...profile,
           languages: [{ name: "Rust", percentage: 100, color: "#ddd", bytes: 25 }],
         },
-        soul,
+        soul: legacySoul,
         metrics,
       })
     );
     for (const text of [
-      soul.tagline, "守望者", "片名", "角色名", "对应理由", "证据1", "证据2",
+      legacySoul.tagline, "守望者", "全文", "证据1", "证据2",
       "证据3", "Rust", "100%", "综合评级", "最长连击", "近 365 天",
     ]) expect(archive).toContain(text);
+    expect(archive).toContain("<h3>角色映射</h3><strong>片名 · 角色名</strong><p>对应理由</p>");
     expect(archive).not.toContain("公开贡献日历");
     expect(archive).not.toContain("NVIDIA");
   });
 
+  it.each([
+    { scenario: "三个角色字段均表示省略", overrides: { movieWork: "—", movieRole: "—", roleReason: "—" } },
+    { scenario: "作品缺失", overrides: { movieWork: undefined } },
+    { scenario: "角色缺失", overrides: { movieRole: undefined } },
+    { scenario: "角色使用带空格的省略标记", overrides: { movieRole: " — " } },
+  ])("$scenario 时，公开日历档案省略角色块并保留判词", ({ overrides }) => {
+    const soul = { ...legacySoul, ...overrides } as SoulPortraitResult;
+    const archive = renderToStaticMarkup(createElement(Archive, {
+      profile: local, soul, metrics: local.defaultPrideKeys,
+    }));
+    expect(archive).toContain(legacySoul.tagline);
+    expect(archive).toContain("守望者");
+    expect(archive).toContain("证据1");
+    expect(archive).not.toMatch(/角色映射|片名|角色名|对应理由|<strong>[^<]* · [^<]*<\/strong>/);
+    expect(archive).toContain("<p>全文</p></section>");
+  });
+
+  it.each([undefined, "", " \t ", "—"])("旧判词的角色有效且理由为 %j 时，仍展示作品和角色", (roleReason) => {
+    const soul = { ...legacySoul, roleReason } as SoulPortraitResult;
+    const archive = renderToStaticMarkup(createElement(Archive, { profile, soul, metrics }));
+    expect(archive).toContain("<h3>角色映射</h3><strong>片名 · 角色名</strong></section>");
+  });
+
+  it("公开日历的判词无特质且省略角色映射时，只显示判词正文和称号", () => {
+    const soul = { ...legacySoul, movieWork: "—", movieRole: "—", roleReason: "—", traits: [] };
+    const archive = renderToStaticMarkup(createElement(Archive, {
+      profile: local, soul, metrics: local.defaultPrideKeys,
+    }));
+    expect(archive).toContain(legacySoul.tagline);
+    expect(archive).toContain("守望者");
+    expect(archive).toContain("<p>全文</p></section>");
+    expect(archive).not.toMatch(/代码特质|gp-trait|角色映射/);
+  });
+
   it("公开日历显示真实总量，说明缺失明细与模型留存，不展示评分或不可用指标", () => {
-    const year = { year: 2023, total: 137, commits: null, prs: null, issues: null, reviews: null };
-    const prideMetrics = profile.prideMetrics.filter(m => m.key !== "careerCommits" && m.key !== "careerPRs");
-    const local: ProfileView = {
-      ...profile,
-      meta: { ...profile.meta, includesPrivate: false, publicCalendar: true, yearsPartial: false },
-      stats: {
-        ...profile.stats, careerTotal: 137, careerCommits: null, careerPRs: null,
-        careerIssues: null, careerReviews: null, reviewToPrPct: null,
-      },
-      scores: null,
-      yearlyTrend: [year],
-      peakYear: year,
-      prideMetrics,
-      defaultPrideKeys: prideMetrics.slice(0, 4).map(m => m.key),
-    };
     const common = { profile: local, metrics: local.defaultPrideKeys };
-    const archive = renderToStaticMarkup(createElement(Archive, common));
+    const archive = renderToStaticMarkup(createElement(Archive, { ...common, soul: legacySoul }));
+    expect(archive).toContain("<h3>角色映射</h3><strong>片名 · 角色名</strong><p>对应理由</p>");
     expect(archive).toContain("公开贡献日历");
     expect(archive).toContain("提交、PR、Issue 和代码审查（Review）");
     expect(archive).toContain("无法计算能力评分");

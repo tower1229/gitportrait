@@ -3,11 +3,26 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { env } from "node:process";
 import { test } from "node:test";
+import { tsImport } from "tsx/esm/api";
+import { prepareEvidence, composeNarrative } from "./narrative.mjs";
 import { fetchSoul, soulModel, soulPromptVersion } from "./soul.mjs";
 
+const { normalizeSoulResponse, generateSoulPortraitStream } = await tsImport("../../src/services/soul/soul-service.ts", import.meta.url);
+const draft = {
+  traits: [{ ref: "A", quote: "文本排版", label: "排版", purpose: "保留原始格式的文本排版" }],
+  archetypeTitle: "页边校对员",
+  tagline: "换行时，给留白让个座。",
+  gazeParagraph: "文字移到下一行，原先的留白也跟着过去。",
+  palette: "amber",
+};
 const evidence = JSON.stringify({
+  identity: { login: "sample-person", company: "Acme" },
+  yearlyTrend: [{year: 2025, total: 1389}],
+  topLanguages: [{lang: "Python", pct: 88}],
   pinned: [{ name: "sample-repo", desc: "文本排版\n保留原始格式" }],
   stats: { careerTotal: 37 },
+  flagshipRepos: [{ name: "sample-repo", readmeSnippet: "private notes", stars: 900 }],
+  recentRepos: [{ name: "second", desc: "private branch", lang: "Lua", stars: 801, spanYears: 12 }],
 }, null, 2);
 const messages = [
   { role: "system", content: "旧系统提示：示例，熄灯后，航图，连续两个月，锋刃，tiny-alloc" },
@@ -34,6 +49,9 @@ function harness(t, inference, endpoints = [endpoint]) {
   t.mock.method(fs, "mkdirSync", () => {});
   t.mock.method(fs, "appendFileSync", (_, line) => logs.push(JSON.parse(line)));
   t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url === "https://api.deepseek.com/chat/completions") {
+      return fetchSoul(new Request(url, init));
+    }
     calls.push({ url, init });
     if (url.endsWith("/endpoints")) {
       return Response.json({ data: { id: soulModel, endpoints } });
@@ -48,9 +66,9 @@ function readContent(wire) {
     .map(line => JSON.parse(line.slice(6)).choices?.[0]?.delta?.content ?? "").join("");
 }
 
-test("isolates the local prompt, preserves exact evidence and split UTF-8 SSE", async t => {
+test("isolates the local prompt, forwards only project evidence and split UTF-8 SSE", async t => {
   const sse = [
-    { id: "gen_123", model: soulModel, choices: [{ delta: { content: "回答" } }] },
+    { id: "gen_123", model: soulModel, choices: [{ delta: { content: JSON.stringify(draft) } }] },
     { usage: { prompt_tokens: 11, completion_tokens: 7, cost: 0, is_byok: false } },
   ].map(chunk => "data: " + JSON.stringify(chunk) + "\r\n\r\n").join("") + "data: [DONE]\n\n";
   const bytes = new TextEncoder().encode(sse);
@@ -66,7 +84,15 @@ test("isolates the local prompt, preserves exact evidence and split UTF-8 SSE", 
   const response = await fetchSoul(request({ tools: [{}], providerOptions: { models: ["paid"] } }));
   assert.equal(response.status, 200);
   const output = await response.text();
-  assert.equal(readContent(output), "回答");
+  const card = JSON.parse(readContent(output));
+  assert.equal(card.tagline, draft.tagline);
+  assert.equal(card.gazeParagraph, draft.gazeParagraph);
+  assert.deepEqual(card.traits, [{ label: "排版", evidence: "sample-repo · 保留原始格式的文本排版" }]);
+  assert.equal(card.movieRole, "—");
+  assert.equal(card.movieWork, "—");
+  assert.equal(card.roleReason, "—");
+  const normalized = normalizeSoulResponse(readContent(output), "sample", "zh", soulModel);
+  for (const [key, value] of Object.entries(card)) assert.deepEqual(normalized[key], value);
   assert.ok(output.endsWith("data: [DONE]\n\n"));
   assert.equal(calls.length, 2);
   assert.equal(calls[0].init.headers, undefined);
@@ -78,13 +104,18 @@ test("isolates the local prompt, preserves exact evidence and split UTF-8 SSE", 
   const body = JSON.parse(init.body);
   const [system, user] = body.messages;
   assert.equal(system.role, "system");
-  assert.equal(soulPromptVersion, "public-calendar-v3");
+  assert.equal(soulPromptVersion, "public-calendar-v4");
   assert.doesNotMatch(init.body, /旧系统提示|示例|熄灯后|航图|连续两个月|锋刃|tiny-alloc|旧任务前言|全球经典/);
-  for (const rule of ["真实仓库名", "全文不报数字", "禁止写成提交", "movieWork", "movieRole", "roleReason",
-    "archetypeTitle", "tagline", "traits", "label", "evidence", "gazeParagraph", "palette"]) {
+  for (const rule of ["不从名称猜功能", "全文不报数字", "ref", "quote", "purpose",
+    "archetypeTitle", "tagline", "traits", "label", "gazeParagraph", "palette"]) {
     assert.ok(system.content.includes(rule));
   }
-  assert.deepEqual(user, { role: "user", content: evidence });
+  assert.equal(user.role, "user");
+  assert.deepEqual(JSON.parse(user.content), { projects: [
+    { ref: "A", name: "sample-repo", desc: "文本排版 保留原始格式", lang: "" },
+    { ref: "B", name: "second", desc: "", lang: "Lua" },
+  ] });
+  assert.deepEqual(logs[0].repairs, []);
   assert.equal(body.temperature, 0.25);
   assert.deepEqual(body.providerOptions, { gateway: { only: ["nvidia"] } });
   assert.equal(body.model, soulModel);
@@ -97,39 +128,99 @@ test("isolates the local prompt, preserves exact evidence and split UTF-8 SSE", 
   assert.equal(logs[0].inputTokens, 11);
   assert.equal(logs[0].outputTokens, 7);
   assert.equal(logs[0].costUSD, 0);
-  assert.doesNotMatch(JSON.stringify(logs), /提示|sample-repo|回答|gateway-test-only|unused-worker-key/);
+  assert.doesNotMatch(JSON.stringify(logs), /提示|sample-repo|留白|gateway-test-only|unused-worker-key/);
 });
 
 for (const example of ["1,1684 次提交", "一千次代码提交", "两次提交", "248 commits", "23 个 PR", "1,1684 次贡献"]) {
-  test("rejects unsupported counts across chunks before stream completion - " + example, async t => {
-    const sse = [example.slice(0, 2), example.slice(2)].map(content =>
+  test("repairs unsupported counts across chunks before stream completion - " + example, async t => {
+    const json = JSON.stringify({ ...draft, gazeParagraph: example + "。" + draft.gazeParagraph });
+    const split = json.indexOf(example) + 2;
+    const sse = [json.slice(0, split), json.slice(split)].map(content =>
       "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n"
     ).join("") + "data: [DONE]\n\n";
     const { calls, logs } = harness(t, new Response(sse, { headers: { "Content-Type": "text/event-stream" } }));
     const response = await fetchSoul(request());
-    await assert.rejects(response.text(), /Unsupported activity count/);
+    const result = JSON.parse(readContent(await response.text()));
+    assert.equal(result.gazeParagraph, draft.gazeParagraph);
+    assert.deepEqual(logs[0].repairs, ["paragraph_sentence"]);
     assert.equal(calls.length, 2);
     assert.equal(logs.length, 1);
-    assert.equal(logs[0].outcome, "unsupported_count");
+    assert.equal(logs[0].outcome, "complete");
     assert.ok(!JSON.stringify(logs).includes(example));
   });
 }
 
-test("does not rewrite digits in project and movie titles or reject contributions as commits", async t => {
-  const content = "《2001太空漫游》与 vue3-core，公开日历记录了 11,684 次贡献。";
-  const sse = "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\ndata: [DONE]\n\n";
-  harness(t, new Response(sse, { headers: { "Content-Type": "text/event-stream" } }));
-  assert.equal(readContent(await (await fetchSoul(request())).text()), content);
+test("project numbers are preserved and unverifiable translations are bounded to one trait", () => {
+  const source = prepareEvidence({
+    pinned: [{ name: "Page2", desc: "Text layout", lang: "Rust" }],
+    flagshipRepos: [{ name: "page2" }, { name: "cover", desc: "Cover printer" }],
+    recentRepos: [{ name: "spine", desc: "Book binder", lang: "C" }],
+  });
+  const { card, repairs } = composeNarrative({
+    ...draft,
+    traits: [
+      { ref: "B", quote: "Text layout", label: "排版", purpose: "文本排版工具" },
+      { ref: "B", quote: "Cover printer", label: "印刷", purpose: "印制封面的设备" },
+      { ref: "C", quote: "Book binder", label: "装订", purpose: "Rust 装订工具" },
+    ],
+  }, source);
+  assert.deepEqual(card.traits, [
+    { label: "排版", evidence: "Page2 · 文本排版工具" },
+    { label: "印刷", evidence: "cover · 印制封面的设备" },
+    { label: "主要语言", evidence: "spine 的主语言是 C。" },
+  ]);
+  assert.deepEqual(repairs, ["trait_ref", "trait_text"]);
+});
+
+test("no projects or descriptions return deterministic Worker SSE without contacting the gateway", async t => {
+  const { calls, logs } = harness(t);
+  for (const pinned of [[], [{ name: "book2" }], [{ name: "book2", lang: "Lua" }]]) {
+    const { card, repairs } = composeNarrative(draft, prepareEvidence({ pinned }));
+    assert.deepEqual(repairs, ["insufficient_evidence"]);
+    assert.doesNotMatch(JSON.stringify(card), /排版|换行|校对/);
+    const content = "前言\n\n" + JSON.stringify({ pinned });
+    const response = await fetchSoul(request({ messages: [messages[0], { role: "user", content }] }));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "text/event-stream");
+    const wire = await response.text();
+    assert.ok(wire.endsWith("data: [DONE]\n\n"));
+    assert.deepEqual(JSON.parse(readContent(wire)), card);
+    const receipt = logs.at(-1);
+    assert.equal(receipt.outcome, "skipped_no_evidence");
+    assert.equal(receipt.costUSD, 0);
+    assert.equal(receipt.actualModel, undefined);
+    assert.deepEqual(receipt.repairs, repairs);
+    assert.equal(card.traits.length, pinned.length);
+    if (pinned[0]?.lang) assert.match(card.gazeParagraph, /Lua/);
+    assert.ok(normalizeSoulResponse(JSON.stringify(card), "test", "zh", soulModel).gazeParagraph);
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(logs.length, 3);
+});
+
+test("leaks, speculation, unknown references and invented titles are absent from the card", () => {
+  const { card, repairs } = composeNarrative({
+    ...draft,
+    movieRole: "虚构人物",
+    gazeParagraph: "私有分支。持续运营多年。sample-repo 和 second 均用于排版。" + draft.gazeParagraph + " gazeParagraph",
+    traits: [
+      { ...draft.traits[0], quote: "猜测", purpose: "私有开发" },
+      { ...draft.traits[0], ref: "Z", quote: "非原文", purpose: "虚构用途" },
+    ],
+    tagline: "四万次提交",
+    archetypeTitle: "roleReason",
+    palette: "blue",
+  }, prepareEvidence(JSON.parse(evidence)));
+  assert.equal(card.gazeParagraph, draft.gazeParagraph);
+  assert.equal(card.traits.length, 1);
+  assert.equal(card.traits[0].evidence, "sample-repo · 文本排版 保留原始格式");
+  assert.doesNotMatch(JSON.stringify(card), /私有|猜测|虚构|四万次提交/);
+  assert.deepEqual(repairs, ["trait_quote", "palette", "archetypeTitle", "tagline", "paragraph_suffix", "paragraph_sentence"]);
 });
 
 for (const rejected of [true, false]) {
-  test(rejected ? "an error treated as EOF cannot yield cacheable JSON" : "rhetorical text survives validation unchanged", async t => {
-    const card = {
-      tagline: "每一次提交，都是回应。",
-      movieRole: "人物",
-      gazeParagraph: rejected ? "共 118 次提交" : "每一次 Issue、每一个 PR 和每一条代码审查。",
-    };
-    const json = JSON.stringify(card);
+  test(rejected ? "an error treated as EOF cannot yield cacheable JSON" : "fields arrive only after DONE", async t => {
+    const json = rejected ? JSON.stringify(draft).slice(0, -1) : JSON.stringify(draft);
     let upstream;
     const stream = new ReadableStream({ start(controller) { upstream = controller; } });
     const { logs } = harness(t, new Response(stream, { headers: { "Content-Type": "text/event-stream" } }));
@@ -155,16 +246,16 @@ for (const rejected of [true, false]) {
       }
     } catch (error) {
       if (!rejected) throw error;
-      assert.match(error.message, /Unsupported activity count/);
+      assert.match(error.message, /Invalid AI Gateway narrative/);
     }
     if (rejected) {
-      assert.equal(logs[0].outcome, "unsupported_count");
+      assert.equal(logs[0].outcome, "invalid_narrative");
       assert.equal(readContent(wire), "{");
       assert.throws(() => JSON.parse(readContent(wire)), SyntaxError);
       assert.doesNotMatch(wire, /\[DONE\]|tagline|movieRole|gazeParagraph/);
     } else {
       assert.equal(logs[0].outcome, "complete");
-      assert.equal(readContent(wire), json);
+      assert.equal(JSON.parse(readContent(wire)).tagline, draft.tagline);
       assert.ok(wire.endsWith("data: [DONE]\n\n"));
     }
   });
@@ -218,5 +309,41 @@ for (const [outcome, data] of Object.entries({
     assert.equal(logs.length, 1);
     assert.equal(logs[0].outcome, outcome);
     assert.doesNotMatch(JSON.stringify(logs), /private-error/);
+  });
+}
+
+for (const scenario of ["normal", "invalid", "no_evidence"]) {
+  test("real Worker streaming and cache path with offline gateway - " + scenario, async t => {
+    const content = scenario === "invalid" ? "{" : JSON.stringify(draft);
+    const wire = "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\ndata: [DONE]\n\n";
+    const { calls, logs } = harness(t, new Response(wire, { headers: { "content-type": "text/event-stream" } }));
+    const kv = new Map();
+    const events = [];
+    const profile = {
+      meta: { includesPrivate: false },
+      identity: { login: "sample" },
+      languages: [], flagshipRepos: [], recentRepos: [],
+      pinnedRepos: scenario === "no_evidence" ? [] : [{ name: "page2", description: "文本排版" }],
+    };
+    const generation = generateSoulPortraitStream({
+      DEEPSEEK_API_KEY: "worker-test-only", AI_MODEL_SOUL: soulModel,
+      KV: { put: (key, value) => kv.set(key, value), delete: key => kv.delete(key) },
+    }, profile, "zh", event => events.push(event));
+    if (scenario === "invalid") {
+      await assert.rejects(generation);
+      assert.equal(kv.size, 0);
+      assert.equal(logs[0].outcome, "invalid_narrative");
+      assert.ok(!events.some(event => event.type === "done"));
+      return;
+    }
+    const result = await generation;
+    assert.equal(kv.size, 1);
+    assert.deepEqual(JSON.parse([...kv.values()][0]), result);
+    assert.equal(events.at(-1).type, "done");
+    assert.ok(events.some(event => event.phase === "composing"));
+    assert.equal(result.movieRole, "—");
+    assert.equal(calls.length, scenario === "no_evidence" ? 0 : 2);
+    assert.equal(logs[0].outcome, scenario === "no_evidence" ? "skipped_no_evidence" : "complete");
+    if (scenario === "normal") assert.match(result.traits[0].evidence, /^page2 · /);
   });
 }
