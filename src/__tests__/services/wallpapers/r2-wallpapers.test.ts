@@ -4,6 +4,7 @@ import type { Bindings } from "@/shared/types/platform/bindings";
 import { wallpapers } from "@/api/routes/wallpapers";
 import {
   detectImageFormat,
+  findManifestWallpaperById,
   getR2Manifest,
   MAX_WALLPAPER_BYTES,
   publishR2Manifest,
@@ -272,5 +273,22 @@ describe("wallpapers admin HTTP API", () => {
     );
     expect(manifestRes.status).toBe(200);
     expect(store.has(WALLPAPER_MANIFEST_KEY)).toBe(true);
+  });
+
+  it("matches manifest wallpaper by unique 8-to-64 char hex ID for L2 OG images", () => {
+    const h1 = "abcdef0123" + "0".repeat(54);
+    const h2 = "abcdef9999" + "1".repeat(54);
+    const items = [
+      { path: `/static/wall/${h1}.jpg`, move: false },
+      { path: `/static/wall/${h2}.jpg`, move: true, method: "split" as const },
+    ];
+    expect(findManifestWallpaperById(items, "abcdef0123")).toEqual(items[0]);
+    expect(findManifestWallpaperById(items, "ABCDEF99")).toEqual(items[1]);
+    expect(findManifestWallpaperById(items, h1)).toEqual(items[0]);
+    // Ambiguous prefix returns null
+    expect(findManifestWallpaperById(items, "abcdef0")).toBeNull();
+    expect(findManifestWallpaperById(items, "1234567890")).toBeNull();
+    expect(findManifestWallpaperById(items, "alpine")).toBeNull();
+    expect(findManifestWallpaperById(items, "https://evil.test/x.jpg")).toBeNull();
   });
 });

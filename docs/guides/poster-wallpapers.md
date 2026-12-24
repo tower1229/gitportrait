@@ -163,6 +163,20 @@ npm run wallpapers:sync -- remove <10位短ID或前缀>
 
 # 6. 一键回滚到上一版发布快照
 npm run wallpapers:sync -- rollback
+
+# 7. 全自动增量上新（Bing + Wikimedia Commons CC0 → 去重 → 压缩 ≤512 KiB → 离线构图质检 → 增量发布 R2）
+npm run wallpapers:auto -- --dry-run --max-add 4
+npm run wallpapers:auto -- --max-add 4 --cap 360
 ```
+
+### GitHub Actions 每周定时自动上新
+
+工作流位于 `.github/workflows/wallpaper-refresh.yml`（每周日北京时间 11:00 自动触发，也支持在 Actions 页面手动 `Run workflow`）。启用前只需在 GitHub 仓库 `Settings -> Secrets and variables -> Actions` 配置：
+
+- **必填 Secret**：`REFRESH_CACHE_TOKEN`（与 Cloudflare Worker Secret 一致）。
+- **可选 Secret**：`GEMINI_API_KEY`（配置后自动追加轻量视觉审美评分过滤，未配置时仅使用离线构图与可读性硬筛选）。
+- **可选 Variable**：`APP_URL`（默认 `https://gitportrait.refined-x.workers.dev`）。
+
+超限（默认 `cap=360`）时仅按 FIFO 从 `wallpapers/manifest.json` 滚出最旧条目，**R2 图片文件永久保留**，确保历史 `?w=<id>` 分享链接和 `/p/:username?w=<id>` 的 L2 风景 `og:image` 长期有效。
 
 Windows PowerShell 用法相同，直接运行上述 `npm run` 命令即可。

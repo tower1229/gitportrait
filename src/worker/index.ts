@@ -16,6 +16,7 @@ import { getPublicLatestPortraitByUsername } from "../services/portrait/free-por
 import { processExpiredShareLinks } from "../services/share-link-cleanup";
 import { cleanupOrphanedPortraitImages } from "../services/portrait/portrait-image-cleanup";
 import {
+  findManifestWallpaperById,
   getR2Manifest,
   getR2WallpaperFile,
   validateWallpaperFilename,
@@ -56,10 +57,13 @@ app.get("/p/:username", async (c) => {
   let found = false;
 
   try {
-    const [profile, soul, portrait] = await Promise.all([
+    const wallpaperParam = url.searchParams.get("w")?.trim().toLowerCase() ?? "";
+    const shouldLookupWallpaper = Boolean(c.env.R2) && /^[a-f0-9]{8,64}$/.test(wallpaperParam);
+    const [profile, soul, portrait, manifest] = await Promise.all([
       getCachedProfile(c.env.KV, username, false),
       getCachedSoulPortrait(c.env.KV, username, "zh"),
       getPublicLatestPortraitByUsername(c.env.DB, username),
+      shouldLookupWallpaper ? getR2Manifest(c.env.R2).catch(() => null) : Promise.resolve(null),
     ]);
 
     found = Boolean(profile || soul);
@@ -72,7 +76,13 @@ app.get("/p/:username", async (c) => {
       description = `加入 GitHub ${profile.identity.accountYears} 年，收获 ${profile.stats.totalStars} 个星标，贡献 ${profile.stats.careerTotal} 次，最长连续活跃 ${profile.rhythm.longestStreak} 天。`;
     }
 
-    if (portrait?.imageUrl) {
+    const lockedWallpaper = manifest
+      ? findManifestWallpaperById(manifest.payload.items, wallpaperParam)
+      : null;
+
+    if (lockedWallpaper) {
+      imageUrl = `${origin}${lockedWallpaper.path}`;
+    } else if (portrait?.imageUrl) {
       imageUrl = portrait.imageUrl.startsWith("http")
         ? portrait.imageUrl
         : `${origin}${portrait.imageUrl}`;

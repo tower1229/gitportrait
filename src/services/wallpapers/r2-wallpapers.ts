@@ -17,8 +17,23 @@ export const WALLPAPER_MANIFEST_CACHE = "public, max-age=300, stale-while-revali
 
 const FILENAME_PATTERN = /^([a-f0-9]{64})\.(jpg|png|webp)$/;
 const CONTENT_PATH_PATTERN = /^\/static\/wall\/([a-f0-9]{64})\.(jpg|png|webp)$/;
+const WALLPAPER_ID_PREFIX_PATTERN = /^[a-f0-9]{8,64}$/;
 const RELEASE_KEY_PATTERN = /^wallpapers\/releases\/[A-Za-z0-9._-]+\.json$/;
 const ALLOWED_METHODS = new Set<string>(COMPOSITION_METHODS);
+
+export function findManifestWallpaperById(
+  items: readonly WallpaperManifestItem[],
+  rawId: string | null | undefined,
+): WallpaperManifestItem | null {
+  if (!rawId) return null;
+  const normalized = rawId.trim().toLowerCase();
+  if (!WALLPAPER_ID_PREFIX_PATTERN.test(normalized)) return null;
+  const matches = items.filter((item) => {
+    const hash = CONTENT_PATH_PATTERN.exec(item.path)?.[1];
+    return hash?.startsWith(normalized) ?? false;
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
 
 export type WallpaperExt = "jpg" | "png" | "webp";
 
