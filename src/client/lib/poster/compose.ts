@@ -1,5 +1,9 @@
-import { analyze, clamp, gray, W, H } from "./analyze";
+import { analyze, clamp, gray, W, H, type Exposure } from "./analyze";
 import { surface } from "./canvas";
+
+export const compositionMethods = ["original", "split", "shift-0.025", "shift-0.045"] as const;
+export type CompositionMethod = (typeof compositionMethods)[number];
+export type Photo = Exposure & { plan: ReturnType<typeof geometry> | null };
 
 // All coordinates are fractions of the poster. Source scale matches frame().
 // The score is computed only on source pixels; stretched/blurred margins never vote.
@@ -202,4 +206,44 @@ export function composition(img: HTMLImageElement, move: boolean) {
   if (!upper) return { ...original, plan: null };
   drawFrame(scan, img, upper);
   return { ...read(), mode: 3, plan: upper };
+}
+
+// Replay a fixed crop from the manifest. Selection and title-risk evaluation
+// belong to the offline review, so the client never searches for a variant.
+export function reframedPlan(
+  aspect: number,
+  original: Photo["plan"],
+  method: Exclude<CompositionMethod, "original">,
+) {
+  if (method !== "split") {
+    const base = original ?? geometry(aspect);
+    return { ...base, top: base.top + (method === "shift-0.025" ? 0.025 : 0.045) };
+  }
+  // Native framing uses frame() even in split mode. A moved photo instead
+  // keeps its original focal column and top edge within the new clear band.
+  if (!original) return null;
+  const split = geometry(aspect, true);
+  return {
+    ...split,
+    left: Math.min(0, Math.max(1 - split.w, 0.5 - (0.5 - original.left) * split.w / original.w)),
+    top: Math.min(0, Math.max(0.515 - split.h, original.top)),
+  };
+}
+
+export function drawPhoto(ctx: CanvasRenderingContext2D, img: HTMLImageElement, { plan, mode }: Pick<Photo, "plan" | "mode">) {
+  if (plan) drawFrame(ctx, img, plan);
+  else frame(ctx, img, mode === 3);
+}
+
+export function reframe(img: HTMLImageElement, photo: Photo, method: CompositionMethod): Photo {
+  if (method === "original") return photo;
+  const plan = reframedPlan(img.naturalWidth / img.naturalHeight, photo.plan, method);
+  const scan = surface(W, H);
+  try {
+    drawPhoto(scan, img, { plan, mode: method === "split" ? 3 : photo.mode });
+    const exposure = analyze(scan.getImageData(0, 0, W, H).data);
+    return { ...exposure, plan, mode: method === "split" ? 3 : exposure.mode };
+  } finally {
+    scan.canvas.width = 0;
+  }
 }

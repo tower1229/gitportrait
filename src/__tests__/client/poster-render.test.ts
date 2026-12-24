@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { analyzeGraphQLProfile } from "@/services/github/profile-analyzer";
 import type { PosterInput } from "@/lib/poster";
 import {
@@ -8,7 +8,9 @@ import {
   weeklyHeights,
 } from "@/lib/poster/layout";
 import { analyze, contrast, W, H } from "@/lib/poster/analyze";
-import { chooseFrame, geometry, visualMap } from "@/lib/poster/compose";
+import { chooseFrame, geometry, reframedPlan, visualMap } from "@/lib/poster/compose";
+import { paintBackground } from "@/lib/poster/background";
+import { titleCrops } from "../../../scripts/wallpapers/refill/title-reframe";
 
 function input(): PosterInput {
   const profile = analyzeGraphQLProfile(
@@ -240,6 +242,61 @@ describe("业务海报内容", () => {
 });
 
 describe("照片与主体", () => {
+  it.each([
+    { aspect: 16 / 9, plan: null },
+    { aspect: 2, plan: { ...geometry(2), left: -0.2, top: 0.1 } },
+    { aspect: 0.5, plan: { ...geometry(0.5), top: -0.24 } },
+  ])("重放原生及移动构图与独立评选算法一致 (宽高比 $aspect)", ({ aspect, plan }) => {
+    const expected = [...titleCrops(aspect, { mode: 1, plan }, () => true)];
+    for (const method of ["split", "shift-0.025", "shift-0.045"] as const) {
+      const selected = expected.find((candidate) => candidate.method === method)!;
+      expect(reframedPlan(aspect, plan, method)).toEqual(selected.crop.plan);
+    }
+  });
+
+  it("预览缓存区分方法、图源和移动设置，跨尺寸复用构图并从原图重绘", () => {
+    const picture = { src: "a", naturalWidth: 1200, naturalHeight: 800 } as HTMLImageElement;
+    const sourceDraws: number[] = [];
+    const gradient = () => ({ addColorStop() {} });
+    function canvas(width: number) {
+      return {
+        width, height: Math.round(width * 1.28),
+        getContext() {
+          return {
+            canvas: this,
+            drawImage: (source: unknown) => {
+              if (source === picture) sourceDraws.push(this.width);
+            },
+            getImageData: () => ({ data: new Uint8ClampedArray(this.width * this.height * 4) }),
+            createLinearGradient: gradient, createRadialGradient: gradient,
+            scale() {}, translate() {}, save() {}, restore() {}, fillRect() {},
+            beginPath() {}, rect() {}, clip() {}, stroke() {},
+          } as unknown as CanvasRenderingContext2D;
+        },
+      };
+    }
+    vi.stubGlobal("document", { createElement: () => canvas(0) });
+    try {
+      const preview = canvas(540).getContext();
+      expect(paintBackground(preview, picture, false).mode).toBe(1);
+      expect(paintBackground(preview, picture, false, undefined, "split").mode).toBe(3);
+      const a = paintBackground(preview, picture, false, undefined, "shift-0.025");
+      const b = paintBackground(preview, picture, false, undefined, "shift-0.045");
+      expect(b).not.toBe(a);
+      sourceDraws.length = 0;
+      for (const width of [540, 720, 1800, 720]) {
+        expect(paintBackground(canvas(width).getContext(), picture, false, undefined, "shift-0.045")).toBe(b);
+      }
+      expect([...new Set(sourceDraws)]).toEqual([720, 1800]);
+      picture.src = "b";
+      const changed = paintBackground(canvas(720).getContext(), picture, false, undefined, "shift-0.045");
+      expect(changed).not.toBe(b);
+      expect(paintBackground(canvas(720).getContext(), picture, true, undefined, "shift-0.045")).not.toBe(changed);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("首选柔焦，只有底部或标题出现显著纹理才提升玻璃档位", () => {
     const pixels = new Uint8ClampedArray(W * H * 4);
     for (let i = 0; i < pixels.length; i += 4)

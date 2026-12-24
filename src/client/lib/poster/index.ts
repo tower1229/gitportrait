@@ -11,6 +11,7 @@ import {
   height as gridHeight,
 } from "./canvas";
 import { paintBackground } from "./background";
+import type { CompositionMethod } from "./compose";
 import { paintWords } from "./layout";
 import { details } from "./details";
 import { protect, repairBands } from "./legibility";
@@ -22,6 +23,7 @@ export interface PosterInput {
   picture: HTMLImageElement | null;
   avatar: HTMLImageElement | null;
   move: boolean;
+  method?: CompositionMethod;
 }
 
 export function renderPoster(
@@ -41,6 +43,7 @@ export function renderPoster(
       input.picture,
       input.move,
       input.soul?.palette,
+      input.method,
     );
     const { mode } = exposure;
     const layout = paintWords(words, input, mode === 3);

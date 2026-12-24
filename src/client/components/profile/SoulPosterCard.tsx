@@ -58,11 +58,12 @@ export function SoulPosterCard({
         avatar,
         picture: wallpaper?.picture ?? null,
         move: wallpaper?.move ?? false,
+        method: wallpaper?.method ?? "original",
       };
       try {
         const next = paintPreview(target, input, narrow.matches ? 540 : 720, displayed.current);
         displayed.current = next;
-        if (next.picture !== input.picture) toast.error(t("cinema.photoFailed"));
+        if (next !== input) toast.error(t("cinema.photoFailed"));
       } catch {
         toast.error(t("cinema.paintFailed"));
       }

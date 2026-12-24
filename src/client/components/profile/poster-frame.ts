@@ -13,11 +13,16 @@ export function paintPreview(
     renderPoster(frame, input, width);
   } catch {
     // A bad photo must not block subsequent text or avatar updates.
-    const reuse = previous && previous.picture !== input.picture;
+    const reuse = previous?.picture && (
+      previous.picture !== input.picture ||
+      previous.move !== input.move ||
+      (previous.method ?? "original") !== (input.method ?? "original")
+    );
     input = {
       ...input,
       picture: reuse ? previous.picture : null,
       move: reuse ? previous.move : false,
+      method: reuse ? previous.method : "original",
     };
     renderPoster(frame, input, width);
   }

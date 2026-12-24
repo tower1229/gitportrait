@@ -1,7 +1,7 @@
 import type { SoulPalette } from "@/shared/types/profile";
 import { type Exposure, W, H } from "./analyze";
 import { type Context, surface, width, height, gradient } from "./canvas";
-import { composition, drawFrame, frame } from "./compose";
+import { composition, drawPhoto, reframe, type CompositionMethod, type Photo } from "./compose";
 
 type OpacityStops = [number, number][];
 
@@ -223,8 +223,9 @@ function paintGradient(ctx: Context, palette: SoulPalette): Exposure {
 
 interface Background {
   layer: HTMLCanvasElement;
-  exposure: Exposure;
+  exposure: Photo;
   move: boolean;
+  method: CompositionMethod;
   src: string;
 }
 
@@ -237,36 +238,35 @@ export function paintBackground(
   picture: HTMLImageElement | null,
   move: boolean,
   palette: SoulPalette = "noir",
+  method: CompositionMethod = "original",
 ): Exposure {
   const { width: w, height: h } = ctx.canvas;
   const src = picture?.currentSrc || picture?.src || "";
   const cached = picture && previews.get(picture);
-  if (
-    cached &&
-    cached.move === move &&
-    cached.src === src &&
-    cached.layer.width === w
-  ) {
+  const samePhoto = cached && cached.move === move && cached.method === method && cached.src === src;
+  if (samePhoto && cached.layer.width === w && cached.layer.height === h) {
     ctx.drawImage(cached.layer, 0, 0, width, height);
     return cached.exposure;
   }
 
   const plate = surface(w, h);
-  let exposure: Exposure;
-  if (picture) {
+  let exposure: Photo;
+  if (samePhoto) {
+    // Reuse the exact crop at a new resolution, never upscale a preview.
+    exposure = cached.exposure;
+  } else if (picture) {
     const photo = composition(picture, move);
-    if (photo.plan) drawFrame(plate, picture, photo.plan);
-    else frame(plate, picture, photo.mode === 3);
-    exposure = photo;
+    exposure = reframe(picture, photo, method);
   } else {
-    exposure = paintGradient(plate, palette);
+    exposure = { ...paintGradient(plate, palette), plan: null };
   }
+  if (picture) drawPhoto(plate, picture, exposure);
   ctx.drawImage(plate.canvas, 0, 0, width, height);
   backdrop(ctx, plate.canvas, exposure);
   rim(ctx, exposure);
   if (picture && w <= 960) {
     plate.drawImage(ctx.canvas, 0, 0);
-    previews.set(picture, { layer: plate.canvas, exposure, move, src });
+    previews.set(picture, { layer: plate.canvas, exposure, move, method, src });
   } else {
     plate.canvas.width = 0;
   }

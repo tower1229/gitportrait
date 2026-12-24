@@ -110,18 +110,37 @@ describe("预览和高清重绘", () => {
     const drawImage = vi.fn();
     const target = { getContext: () => ({ drawImage }) } as unknown as HTMLCanvasElement;
     vi.stubGlobal("document", { createElement: () => ({}) });
-    const previous = { ...input, picture: new ImageStub() as unknown as HTMLImageElement };
-    const next = {
-      ...input, metrics: [...metrics].reverse(), move: true,
+    const previous: PosterInput = {
+      ...input, method: "split", picture: new ImageStub() as unknown as HTMLImageElement,
+    };
+    const next: PosterInput = {
+      ...input, metrics: [...metrics].reverse(), move: true, method: "shift-0.025",
       picture: new ImageStub() as unknown as HTMLImageElement,
     };
     vi.mocked(renderPoster).mockImplementationOnce(() => { throw new Error("decode"); });
     const frame = paintPreview(target, next, 540, previous);
     expect(frame.picture).toBe(previous.picture);
     expect(frame.move).toBe(previous.move);
+    expect(frame.method).toBe(previous.method);
     expect(frame.metrics).toEqual(next.metrics);
     expect(target.width).toBe(540);
     expect(drawImage).toHaveBeenCalledOnce();
+  });
+
+  it("同图换构图失败时恢复原构图，无可复用背景时清除构图设定", () => {
+    const target = { getContext: () => ({ drawImage: vi.fn() }) } as unknown as HTMLCanvasElement;
+    vi.stubGlobal("document", { createElement: () => ({}) });
+    const previous: PosterInput = {
+      ...input, picture: new ImageStub() as unknown as HTMLImageElement, method: "split",
+    };
+    const next: PosterInput = { ...previous, method: "shift-0.045" };
+    const fail = () => { throw new Error("render"); };
+    vi.mocked(renderPoster).mockImplementationOnce(fail);
+    expect(paintPreview(target, next, 720, previous)).toEqual(previous);
+    vi.mocked(renderPoster).mockImplementationOnce(fail);
+    expect(paintPreview(target, next, 720, null)).toMatchObject({
+      picture: null, move: false, method: "original",
+    });
   });
 
   it("点保存后立刻按所见输入渲染，异步编码完成前的更新不进入 PNG", async () => {
@@ -133,10 +152,13 @@ describe("预览和高清重绘", () => {
     const anchor = { download: "", click: vi.fn() };
     vi.stubGlobal("document", { createElement: (tag: string) => tag === "a" ? anchor : canvas });
     vi.stubGlobal("window", { setTimeout: (fn: () => void) => fn() });
-    let visible = input;
+    const snapshot: PosterInput = {
+      ...input, picture: new ImageStub() as unknown as HTMLImageElement, method: "shift-0.045",
+    };
+    let visible = snapshot;
     const saving = downloadPoster(visible);
-    visible = { ...input, metrics: [...metrics].reverse() };
-    expect(renderPoster).toHaveBeenCalledWith(canvas, input, 1800);
+    visible = { ...snapshot, metrics: [...metrics].reverse(), method: "split" };
+    expect(renderPoster).toHaveBeenCalledWith(canvas, snapshot, 1800);
     expect(canvas.height).toBe(2304);
     expect(anchor.click).not.toHaveBeenCalled();
     finish(new Blob(["png"]));

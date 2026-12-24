@@ -36,7 +36,8 @@ function useWallpaper() {
   return {
     wallpaper,
     changing: finished !== request,
-    onChange: () => setRequest((n) => n + 1),
+    // Coalesce clicks while the current draw is pending, even in the same React batch.
+    onChange: () => setRequest((n) => n === finished ? n + 1 : n),
   };
 }
 

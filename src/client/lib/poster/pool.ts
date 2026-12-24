@@ -2,10 +2,12 @@ import alpine from "../../assets/alpine.webp";
 import signalPhoto from "../../assets/signal.webp";
 import skyline from "../../assets/skyline.webp";
 import temple from "../../assets/temple.webp";
+import { compositionMethods, type CompositionMethod } from "./compose";
 
 interface Candidate {
   path: string;
   move: boolean;
+  method: CompositionMethod;
 }
 
 export interface Wallpaper extends Candidate {
@@ -15,6 +17,7 @@ export interface Wallpaper extends Candidate {
 const builtIn: Candidate[] = [alpine, skyline, temple, signalPhoto].map((path) => ({
   path,
   move: true,
+  method: "original",
 }));
 const manifestPath = "/wallpapers.json";
 const contentPath = /^\/static\/wall\/([a-f0-9]{64})\.(jpg|png|webp)$/;
@@ -36,8 +39,10 @@ function parseManifest(value: unknown): Candidate[] | null {
   for (const item of value.items) {
     const url = typeof item?.path === "string" ? contentPath.exec(item.path) : null;
     if (!url || typeof item.move !== "boolean" || hashes.has(url[1])) return null;
+    const method = item.method === undefined ? "original" : item.method;
+    if (!compositionMethods.includes(method)) return null;
     hashes.add(url[1]);
-    candidates.push({ path: item.path, move: item.move });
+    candidates.push({ path: item.path, move: item.move, method });
   }
   return candidates;
 }
@@ -193,8 +198,11 @@ export function createWallpaperPool(): { next(signal?: AbortSignal): Promise<Wal
     if (candidates === builtIn || remaining <= 0 || signal?.aborted) return null;
     const fresh = await withDeadline(fetchManifest, Math.min(remaining, manifestTimeout), signal);
     if (!fresh || signal?.aborted) return null;
-    const oldPaths = new Set(candidates.map(({ path }) => path));
-    if (fresh.length === oldPaths.size && fresh.every(({ path }) => oldPaths.has(path))) return null;
+    const old = new Map(candidates.map((item) => [item.path, item]));
+    if (fresh.length === old.size && fresh.every(({ path, move, method }) => {
+      const prior = old.get(path);
+      return prior?.move === move && prior.method === method;
+    })) return null;
 
     candidates = fresh;
     available = shuffle(fresh.filter(({ path }) => !excluded.has(path)));

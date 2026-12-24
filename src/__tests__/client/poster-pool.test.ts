@@ -52,11 +52,39 @@ describe("poster wallpaper pool", () => {
     const results = await Promise.all([pool.next(), pool.next(), pool.next(), pool.next()]);
     expect(results.map((result) => result?.path)).toEqual([first, second, third, first]);
     expect(results.map((result) => result?.move)).toEqual([false, true, false, false]);
+    expect(results.every((result) => result?.method === "original")).toBe(true);
     expect(results[0]?.picture).toBeInstanceOf(TestImage);
     expect(request.mock.calls.filter(([path]) => path === "/wallpapers.json")).toHaveLength(1);
     expect(request).toHaveBeenCalledWith(first, expect.objectContaining({ mode: "same-origin", redirect: "error" }));
     expect(revoke).toHaveBeenCalledTimes(4);
   });
+
+  it("keeps the chosen crop with its image through retries and a new cycle", async () => {
+    const items = [
+      { path: first, move: false, method: "split" },
+      { path: second, move: true, method: "shift-0.025" },
+      { path: third, move: false, method: "shift-0.045" },
+      { path: fourth, move: true, method: "original" },
+    ];
+    request.mockResolvedValueOnce(Response.json({ version: 1, items }));
+    decode.mockRejectedValueOnce(new Error("bad image"));
+    const pool = createWallpaperPool();
+    for (const index of [1, 2, 3, 0]) {
+      expect(await pool.next()).toMatchObject(items[index]);
+    }
+  });
+
+  it.each(["shift-0.065", "split ", "", null, 1, ["split"]])(
+    "rejects the whole manifest for unsupported method %j",
+    async (method) => {
+      request.mockResolvedValueOnce(Response.json({
+        version: 1, items: [{ path: first, move: true }, { path: second, move: false, method }],
+      }));
+      expect(await createWallpaperPool().next()).toMatchObject({
+        path: expect.stringMatching(/alpine\.webp$/), method: "original",
+      });
+    },
+  );
 
   it("avoids an immediate repeat across cycle boundaries when the shuffle changes", async () => {
     const pool = createWallpaperPool();
@@ -144,6 +172,19 @@ describe("poster wallpaper pool", () => {
     expect((await pool.next())?.path).toMatch(/alpine\.webp$/);
     expect((await pool.next())?.path).toMatch(/skyline\.webp$/);
     expect(request).toHaveBeenCalledTimes(7);
+  });
+
+  it("updates the crop after refresh even if all content paths match", async () => {
+    const pool = await startRollback();
+    request.mockResolvedValueOnce(Response.json({
+      version: 1,
+      items: [first, second, third].map((path) => ({
+        path, move: path === second, method: "split",
+      })),
+    }));
+    expect(await pool.next()).toBeNull();
+    expect(request).toHaveBeenCalledTimes(5);
+    expect(await pool.next()).toMatchObject({ path: second, move: true, method: "split" });
   });
 
   it("never retries failed paths or refreshes twice when the new images are also missing", async () => {

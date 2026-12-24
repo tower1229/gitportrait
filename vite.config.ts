@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import build from "@hono/vite-build/cloudflare-workers";
 import path from "path";
-import { localWallpaperPlugin, releaseWallpaperPlugin } from "./scripts/wallpapers/vite";
+import { local98Server, localWallpaperPlugin, releaseWallpaperPlugin } from "./scripts/wallpapers/vite";
 
 export default defineConfig(({ mode }) => {
   if (mode === "worker") {
@@ -120,8 +120,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      port: 3000,
-      open: true,
+      ...(mode === "local98" ? local98Server : { port: 3000, open: true }),
       fs: {
         deny: ["**/.wallpaper-refill/**", "**/.dev.vars", "**/.dev.vars.*", ".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/prototypes/**", "**/scripts/wallpapers/**"],
       },
