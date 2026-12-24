@@ -87,6 +87,7 @@ describe("GeminiImageClient", () => {
   });
 
   it("marks HTTP 500 as retryable and HTTP 400 as non-retryable", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const client = new GeminiImageClient({
       provider: "gemini",
       apiKey: "gemini-secret",
@@ -109,6 +110,7 @@ describe("GeminiImageClient", () => {
       retryable: false,
       statusCode: 400,
     });
+    errorSpy.mockRestore();
   });
 
   it("throws no_image_data when response contains no inlineData", async () => {
@@ -181,6 +183,7 @@ describe("OpenRouterImageClient and AIGatewayImageClient", () => {
     const client = new OpenRouterImageClient({
       provider: "openrouter",
       apiKey: "or-key",
+      appReferer: "https://gitportrait.example.com",
     });
 
     const result = await client.generateImage({ prompt: "noir portrait" });
@@ -193,7 +196,40 @@ describe("OpenRouterImageClient and AIGatewayImageClient", () => {
     expect(url).toBe(`${IMAGE_DEFAULT_CONFIG.OPENROUTER_BASE_URL}/chat/completions`);
     const headers = init?.headers as Record<string, string>;
     expect(headers.Authorization).toBe("Bearer or-key");
-    expect(headers["HTTP-Referer"]).toBe(IMAGE_DEFAULT_CONFIG.APP_REFERER);
+    expect(headers["HTTP-Referer"]).toBe("https://gitportrait.example.com");
+    expect(headers["X-Title"]).toBe(IMAGE_DEFAULT_CONFIG.APP_NAME);
+  });
+
+  it("omits HTTP-Referer for OpenRouter when appReferer is not configured", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content: [
+                  {
+                    type: "image_url",
+                    image_url: { url: "data:image/png;base64,bXVsdGltb2RhbA==" },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const client = new OpenRouterImageClient({
+      provider: "openrouter",
+      apiKey: "or-key",
+    });
+
+    await client.generateImage({ prompt: "noir portrait" });
+    const headers = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;
+    expect(headers["HTTP-Referer"]).toBeUndefined();
     expect(headers["X-Title"]).toBe(IMAGE_DEFAULT_CONFIG.APP_NAME);
   });
 
@@ -238,6 +274,7 @@ describe("OpenRouterImageClient and AIGatewayImageClient", () => {
   });
 
   it("handles HTTP errors, payload error objects, and missing image responses", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const openRouter = new OpenRouterImageClient({
       provider: "openrouter",
       apiKey: "or-key",
@@ -283,11 +320,13 @@ describe("OpenRouterImageClient and AIGatewayImageClient", () => {
       errorCode: "no_image_in_response",
       retryable: true,
     });
+    errorSpy.mockRestore();
   });
 });
 
 describe("3-provider fallback chain (Gemini -> OpenRouter -> AI Gateway)", () => {
   it("falls back from Gemini failure to OpenRouter failure to AI Gateway success", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const config = ImageConfigFactory.createConfig({
       GEMINI_API_KEY: "gemini-key",
       OPENROUTER_API_KEY: "openrouter-key",
@@ -344,9 +383,11 @@ describe("3-provider fallback chain (Gemini -> OpenRouter -> AI Gateway)", () =>
     expect(String(fetchMock.mock.calls[2][0])).toContain(
       IMAGE_DEFAULT_CONFIG.AIGATEWAY_BASE_URL
     );
+    errorSpy.mockRestore();
   });
 
   it("rethrows the original Gemini error when all 3 providers fail", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const config = ImageConfigFactory.createConfig({
       GEMINI_API_KEY: "gemini-key",
       OPENROUTER_API_KEY: "openrouter-key",
@@ -369,5 +410,6 @@ describe("3-provider fallback chain (Gemini -> OpenRouter -> AI Gateway)", () =>
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
+    errorSpy.mockRestore();
   });
 });

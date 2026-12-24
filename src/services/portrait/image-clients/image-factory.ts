@@ -214,12 +214,14 @@ export class ImageConfigFactory {
       });
     }
     if (bindings.OPENROUTER_API_KEY) {
+      const appReferer = bindings.APP_URL?.trim() || undefined;
       providers.push({
         provider: "openrouter",
         apiKey: bindings.OPENROUTER_API_KEY,
         model:
           bindings.IMAGE_MODEL || IMAGE_PROVIDER_CONFIG.openrouter.defaultModel,
         timeout,
+        ...(appReferer ? { appReferer } : {}),
       });
     }
     if (bindings.AI_GATEWAY_API_KEY) {

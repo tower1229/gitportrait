@@ -120,6 +120,7 @@ describe("ImageClientFactory", () => {
     });
 
     it("throws error when primary fails and no fallback configured", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const config: AIImageConfig = {
         image: openRouterConfig,
         defaultTimeout: 60000,
@@ -130,9 +131,11 @@ describe("ImageClientFactory", () => {
       await expect(
         ImageClientFactory.executeWithFallback(config, operation)
       ).rejects.toThrow("Primary failed");
+      errorSpy.mockRestore();
     });
 
     it("uses fallback when primary fails", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const config: AIImageConfig = {
         image: openRouterConfig,
         fallbackImage: aiGatewayConfig,
@@ -161,9 +164,11 @@ describe("ImageClientFactory", () => {
         mimeType: "image/png",
       });
       expect(operation).toHaveBeenCalledTimes(2);
+      errorSpy.mockRestore();
     });
 
     it("throws primary error when both primary and fallback fail", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const config: AIImageConfig = {
         image: openRouterConfig,
         fallbackImage: aiGatewayConfig,
@@ -177,6 +182,7 @@ describe("ImageClientFactory", () => {
       ).rejects.toThrow("All failed");
 
       expect(operation).toHaveBeenCalledTimes(2);
+      errorSpy.mockRestore();
     });
   });
 
@@ -271,6 +277,15 @@ describe("ImageConfigFactory", () => {
 
       expect(config.defaultTimeout).toBe(90000);
       expect(config.image.timeout).toBe(90000);
+    });
+
+    it("passes APP_URL as appReferer for OpenRouter config", () => {
+      const config = ImageConfigFactory.createConfig({
+        OPENROUTER_API_KEY: "openrouter-key",
+        APP_URL: "https://gitportrait.example.com",
+      });
+
+      expect(config.image.appReferer).toBe("https://gitportrait.example.com");
     });
   });
 });

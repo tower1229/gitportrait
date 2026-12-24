@@ -7,9 +7,10 @@ import {
   HttpStatus,
 } from "@/api/utils/response";
 
-const createMockContext = () => {
+const createMockContext = (requestId?: string) => {
   const response = { status: 200, body: null as unknown };
   return {
+    get: vi.fn((key: string) => (key === "requestId" ? requestId : undefined)),
     json: vi.fn((data: unknown, status: number = 200) => {
       response.status = status;
       response.body = data;
@@ -82,28 +83,37 @@ describe("getErrorMessage", () => {
 });
 
 describe("handleError", () => {
-  it("logs error and returns 500 response", () => {
-    const ctx = createMockContext();
+  it("logs detailed error server-side and returns sanitized fallback message", () => {
+    const ctx = createMockContext("req-123");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const error = new Error("Database connection failed");
+    const error = new Error("D1_ERROR: secret sqlite internals");
     handleError(ctx, error, "Failed to process");
 
-    expect(consoleSpy).toHaveBeenCalledWith("API Error:", error);
-    expect(ctx.json).toHaveBeenCalledWith(
-      { error: "Database connection failed" },
-      500
-    );
+    expect(consoleSpy).toHaveBeenCalledTimes(1);
+    const logged = JSON.parse(String(consoleSpy.mock.calls[0][0])) as {
+      level: string;
+      event: string;
+      requestId: string;
+      error: { message: string };
+    };
+    expect(logged.level).toBe("error");
+    expect(logged.event).toBe("api.error");
+    expect(logged.requestId).toBe("req-123");
+    expect(logged.error.message).toBe("D1_ERROR: secret sqlite internals");
+
+    expect(ctx.json).toHaveBeenCalledWith({ error: "Failed to process" }, 500);
 
     consoleSpy.mockRestore();
   });
 
   it("uses fallback message for non-Error objects", () => {
     const ctx = createMockContext();
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     handleError(ctx, { weird: "object" }, "Operation failed");
 
     expect(ctx.json).toHaveBeenCalledWith({ error: "Operation failed" }, 500);
+    consoleSpy.mockRestore();
   });
 });

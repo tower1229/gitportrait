@@ -4,7 +4,7 @@
  * Global test configuration and mocks.
  */
 
-import { vi, afterEach } from "vitest";
+import { vi, beforeEach, afterEach } from "vitest";
 
 // Mock crypto.randomUUID for Node.js < 19
 if (!global.crypto) {
@@ -19,10 +19,11 @@ if (!global.crypto) {
   } as Crypto;
 }
 
-// Mock console.log/error for cleaner test output (optional)
-// Uncomment if you want to suppress console output during tests
-// vi.spyOn(console, "log").mockImplementation(() => {});
-// vi.spyOn(console, "error").mockImplementation(() => {});
+// Suppress routine info/debug logs during tests without hiding unexpected warnings or errors.
+beforeEach(() => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "info").mockImplementation(() => {});
+});
 
 // Global test utilities
 export const createMockContext = () => ({

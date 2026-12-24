@@ -4,7 +4,13 @@ import { eq } from "drizzle-orm";
 import type { Bindings } from "@/shared/types/bindings";
 import type { PrivateAccessStatus } from "@/shared/types/api";
 import { authMiddleware } from "../middleware/auth";
-import { handleError } from "../utils/response";
+import { logWarn } from "../utils/logger";
+import { errorResponse, handleError, HttpStatus } from "../utils/response";
+import {
+  parseJsonObject,
+  parseOptionalBoolean,
+  ValidationError,
+} from "../utils/validation";
 import { userSettings } from "../../services/db/schema";
 import { getProfileCacheKey } from "../../services/github/graphql-profile-fetcher";
 import { evaluatePrivateAccess } from "../../services/github/user-github-token";
@@ -43,16 +49,11 @@ settings.get("/", authMiddleware, async (c) => {
       .where(eq(userSettings.userId, user.id))
       .limit(1);
 
-    const includePrivateRepos = existing?.includePrivateRepos ?? true;
-    if (!existing) {
-      await db.insert(userSettings).values({
-        userId: user.id,
-        locale: "zh",
-        includePrivateRepos,
-      });
-    }
+    const includePrivateRepos = existing?.includePrivateRepos ?? false;
 
-    return c.json(await getSettingsResponse(c.env.DB, user.id, includePrivateRepos));
+    return c.json(
+      await getSettingsResponse(c.env.DB, user.id, includePrivateRepos)
+    );
   } catch (error) {
     return handleError(c, error, "暂时无法读取设置。");
   }
@@ -63,7 +64,11 @@ settings.put("/", authMiddleware, async (c) => {
   const db = drizzle(c.env.DB);
 
   try {
-    const body = await c.req.json<{ includePrivateRepos?: boolean }>();
+    const body = await parseJsonObject(c);
+    const includePrivateRepos = parseOptionalBoolean(
+      body,
+      "includePrivateRepos"
+    );
 
     const [existing] = await db
       .select({ includePrivateRepos: userSettings.includePrivateRepos })
@@ -71,10 +76,9 @@ settings.put("/", authMiddleware, async (c) => {
       .where(eq(userSettings.userId, user.id))
       .limit(1);
 
+    const previousValue = existing?.includePrivateRepos ?? false;
     const nextValue =
-      body.includePrivateRepos !== undefined
-        ? body.includePrivateRepos
-        : (existing?.includePrivateRepos ?? true);
+      includePrivateRepos !== undefined ? includePrivateRepos : previousValue;
 
     if (!existing) {
       await db.insert(userSettings).values({
@@ -82,7 +86,7 @@ settings.put("/", authMiddleware, async (c) => {
         locale: "zh",
         includePrivateRepos: nextValue,
       });
-    } else if (body.includePrivateRepos !== undefined) {
+    } else if (includePrivateRepos !== undefined) {
       await db
         .update(userSettings)
         .set({ includePrivateRepos: nextValue, updatedAt: Date.now() })
@@ -90,8 +94,8 @@ settings.put("/", authMiddleware, async (c) => {
     }
 
     if (
-      body.includePrivateRepos !== undefined &&
-      body.includePrivateRepos !== existing?.includePrivateRepos &&
+      includePrivateRepos !== undefined &&
+      includePrivateRepos !== previousValue &&
       user.username &&
       c.env.KV
     ) {
@@ -100,12 +104,17 @@ settings.put("/", authMiddleware, async (c) => {
         c.env.KV.delete(getProfileCacheKey(user.username, true)),
       ]);
       if (results.some((result) => result.status === "rejected")) {
-        console.warn("[Settings] Failed to invalidate profile cache");
+        logWarn("settings.cache_invalidation_failed", {
+          userId: user.id,
+        });
       }
     }
 
     return c.json(await getSettingsResponse(c.env.DB, user.id, nextValue));
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, error.message);
+    }
     return handleError(c, error, "暂时无法保存设置。");
   }
 });

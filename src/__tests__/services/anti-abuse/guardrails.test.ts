@@ -4,6 +4,7 @@ import {
   checkPortraitAccountEligibility,
   consumeDailyGlobalCap,
   getDailyGlobalCapStatus,
+  releaseDailyGlobalCap,
   verifyTurnstileToken,
 } from "@/services/anti-abuse/guardrails";
 import { MemoryKVStore } from "@/__tests__/helpers/memory-kv";
@@ -101,6 +102,36 @@ describe.each([
     expect(await getDailyGlobalCapStatus(kv, env, kind)).toEqual(disabled);
     expect(await consumeDailyGlobalCap(kv, env, kind)).toEqual(disabled);
     expect(kv.put).not.toHaveBeenCalled();
+  });
+
+  it("rolls back a consumed unit via releaseDailyGlobalCap without going negative", async () => {
+    const env = { [setting]: "2" };
+    await consumeDailyGlobalCap(kv, env, kind);
+    expect(await releaseDailyGlobalCap(kv, env, kind)).toEqual({
+      used: 0, limit: 2, remaining: 2, exhausted: false,
+    });
+    expect(await releaseDailyGlobalCap(kv, env, kind)).toEqual({
+      used: 0, limit: 2, remaining: 2, exhausted: false,
+    });
+  });
+});
+
+describe("guardrails KV error logging", () => {
+  it("logs structured warnings when KV read or write fails", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failingKv: KVNamespaceLike = {
+      get: vi.fn().mockRejectedValue(new Error("kv read down")),
+      put: vi.fn().mockRejectedValue(new Error("kv write down")),
+      delete: vi.fn(),
+    };
+
+    const result = await consumeDailyGlobalCap(failingKv, { DAILY_AI_TEXT_LIMIT: "10" }, "soul");
+    expect(result.used).toBe(1);
+    expect(warnSpy).toHaveBeenCalled();
+    const events = warnSpy.mock.calls.map(([line]) => JSON.parse(String(line)).event);
+    expect(events).toContain("guardrails.kv_read_failed");
+    expect(events).toContain("guardrails.kv_write_failed");
+    warnSpy.mockRestore();
   });
 });
 

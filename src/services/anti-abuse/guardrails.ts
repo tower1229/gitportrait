@@ -10,6 +10,7 @@
 
 import type { Bindings, KVNamespaceLike } from "@/shared/types/bindings";
 import type { ProfileDataResponse } from "@/shared/types/profile";
+import { logWarn } from "@/api/utils/logger";
 
 export const DEFAULT_DAILY_AI_TEXT_LIMIT = 1000;
 export const DEFAULT_DAILY_PORTRAIT_LIMIT = 40;
@@ -69,9 +70,23 @@ async function readCounter(
   try {
     const val = await kv.get(key);
     const n = val ? Number.parseInt(val, 10) : 0;
-    return Number.isFinite(n) ? n : 0;
-  } catch {
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch (error) {
+    logWarn("guardrails.kv_read_failed", { key, error });
     return 0;
+  }
+}
+
+async function writeCounter(
+  kv: KVNamespaceLike,
+  key: string,
+  value: number,
+  ttlSeconds: number
+): Promise<void> {
+  try {
+    await kv.put(key, String(Math.max(0, value)), { expirationTtl: ttlSeconds });
+  } catch (error) {
+    logWarn("guardrails.kv_write_failed", { key, ttlSeconds, error });
   }
 }
 
@@ -83,10 +98,20 @@ async function incrementCounter(
   if (!kv) return 1;
   const current = await readCounter(kv, key);
   const next = current + 1;
-  try {
-    await kv.put(key, String(next), { expirationTtl: ttlSeconds });
-  } catch {
-    // Non-fatal in dev
+  await writeCounter(kv, key, next, ttlSeconds);
+  return next;
+}
+
+async function decrementCounter(
+  kv: KVNamespaceLike | undefined,
+  key: string,
+  ttlSeconds: number
+): Promise<number> {
+  if (!kv) return 0;
+  const current = await readCounter(kv, key);
+  const next = Math.max(0, current - 1);
+  if (current > 0) {
+    await writeCounter(kv, key, next, ttlSeconds);
   }
   return next;
 }
@@ -183,6 +208,30 @@ export async function consumeDailyGlobalCap(
     limit: status.limit,
     remaining: Math.max(0, status.limit - nextUsed),
     exhausted: nextUsed >= status.limit,
+  };
+}
+
+/**
+ * Rolls back a previously reserved daily global cap unit when an upstream call fails.
+ */
+export async function releaseDailyGlobalCap(
+  kv: KVNamespaceLike | undefined,
+  env: Partial<Bindings>,
+  kind: "soul" | "portrait"
+): Promise<DailyCapStatus> {
+  const limits = getGuardrailLimits(env);
+  const limit =
+    kind === "soul" ? limits.dailyAiTextLimit : limits.dailyPortraitLimit;
+  if (limit <= 0) {
+    return { used: 0, limit: 0, remaining: 0, exhausted: true };
+  }
+  const key = `daily_cap:${kind}:${getUtcDateKey()}`;
+  const nextUsed = await decrementCounter(kv, key, 26 * 3600);
+  return {
+    used: nextUsed,
+    limit,
+    remaining: Math.max(0, limit - nextUsed),
+    exhausted: nextUsed >= limit,
   };
 }
 

@@ -18,9 +18,13 @@ export class OpenRouterImageClient extends OpenAICompatibleImageClient {
   }
 
   protected override getExtraHeaders(): Record<string, string> {
-    return {
-      "HTTP-Referer": IMAGE_DEFAULT_CONFIG.APP_REFERER,
+    const headers: Record<string, string> = {
       "X-Title": IMAGE_DEFAULT_CONFIG.APP_NAME,
     };
+    const referer = this.config.appReferer?.trim();
+    if (referer) {
+      headers["HTTP-Referer"] = referer;
+    }
+    return headers;
   }
 }

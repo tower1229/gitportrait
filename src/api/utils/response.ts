@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { logError } from "./logger";
 
 export const HttpStatus = {
   OK: 200,
@@ -44,7 +45,11 @@ export function handleError(
   error: unknown,
   fallback = "An unexpected error occurred"
 ) {
-  console.error("API Error:", error);
-  const message = getErrorMessage(error, fallback);
-  return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, message);
+  const requestId =
+    typeof c.get === "function" ? c.get("requestId") : undefined;
+  logError("api.error", {
+    ...(requestId ? { requestId } : {}),
+    error,
+  });
+  return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, fallback);
 }

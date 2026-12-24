@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bindings } from "@/shared/types/bindings";
+import { resolveTrustedOrigins } from "@/api/utils/origins";
 import { createExecutionContext } from "../helpers/execution-context";
 
 const mockCleanupOrphanedPortraitImages = vi.fn();
@@ -18,7 +19,7 @@ const VALID_MANIFEST_BODY = JSON.stringify({
   items: [{ path: `/static/wall/${VALID_WALLPAPER_FILE}`, move: false }],
 });
 
-describe("Worker routes, CORS, wallpapers proxy, and scheduled cron", () => {
+describe("Worker routes, CORS, security headers, wallpapers proxy, and scheduled cron", () => {
   let mockR2Get: ReturnType<typeof vi.fn>;
   let mockAssetsFetch: ReturnType<typeof vi.fn>;
 
@@ -50,7 +51,7 @@ describe("Worker routes, CORS, wallpapers proxy, and scheduled cron", () => {
     } as Bindings;
   }
 
-  describe("CORS policy on /api/*", () => {
+  describe("CORS policy on /api/* and trustedOrigins", () => {
     it("allows APP_URL origin with credentials", async () => {
       const res = await worker.fetch(
         new Request("https://gitportrait.example.com/api/health", {
@@ -66,19 +67,33 @@ describe("Worker routes, CORS, wallpapers proxy, and scheduled cron", () => {
       expect(res.headers.get("Access-Control-Allow-Credentials")).toBe("true");
     });
 
-    it("allows http://localhost:3000 with credentials", async () => {
+    it("rejects http://localhost:3000 when APP_URL is a production domain", async () => {
       const res = await worker.fetch(
         new Request("https://gitportrait.example.com/api/health", {
           headers: { Origin: "http://localhost:3000" },
         }),
-        createEnv()
+        createEnv({ APP_URL: "https://gitportrait.example.com" })
       );
 
       expect(res.status).toBe(200);
-      expect(res.headers.get("Access-Control-Allow-Origin")).toBe(
-        "http://localhost:3000"
-      );
-      expect(res.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+      expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    });
+
+    it("allows http://localhost:3000 with credentials when APP_URL is unset or localhost", async () => {
+      for (const appUrl of [undefined, "", "http://localhost:8787", "http://127.0.0.1:8797"]) {
+        const res = await worker.fetch(
+          new Request("http://localhost:8787/api/health", {
+            headers: { Origin: "http://localhost:3000" },
+          }),
+          createEnv({ APP_URL: appUrl as string })
+        );
+
+        expect(res.status).toBe(200);
+        expect(res.headers.get("Access-Control-Allow-Origin")).toBe(
+          "http://localhost:3000"
+        );
+        expect(res.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+      }
     });
 
     it("rejects untrusted origin https://evil.example without Allow-Origin header", async () => {
@@ -91,6 +106,64 @@ describe("Worker routes, CORS, wallpapers proxy, and scheduled cron", () => {
 
       expect(res.status).toBe(200);
       expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    });
+
+    it("restricts Better Auth trustedOrigins in production and allows dev origins locally", () => {
+      expect(resolveTrustedOrigins("https://gitportrait.example.com/app")).toEqual([
+        "https://gitportrait.example.com",
+      ]);
+      expect(resolveTrustedOrigins("not-a-valid-url")).toEqual([]);
+      expect(resolveTrustedOrigins(undefined)).toContain("http://localhost:3000");
+      expect(resolveTrustedOrigins("http://localhost:8787")).toContain(
+        "http://localhost:3000"
+      );
+      expect(resolveTrustedOrigins("http://127.0.0.1:8797")).toContain(
+        "http://127.0.0.1:8797"
+      );
+    });
+  });
+
+  describe("Security headers and X-Request-Id", () => {
+    it("injects security headers and generated X-Request-Id on responses", async () => {
+      const res = await worker.fetch(
+        new Request("https://gitportrait.example.com/api/health"),
+        createEnv()
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+      expect(res.headers.get("Referrer-Policy")).toBe(
+        "strict-origin-when-cross-origin"
+      );
+      expect(res.headers.get("Permissions-Policy")).toContain("camera=()");
+      const csp = res.headers.get("Content-Security-Policy") || "";
+      expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
+      expect(csp).toContain("style-src 'self' 'unsafe-inline'");
+      expect(csp).toContain("https://avatars.githubusercontent.com");
+      expect(csp).toContain("worker-src 'self' blob:");
+      expect(res.headers.get("X-Request-Id")).toBeTruthy();
+    });
+
+    it("preserves a valid incoming X-Request-Id and replaces malformed ones", async () => {
+      const validRes = await worker.fetch(
+        new Request("https://gitportrait.example.com/api/health", {
+          headers: { "X-Request-Id": "trace-abc_123.45" },
+        }),
+        createEnv()
+      );
+      expect(validRes.headers.get("X-Request-Id")).toBe("trace-abc_123.45");
+
+      const invalidRes = await worker.fetch(
+        new Request("https://gitportrait.example.com/api/health", {
+          headers: { "X-Request-Id": "bad id with spaces; <script>" },
+        }),
+        createEnv()
+      );
+      expect(invalidRes.headers.get("X-Request-Id")).not.toBe(
+        "bad id with spaces; <script>"
+      );
+      expect(invalidRes.headers.get("X-Request-Id")).toBeTruthy();
     });
   });
 

@@ -11,7 +11,13 @@ import { Hono } from "hono";
 import type { Bindings } from "@/shared/types/bindings";
 import type { SoulLocale } from "@/shared/types/profile";
 import { resolveOptionalSessionUser } from "../middleware/auth";
+import { logError } from "../utils/logger";
 import { errorResponse, HttpStatus } from "../utils/response";
+import {
+  parseJsonObject,
+  parseOptionalString,
+  ValidationError,
+} from "../utils/validation";
 import {
   fetchGitHubProfileV4,
   getCachedProfile,
@@ -26,6 +32,7 @@ import {
   consumeDailyGlobalCap,
   extractClientIp,
   getDailyGlobalCapStatus,
+  releaseDailyGlobalCap,
   verifyTurnstileToken,
 } from "../../services/anti-abuse/guardrails";
 import {
@@ -172,7 +179,7 @@ profileRoutes.get("/:username", async (c) => {
         status
       );
     }
-    console.error("[Profile API] Unexpected error:", err);
+    logError("profile.fetch.unexpected_error", { username, error: err });
     return errorResponse(
       c,
       HttpStatus.INTERNAL_SERVER_ERROR,
@@ -192,14 +199,22 @@ profileRoutes.post("/:username/soul/stream", async (c) => {
     return errorResponse(c, HttpStatus.BAD_REQUEST, "GitHub 用户名无效");
   }
 
-  let body: { locale?: string; turnstileToken?: string } = {};
+  let bodyLocale: string | undefined;
+  let turnstileToken: string | undefined;
   try {
-    body = (await c.req.json()) as { locale?: string; turnstileToken?: string };
-  } catch {
-    // Allow empty body
+    const rawBody = await parseJsonObject(c, { allowEmpty: true });
+    bodyLocale = parseOptionalString(rawBody, "locale", { maxLength: 16 });
+    turnstileToken = parseOptionalString(rawBody, "turnstileToken", {
+      maxLength: 4096,
+    });
+  } catch (err) {
+    if (err instanceof ValidationError) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, err.message);
+    }
+    return errorResponse(c, HttpStatus.BAD_REQUEST, "请求体格式无效。");
   }
 
-  const locale = parseLocale(body.locale || c.req.query("locale"));
+  const locale = parseLocale(bodyLocale || c.req.query("locale"));
   const clientIp = extractClientIp(c.req.raw.headers);
 
   // 1. Check 7-day KV cache first (zero cost, zero rate limit)
@@ -226,7 +241,7 @@ profileRoutes.post("/:username/soul/stream", async (c) => {
   // 2. Anti-abuse checks for Cache Miss
   const turnstile = await verifyTurnstileToken(
     c.env,
-    body.turnstileToken,
+    turnstileToken,
     clientIp
   );
   if (!turnstile.ok) {
@@ -288,7 +303,7 @@ profileRoutes.post("/:username/soul/stream", async (c) => {
     );
   }
 
-  // 4. Consume daily global cap before firing DeepSeek
+  // 4. Reserve daily global cap before firing AI providers; rollback if generation fails.
   await consumeDailyGlobalCap(c.env.KV, c.env, "soul");
 
   const encoder = new TextEncoder();
@@ -308,7 +323,8 @@ profileRoutes.post("/:username/soul/stream", async (c) => {
       try {
         await generateSoulPortraitStream(env, profile, locale, send);
       } catch (err) {
-        console.error("[Profile API] Soul generation failed:", err);
+        logError("profile.soul.generation_failed", { username, error: err });
+        await releaseDailyGlobalCap(env.KV, env, "soul");
         send({
           type: "error",
           code: "SOUL_GENERATION_FAILED",
@@ -345,12 +361,26 @@ profileRoutes.get("/:username/portrait/status", async (c) => {
 
   const sessionUser = await resolveOptionalSessionUser(c.env, c.req.raw.headers);
 
+  const cachedProfile = await getCachedProfile(c.env.KV, username, false);
+  if (!cachedProfile) {
+    const clientIp = extractClientIp(c.req.raw.headers);
+    const rl = await checkAndConsumeIpRateLimit(c.env.KV, clientIp, "profile");
+    if (!rl.allowed) {
+      return c.json(
+        { error: rl.reason, code: rl.code },
+        HttpStatus.TOO_MANY_REQUESTS
+      );
+    }
+  }
+
   try {
-    const profile = await fetchGitHubProfileV4({
-      username,
-      githubTokens: c.env.GITHUB_TOKENS,
-      kv: c.env.KV,
-    });
+    const profile =
+      cachedProfile ??
+      (await fetchGitHubProfileV4({
+        username,
+        githubTokens: c.env.GITHUB_TOKENS,
+        kv: c.env.KV,
+      }));
     const status = await getFreePortraitQuotaStatus(c.env, profile, sessionUser);
     return c.json(status);
   } catch (err) {
@@ -383,19 +413,33 @@ profileRoutes.post("/:username/portrait/generate", async (c) => {
       "请先使用 GitHub 登录。"
     );
   }
-
-  let body: { locale?: string; turnstileToken?: string } = {};
-  try {
-    body = (await c.req.json()) as { locale?: string; turnstileToken?: string };
-  } catch {
-    // Allow empty body
+  if (sessionUser.username.toLowerCase() !== username.toLowerCase()) {
+    return c.json(
+      { error: "仅限本人绘制自己的电影肖像。", code: "NOT_OWNER" },
+      HttpStatus.FORBIDDEN
+    );
   }
 
-  const locale = parseLocale(body.locale);
+  let bodyLocale: string | undefined;
+  let turnstileToken: string | undefined;
+  try {
+    const rawBody = await parseJsonObject(c, { allowEmpty: true });
+    bodyLocale = parseOptionalString(rawBody, "locale", { maxLength: 16 });
+    turnstileToken = parseOptionalString(rawBody, "turnstileToken", {
+      maxLength: 4096,
+    });
+  } catch (err) {
+    if (err instanceof ValidationError) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, err.message);
+    }
+    return errorResponse(c, HttpStatus.BAD_REQUEST, "请求体格式无效。");
+  }
+
+  const locale = parseLocale(bodyLocale);
   const clientIp = extractClientIp(c.req.raw.headers);
   const turnstile = await verifyTurnstileToken(
     c.env,
-    body.turnstileToken,
+    turnstileToken,
     clientIp
   );
   if (!turnstile.ok) {
@@ -440,7 +484,7 @@ profileRoutes.post("/:username/portrait/generate", async (c) => {
     if (err instanceof ProfileNotFoundError) {
       return c.json({ error: err.message, code: err.code }, HttpStatus.NOT_FOUND);
     }
-    console.error(`[Portrait Generate] Failed for @${username}:`, err);
+    logError("profile.portrait.generate_failed", { username, error: err });
     const status =
       err instanceof GitHubUpstreamError || err instanceof ImageClientError
         ? 502
@@ -468,17 +512,40 @@ profileRoutes.put("/:username/preference", async (c) => {
   }
 
   try {
-    const body = (await c.req.json()) as PosterPreferenceInput;
-    const preference = await savePosterPreference(c.env.KV, sessionUser.username, body);
+    const rawBody = await parseJsonObject(c);
+    if (
+      rawBody.wallpaperId !== undefined &&
+      rawBody.wallpaperId !== null &&
+      typeof rawBody.wallpaperId !== "string"
+    ) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "wallpaperId 格式无效");
+    }
+    if (
+      rawBody.metrics !== undefined &&
+      rawBody.metrics !== null &&
+      !Array.isArray(rawBody.metrics)
+    ) {
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "metrics 必须是 4 个不重复的合法指标键"
+      );
+    }
+
+    const preference = await savePosterPreference(
+      c.env.KV,
+      sessionUser.username,
+      rawBody as PosterPreferenceInput
+    );
     return c.json({ preference });
   } catch (err) {
+    if (err instanceof ValidationError) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, err.message);
+    }
     if (err instanceof PosterPreferenceError) {
       return errorResponse(c, err.status, err.message);
     }
-    if (err instanceof SyntaxError) {
-      return errorResponse(c, HttpStatus.BAD_REQUEST, "请求体不是有效 JSON。");
-    }
-    console.error(`[Poster Preference] Failed for @${username}:`, err);
+    logError("profile.preference.save_failed", { username, error: err });
     return errorResponse(c, HttpStatus.INTERNAL_SERVER_ERROR, "保存默认海报偏好失败。");
   }
 });

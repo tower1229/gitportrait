@@ -85,6 +85,7 @@ export interface ImageConfig {
   model?: string;
   baseURL?: string;
   timeout?: number;
+  appReferer?: string;
 }
 
 /**
@@ -113,6 +114,7 @@ export interface ImageBindings {
   AI_GATEWAY_API_KEY?: string;
   IMAGE_MODEL?: string;
   IMAGE_GENERATION_TIMEOUT?: string;
+  APP_URL?: string;
 }
 
 // =================================================================
@@ -190,7 +192,6 @@ export const IMAGE_DEFAULT_CONFIG = {
   OPENROUTER_BASE_URL: "https://openrouter.ai/api/v1",
   AIGATEWAY_BASE_URL: "https://ai-gateway.vercel.sh/v1",
   APP_NAME: "GitPortrait",
-  APP_REFERER: "https://gitportrait.refined-x.workers.dev",
 } as const;
 
 /**

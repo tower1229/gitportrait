@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import type { Bindings } from "@/shared/types/bindings";
 import {
   getCachedProfile,
+  isValidGitHubUsername,
   normalizeGitHubUsername,
 } from "@/services/github/graphql-profile-fetcher";
 import { getPublicLatestPortraitByUsername } from "@/services/portrait/free-portrait-service";
@@ -19,6 +20,10 @@ interface ProfileOgMeta {
   imageUrl: string;
   canonicalUrl: string;
 }
+
+const DEFAULT_OG_TITLE = "代码灵魂海报 · GitPortrait";
+const DEFAULT_OG_DESCRIPTION =
+  "输入 GitHub 用户名，查看贡献记录、代表作和经典角色解读，免费生成你的代码灵魂海报。";
 
 function escapeHtml(str: string): string {
   return str
@@ -73,56 +78,83 @@ export async function handleProfileOgPage(
   c: Context<{ Bindings: Bindings }>
 ): Promise<Response> {
   const username = normalizeGitHubUsername(c.req.param("username") || "");
+  const isValid = isValidGitHubUsername(username);
   const url = new URL(c.req.url);
-  const origin = c.env.APP_URL || url.origin;
+  const origin = (c.env.APP_URL || url.origin).replace(/\/+$/, "");
 
-  let title = `@${username} 的代码灵魂海报 · GitPortrait`;
-  let description = `查看 @${username} 的 GitHub 贡献记录、代表作与经典角色解读。`;
+  let title = isValid
+    ? `@${username} 的代码灵魂海报 · GitPortrait`
+    : DEFAULT_OG_TITLE;
+  let description = isValid
+    ? `查看 @${username} 的 GitHub 贡献记录、代表作与经典角色解读。`
+    : DEFAULT_OG_DESCRIPTION;
   let imageUrl = `${origin}/og-default.png`;
+  const canonicalUrl = isValid
+    ? `${origin}/p/${encodeURIComponent(username)}`
+    : `${origin}/`;
 
-  try {
-    const wallpaperParam = url.searchParams.get("w")?.trim().toLowerCase() ?? "";
-    const hasExplicitHex = WALLPAPER_HEX_ID_PATTERN.test(wallpaperParam);
-    const [profile, soul, portrait, savedPref, directManifest] = await Promise.all([
-      getCachedProfile(c.env.KV, username, false),
-      getCachedSoulPortrait(c.env.KV, username, "zh"),
-      getPublicLatestPortraitByUsername(c.env.DB, username),
-      hasExplicitHex ? Promise.resolve(null) : getPosterPreference(c.env.KV, username),
-      hasExplicitHex && c.env.R2 ? getR2Manifest(c.env.R2).catch(() => null) : Promise.resolve(null),
-    ]);
+  if (isValid) {
+    try {
+      const wallpaperParam =
+        url.searchParams.get("w")?.trim().toLowerCase() ?? "";
+      const hasExplicitHex = WALLPAPER_HEX_ID_PATTERN.test(wallpaperParam);
+      const [profile, soul, portrait, savedPref, directManifest] =
+        await Promise.all([
+          getCachedProfile(c.env.KV, username, false),
+          getCachedSoulPortrait(c.env.KV, username, "zh"),
+          getPublicLatestPortraitByUsername(c.env.DB, username),
+          hasExplicitHex
+            ? Promise.resolve(null)
+            : getPosterPreference(c.env.KV, username),
+          hasExplicitHex && c.env.R2
+            ? getR2Manifest(c.env.R2).catch(() => null)
+            : Promise.resolve(null),
+        ]);
 
-    if (soul) {
-      title = `@${username} 的角色是${soul.movieWork}中的${soul.movieRole} · GitPortrait`;
-      description = soul.tagline;
-    } else if (profile) {
-      title = `@${profile.identity.login} 的代码灵魂海报 · GitPortrait`;
-      description = `加入 GitHub ${profile.identity.accountYears} 年，收获 ${profile.stats.totalStars} 个星标，贡献 ${profile.stats.careerTotal} 次，最长连续活跃 ${profile.rhythm.longestStreak} 天。`;
-    }
-
-    let lockedWallpaper = directManifest
-      ? findManifestWallpaperById(directManifest.payload.items, wallpaperParam)
-      : null;
-
-    if (!lockedWallpaper && !hasExplicitHex && savedPref?.wallpaperId && c.env.R2) {
-      if (WALLPAPER_HEX_ID_PATTERN.test(savedPref.wallpaperId)) {
-        const prefManifest = await getR2Manifest(c.env.R2).catch(() => null);
-        lockedWallpaper = prefManifest
-          ? findManifestWallpaperById(prefManifest.payload.items, savedPref.wallpaperId)
-          : null;
+      if (soul) {
+        title = `@${username} 的角色是${soul.movieWork}中的${soul.movieRole} · GitPortrait`;
+        description = soul.tagline;
+      } else if (profile) {
+        title = `@${profile.identity.login} 的代码灵魂海报 · GitPortrait`;
+        description = `加入 GitHub ${profile.identity.accountYears} 年，收获 ${profile.stats.totalStars} 个星标，贡献 ${profile.stats.careerTotal} 次，最长连续活跃 ${profile.rhythm.longestStreak} 天。`;
       }
-    }
 
-    if (lockedWallpaper) {
-      imageUrl = `${origin}${lockedWallpaper.path}`;
-    } else if (portrait?.imageUrl) {
-      imageUrl = portrait.imageUrl.startsWith("http")
-        ? portrait.imageUrl
-        : `${origin}${portrait.imageUrl}`;
-    } else if (profile?.identity.avatarUrl) {
-      imageUrl = profile.identity.avatarUrl;
+      let lockedWallpaper = directManifest
+        ? findManifestWallpaperById(
+            directManifest.payload.items,
+            wallpaperParam
+          )
+        : null;
+
+      if (
+        !lockedWallpaper &&
+        !hasExplicitHex &&
+        savedPref?.wallpaperId &&
+        c.env.R2
+      ) {
+        if (WALLPAPER_HEX_ID_PATTERN.test(savedPref.wallpaperId)) {
+          const prefManifest = await getR2Manifest(c.env.R2).catch(() => null);
+          lockedWallpaper = prefManifest
+            ? findManifestWallpaperById(
+                prefManifest.payload.items,
+                savedPref.wallpaperId
+              )
+            : null;
+        }
+      }
+
+      if (lockedWallpaper) {
+        imageUrl = `${origin}${lockedWallpaper.path}`;
+      } else if (portrait?.imageUrl) {
+        imageUrl = portrait.imageUrl.startsWith("http")
+          ? portrait.imageUrl
+          : `${origin}${portrait.imageUrl}`;
+      } else if (profile?.identity.avatarUrl) {
+        imageUrl = profile.identity.avatarUrl;
+      }
+    } catch {
+      // Fallback to default OG tags
     }
-  } catch {
-    // Fallback to default OG tags
   }
 
   const indexResponse = await c.env.ASSETS.fetch(
@@ -136,7 +168,7 @@ export async function handleProfileOgPage(
         title,
         description,
         imageUrl,
-        canonicalUrl: `${origin}/p/${encodeURIComponent(username)}`,
+        canonicalUrl,
       })
     )
     .on("title", new TitleRewriter(title));

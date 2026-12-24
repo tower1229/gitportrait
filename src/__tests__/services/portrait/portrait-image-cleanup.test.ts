@@ -30,6 +30,7 @@ describe("portrait-image-cleanup", () => {
   });
 
   it("extracts portraitId from Lean v4 3-segment keys, legacy 5-segment keys, and customMetadata", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(
       extractPortraitIdFromObject({
         key: `ai-portraits/user-1/${validId1}.png`,
@@ -60,9 +61,11 @@ describe("portrait-image-cleanup", () => {
         key: `ai-portraits/user-1/extra/nested/too/deep/${validId1}.png`,
       })
     ).toBeNull();
+    warnSpy.mockRestore();
   });
 
   it("deletes orphaned files across both 3-segment and 5-segment paths while preserving existing DB records", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const deleteMock = vi.fn().mockResolvedValue(undefined);
     const listMock = vi.fn().mockResolvedValue({
       objects: [
@@ -110,5 +113,6 @@ describe("portrait-image-cleanup", () => {
       `ai-portraits/user-1/${validId2}.png`,
       `ai-portraits/user-2/2025/12/${validId3}.jpg`,
     ]);
+    warnSpy.mockRestore();
   });
 });

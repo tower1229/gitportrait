@@ -3,10 +3,16 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import type { Bindings } from "@/shared/types/bindings";
 import { extractR2Key } from "@/shared/utils/image-url";
-import { timingSafeTokenEqual } from "@/services/wallpapers/r2-wallpapers";
-import { extractBearerToken } from "../middleware/auth";
+import { adminBearerAuthMiddleware } from "../middleware/auth";
 import { aiPortraits } from "../../services/db/schema";
+import { logError } from "../utils/logger";
 import { errorResponse, HttpStatus, handleError } from "../utils/response";
+import {
+  parseJsonObject,
+  parseOptionalPositiveInt,
+  parseOptionalString,
+  ValidationError,
+} from "../utils/validation";
 
 // Generation and eligibility live under /api/profile/:username/portrait.
 const portrait = new Hono<{ Bindings: Bindings }>();
@@ -48,10 +54,10 @@ portrait.get("/view/:id", async (c) => {
     // - R2 key: ai-portraits/user123/2025/12/portrait.png
     const r2Key = extractR2Key(portrait.imageUrl);
     if (!r2Key) {
-      console.error(
-        "[Portrait API] Invalid imageUrl format:",
-        portrait.imageUrl
-      );
+      logError("portrait.view.invalid_image_url", {
+        portraitId,
+        imageUrl: portrait.imageUrl,
+      });
       return errorResponse(
         c,
         HttpStatus.BAD_REQUEST,
@@ -70,7 +76,7 @@ portrait.get("/view/:id", async (c) => {
 
     const object = await c.env.R2.get(r2Key);
     if (!object) {
-      console.error(`[Portrait API] R2 object not found: ${r2Key}`);
+      logError("portrait.view.r2_not_found", { portraitId, r2Key });
       return errorResponse(
         c,
         HttpStatus.NOT_FOUND,
@@ -88,7 +94,6 @@ portrait.get("/view/:id", async (c) => {
       },
     });
   } catch (error) {
-    console.error("[Portrait API] view error:", error);
     return handleError(c, error, "Failed to view portrait");
   }
 });
@@ -96,28 +101,26 @@ portrait.get("/view/:id", async (c) => {
 /**
  * POST /api/ai/portrait/admin
  *
- * Admin operations for portrait image cleanup
- * Requires REFRESH_CACHE_TOKEN for authorization (same as background admin)
+ * Admin operations for portrait image cleanup.
+ * All actions require Bearer REFRESH_CACHE_TOKEN authorization.
  *
  * Actions:
  * - cleanup: Clean up orphaned R2 image files
- * - stats: Get cleanup statistics (no auth required)
+ * - stats / health_check: Get cleanup capability statistics
  */
-portrait.post("/admin", async (c) => {
+portrait.post("/admin", adminBearerAuthMiddleware, async (c) => {
   try {
-    const body = await c.req.json();
-    const { action, refreshToken, cursor, maxScanPerRun, batchDeleteSize } =
-      body as {
-        action: string;
-        refreshToken?: string;
-        cursor?: string;
-        maxScanPerRun?: number;
-        batchDeleteSize?: number;
-      };
+    const body = await parseJsonObject(c);
+    const action = parseOptionalString(body, "action", { maxLength: 64 });
+    const cursor = parseOptionalString(body, "cursor", { maxLength: 1024 });
+    const maxScanPerRun = parseOptionalPositiveInt(body, "maxScanPerRun");
+    const batchDeleteSize = parseOptionalPositiveInt(body, "batchDeleteSize");
 
-    // Stats action (no auth required)
+    if (!action) {
+      return c.json({ success: false, error: "Missing action" }, 400);
+    }
+
     if (action === "stats" || action === "health_check") {
-      // Return basic stats about cleanup capability
       return c.json({
         success: true,
         stats: {
@@ -132,28 +135,6 @@ portrait.post("/admin", async (c) => {
       });
     }
 
-    // Protected actions require REFRESH_CACHE_TOKEN to be configured (fail-closed)
-    const expectedToken = c.env.REFRESH_CACHE_TOKEN;
-    if (!expectedToken) {
-      return c.json(
-        { success: false, error: "未配置 REFRESH_CACHE_TOKEN" },
-        503
-      );
-    }
-
-    const bearerToken = extractBearerToken(c.req.header("authorization"));
-    const bodyToken =
-      typeof refreshToken === "string" ? refreshToken.trim() : "";
-    const providedToken = bearerToken || bodyToken;
-
-    if (
-      !providedToken ||
-      !(await timingSafeTokenEqual(providedToken, expectedToken))
-    ) {
-      return c.json({ success: false, error: "Unauthorized" }, 401);
-    }
-
-    // Cleanup action
     if (action === "cleanup") {
       if (!c.env.R2) {
         return c.json(
@@ -186,11 +167,17 @@ portrait.post("/admin", async (c) => {
 
     return c.json({ success: false, error: "Unknown action" }, 400);
   } catch (error) {
-    console.error("[Portrait API] Admin error:", error);
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, error: error.message }, 400);
+    }
+    logError("portrait.admin.error", {
+      requestId: typeof c.get === "function" ? c.get("requestId") : undefined,
+      error,
+    });
     return c.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: "Portrait admin operation failed",
       },
       500
     );

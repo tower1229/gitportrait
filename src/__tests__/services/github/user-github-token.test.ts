@@ -214,6 +214,7 @@ describe("getUserGitHubTokenContext", () => {
   });
 
   it("degrades gracefully to existing token when GitHub refresh fails", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const encryptedAccess = await encryptToken("gho_existing_token", baseEnv);
     const encryptedRefresh = await encryptToken("ghr_existing_refresh", baseEnv);
 
@@ -251,5 +252,7 @@ describe("getUserGitHubTokenContext", () => {
       includePrivateRepos: true,
       privateAccessStatus: "active",
     });
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
   });
 });

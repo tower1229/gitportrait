@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../services/db/schema";
 import type { Bindings } from "@/shared/types/bindings";
+import { resolveTrustedOrigins } from "../api/utils/origins";
 import { encryptToken } from "../services/github/token-encryption";
 
 /**
@@ -27,7 +28,7 @@ export function createAuth(env: Bindings) {
       github: {
         clientId: env.GITHUB_ID,
         clientSecret: env.GITHUB_SECRET,
-        scope: ["read:user", "user:email", "repo"],
+        scope: ["read:user", "user:email"],
         mapProfileToUser: (profile) => {
           return {
             name: profile.name || profile.login,
@@ -73,13 +74,14 @@ export function createAuth(env: Bindings) {
         },
       },
     },
-    trustedOrigins: [
-      env.APP_URL,
-      "http://localhost:3000",
-      "http://localhost:8787",
-      "http://localhost:8797",
-      "http://127.0.0.1:8797",
-    ],
+    trustedOrigins: resolveTrustedOrigins(env.APP_URL),
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: ["github"],
+        allowDifferentEmails: true,
+      },
+    },
     databaseHooks: {
       account: {
         create: {

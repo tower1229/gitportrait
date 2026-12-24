@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { logger } from "hono/logger";
 import { api } from "../api/routes";
+import { logError, logInfo, resolveRequestId } from "../api/utils/logger";
+import { resolveAllowedCorsOrigin } from "../api/utils/origins";
 import { cleanupOrphanedPortraitImages } from "../services/portrait/portrait-image-cleanup";
 import { handleProfileOgPage } from "../services/seo/profile-og";
 import {
@@ -12,37 +13,78 @@ import type { Bindings } from "@/shared/types/bindings";
 
 export type { Bindings };
 
-const DEV_ALLOWED_ORIGINS = new Set([
-  "http://localhost:3000",
-  "http://localhost:8787",
-  "http://localhost:8797",
-  "http://127.0.0.1:8797",
-  "http://127.0.0.1:3000",
-]);
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "script-src 'self' https://challenges.cloudflare.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://avatars.githubusercontent.com",
+  "font-src 'self' data:",
+  "connect-src 'self' blob: https://challenges.cloudflare.com",
+  "frame-src 'self' https://challenges.cloudflare.com",
+  "worker-src 'self' blob:",
+].join("; ");
 
-function resolveAllowedCorsOrigin(
-  origin: string,
-  appUrl?: string
-): string | null {
-  if (!origin) return null;
-  if (DEV_ALLOWED_ORIGINS.has(origin)) {
-    return origin;
-  }
-  if (appUrl) {
-    try {
-      if (new URL(appUrl).origin === origin) {
-        return origin;
+export const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "Content-Security-Policy": CONTENT_SECURITY_POLICY,
+};
+
+function applyResponseHeaders(
+  response: Response,
+  extraHeaders: Record<string, string>
+): Response {
+  try {
+    for (const [key, value] of Object.entries(extraHeaders)) {
+      if (!response.headers.has(key)) {
+        response.headers.set(key, value);
       }
-    } catch {
-      // Ignore malformed APP_URL
     }
+    return response;
+  } catch {
+    const headers = new Headers(response.headers);
+    for (const [key, value] of Object.entries(extraHeaders)) {
+      if (!headers.has(key)) {
+        headers.set(key, value);
+      }
+    }
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   }
-  return null;
 }
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-app.use("*", logger());
+app.use("*", async (c, next) => {
+  const startedAt = Date.now();
+  const requestId = resolveRequestId(c.req.header("x-request-id"));
+  c.set("requestId", requestId);
+
+  await next();
+
+  c.res = applyResponseHeaders(c.res, {
+    ...SECURITY_HEADERS,
+    "X-Request-Id": requestId,
+  });
+
+  logInfo("http.request", {
+    requestId,
+    method: c.req.method,
+    path: new URL(c.req.url).pathname,
+    status: c.res.status,
+    durationMs: Date.now() - startedAt,
+  });
+});
+
 app.use(
   "/api/*",
   cors({
@@ -92,7 +134,7 @@ export default {
     const cronPattern = event.cron;
     if (cronPattern === "0 0 * * *" || !cronPattern) {
       if (env.R2) {
-        console.log("[Cron] Portrait image cleanup started");
+        logInfo("cron.portrait_cleanup.started", { cron: cronPattern || "manual" });
         try {
           const portraitResult = await cleanupOrphanedPortraitImages(
             env.DB,
@@ -104,20 +146,19 @@ export default {
               verbose: true,
             }
           );
-          console.log(
-            `[Cron] Portrait images cleanup: ` +
-              `scanned=${portraitResult.scanned}, ` +
-              `orphaned=${portraitResult.orphaned}, ` +
-              `deleted=${portraitResult.deleted}, ` +
-              `failed=${portraitResult.failed}, ` +
-              `hasMore=${portraitResult.hasMore}`
-          );
+          logInfo("cron.portrait_cleanup.completed", {
+            scanned: portraitResult.scanned,
+            orphaned: portraitResult.orphaned,
+            deleted: portraitResult.deleted,
+            failed: portraitResult.failed,
+            hasMore: portraitResult.hasMore,
+          });
         } catch (error) {
-          console.error("[Cron] Portrait image cleanup failed:", error);
+          logError("cron.portrait_cleanup.failed", { error });
         }
       }
     } else {
-      console.log(`[Cron] Unknown cron pattern: ${cronPattern}`);
+      logInfo("cron.unknown_pattern", { cron: cronPattern });
     }
   },
 };

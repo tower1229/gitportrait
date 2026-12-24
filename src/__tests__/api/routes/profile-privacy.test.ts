@@ -135,6 +135,17 @@ describe("公开资料与本人私有贡献隔离", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
 
+  it("soul/stream 生成失败时回退每日全站配额", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    outbound.mockResolvedValueOnce(new Response("upstream error", { status: 500 }));
+    const res = await profileRoutes.request("/OctoCat/soul/stream", post, env);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('"type":"error"');
+    const dailyKey = `daily_cap:soul:${new Date().toISOString().slice(0, 10)}`;
+    expect(records.get(dailyKey)).toBe("0");
+    errorSpy.mockRestore();
+  });
+
   it("肖像资格和绘制使用公开资料，仅接受新判词", async () => {
     quota.mockResolvedValue({ eligible: true });
     draw.mockResolvedValue({ imageUrl: "/portrait" });
@@ -148,10 +159,78 @@ describe("公开资料与本人私有贡献隔离", () => {
     expect(tokenContext).not.toHaveBeenCalled();
     expect(outbound).not.toHaveBeenCalled();
   });
+
+  it("GET /portrait/status 在公开缓存未命中时执行 IP 限流保护 GITHUB_TOKENS", async () => {
+    records.delete("profile_v5:pub:octocat");
+    const hourKey = `rl:profile:h:${new Date().toISOString().slice(0, 13)}:203.0.113.9`;
+    records.set(hourKey, "30");
+
+    const res = await profileRoutes.request(
+      "/OctoCat/portrait/status",
+      { headers: { "CF-Connecting-IP": "203.0.113.9" } },
+      env
+    );
+
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: "IP_RATE_LIMITED" });
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("POST/PUT 接口对非法 JSON 或类型错误返回 400", async () => {
+    const badSoulJson = await profileRoutes.request(
+      "/OctoCat/soul/stream",
+      { method: "POST", body: "{broken" },
+      env
+    );
+    expect(badSoulJson.status).toBe(400);
+
+    const badSoulType = await profileRoutes.request(
+      "/OctoCat/soul/stream",
+      { method: "POST", body: JSON.stringify({ turnstileToken: 123 }) },
+      env
+    );
+    expect(badSoulType.status).toBe(400);
+
+    const badPortraitType = await profileRoutes.request(
+      "/OctoCat/portrait/generate",
+      { method: "POST", body: JSON.stringify({ locale: ["zh"] }) },
+      env
+    );
+    expect(badPortraitType.status).toBe(400);
+
+    const badPrefArray = await profileRoutes.request(
+      "/OctoCat/preference",
+      { method: "PUT", body: "[]" },
+      env
+    );
+    expect(badPrefArray.status).toBe(400);
+
+    const badPrefField = await profileRoutes.request(
+      "/OctoCat/preference",
+      { method: "PUT", body: JSON.stringify({ wallpaperId: 42 }) },
+      env
+    );
+    expect(badPrefField.status).toBe(400);
+  });
+
+  it("POST /portrait/generate 非本人直接返回 403 且不触发上游 GitHub 查询", async () => {
+    getSession.mockResolvedValue({ user: { id: "u2", username: "stranger" } });
+    outbound.mockClear();
+
+    const response = await profileRoutes.request(
+      "/ColdRandomUser/portrait/generate",
+      { method: "POST", body: JSON.stringify({ locale: "zh" }) },
+      env
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "NOT_OWNER" });
+    expect(outbound).not.toHaveBeenCalled();
+  });
 });
 
 describe("Worker 公开分享摘要", () => {
-  async function shareMeta() {
+  async function shareMeta(path = "/p/OctoCat", expectKvLookups = true) {
     let html = "";
     vi.stubGlobal("HTMLRewriter", class {
       on(selector: string, handler: HTMLRewriterElementContentHandlers) {
@@ -160,13 +239,18 @@ describe("Worker 公开分享摘要", () => {
       }
       transform(response: Response) { return response; }
     });
-    const response = await worker.fetch(new Request("https://example.test/p/OctoCat"), env);
+    const response = await worker.fetch(new Request(`https://example.test${path}`), env);
     expect(response.status).toBe(200);
-    expect(kv.get.mock.calls).toEqual([
-      ["profile_v5:pub:octocat"],
-      ["soul_v8:zh:octocat"],
-      ["poster_pref:octocat", "text"],
-    ]);
+    if (expectKvLookups) {
+      expect(kv.get.mock.calls).toEqual([
+        ["profile_v5:pub:octocat"],
+        ["soul_v8:zh:octocat"],
+        ["poster_pref:octocat", "text"],
+      ]);
+    } else {
+      expect(kv.get).not.toHaveBeenCalled();
+      expect(latestPortrait).not.toHaveBeenCalled();
+    }
     expect(outbound).not.toHaveBeenCalled();
     return html;
   }
@@ -192,5 +276,19 @@ describe("Worker 公开分享摘要", () => {
     const html = await shareMeta();
     expect(html).toContain(soul.tagline);
     expect(html).toContain("https://example.test/public-portrait");
+  });
+
+  it.each([
+    "--invalid-username",
+    "a".repeat(50),
+    "bad%3Cscript%3E",
+  ])("非法用户名 %s 跳过存储查询且返回安全默认 OG", async (badUser) => {
+    kv.get.mockClear();
+    latestPortrait.mockClear();
+    const html = await shareMeta(`/p/${badUser}`, false);
+    expect(html).toContain('content="代码灵魂海报 · GitPortrait"');
+    expect(html).toContain('href="https://example.test/"');
+    expect(html).not.toContain(badUser);
+    expect(html).not.toContain("<script>");
   });
 });

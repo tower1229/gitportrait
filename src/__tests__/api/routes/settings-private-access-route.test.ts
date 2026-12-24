@@ -71,21 +71,24 @@ describe("Settings private access API", () => {
     });
   });
 
-  it("creates default preferences on the first read", async () => {
+  it("GET /api/settings is read-only and defaults includePrivateRepos to false when no row exists", async () => {
     mockSelectSettings.mockReset().mockResolvedValue([]);
+    mockEvaluatePrivateAccess.mockResolvedValueOnce({
+      status: "disabled",
+      includePrivateRepos: false,
+      hasRepoScope: false,
+      hasGitHubAccount: true,
+    });
+
     const res = await app.request("/api/settings", {}, { DB: {} });
 
     expect(res.status).toBe(200);
-    expect(mockInsertSettings).toHaveBeenCalledWith({
-      userId: "user-1",
-      locale: "zh",
-      includePrivateRepos: true,
-    });
+    expect(mockInsertSettings).not.toHaveBeenCalled();
     expect(await res.json()).toEqual({
       success: true,
       data: {
-        includePrivateRepos: true,
-        privateAccessStatus: "needs_reauth",
+        includePrivateRepos: false,
+        privateAccessStatus: "disabled",
       },
     });
   });
@@ -94,6 +97,7 @@ describe("Settings private access API", () => {
     { before: true, patch: { includePrivateRepos: false }, invalidate: true },
     { before: false, patch: { includePrivateRepos: true }, invalidate: true },
     { before: undefined, patch: { includePrivateRepos: true }, invalidate: true },
+    { before: undefined, patch: { includePrivateRepos: false }, invalidate: false },
     { before: true, patch: { includePrivateRepos: true }, invalidate: false },
   ])("PUT /api/settings with $patch when private repos were $before", async ({
     before,
@@ -133,5 +137,49 @@ describe("Settings private access API", () => {
     } else {
       expect(deleteKey).not.toHaveBeenCalled();
     }
+  });
+
+  it("PUT /api/settings defaults includePrivateRepos to false when omitted on first write", async () => {
+    mockSelectSettings.mockReset().mockResolvedValueOnce([]);
+    const res = await app.request(
+      "/api/settings",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+      { DB: {} }
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockInsertSettings).toHaveBeenCalledWith({
+      userId: "user-1",
+      locale: "zh",
+      includePrivateRepos: false,
+    });
+  });
+
+  it.each([
+    { label: "invalid JSON", rawBody: "{bad" },
+    { label: "empty body", rawBody: "" },
+    { label: "JSON array", rawBody: "[]" },
+    { label: "JSON null", rawBody: "null" },
+    { label: "string includePrivateRepos", rawBody: JSON.stringify({ includePrivateRepos: "true" }) },
+    { label: "numeric includePrivateRepos", rawBody: JSON.stringify({ includePrivateRepos: 1 }) },
+    { label: "null includePrivateRepos", rawBody: JSON.stringify({ includePrivateRepos: null }) },
+  ])("PUT /api/settings rejects $label with 400", async ({ rawBody }) => {
+    const res = await app.request(
+      "/api/settings",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: rawBody,
+      },
+      { DB: {} }
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockInsertSettings).not.toHaveBeenCalled();
+    expect(mockUpdateSettings).not.toHaveBeenCalled();
   });
 });

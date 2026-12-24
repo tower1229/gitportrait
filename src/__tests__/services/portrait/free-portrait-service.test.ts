@@ -8,6 +8,10 @@ const mockGetUserRow = vi.fn();
 const mockGetLatestPortraitRow = vi.fn();
 const mockGetCountRow = vi.fn();
 const mockInsertPortraitValues = vi.fn();
+const mockUpdatePortraitWhere = vi.fn();
+const mockUpdatePortraitSet = vi.fn((_values: Record<string, unknown>) => ({
+  where: mockUpdatePortraitWhere,
+}));
 
 const mockResolveOptionalSessionUser = vi.fn();
 const mockFetchGitHubProfileV4 = vi.fn();
@@ -42,6 +46,14 @@ vi.mock("drizzle-orm/d1", () => ({
       }
       return {
         values: mockInsertPortraitValues,
+      };
+    },
+    update: (table: unknown) => {
+      if (table !== aiPortraits) {
+        throw new Error("Unexpected table update");
+      }
+      return {
+        set: mockUpdatePortraitSet,
       };
     },
   })),
@@ -171,8 +183,9 @@ describe("generateFreeOwnerPortrait", () => {
     vi.clearAllMocks();
     mockGetUserRow.mockResolvedValue(null);
     mockGetLatestPortraitRow.mockResolvedValue(null);
-    mockGetCountRow.mockResolvedValue({ count: 0 });
+    mockGetCountRow.mockResolvedValue({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null });
     mockInsertPortraitValues.mockResolvedValue(undefined);
+    mockUpdatePortraitWhere.mockResolvedValue(undefined);
 
     createConfigSpy = vi.spyOn(ImageConfigFactory, "createConfig").mockReturnValue({
       image: { provider: "gemini", apiKey: "gemini-key" },
@@ -231,7 +244,7 @@ describe("generateFreeOwnerPortrait", () => {
   });
 
   it("throws PortraitServiceError 429 USER_QUOTA_EXHAUSTED when per-user quota is exhausted", async () => {
-    mockGetCountRow.mockResolvedValue({ count: 2 });
+    mockGetCountRow.mockResolvedValue({ count: 2, doneCount: 2, activeGenerating: 0 });
     const { env } = createEnv();
 
     await expect(
@@ -240,6 +253,25 @@ describe("generateFreeOwnerPortrait", () => {
       name: "PortraitServiceError",
       status: 429,
       code: "USER_QUOTA_EXHAUSTED",
+    });
+    expect(executeWithFallbackSpy).not.toHaveBeenCalled();
+  });
+
+  it("throws PortraitServiceError 409 PORTRAIT_IN_PROGRESS when D1 already has an active generating row", async () => {
+    mockGetCountRow.mockResolvedValue({
+      count: 1,
+      doneCount: 0,
+      activeGenerating: 1,
+      winnerId: "other-id",
+    });
+    const { env } = createEnv();
+
+    await expect(
+      generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner)
+    ).rejects.toMatchObject({
+      name: "PortraitServiceError",
+      status: 409,
+      code: "PORTRAIT_IN_PROGRESS",
     });
     expect(executeWithFallbackSpy).not.toHaveBeenCalled();
   });
@@ -293,7 +325,7 @@ describe("generateFreeOwnerPortrait", () => {
     expect(kv.put).not.toHaveBeenCalled();
   });
 
-  it("throws PortraitServiceError 409 PORTRAIT_IN_PROGRESS when concurrency lock exists", async () => {
+  it("throws PortraitServiceError 409 PORTRAIT_IN_PROGRESS when KV concurrency lock exists", async () => {
     const kv = createKvMock({ "portrait_draw_lock:user-1": "1" });
     const { env } = createEnv({ kv });
 
@@ -307,15 +339,72 @@ describe("generateFreeOwnerPortrait", () => {
     expect(executeWithFallbackSpy).not.toHaveBeenCalled();
   });
 
-  it("runs full success flow: generate -> R2 put -> D1 insert -> daily cap -> unlock -> return view URL", async () => {
+  it("aborts and marks reservation failed when post-insert D1 check detects concurrent race", async () => {
+    const fixedUuid = "00000000-2222-4333-8444-555555555555";
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
+    mockGetCountRow
+      .mockResolvedValueOnce({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null })
+      .mockResolvedValueOnce({
+        count: 2,
+        doneCount: 0,
+        activeGenerating: 2,
+        winnerId: "001767225600000:ffffffff-1111-4111-8111-111111111111",
+      });
+
+    const { env, kv } = createEnv();
+
+    await expect(
+      generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner)
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "PORTRAIT_IN_PROGRESS",
+    });
+
+    expect(executeWithFallbackSpy).not.toHaveBeenCalled();
+    expect(mockUpdatePortraitSet).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed" })
+    );
+    expect(kv.delete).toHaveBeenCalledWith("portrait_draw_lock:user-1");
+  });
+
+  it("aborts and marks reservation failed when post-insert D1 check detects quota race", async () => {
+    const fixedUuid = "11111111-2222-4333-8444-555555555555";
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
+    mockGetCountRow
+      .mockResolvedValueOnce({ count: 1, doneCount: 1, activeGenerating: 0, winnerId: null })
+      .mockResolvedValueOnce({
+        count: 3,
+        doneCount: 2,
+        activeGenerating: 1,
+        winnerId: fixedUuid,
+      });
+
+    const { env, kv } = createEnv();
+
+    await expect(
+      generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner)
+    ).rejects.toMatchObject({
+      status: 429,
+      code: "USER_QUOTA_EXHAUSTED",
+    });
+
+    expect(executeWithFallbackSpy).not.toHaveBeenCalled();
+    expect(mockUpdatePortraitSet).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed" })
+    );
+    expect(kv.delete).toHaveBeenCalledWith("portrait_draw_lock:user-1");
+  });
+
+  it("runs full success flow: D1 reserve -> generate -> R2 put -> D1 update done -> daily cap -> unlock", async () => {
     const fixedNow = Date.UTC(2026, 2, 15, 12, 0, 0);
     const fixedUuid = "11111111-2222-4333-8444-555555555555";
     vi.spyOn(Date, "now").mockReturnValue(fixedNow);
     vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
 
     mockGetCountRow
-      .mockResolvedValueOnce({ count: 0 })
-      .mockResolvedValueOnce({ count: 1 });
+      .mockResolvedValueOnce({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null })
+      .mockResolvedValueOnce({ count: 1, doneCount: 0, activeGenerating: 1, winnerId: fixedUuid })
+      .mockResolvedValueOnce({ count: 1, doneCount: 1, activeGenerating: 0, winnerId: null });
 
     const { env, kv, r2Put } = createEnv();
 
@@ -331,6 +420,21 @@ describe("generateFreeOwnerPortrait", () => {
 
     expect(createConfigSpy).toHaveBeenCalledWith(env);
     expect(executeWithFallbackSpy).toHaveBeenCalledTimes(1);
+
+    // D1 reservation insert
+    expect(mockInsertPortraitValues).toHaveBeenCalledWith({
+      id: fixedUuid,
+      userId: "user-1",
+      tagline: sampleSoul.tagline,
+      movieWork: sampleSoul.movieWork,
+      movieRole: sampleSoul.movieRole,
+      imageUrl: null,
+      locale: "zh",
+      status: "generating_image",
+      imageGenerationStartedAt: fixedNow,
+      createdAt: fixedNow,
+      updatedAt: fixedNow,
+    });
 
     // R2 write
     expect(r2Put).toHaveBeenCalledTimes(1);
@@ -350,17 +454,12 @@ describe("generateFreeOwnerPortrait", () => {
       },
     });
 
-    // D1 insert
-    expect(mockInsertPortraitValues).toHaveBeenCalledWith({
-      id: fixedUuid,
-      userId: "user-1",
-      tagline: sampleSoul.tagline,
-      movieWork: sampleSoul.movieWork,
-      movieRole: sampleSoul.movieRole,
+    // D1 update to done
+    expect(mockUpdatePortraitSet).toHaveBeenCalledWith({
       imageUrl: expectedR2Key,
-      locale: "zh",
       status: "done",
-      createdAt: fixedNow,
+      errorMessage: null,
+      failedStage: null,
       updatedAt: fixedNow,
     });
 
@@ -388,7 +487,12 @@ describe("generateFreeOwnerPortrait", () => {
     });
   });
 
-  it("releases KV concurrency lock even when image generation fails", async () => {
+  it("marks D1 reservation as failed and releases KV lock when image generation fails", async () => {
+    const fixedUuid = "11111111-2222-4333-8444-555555555555";
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
+    mockGetCountRow
+      .mockResolvedValueOnce({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null })
+      .mockResolvedValueOnce({ count: 1, doneCount: 0, activeGenerating: 1, winnerId: fixedUuid });
     executeWithFallbackSpy.mockRejectedValueOnce(new Error("upstream failure"));
     const { env, kv, r2Put } = createEnv();
 
@@ -397,7 +501,14 @@ describe("generateFreeOwnerPortrait", () => {
     ).rejects.toThrow("upstream failure");
 
     expect(r2Put).not.toHaveBeenCalled();
-    expect(mockInsertPortraitValues).not.toHaveBeenCalled();
+    expect(mockInsertPortraitValues).toHaveBeenCalledTimes(1);
+    expect(mockUpdatePortraitSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        failedStage: "image",
+        errorMessage: "upstream failure",
+      })
+    );
     expect(kv.delete).toHaveBeenCalledWith("portrait_draw_lock:user-1");
   });
 });
@@ -409,7 +520,7 @@ describe("POST /api/profile/:username/portrait/generate error passthrough", () =
     vi.clearAllMocks();
     mockGetUserRow.mockResolvedValue(null);
     mockGetLatestPortraitRow.mockResolvedValue(null);
-    mockGetCountRow.mockResolvedValue({ count: 0 });
+    mockGetCountRow.mockResolvedValue({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null });
     mockFetchGitHubProfileV4.mockResolvedValue(createProfile());
     mockGetCachedSoulPortrait.mockResolvedValue(sampleSoul);
 
@@ -433,7 +544,7 @@ describe("POST /api/profile/:username/portrait/generate error passthrough", () =
       caseName: "429 USER_QUOTA_EXHAUSTED",
       session: { id: "user-1", username: "octocat" },
       setup: () => {
-        mockGetCountRow.mockResolvedValue({ count: 2 });
+        mockGetCountRow.mockResolvedValue({ count: 2, doneCount: 2, activeGenerating: 0 });
         return { kv: createKvMock(), hasR2: true };
       },
       expectedStatus: 429,

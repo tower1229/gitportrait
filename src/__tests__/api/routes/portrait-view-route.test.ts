@@ -55,9 +55,11 @@ describe("public portrait view", () => {
   });
 
   it("distinguishes a missing bucket from a missing object", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await request(path, "GET", null)).status).toBe(503);
     getObject.mockResolvedValue(null);
     expect((await request(path)).status).toBe(404);
+    errorSpy.mockRestore();
   });
 
   it("does not expose the old generation or deletion endpoints", async () => {
