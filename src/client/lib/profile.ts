@@ -1,10 +1,10 @@
 import type {
-  ProfileDataResponse,
+  ProfileView,
   SoulPortraitResult,
 } from "@/shared/types/profile";
 import { ApiError } from "./api-client";
 
-export function selectedRepos(profile: ProfileDataResponse) {
+export function selectedRepos(profile: ProfileView) {
   const all = [...profile.pinnedRepos, ...profile.flagshipRepos];
   return all.filter(
     (repo, i) => all.findIndex((r) => r.url === repo.url) === i
@@ -43,7 +43,7 @@ async function request(url: string, options: RequestInit) {
 export async function fetchProfile(
   login: string,
   signal: AbortSignal
-): Promise<ProfileDataResponse> {
+): Promise<ProfileView> {
   const response = await request(
     `/api/profile/${encodeURIComponent(login)}?locale=zh`,
     { signal }

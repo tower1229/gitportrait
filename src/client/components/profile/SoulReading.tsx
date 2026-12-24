@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
-  ProfileDataResponse,
+  ProfileView,
   SoulPortraitResult,
 } from "@/shared/types/profile";
 import { requestMessage, streamSoul, type SoulStatus } from "@/lib/profile";
@@ -40,7 +40,7 @@ export function SoulReading({
   profile,
   onReady,
 }: {
-  profile: ProfileDataResponse;
+  profile: ProfileView;
   onReady: (result: SoulPortraitResult) => void;
 }) {
   const { t } = useTranslation();

@@ -142,6 +142,7 @@ export interface ProfileDataResponse {
     fetchedAt: number;
     cached: boolean;
     includesPrivate: boolean;
+    publicCalendar?: false;
     yearsPartial: boolean;
     yearsCovered: number;
   };
@@ -161,6 +162,24 @@ export interface ProfileDataResponse {
     portraitDailyExhausted: boolean;
   };
 }
+
+// Public contribution calendars provide totals but no per-action counts.
+type CalendarYear = Pick<ProfileYearlyPoint, "year" | "total"> &
+  Record<"commits" | "prs" | "issues" | "reviews", null>;
+type Breakdown = "careerCommits" | "careerPRs" | "careerIssues" | "careerReviews" | "reviewToPrPct";
+
+export type ProfileView = ProfileDataResponse | (
+  Omit<ProfileDataResponse, "stats" | "scores" | "yearlyTrend" | "peakYear" | "meta"> & {
+    stats: Omit<ProfileDataResponse["stats"], Breakdown> & Record<Breakdown, null>;
+    scores: null;
+    yearlyTrend: CalendarYear[];
+    peakYear: CalendarYear | null;
+    meta: Omit<ProfileDataResponse["meta"], "publicCalendar"> & {
+      publicCalendar: true;
+      includesPrivate: false;
+    };
+  }
+);
 
 export interface SoulTraitItem {
   label: string;

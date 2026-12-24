@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => {
       ],
       build: {
         outDir: "dist",
+        emptyOutDir: false,
       },
       resolve: {
         alias: [
@@ -122,7 +123,19 @@ export default defineConfig(({ mode }) => {
     server: {
       ...(mode === "local98" ? local98Server : { port: 3000, open: true }),
       fs: {
-        deny: ["**/.wallpaper-refill/**", "**/.dev.vars", "**/.dev.vars.*", ".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/prototypes/**", "**/scripts/wallpapers/**"],
+        deny: [
+          "**/.wallpaper-refill/**",
+          "**/.wrangler/**",
+          "**/.dev.vars",
+          "**/.dev.vars.*",
+          ".env",
+          ".env.*",
+          "*.{crt,pem}",
+          "**/.git/**",
+          "**/prototypes/**",
+          "**/scripts/local98/**",
+          "**/scripts/wallpapers/**",
+        ],
       },
       proxy: {
         "/api": {

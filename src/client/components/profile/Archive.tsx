@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { selectedRepos } from "@/lib/profile";
 import type {
   PrideMetricKey,
-  ProfileDataResponse,
+  ProfileView,
   ProfileRepoItem,
   SoulPortraitResult,
 } from "@/shared/types/profile";
@@ -49,9 +49,11 @@ function Projects({
   );
 }
 
-function Contributions({ profile }: { profile: ProfileDataResponse }) {
+function Contributions({ profile }: { profile: ProfileView }) {
   const { t } = useTranslation();
   const { yearlyTrend, peakYear, calendarWeeks, rhythm } = profile;
+  const rollingOnly = profile.meta.publicCalendar && profile.meta.yearsPartial;
+  const calendarLabel = t(profile.meta.publicCalendar ? "cinema.rollingYear" : "cinema.calendar");
   const maxYear = Math.max(1, ...yearlyTrend.map((y) => y.total));
   const maxDay = Math.max(1, rhythm.peakDay.count);
   const days = calendarWeeks.flatMap((week) => week.days);
@@ -72,25 +74,28 @@ function Contributions({ profile }: { profile: ProfileDataResponse }) {
     <>
       <section>
         <h3>
-          {t("cinema.trend")}
+          {t(rollingOnly ? "cinema.calendarSource" : "cinema.trend")}
           {peakYear && !profile.meta.yearsPartial && (
             <span>{t("cinema.peakYear", { year: peakYear.year })}</span>
           )}
         </h3>
+        {profile.meta.publicCalendar && <p>{t("cinema.publicCalendar")}</p>}
         {profile.meta.yearsPartial && <p>{t("cinema.partial")}</p>}
-        <div className="gp-years">
-          {yearlyTrend.map(({ year, total }) => (
-            <div key={year} data-peak={year === peakYear?.year}>
-              <b>{total.toLocaleString("zh-CN")}</b>
-              <i style={{ height: `${(100 * total) / maxYear}px` }} />
-              {year}
-            </div>
-          ))}
-        </div>
+        {!rollingOnly && (
+          <div className="gp-years">
+            {yearlyTrend.map(({ year, total }) => (
+              <div key={year} data-peak={year === peakYear?.year}>
+                <b>{total.toLocaleString("zh-CN")}</b>
+                <i style={{ height: `${(100 * total) / maxYear}px` }} />
+                {year}
+              </div>
+            ))}
+          </div>
+        )}
       </section>
       <section>
         <h3>
-          {t("cinema.calendar")}
+          {calendarLabel}
           <span>
             {t("cinema.contributions", {
               n: rhythm.lastYearTotal.toLocaleString("zh-CN"),
@@ -102,7 +107,7 @@ function Contributions({ profile }: { profile: ProfileDataResponse }) {
             className="gp-calendar"
             tabIndex={0}
             role="slider"
-            aria-label={t("cinema.calendar")}
+            aria-label={calendarLabel}
             aria-valuemin={0}
             aria-valuemax={days.length - 1}
             aria-valuenow={day}
@@ -141,7 +146,7 @@ function Contributions({ profile }: { profile: ProfileDataResponse }) {
         ) : <p>{t("cinema.empty")}</p>}
         {current && <output>{hint}</output>}
         <h3>
-          {t("cinema.rhythm")}
+          {t(profile.meta.publicCalendar ? "cinema.rollingRhythm" : "cinema.rhythm")}
           <span>{rhythm.rhythmTypeZh}</span>
         </h3>
         <div className="gp-legend">
@@ -167,17 +172,17 @@ export function Archive({
   metrics,
 }: {
   metrics: PrideMetricKey[];
-  profile: ProfileDataResponse;
+  profile: ProfileView;
   soul?: SoulPortraitResult | null;
 }) {
   const { t } = useTranslation();
   const { identity, scores, languages } = profile;
-  const dimensions = [
+  const dimensions = scores ? [
     { name: "commit", score: scores.commitScore },
     { name: "collab", score: scores.collaborationScore },
     { name: "influence", score: scores.influenceScore },
     { name: "exploration", score: scores.explorationScore },
-  ];
+  ] : [];
   return (
     <details className="gp-archive">
       <summary>
@@ -193,6 +198,9 @@ export function Archive({
           {identity.createdAt.slice(0, 10)} {t("cinema.since")} ·{" "}
           {identity.followers.toLocaleString("zh-CN")} {t("cinema.followers")}
         </p>
+        {profile.meta.publicCalendar && (
+          <p><small>{t("cinema.localSoulNotice")}</small></p>
+        )}
         <blockquote>{soul?.tagline || profile.stats.influenceArchetypeZh}</blockquote>
         <dl>
           {metrics.map((key) => {
@@ -254,21 +262,23 @@ export function Archive({
         ) : <p>{t("cinema.empty")}</p>}
       </section>
       <Contributions profile={profile} />
-      <section className="gp-skills">
-        <h3>
-          {t("cinema.dimensions")}
-          <span>{t("cinema.rating")} {scores.overallGrade} · {scores.totalScore.toFixed(1)}</span>
-        </h3>
-        {dimensions.map(({ name, score }) => (
-          <div key={name}>
-            {t("cinema." + name)}
-            <div>
-              <i style={{ width: `${Math.max(0, Math.min(100, score))}%` }} />
+      {scores && (
+        <section className="gp-skills">
+          <h3>
+            {t("cinema.dimensions")}
+            <span>{t("cinema.rating")} {scores.overallGrade} · {scores.totalScore.toFixed(1)}</span>
+          </h3>
+          {dimensions.map(({ name, score }) => (
+            <div key={name}>
+              {t("cinema." + name)}
+              <div>
+                <i style={{ width: `${Math.max(0, Math.min(100, score))}%` }} />
+              </div>
+              <b>{score.toFixed(1)}</b>
             </div>
-            <b>{score.toFixed(1)}</b>
-          </div>
-        ))}
-      </section>
+          ))}
+        </section>
+      )}
       <div className="gp-projects">
         <Projects
           title={t("cinema.featuredRepos")}

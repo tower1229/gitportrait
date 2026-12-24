@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Aperture } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ProfileDataResponse } from "@/shared/types/profile";
+import type { ProfileView } from "@/shared/types/profile";
 import { createWallpaperPool, type Wallpaper } from "@/lib/poster/pool";
 import { afterPreviewPaint, createWallpaperQueue, watchPrefetch } from "@/lib/poster/prefetch";
 import { prepareWallpaper } from "@/lib/poster/prepare";
@@ -60,7 +60,7 @@ function Stage({
   wallpaper,
   changing,
   onChange,
-}: { profile: ProfileDataResponse } & ReturnType<typeof useWallpaper>) {
+}: { profile: ProfileView } & ReturnType<typeof useWallpaper>) {
   const card = useRef<PosterHandle>(null);
   const [metrics, setMetrics] = useState(profile.defaultPrideKeys);
   const [soul, setSoul] = useState(profile.cachedSoul);
@@ -86,11 +86,13 @@ function Stage({
           onMetrics={setMetrics}
         />
         {!soul && <SoulReading profile={profile} onReady={setSoul} />}
-        <ProfilePortrait
-          profile={profile}
-          ready={!!soul}
-          onPortrait={setPortrait}
-        />
+        {!profile.meta.publicCalendar && (
+          <ProfilePortrait
+            profile={profile}
+            ready={!!soul}
+            onPortrait={setPortrait}
+          />
+        )}
       </div>
       <ProfileArchive profile={profile} soul={soul} metrics={metrics} />
     </>
@@ -99,7 +101,7 @@ function Stage({
 
 function Profile({ login }: { login: string }) {
   const { t } = useTranslation();
-  const [profile, setProfile] = useState<ProfileDataResponse>();
+  const [profile, setProfile] = useState<ProfileView>();
   const [error, setError] = useState("");
   const background = useWallpaper(!!profile);
 

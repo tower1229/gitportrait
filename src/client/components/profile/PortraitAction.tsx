@@ -6,7 +6,7 @@ import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { githubLogin } from "@/lib/github-login";
 import type {
   FreePortraitQuotaStatus,
-  ProfileDataResponse,
+  ProfileView,
 } from "@/shared/types/profile";
 import { Verification } from "./Verification";
 
@@ -25,7 +25,7 @@ export function PortraitAction({
   ready,
   onPortrait,
 }: {
-  profile: ProfileDataResponse;
+  profile: ProfileView;
   ready: boolean;
   onPortrait: (url: string) => void;
 }) {

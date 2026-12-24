@@ -1,6 +1,6 @@
 import type {
   PrideMetricKey,
-  ProfileDataResponse,
+  ProfileView,
   SoulPortraitResult,
 } from "@/shared/types/profile";
 
@@ -17,7 +17,7 @@ import { details } from "./details";
 import { protect, repairBands, type GlyphMask } from "./legibility";
 
 export interface PosterInput {
-  profile: ProfileDataResponse;
+  profile: ProfileView;
   soul?: SoulPortraitResult | null;
   metrics: PrideMetricKey[];
   picture: HTMLImageElement | null;
@@ -34,7 +34,7 @@ interface TextLayer {
 
 // Each live profile keeps just the current size and copy, with one layer for
 // each headline position. Background, avatar and contrast are always redrawn.
-const textLayers = new WeakMap<ProfileDataResponse, {
+const textLayers = new WeakMap<ProfileView, {
   key: string;
   ready: Promise<FontFaceSet>;
   normal?: TextLayer;

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import type {
   PrideMetricKey,
-  ProfileDataResponse,
+  ProfileView,
 } from "@/shared/types/profile";
 import type { PosterHandle } from "./SoulPosterCard";
 import { downloadPoster } from "./poster-frame";
@@ -13,7 +13,7 @@ interface ActionProps {
   card: RefObject<PosterHandle | null>;
   changing: boolean;
   onChange: () => void;
-  profile: ProfileDataResponse;
+  profile: ProfileView;
   metrics: PrideMetricKey[];
   onMetrics: (keys: PrideMetricKey[]) => void;
 }

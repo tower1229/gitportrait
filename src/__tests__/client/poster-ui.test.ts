@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/lib/i18n";
 import { analyzeGraphQLProfile } from "@/services/github/profile-analyzer";
-import type { SoulPortraitResult } from "@/shared/types/profile";
+import type { ProfileView, SoulPortraitResult } from "@/shared/types/profile";
 import { renderPoster, type PosterInput } from "@/lib/poster";
 import { Archive } from "@/components/profile/Archive";
 import { PosterActions } from "@/components/profile/PosterActions";
@@ -88,6 +88,56 @@ describe("海报文字和档案", () => {
       soul.tagline, "守望者", "片名", "角色名", "对应理由", "证据1", "证据2",
       "证据3", "Rust", "100%", "综合评级", "最长连击", "近 365 天",
     ]) expect(archive).toContain(text);
+    expect(archive).not.toContain("公开贡献日历");
+    expect(archive).not.toContain("NVIDIA");
+  });
+
+  it("公开日历显示真实总量，说明缺失明细与模型留存，不展示评分或不可用指标", () => {
+    const year = { year: 2023, total: 137, commits: null, prs: null, issues: null, reviews: null };
+    const prideMetrics = profile.prideMetrics.filter(m => m.key !== "careerCommits" && m.key !== "careerPRs");
+    const local: ProfileView = {
+      ...profile,
+      meta: { ...profile.meta, includesPrivate: false, publicCalendar: true, yearsPartial: false },
+      stats: {
+        ...profile.stats, careerTotal: 137, careerCommits: null, careerPRs: null,
+        careerIssues: null, careerReviews: null, reviewToPrPct: null,
+      },
+      scores: null,
+      yearlyTrend: [year],
+      peakYear: year,
+      prideMetrics,
+      defaultPrideKeys: prideMetrics.slice(0, 4).map(m => m.key),
+    };
+    const common = { profile: local, metrics: local.defaultPrideKeys };
+    const archive = renderToStaticMarkup(createElement(Archive, common));
+    expect(archive).toContain("公开贡献日历");
+    expect(archive).toContain("提交、PR、Issue 和代码审查（Review）");
+    expect(archive).toContain("无法计算能力评分");
+    expect(archive).toContain("NVIDIA 可能保留输入和输出");
+    expect(archive).toContain("近一年活跃度");
+    expect(archive).not.toMatch(/近 365 天|52 周活跃度/);
+    expect(archive).toContain("<b>137</b>");
+    expect(archive).not.toMatch(/综合评级|gp-skills|四维能力|NaN/);
+    const actions = renderToStaticMarkup(createElement(PosterActions, {
+      ...common, card: { current: null }, changing: false, onChange: vi.fn(), onMetrics: vi.fn(),
+    }));
+    expect(actions.match(/type="checkbox"/g)).toHaveLength(8);
+    expect(actions).not.toMatch(/累计提交|拉取请求|含私有仓库统计/);
+    const card = renderToStaticMarkup(createElement(SoulPosterCard, { ...common, ref: null, wallpaper: null }));
+    expect(card.match(/<dt>/g)).toHaveLength(4);
+    expect(card).not.toMatch(/NVIDIA|公开贡献日历/);
+    const rolling = renderToStaticMarkup(createElement(Archive, {
+      ...common,
+      profile: {
+        ...local, meta: { ...local.meta, yearsPartial: true },
+        rhythm: { ...local.rhythm, lastYearTotal: 137 },
+        calendarWeeks: [{ total: 1, days: [{ date: "2023-12-31", weekday: 0, count: 1 }] }],
+      },
+    }));
+    expect(rolling).toContain("137 次贡献");
+    expect(rolling).toContain('aria-label="近一年"');
+    expect(rolling).toContain("多年记录暂不可用");
+    expect(rolling).not.toMatch(/峰值年份|gp-years|历年贡献/);
   });
 
   it("私有统计提醒和保存按钮不依赖背景是否就绪", () => {

@@ -9,12 +9,20 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
+import useSWR from "swr";
+import { apiGet } from "@/lib/api-client";
 import { githubLogin } from "@/lib/github-login";
 import { useAuth } from "@/hooks/use-auth";
 import { useSettings } from "@/hooks/use-settings";
 
 export function Navbar() {
   const { pathname } = useLocation();
+  // The same wallpaper pool can also run against the ordinary login-enabled API.
+  const { data: preview, isLoading: checkingPreview } = useSWR(
+    import.meta.env.DEV && import.meta.env.MODE === "local98" ? "/api/local98/status" : null,
+    apiGet<{ publicCalendar: boolean }>,
+    { shouldRetryOnError: false, revalidateOnFocus: false }
+  );
   const { user, isLoading, signOut } = useAuth();
   const { settings, updateSettings, isSaving, error, refresh } = useSettings();
   const { t } = useTranslation();
@@ -50,7 +58,9 @@ export function Navbar() {
         <Aperture size={30} />
         GitPortrait
       </Link>
-      {user ? (
+      {checkingPreview ? null : preview?.publicCalendar === true ? (
+        <small>{t("cinema.localPreview")}</small>
+      ) : user ? (
         <>
           <button
             className="gp-avatar"
