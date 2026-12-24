@@ -74,7 +74,7 @@ function fixture(t) {
   });
   const comparisons = pairs.map(({ id, key, left, right }) =>
     [id, key, left, sha(fakeJpeg(left)), right, sha(fakeJpeg(right))]);
-  const oldRatings = (items) => Object.fromEntries(items.map(({ id, key }) => {
+  const oldRatings = items => Object.fromEntries(items.map(({ id, key }) => {
     const index = known.findIndex(row => row.key === key);
     const grade = index < 43 ? "A" : "B";
     if (index >= 0) history.set(key, { id, grade });
@@ -135,7 +135,7 @@ function fixture(t) {
     }));
     save(votes);
   };
-  return { read: () => readRound3Results(root), root, qa, put, load, ratingsPath, receiptPath,
+  return { read: () => readRound3Results(root), qa, put, load, ratingsPath, receiptPath,
     items, writeDraw, save, vote, auditsPath };
 }
 
@@ -207,8 +207,9 @@ test("rejects changed image bytes, invalid scores and mismatched rendering prove
   data.writeDraw();
   const path = data.receiptPath(item.id);
   const receipt = data.load(path);
-  receipt.thumbnail = sha("wrong thumbnail");
-  data.put(path, receipt);
+  data.put(path, { ...receipt, thumbnail: sha("wrong thumbnail") });
+  assert.throws(data.read, /高清图与构图或渲染回执不符/);
+  data.put(path, { ...receipt, output: { sha256: sha("wrong output") } });
   assert.throws(data.read, /高清图与构图或渲染回执不符/);
 });
 
