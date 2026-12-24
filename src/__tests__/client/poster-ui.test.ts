@@ -106,7 +106,7 @@ describe("海报文字和档案", () => {
     ]) expect(archive).toContain(text);
     expect(archive).toContain("<h3>角色映射</h3><strong>片名 · 角色名</strong><p>对应理由</p>");
     expect(archive).not.toContain("公开贡献日历");
-    expect(archive).not.toContain("NVIDIA");
+    expect(archive).not.toContain("本机预览仅使用公开资料");
   });
 
   it.each([
@@ -150,7 +150,7 @@ describe("海报文字和档案", () => {
     expect(archive).toContain("公开贡献日历");
     expect(archive).toContain("提交、PR、Issue 和代码审查（Review）");
     expect(archive).toContain("无法计算能力评分");
-    expect(archive).toContain("NVIDIA 可能保留输入和输出");
+    expect(archive).toContain("服务提供商可能保留输入和输出");
     expect(archive).toContain("近一年活跃度");
     expect(archive).not.toMatch(/近 365 天|52 周活跃度/);
     expect(archive).toContain("<b>137</b>");
@@ -162,7 +162,7 @@ describe("海报文字和档案", () => {
     expect(actions).not.toMatch(/累计提交|拉取请求|含私有仓库统计/);
     const card = renderToStaticMarkup(createElement(SoulPosterCard, { ...common, ref: null, wallpaper: null }));
     expect(card.match(/<dt>/g)).toHaveLength(4);
-    expect(card).not.toMatch(/NVIDIA|公开贡献日历/);
+    expect(card).not.toMatch(/本机预览|公开贡献日历/);
     const rolling = renderToStaticMarkup(createElement(Archive, {
       ...common,
       profile: {
