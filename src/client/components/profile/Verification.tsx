@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { useTranslation } from "react-i18next";
 
 interface Turnstile {
   render: (
@@ -59,7 +58,6 @@ export function Verification({
 }) {
   const node = useRef<HTMLDivElement>(null);
   const callbacks = useRef({ onToken, onFailure });
-  const { t } = useTranslation();
   useEffect(() => {
     callbacks.current = { onToken, onFailure };
   });
@@ -95,7 +93,7 @@ export function Verification({
   }, [siteKey]);
   return (
     <div className="gp-verify">
-      <p>{t("cinema.verify")}</p>
+      <p>请完成人机验证</p>
       <div ref={node} />
     </div>
   );

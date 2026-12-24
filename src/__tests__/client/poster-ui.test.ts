@@ -1,7 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import "@/lib/i18n";
 import { analyzeGraphQLProfile } from "@/services/github/profile-analyzer";
 import type { ProfileView, SoulPortraitResult } from "@/shared/types/profile";
 import { renderPoster, type PosterInput } from "@/lib/poster";

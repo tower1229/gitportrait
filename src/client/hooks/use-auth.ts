@@ -49,4 +49,4 @@ export function useAuth() {
 }
 
 // Re-export client methods for direct usage
-export const { signIn, signOut } = authClient;
+export const { signIn, signOut, linkSocial } = authClient;

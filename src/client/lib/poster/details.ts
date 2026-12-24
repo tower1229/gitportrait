@@ -4,7 +4,7 @@ import type { PosterInput } from "./index";
 import { type paintWords, weeklyHeights } from "./layout";
 
 function withAlpha(color: string, alpha: number) {
-  return color.includes("hsl(") && color.endsWith(")")
+  return color.includes("hsl(") && color.endsWith(")") && !color.includes("/")
     ? color.slice(0, -1) + " / " + alpha + ")"
     : color;
 }

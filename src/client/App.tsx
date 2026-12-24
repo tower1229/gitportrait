@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from "react";
+import { AlertTriangle } from "lucide-react";
 import { Toaster } from "react-hot-toast";
 import { AppRouter } from "./router";
 
@@ -23,18 +24,23 @@ class ErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-red-50 p-8">
-          <div className="max-w-2xl bg-white rounded-lg shadow-lg p-6">
-            <h1 className="text-2xl font-bold text-red-600 mb-4">
-              页面暂时无法显示，请重新加载。
-            </h1>
-            <button
-              className="mt-4 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-              onClick={() => window.location.reload()}
-            >
-              重新加载
-            </button>
-          </div>
+        <div className="gp gp-error-screen" role="alert">
+          <section className="gp-error-page">
+            <div className="gp-error-icon" aria-hidden="true">
+              <AlertTriangle size={24} />
+            </div>
+            <h1>页面暂时无法显示</h1>
+            <p>放映出现意外中断，请重新加载页面再试。</p>
+            <div className="gp-error-actions">
+              <button
+                type="button"
+                className="gp-btn-primary"
+                onClick={() => window.location.reload()}
+              >
+                重新加载
+              </button>
+            </div>
+          </section>
         </div>
       );
     }

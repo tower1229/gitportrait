@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api-client";
 import {
+  DAILY_CAP_MESSAGE,
   fetchProfile,
   requestMessage,
   savePosterPreference,
@@ -116,39 +117,39 @@ describe("selectedRepos", () => {
 
 describe("requestMessage", () => {
   it.each([
-    ["DAILY_CAP_EXHAUSTED", 429, "cinema.cap"],
-    ["IP_DAILY_RATE_LIMITED", 429, "cinema.dailyIP"],
-    ["SOUL_IN_PROGRESS", 409, "cinema.busy"],
-    ["TURNSTILE_REQUIRED", 403, "cinema.verifyFailed"],
-  ] as const)("maps ApiError code %s to %s", (code, status, expected) => {
+    ["DAILY_CAP_EXHAUSTED", 429, DAILY_CAP_MESSAGE],
+    ["IP_DAILY_RATE_LIMITED", 429, "今日解读次数已用完，UTC 0 点恢复。"],
+    ["SOUL_IN_PROGRESS", 409, "这份解读正在生成，10 秒后再试。"],
+    ["TURNSTILE_REQUIRED", 403, "验证未通过，请重试。"],
+  ] as const)("maps ApiError code %s to Chinese message %s", (code, status, expected) => {
     const error = new ApiError("failed", status, code);
-    expect(requestMessage(error, "cinema.fallback")).toBe(expected);
+    expect(requestMessage(error, "请稍后再试")).toBe(expected);
   });
 
   it("maps HTTP 429, 404 and 400 ApiErrors when no specific code matches", () => {
-    expect(requestMessage(new ApiError("Too Many Requests", 429), "fallback")).toBe(
-      "cinema.limited"
+    expect(requestMessage(new ApiError("Too Many Requests", 429), "默认文案")).toBe(
+      "请求有些频繁，请稍后再试。"
     );
-    expect(requestMessage(new ApiError("Not Found", 404), "fallback")).toBe(
-      "cinema.notFound"
+    expect(requestMessage(new ApiError("Not Found", 404), "默认文案")).toBe(
+      "没有找到这个 GitHub 用户"
     );
-    expect(requestMessage(new ApiError("Bad Request", 400, "UNKNOWN_CODE"), "fallback")).toBe(
-      "cinema.notFound"
+    expect(requestMessage(new ApiError("Bad Request", 400, "UNKNOWN_CODE"), "默认文案")).toBe(
+      "没有找到这个 GitHub 用户"
     );
   });
 
   it("falls back for unhandled ApiError statuses and non-ApiError values", () => {
-    expect(requestMessage(new ApiError("Server Error", 500), "cinema.fallback")).toBe(
-      "cinema.fallback"
+    expect(requestMessage(new ApiError("Server Error", 500), "默认文案")).toBe(
+      "默认文案"
     );
-    expect(requestMessage(new Error("boom"), "cinema.fallback")).toBe("cinema.fallback");
-    expect(requestMessage("network down", "cinema.fallback")).toBe("cinema.fallback");
-    expect(requestMessage(null, "cinema.fallback")).toBe("cinema.fallback");
+    expect(requestMessage(new Error("boom"), "默认文案")).toBe("默认文案");
+    expect(requestMessage("network down", "默认文案")).toBe("默认文案");
+    expect(requestMessage(null, "默认文案")).toBe("默认文案");
   });
 });
 
 describe("fetchProfile", () => {
-  it("requests the encoded profile endpoint with signal and returns JSON payload", async () => {
+  it("requests the encoded profile endpoint with signal, include credentials and returns JSON payload", async () => {
     const mockProfile = { identity: { login: "octo cat" } } as unknown as ProfileView;
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify(mockProfile), {
@@ -164,6 +165,7 @@ describe("fetchProfile", () => {
     expect(result).toEqual(mockProfile);
     expect(fetchMock).toHaveBeenCalledWith("/api/profile/octo%20cat?locale=zh", {
       signal: controller.signal,
+      credentials: "include",
     });
   });
 

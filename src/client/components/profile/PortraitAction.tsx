@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Clapperboard, LoaderCircle } from "lucide-react";
 import { GitHubIcon } from "@/components/ui/github-icon";
 import toast from "react-hot-toast";
-import { useTranslation } from "react-i18next";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { githubLogin } from "@/lib/github-login";
 import type {
@@ -14,11 +13,16 @@ import { Verification } from "./Verification";
 type DrawResult = { imageUrl: string; quota: FreePortraitQuotaStatus };
 
 function blockedReason(quota: FreePortraitQuotaStatus) {
-  if (quota.dailyGlobalRemaining <= 0) return "cinema.globalFull";
+  if (quota.dailyGlobalRemaining <= 0)
+    return "今日全站肖像名额已满，UTC 0 点恢复";
   if (!quota.authenticated) return;
-  if (!quota.isOwner) return "cinema.other";
-  if (quota.userRemaining <= 0) return "cinema.noDraws";
-  if (!quota.eligible) return "cinema.ineligible";
+  if (!quota.isOwner) return "仅限本人绘制自己的电影肖像";
+  if (quota.userRemaining <= 0) return "本账号的免费绘制次数已用完";
+  if (!quota.eligible)
+    return (
+      quota.ineligibleReason ||
+      "账号须注册满 7 天，并有公开仓库或贡献记录"
+    );
 }
 
 export function PortraitAction({
@@ -30,7 +34,6 @@ export function PortraitAction({
   ready: boolean;
   onPortrait: (url: string) => void;
 }) {
-  const { t } = useTranslation();
   const [quota, setQuota] = useState<FreePortraitQuotaStatus>();
   const [state, setState] = useState<
     "checking" | "failed" | "idle" | "verify" | "drawing"
@@ -79,15 +82,13 @@ export function PortraitAction({
       onPortrait(result.imageUrl);
       setQuota(result.quota);
       setState("idle");
-      toast.success(t("cinema.drawn"));
+      toast.success("电影肖像已更新");
     } catch (error) {
       if (currentDraw.current !== request) return;
       toast.error(
-        t(
-          error instanceof ApiError && error.code === "TURNSTILE_REQUIRED"
-            ? "cinema.verifyFailed"
-            : "cinema.drawFailed"
-        )
+        error instanceof ApiError && error.code === "TURNSTILE_REQUIRED"
+          ? "验证未通过，请重试。"
+          : "绘制未完成，请稍后再试。"
       );
       // A quota or the session may have changed since status was loaded.
       setState("checking");
@@ -99,16 +100,14 @@ export function PortraitAction({
   const drawing = state === "drawing";
   const signIn = state === "idle" && !quota?.authenticated && !blocked;
   function label() {
-    if (!ready) return t("cinema.waitSoul");
-    if (state === "checking") return t("cinema.checkQuota");
-    if (state === "failed") return t("cinema.quotaFailed");
-    if (drawing) return t("cinema.drawing");
-    if (verifying) return t("cinema.cancel");
-    if (signIn) return t("cinema.loginDraw");
-    if (blocked === "cinema.ineligible" && quota?.ineligibleReason)
-      return quota.ineligibleReason;
-    if (blocked) return t(blocked);
-    return `${t("cinema.portrait")} · ${t("cinema.remaining", { left: quota?.userRemaining, limit: quota?.userLimit })}`;
+    if (!ready) return "解读完成后可绘制本人肖像";
+    if (state === "checking") return "正在查询绘制次数…";
+    if (state === "failed") return "重新查询肖像资格";
+    if (drawing) return "正在绘制电影肖像…";
+    if (verifying) return "取消";
+    if (signIn) return "GitHub 登录，免费绘制我的电影肖像";
+    if (blocked) return blocked;
+    return `免费绘制 AI 电影肖像 · 免费剩余 ${quota?.userRemaining}/${quota?.userLimit} 次`;
   }
   return (
     <div className="gp-draw">
@@ -142,7 +141,7 @@ export function PortraitAction({
           onToken={draw}
           onFailure={() => {
             setState("idle");
-            toast.error(t("cinema.verifyFailed"));
+            toast.error("验证未通过，请重试。");
           }}
         />
       )}

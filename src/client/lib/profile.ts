@@ -13,20 +13,23 @@ export function selectedRepos(profile: ProfileView) {
   );
 }
 
+export const DAILY_CAP_MESSAGE = "今日全站解读名额已满，UTC 0 点恢复。";
+
 export function requestMessage(error: unknown, fallback: string) {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "DAILY_CAP_EXHAUSTED":
-        return "cinema.cap";
+        return DAILY_CAP_MESSAGE;
       case "IP_DAILY_RATE_LIMITED":
-        return "cinema.dailyIP";
+        return "今日解读次数已用完，UTC 0 点恢复。";
       case "SOUL_IN_PROGRESS":
-        return "cinema.busy";
+        return "这份解读正在生成，10 秒后再试。";
       case "TURNSTILE_REQUIRED":
-        return "cinema.verifyFailed";
+        return "验证未通过，请重试。";
     }
-    if (error.status === 429) return "cinema.limited";
-    if (error.status === 404 || error.status === 400) return "cinema.notFound";
+    if (error.status === 429) return "请求有些频繁，请稍后再试。";
+    if (error.status === 404 || error.status === 400)
+      return "没有找到这个 GitHub 用户";
   }
   return fallback;
 }
@@ -48,7 +51,7 @@ export async function fetchProfile(
 ): Promise<ProfileView> {
   const response = await request(
     `/api/profile/${encodeURIComponent(login)}?locale=zh`,
-    { signal }
+    { signal, credentials: "include" }
   );
   return response.json();
 }

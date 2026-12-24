@@ -1,9 +1,9 @@
 import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useTranslation } from "react-i18next";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { FEATURED_DEVELOPERS } from "@/shared/types/profile";
 import { ProfileSearch } from "@/components/profile/ProfileSearch";
+import horizon from "../assets/horizon.webp";
 import alpine from "../assets/alpine.webp";
 import skyline from "../assets/skyline.webp";
 import temple from "../assets/temple.webp";
@@ -17,38 +17,36 @@ const covers = {
 };
 
 export default function Home() {
-  const { t } = useTranslation();
   return (
     <div className="gp-home">
+      <link rel="preload" as="image" href={horizon} fetchPriority="high" />
       <section className="gp-hero">
         <div className="gp-kicker">
-          <BrandMark size={16} variant="monochrome" optical="small" /> {t("cinema.kicker")}
+          <BrandMark size={16} variant="monochrome" optical="small" /> 代码肖像馆
         </div>
         <h1>
-          {t("cinema.headline")}
-          <em>{t("cinema.highlight")}</em>
+          代码里，
+          <em>藏着怎样的你？</em>
         </h1>
-        <p>{t("cinema.subtitle")}</p>
+        <p>{"输入 GitHub 用户名，\n即可生成你的开源故事海报。"}</p>
         <ProfileSearch />
       </section>
       <section className="gp-featured">
         <h2>
-          {t("cinema.featured")}
+          精选开发者
           <span>01 — 04</span>
         </h2>
         <div>
-          {FEATURED_DEVELOPERS.map(
-            ({ login, label, hintZh }, index) => (
-              <Link to={`/p/${login}`} key={login}>
-                <img src={covers[login]} alt="" />
-                <span className="gp-frame">0{index + 1}</span>
-                <ArrowUpRight size={18} />
-                <strong>{label}</strong>
-                <small>{hintZh}</small>
-                <span className="gp-handle">@{login}</span>
-              </Link>
-            )
-          )}
+          {FEATURED_DEVELOPERS.map(({ login, label, hintZh }, index) => (
+            <Link to={`/p/${login}`} key={login}>
+              <img src={covers[login]} alt="" decoding="async" />
+              <span className="gp-frame">0{index + 1}</span>
+              <ArrowUpRight size={18} />
+              <strong>{label}</strong>
+              <small>{hintZh}</small>
+              <span className="gp-handle">@{login}</span>
+            </Link>
+          ))}
         </div>
       </section>
     </div>

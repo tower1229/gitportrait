@@ -1353,6 +1353,14 @@
 .gp-doc-link:hover {
   color: var(--gp-gold-hi);
 }
+.gp-error-screen {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.gp-error-screen .gp-error-page {
+  margin: 0 auto;
+}
 .gp-error-page {
   width: min(90%, 480px);
   margin: 56px auto 80px;

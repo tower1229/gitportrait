@@ -1,11 +1,13 @@
 import { memo, useState, type RefObject } from "react";
-import { Download, Link2, LoaderCircle, Shuffle, SlidersHorizontal } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import {
+  Download,
+  Link2,
+  LoaderCircle,
+  Shuffle,
+  SlidersHorizontal,
+} from "lucide-react";
 import toast from "react-hot-toast";
-import type {
-  PrideMetricKey,
-  ProfileView,
-} from "@/shared/types/profile";
+import type { PrideMetricKey, ProfileView } from "@/shared/types/profile";
 import type { PosterHandle } from "./SoulPosterCard";
 import { downloadPoster } from "./poster-frame";
 import { buildShareUrl } from "@/lib/poster/share-state";
@@ -29,16 +31,21 @@ export function PosterActions({
   metrics,
   onMetrics,
 }: ActionProps) {
-  const { t } = useTranslation();
   return (
     <>
       {profile.meta.includesPrivate && (
-        <p className="gp-private">{t("cinema.privateExport")}</p>
+        <p className="gp-private">
+          海报和导出的 PNG 含私有仓库统计，链接仅分享公开资料。
+        </p>
       )}
       <div className="gp-actions">
         <button onClick={onChange} aria-busy={changing}>
-          {changing ? <LoaderCircle className="gp-spin" size={17} /> : <Shuffle size={17} />}
-          {t("cinema.shuffle")}
+          {changing ? (
+            <LoaderCircle className="gp-spin" size={17} />
+          ) : (
+            <Shuffle size={17} />
+          )}
+          换背景
         </button>
         <PosterControls
           card={card}
@@ -60,7 +67,6 @@ const PosterControls = memo(function PosterControls({
   metrics,
   onMetrics,
 }: Omit<ActionProps, "changing" | "onChange">) {
-  const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState(metrics);
   const [choosing, setChoosing] = useState(false);
@@ -74,14 +80,14 @@ const PosterControls = memo(function PosterControls({
     if (saving) return;
     const snapshot = card.current?.snapshot();
     if (!snapshot) {
-      toast.error(t("cinema.saveFailed"));
+      toast.error("图片导出失败，请重试。");
       return;
     }
     setSaving(true);
     try {
       await downloadPoster(snapshot);
     } catch {
-      toast.error(t("cinema.saveFailed"));
+      toast.error("图片导出失败，请重试。");
     } finally {
       setSaving(false);
     }
@@ -96,9 +102,9 @@ const PosterControls = memo(function PosterControls({
     });
     try {
       await navigator.clipboard.writeText(url);
-      toast.success(t("cinema.copied"));
+      toast.success("已复制海报链接，打开即可看到相同背景和指标。");
     } catch {
-      window.prompt(t("cinema.manual"), url);
+      window.prompt("请手动复制链接", url);
     }
   }
 
@@ -113,48 +119,54 @@ const PosterControls = memo(function PosterControls({
         }}
       >
         <SlidersHorizontal size={16} />
-        {t("cinema.choose")}
+        选指标
       </button>
-      <button onClick={copy} title={t("cinema.publicLink")}>
+      <button
+        onClick={copy}
+        title="复制当前海报分享链接（含已选背景和指标）"
+      >
         <Link2 size={18} />
-        {t("cinema.copy")}
+        复制链接
       </button>
-      <button className="gp-save" onClick={save} disabled={saving} title="PNG · 1800 × 2304">
+      <button
+        className="gp-save"
+        onClick={save}
+        disabled={saving}
+        title="PNG · 1800 × 2304"
+      >
         <Download size={17} />
-        {t(saving ? "cinema.saving" : "cinema.save")}
+        {saving ? "导出中" : "保存海报"}
       </button>
       <div className="gp-choose" id="pride-picker" hidden={!choosing}>
         <header>
           <strong aria-live="polite">{draft.length} / 4</strong>
-          <span>{t("cinema.pickHint")}</span>
+          <span>取消一项，再选新指标。选满 4 项即更新海报。</span>
           <button onClick={() => choose(profile.defaultPrideKeys)}>
-            {t("cinema.reset")}
+            恢复默认
           </button>
         </header>
         <div>
-          {profile.prideMetrics.map(
-            ({ key, labelZh, displayValue }) => {
-              const selected = draft.includes(key);
-              return (
-                <label key={key}>
-                  <input
-                    type="checkbox"
-                    checked={selected}
-                    disabled={!selected && draft.length === 4}
-                    onChange={() =>
-                      choose(
-                        selected
-                          ? draft.filter((x) => x !== key)
-                          : [...draft, key]
-                      )
-                    }
-                  />
-                  {labelZh}
-                  <b>{displayValue}</b>
-                </label>
-              );
-            }
-          )}
+          {profile.prideMetrics.map(({ key, labelZh, displayValue }) => {
+            const selected = draft.includes(key);
+            return (
+              <label key={key}>
+                <input
+                  type="checkbox"
+                  checked={selected}
+                  disabled={!selected && draft.length === 4}
+                  onChange={() =>
+                    choose(
+                      selected
+                        ? draft.filter((x) => x !== key)
+                        : [...draft, key]
+                    )
+                  }
+                />
+                {labelZh}
+                <b>{displayValue}</b>
+              </label>
+            );
+          })}
         </div>
       </div>
     </>

@@ -1,6 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { useTranslation } from "react-i18next";
 import { BrandMark } from "@/components/ui/brand-mark";
 import type { PrideMetricKey, ProfileView } from "@/shared/types/profile";
 import { createWallpaperPool, type Wallpaper } from "@/lib/poster/pool";
@@ -37,7 +36,6 @@ function useWallpaper(
   preferredId: string | undefined,
   onUserChange: () => void,
 ) {
-  const { t } = useTranslation();
   const queueRef = useRef<ReturnType<typeof createWallpaperQueue> | null>(null);
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
   const [request, setRequest] = useState(0);
@@ -69,11 +67,11 @@ function useWallpaper(
     void queue.next(signal, request === 0).then((candidate) => {
       if (signal.aborted) return;
       if (candidate) setWallpaper(candidate);
-      else if (request) toast.error(t("cinema.photoFailed"));
+      else if (request) toast.error("暂时无法更换背景，请稍后再试。");
       setFinished(request);
     });
     return () => controller.abort();
-  }, [canDraw, preferredId, request, t]);
+  }, [canDraw, preferredId, request]);
 
   return {
     wallpaper,
@@ -215,7 +213,6 @@ function Stage({
 }
 
 function Profile({ login }: { login: string }) {
-  const { t } = useTranslation();
   const [initialSearch] = useState(() =>
     typeof window !== "undefined" ? window.location.search : "",
   );
@@ -253,7 +250,7 @@ function Profile({ login }: { login: string }) {
         if (!controller.signal.aborted) setProfile(data);
       } catch (reason) {
         if (!controller.signal.aborted)
-          setError(requestMessage(reason, "cinema.loadFailed"));
+          setError(requestMessage(reason, "暂时无法读取 GitHub 记录"));
       }
     });
     return () => controller.abort();
@@ -275,11 +272,11 @@ function Profile({ login }: { login: string }) {
       <BrandMark animated={!error} size={36} />
       {error ? (
         <>
-          <p>{t(error)}</p>
-          <button onClick={() => setError("")}>{t("cinema.retry")}</button>
+          <p>{error}</p>
+          <button onClick={() => setError("")}>重试</button>
         </>
       ) : (
-        t("cinema.loading", { login })
+        `正在读取 @${login} 的 GitHub 记录…`
       )}
     </div>
   );
@@ -287,12 +284,11 @@ function Profile({ login }: { login: string }) {
 
 export default function ProfilePage() {
   const { username = "" } = useParams();
-  const { t } = useTranslation();
   return (
     <div className="gp-stage">
       <Profile key={username} login={username} />
       <section className="gp-next">
-        <h2>{t("cinema.next")}</h2>
+        <h2>看看另一位开发者的海报</h2>
         <ProfileSearch key={username} />
       </section>
     </div>

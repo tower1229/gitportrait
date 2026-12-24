@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "./use-auth";
 import { apiGet, apiPut } from "@/lib/api-client";
 import toast from "react-hot-toast";
-import { useTranslation } from "react-i18next";
 import type { PrivateAccessStatus } from "@/shared/types/api";
 
 export interface UserSettings {
@@ -32,7 +31,6 @@ interface SettingsFetchState {
 
 export function useSettings(): UseSettingsResult {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
-  const { t } = useTranslation();
   const [state, setState] = useState<SettingsFetchState | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
@@ -84,7 +82,7 @@ export function useSettings(): UseSettingsResult {
   const updateSettings = useCallback(
     async (updates: SettingsUpdatePayload): Promise<UserSettings | false> => {
       if (!userId) {
-        toast.error(t("errors.unauthorized"));
+        toast.error("请先登录");
         return false;
       }
 
@@ -105,16 +103,16 @@ export function useSettings(): UseSettingsResult {
           settings: updatedSettings,
           error: null,
         });
-        toast.success(t("settings.saved"));
+        toast.success("设置已保存");
         return updatedSettings;
       } catch {
-        toast.error(t("settings.saveError"));
+        toast.error("保存设置失败");
         return false;
       } finally {
         setIsSaving(false);
       }
     },
-    [userId, reloadToken, t]
+    [userId, reloadToken]
   );
 
   const refresh = useCallback(() => {

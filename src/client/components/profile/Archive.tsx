@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { ArrowUpRight, ChevronDown, Star } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import { selectedRepos } from "@/lib/profile";
 import type {
   PrideMetricKey,
@@ -16,11 +15,10 @@ function Projects({
   title: string;
   repos: ProfileRepoItem[];
 }) {
-  const { t } = useTranslation();
   return (
     <section>
       <h3>{title}</h3>
-      {!repos.length && <p>{t("cinema.empty")}</p>}
+      {!repos.length && <p>暂无记录</p>}
       {repos.map((repo) => (
         <a
           key={repo.url}
@@ -50,18 +48,15 @@ function Projects({
 }
 
 function Contributions({ profile }: { profile: ProfileView }) {
-  const { t } = useTranslation();
   const { yearlyTrend, peakYear, calendarWeeks, rhythm } = profile;
   const rollingOnly = profile.meta.publicCalendar && profile.meta.yearsPartial;
-  const calendarLabel = t(profile.meta.publicCalendar ? "cinema.rollingYear" : "cinema.calendar");
+  const calendarLabel = profile.meta.publicCalendar ? "近一年" : "近 365 天";
   const maxYear = Math.max(1, ...yearlyTrend.map((y) => y.total));
   const maxDay = Math.max(1, rhythm.peakDay.count);
   const days = calendarWeeks.flatMap((week) => week.days);
   const [day, setDay] = useState(days.length - 1);
   const current = days[day];
-  const hint = current
-    ? current.date + " · " + t("cinema.contributions", { n: current.count })
-    : "";
+  const hint = current ? `${current.date} · ${current.count} 次贡献` : "";
   const movement: Record<string, number> = {
     ArrowLeft: -7,
     ArrowRight: 7,
@@ -74,13 +69,19 @@ function Contributions({ profile }: { profile: ProfileView }) {
     <>
       <section>
         <h3>
-          {t(rollingOnly ? "cinema.calendarSource" : "cinema.trend")}
+          {rollingOnly ? "贡献数据说明" : "历年贡献"}
           {peakYear && !profile.meta.yearsPartial && (
-            <span>{t("cinema.peakYear", { year: peakYear.year })}</span>
+            <span>峰值年份 · {peakYear.year}</span>
           )}
         </h3>
-        {profile.meta.publicCalendar && <p>{t("cinema.publicCalendar")}</p>}
-        {profile.meta.yearsPartial && <p>{t("cinema.partial")}</p>}
+        {profile.meta.publicCalendar && (
+          <p>
+            贡献总数来自 GitHub 公开贡献日历。日历未提供提交、PR、Issue 和代码审查（Review）的明细，因此无法计算能力评分。
+          </p>
+        )}
+        {profile.meta.yearsPartial && (
+          <p>多年记录暂不可用，当前仅展示可获取的数据。</p>
+        )}
         {!rollingOnly && (
           <div className="gp-years">
             {yearlyTrend.map(({ year, total }) => (
@@ -96,11 +97,7 @@ function Contributions({ profile }: { profile: ProfileView }) {
       <section>
         <h3>
           {calendarLabel}
-          <span>
-            {t("cinema.contributions", {
-              n: rhythm.lastYearTotal.toLocaleString("zh-CN"),
-            })}
-          </span>
+          <span>{rhythm.lastYearTotal.toLocaleString("zh-CN")} 次贡献</span>
         </h3>
         {current ? (
           <div
@@ -123,12 +120,11 @@ function Contributions({ profile }: { profile: ProfileView }) {
               <div key={i}>
                 {week.days.map((entry) => {
                   const { date, count, weekday } = entry;
-                  const hint =
-                    date + " · " + t("cinema.contributions", { n: count });
+                  const entryHint = `${date} · ${count} 次贡献`;
                   return (
                     <i
                       key={date}
-                      title={hint}
+                      title={entryHint}
                       data-current={entry === current}
                       onPointerEnter={() => setDay(days.indexOf(entry))}
                       style={{
@@ -143,23 +139,29 @@ function Contributions({ profile }: { profile: ProfileView }) {
               </div>
             ))}
           </div>
-        ) : <p>{t("cinema.empty")}</p>}
+        ) : (
+          <p>暂无记录</p>
+        )}
         {current && <output>{hint}</output>}
         <h3>
-          {t(profile.meta.publicCalendar ? "cinema.rollingRhythm" : "cinema.rhythm")}
+          {profile.meta.publicCalendar ? "近一年活跃度" : "52 周活跃度"}
           <span>{rhythm.rhythmTypeZh}</span>
         </h3>
         <div className="gp-legend">
-          <span>{t("cinema.streak")} <b>{rhythm.longestStreak} 天</b></span>
           <span>
-            {t("cinema.peak")}{" "}
+            最长连击 <b>{rhythm.longestStreak} 天</b>
+          </span>
+          <span>
+            峰值日{" "}
             <b>
               {rhythm.peakDay.date
                 ? `${rhythm.peakDay.date} (${rhythm.peakDay.count})`
                 : "—"}
             </b>
           </span>
-          <span>{t("cinema.weekend")} <b>{rhythm.weekendRatioPct}%</b></span>
+          <span>
+            周末比 <b>{rhythm.weekendRatioPct}%</b>
+          </span>
         </div>
       </section>
     </>
@@ -180,18 +182,19 @@ export function Archive({
   profile: ProfileView;
   soul?: SoulPortraitResult | null;
 }) {
-  const { t } = useTranslation();
   const { identity, scores, languages } = profile;
-  const dimensions = scores ? [
-    { name: "commit", score: scores.commitScore },
-    { name: "collab", score: scores.collaborationScore },
-    { name: "influence", score: scores.influenceScore },
-    { name: "exploration", score: scores.explorationScore },
-  ] : [];
+  const dimensions = scores
+    ? [
+        { name: "提交", score: scores.commitScore },
+        { name: "协作", score: scores.collaborationScore },
+        { name: "影响力", score: scores.influenceScore },
+        { name: "探索", score: scores.explorationScore },
+      ]
+    : [];
   return (
     <details className="gp-archive">
       <summary>
-        {t("cinema.archive")}
+        深度档案
         <ChevronDown size={20} />
       </summary>
       <section className="gp-record">
@@ -200,25 +203,34 @@ export function Archive({
           <span>@{identity.login}</span>
         </h3>
         <p>
-          {identity.createdAt.slice(0, 10)} {t("cinema.since")} ·{" "}
-          {identity.followers.toLocaleString("zh-CN")} {t("cinema.followers")}
+          {identity.createdAt.slice(0, 10)} 加入 GitHub ·{" "}
+          {identity.followers.toLocaleString("zh-CN")} 关注者
         </p>
         {profile.meta.publicCalendar && (
-          <p><small>{t("cinema.localSoulNotice")}</small></p>
+          <p>
+            <small>
+              本机预览仅使用公开资料生成判词；使用免费模型时，服务提供商可能保留输入和输出用于改进模型。
+            </small>
+          </p>
         )}
-        <blockquote>{soul?.tagline || profile.stats.influenceArchetypeZh}</blockquote>
+        <blockquote>
+          {soul?.tagline || profile.stats.influenceArchetypeZh}
+        </blockquote>
         <dl>
           {metrics.map((key) => {
             const metric = profile.prideMetrics.find((m) => m.key === key);
-            return metric && (
-              <div key={key}>
-                <dt>{metric.labelZh}</dt>
-                <dd>
-                  {metric.key === "accountYears" || metric.key === "longestStreak"
-                    ? metric.displayValue
-                    : metric.value.toLocaleString("zh-CN")}
-                </dd>
-              </div>
+            return (
+              metric && (
+                <div key={key}>
+                  <dt>{metric.labelZh}</dt>
+                  <dd>
+                    {metric.key === "accountYears" ||
+                    metric.key === "longestStreak"
+                      ? metric.displayValue
+                      : metric.value.toLocaleString("zh-CN")}
+                  </dd>
+                </div>
+              )
             );
           })}
         </dl>
@@ -226,19 +238,24 @@ export function Archive({
       {soul && (
         <>
           <section>
-            <h3>{soul.archetypeTitle}<span>{t("cinema.gaze")}</span></h3>
+            <h3>
+              {soul.archetypeTitle}
+              <span>深度凝视</span>
+            </h3>
             <p>{soul.gazeParagraph}</p>
             {hasRoleText(soul.movieWork) && hasRoleText(soul.movieRole) && (
               <>
-                <h3>{t("cinema.reason")}</h3>
-                <strong>{soul.movieWork} · {soul.movieRole}</strong>
+                <h3>角色映射</h3>
+                <strong>
+                  {soul.movieWork} · {soul.movieRole}
+                </strong>
                 {hasRoleText(soul.roleReason) && <p>{soul.roleReason}</p>}
               </>
             )}
           </section>
           {soul.traits.length > 0 && (
             <section>
-              <h3>{t("cinema.traits")}</h3>
+              <h3>代码特质</h3>
               {soul.traits.map(({ label, evidence }, index) => (
                 <div className="gp-trait" key={index}>
                   <strong>{label}</strong>
@@ -250,14 +267,17 @@ export function Archive({
         </>
       )}
       <section>
-        <h3>{t("cinema.languages")}</h3>
+        <h3>语言分布</h3>
         {languages.length ? (
           <>
             <div className="gp-languages" aria-hidden="true">
               {languages.map((lang) => (
                 <i
                   key={lang.name}
-                  style={{ width: lang.percentage + "%", backgroundColor: lang.color }}
+                  style={{
+                    width: lang.percentage + "%",
+                    backgroundColor: lang.color,
+                  }}
                 />
               ))}
             </div>
@@ -270,18 +290,22 @@ export function Archive({
               ))}
             </div>
           </>
-        ) : <p>{t("cinema.empty")}</p>}
+        ) : (
+          <p>暂无记录</p>
+        )}
       </section>
       <Contributions profile={profile} />
       {scores && (
         <section className="gp-skills">
           <h3>
-            {t("cinema.dimensions")}
-            <span>{t("cinema.rating")} {scores.overallGrade} · {scores.totalScore.toFixed(1)}</span>
+            四维能力
+            <span>
+              综合评级 {scores.overallGrade} · {scores.totalScore.toFixed(1)}
+            </span>
           </h3>
           {dimensions.map(({ name, score }) => (
             <div key={name}>
-              {t("cinema." + name)}
+              {name}
               <div>
                 <i style={{ width: `${Math.max(0, Math.min(100, score))}%` }} />
               </div>
@@ -291,11 +315,8 @@ export function Archive({
         </section>
       )}
       <div className="gp-projects">
-        <Projects
-          title={t("cinema.featuredRepos")}
-          repos={selectedRepos(profile)}
-        />
-        <Projects title={t("cinema.recent")} repos={profile.recentRepos} />
+        <Projects title="代表作" repos={selectedRepos(profile)} />
+        <Projects title="最近活跃" repos={profile.recentRepos} />
       </div>
     </details>
   );

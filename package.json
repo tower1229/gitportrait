@@ -1,7 +1,26 @@
 {
   "name": "gitportrait",
   "version": "1.0.0",
+  "description": "将任意 GitHub 用户的公开贡献记录转化为电影质感海报与 AI 角色解读",
+  "license": "MIT",
   "private": true,
+  "homepage": "https://gitportrait.refined-x.workers.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tower1229/gitportrait-v2.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tower1229/gitportrait-v2/issues"
+  },
+  "keywords": [
+    "github",
+    "profile",
+    "poster",
+    "canvas",
+    "cloudflare-workers",
+    "hono",
+    "react"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
@@ -41,20 +60,16 @@
     "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.5",
-    "i18next": "^27.2.16",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hot-toast": "^2.6.1",
-    "react-i18next": "^18.0.4",
-    "react-router-dom": "^7.18.8",
-    "tailwindcss": "^4.3.5"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
     "@eslint/js": "^10.0.1",
     "@hono/vite-build": "^1.13.0",
-    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^25.9.13",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -66,7 +81,6 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.1",
-    "postcss": "^8.5.35",
     "sharp": "0.35.6",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",

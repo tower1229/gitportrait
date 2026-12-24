@@ -6,7 +6,6 @@ import {
   useState,
   type Ref,
 } from "react";
-import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import type { PosterInput } from "@/lib/poster";
 import type { Wallpaper } from "@/lib/poster/pool";
@@ -29,7 +28,6 @@ export function SoulPosterCard({
   portrait?: string;
   wallpaper: Wallpaper | null;
 }) {
-  const { t } = useTranslation();
   const { identity } = profile;
   const canvas = useRef<HTMLCanvasElement>(null);
   const displayed = useRef<PosterInput | null>(null);
@@ -63,9 +61,9 @@ export function SoulPosterCard({
       try {
         const next = paintPreview(target, input, narrow.matches ? 540 : 720, displayed.current);
         displayed.current = next;
-        if (next !== input) toast.error(t("cinema.photoFailed"));
+        if (next !== input) toast.error("暂时无法更换背景，请稍后再试。");
       } catch {
-        toast.error(t("cinema.paintFailed"));
+        toast.error("海报绘制失败，请重试。");
       }
     }
     paint();
@@ -75,7 +73,7 @@ export function SoulPosterCard({
       active = false;
       narrow.removeEventListener("change", paint);
     };
-  }, [avatar, metrics, profile, soul, wallpaper, t]);
+  }, [avatar, metrics, profile, soul, wallpaper]);
 
   return (
     <figure className="gp-poster">

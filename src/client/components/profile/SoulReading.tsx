@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
 import type {
   ProfileView,
   SoulPortraitResult,
 } from "@/shared/types/profile";
-import { requestMessage, streamSoul, type SoulStatus } from "@/lib/profile";
+import {
+  DAILY_CAP_MESSAGE,
+  requestMessage,
+  streamSoul,
+  type SoulStatus,
+} from "@/lib/profile";
 import { Verification } from "./Verification";
 
 function Thinking({ status }: { status: SoulStatus }) {
-  const { t } = useTranslation();
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     const start = performance.now() - status.elapsedMs;
@@ -24,9 +27,9 @@ function Thinking({ status }: { status: SoulStatus }) {
   return (
     <div className="gp-thinking">
       <span role="status">
-        {t(composing ? "cinema.composing" : "cinema.thinking")}
+        {composing ? "正在雕琢灵魂判词…" : "正在深度凝视代码轨迹"}
       </span>
-      <span>{t("cinema.elapsed", { seconds: elapsed })}</span>
+      <span>已推演 {elapsed} 秒</span>
       <div
         style={{
           backgroundColor: `color-mix(in srgb, #64baff, #ffc358 ${heat * 100}%)`,
@@ -43,10 +46,9 @@ export function SoulReading({
   profile: ProfileView;
   onReady: (result: SoulPortraitResult) => void;
 }) {
-  const { t } = useTranslation();
   const siteKey = profile.runtimeConfig?.turnstileSiteKey;
   const [error, setError] = useState(
-    profile.runtimeConfig?.soulDailyExhausted ? "cinema.cap" : ""
+    profile.runtimeConfig?.soulDailyExhausted ? DAILY_CAP_MESSAGE : ""
   );
   const [token, setToken] = useState<string>();
   const [status, setStatus] = useState<SoulStatus>({
@@ -71,7 +73,7 @@ export function SoulReading({
         if (!controller.signal.aborted) onReady(soul);
       } catch (reason) {
         if (!controller.signal.aborted)
-          setError(requestMessage(reason, "cinema.soulFailed"));
+          setError(requestMessage(reason, "解读暂时中断。"));
       }
     });
     return () => controller.abort();
@@ -81,9 +83,9 @@ export function SoulReading({
     return (
       <div className="gp-notice" role="status">
         <span>
-          {t(error)} {t("cinema.available")}
+          {error} 仍可自选指标并保存海报。
         </span>
-        {error !== "cinema.cap" && (
+        {error !== DAILY_CAP_MESSAGE && (
           <button
             onClick={() => {
               setToken(undefined);
@@ -91,7 +93,7 @@ export function SoulReading({
               setError("");
             }}
           >
-            {t("cinema.retry")}
+            重试
           </button>
         )}
       </div>
@@ -101,7 +103,7 @@ export function SoulReading({
       <Verification
         siteKey={siteKey}
         onToken={setToken}
-        onFailure={() => setError("cinema.verifyFailed")}
+        onFailure={() => setError("验证未通过，请重试。")}
       />
     );
   return <Thinking status={status} />;

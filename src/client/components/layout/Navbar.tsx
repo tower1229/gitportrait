@@ -1,15 +1,13 @@
 import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import {
-  ArrowUpRight,
-  LogOut,
-  X,
-} from "lucide-react";
+import { ArrowUpRight, LogOut, X } from "lucide-react";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { GitHubIcon } from "@/components/ui/github-icon";
-import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
-import { githubLogin } from "@/lib/github-login";
+import {
+  githubAuthorizePrivateRepos,
+  githubLogin,
+} from "@/lib/github-login";
 import { useAuth } from "@/hooks/use-auth";
 import { useSettings } from "@/hooks/use-settings";
 
@@ -17,7 +15,6 @@ export function Navbar() {
   const { pathname } = useLocation();
   const { user, isLoading, signOut } = useAuth();
   const { settings, updateSettings, isSaving, error, refresh } = useSettings();
-  const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const [confirming, setConfirming] = useState(false);
   const needsAuth = settings?.privateAccessStatus === "needs_reauth";
@@ -27,7 +24,7 @@ export function Navbar() {
     if (!saved) return;
     setConfirming(false);
     if (includePrivateRepos && saved.privateAccessStatus === "needs_reauth") {
-      await githubLogin(pathname);
+      await githubAuthorizePrivateRepos(pathname);
       return;
     }
     window.location.reload();
@@ -40,7 +37,7 @@ export function Navbar() {
       // Discard owner-only data even when staying on the same route.
       window.location.reload();
     } catch {
-      toast.error(t("cinema.logoutFailed"));
+      toast.error("退出失败，请重试。");
     }
   }
 
@@ -54,7 +51,7 @@ export function Navbar() {
         <>
           <button
             className="gp-avatar"
-            aria-label={t("cinema.account")}
+            aria-label="账户"
             aria-haspopup="dialog"
             onClick={() => dialog.current?.showModal()}
           >
@@ -66,7 +63,7 @@ export function Navbar() {
           </button>
           <dialog
             ref={dialog}
-            aria-label={t("cinema.account")}
+            aria-label="账户"
             className="gp-drawer"
             onClose={() => setConfirming(false)}
             onClick={(event) => {
@@ -78,7 +75,7 @@ export function Navbar() {
                 <strong>@{user.username}</strong>
                 <button
                   onClick={() => dialog.current?.close()}
-                  aria-label={t("cinema.close")}
+                  aria-label="关闭"
                 >
                   <X size={19} />
                 </button>
@@ -87,11 +84,11 @@ export function Navbar() {
                 to={`/p/${user.username}`}
                 onClick={() => dialog.current?.close()}
               >
-                {t("cinema.mine")}
+                查看我的灵魂卡
                 <ArrowUpRight size={17} />
               </Link>
               <label>
-                {t("cinema.private")}
+                包含私有仓库统计
                 <input
                   type="checkbox"
                   role="switch"
@@ -103,36 +100,40 @@ export function Navbar() {
                   }}
                 />
               </label>
-              {error && (
-                <button onClick={refresh}>{t("cinema.retrySettings")}</button>
-              )}
+              {error && <button onClick={refresh}>重新加载设置</button>}
               {confirming && (
                 <section>
-                  <p>{t("cinema.privateNote")}</p>
+                  <p>
+                    授权 GitHub 的 repo 权限后，个人海报和导出的图片将包含私有仓库统计。
+                  </p>
                   <button
                     disabled={isSaving}
                     onClick={() => changePrivate(true)}
                   >
-                    {t("cinema.enable")}
+                    继续授权
                   </button>
                   <button
                     disabled={isSaving}
                     onClick={() => setConfirming(false)}
                   >
-                    {t("cinema.cancel")}
+                    取消
                   </button>
                 </section>
               )}
               {needsAuth && settings?.includePrivateRepos && (
                 <section>
-                  <p>{t("settings.privacy.needsReauthDescription")}</p>
-                  <button onClick={() => githubLogin(pathname)}>
-                    {t("settings.privacy.reauthorizeGitHub")}
+                  <p>
+                    开启私有仓库访问需要 repo OAuth 权限。请重新授权 GitHub 后继续。
+                  </p>
+                  <button
+                    onClick={() => githubAuthorizePrivateRepos(pathname)}
+                  >
+                    重新授权 GitHub
                   </button>
                 </section>
               )}
               <button onClick={logout}>
-                {t("nav.signOut")}
+                退出登录
                 <LogOut size={16} />
               </button>
             </div>
@@ -145,7 +146,7 @@ export function Navbar() {
           onClick={() => githubLogin(pathname)}
         >
           <GitHubIcon size={17} />
-          {t("nav.signIn")}
+          登录
         </button>
       )}
     </nav>

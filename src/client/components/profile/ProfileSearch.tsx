@@ -1,11 +1,9 @@
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { GitHubIcon } from "@/components/ui/github-icon";
-import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
 export function ProfileSearch() {
-  const { t } = useTranslation();
   const navigate = useNavigate();
   const [invalid, setInvalid] = useState(false);
 
@@ -37,16 +35,18 @@ export function ProfileSearch() {
         autoComplete="off"
         autoCapitalize="none"
         spellCheck="false"
-        aria-label={t("cinema.search")}
-        placeholder={t("cinema.search")}
+        aria-label="GitHub 用户名或主页链接"
+        placeholder="GitHub 用户名或主页链接"
         aria-invalid={invalid}
         onChange={() => setInvalid(false)}
       />
-      <button type="submit" aria-label={t("cinema.create")}>
-        <span>{t("cinema.create")}</span>
+      <button type="submit" aria-label="生成海报">
+        <span>生成海报</span>
         <ArrowRight size={20} />
       </button>
-      {invalid && <p role="alert">{t("cinema.invalid")}</p>}
+      {invalid && (
+        <p role="alert">请输入有效的 GitHub 用户名或个人主页链接。</p>
+      )}
     </form>
   );
 }
