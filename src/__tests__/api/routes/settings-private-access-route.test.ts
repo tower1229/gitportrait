@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { Hono } from "hono";
-import type { Bindings } from "@/shared/types/platform/bindings";
+import type { Bindings } from "@/shared/types/bindings";
 
 const mockEvaluatePrivateAccess = vi.fn();
 const mockSelectSettings = vi.fn();
@@ -17,15 +17,6 @@ vi.mock("@/api/middleware/auth", () => ({
 
 vi.mock("@/services/github/user-github-token", () => ({
   evaluatePrivateAccess: (...args: unknown[]) => mockEvaluatePrivateAccess(...args),
-}));
-
-vi.mock("@/services/data-version-service", () => ({
-  DataVersionService: class {
-    checkRefreshQuota = vi.fn().mockResolvedValue({
-      canRefresh: true,
-      nextRefreshAt: null,
-    });
-  },
 }));
 
 vi.mock("drizzle-orm/d1", () => ({
@@ -59,22 +50,7 @@ describe("Settings private access API", () => {
       hasRepoScope: false,
       hasGitHubAccount: true,
     });
-    mockSelectSettings
-      .mockReset()
-      .mockResolvedValueOnce([
-        {
-          leaderboardVisible: true,
-          locale: "en",
-          includePrivateRepos: true,
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          lastUpdated: 1,
-          updateStatus: "completed",
-          dataVersionLabel: "v1",
-        },
-      ]);
+    mockSelectSettings.mockReset().mockResolvedValueOnce([{ includePrivateRepos: true }]);
     mockUpdateSettings.mockResolvedValue(undefined);
     mockInsertSettings.mockResolvedValue(undefined);
 
@@ -82,26 +58,15 @@ describe("Settings private access API", () => {
     app.route("/api/settings", settingsRoutes);
   });
 
-  it("GET /api/settings includes privateAccessStatus and ignores a legacy English preference", async () => {
-    const res = await app.request(
-      "/api/settings",
-      { method: "GET" },
-      { DB: {} }
-    );
+  it("GET /api/settings returns includePrivateRepos and privateAccessStatus", async () => {
+    const res = await app.request("/api/settings", { method: "GET" }, { DB: {} });
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       success: true,
       data: {
-        leaderboardVisible: true,
-        locale: "zh",
         includePrivateRepos: true,
         privateAccessStatus: "needs_reauth",
-        dataVersionLabel: "v1",
-        lastUpdated: 1,
-        updateStatus: "completed",
-        canRefresh: true,
-        nextRefreshAt: null,
       },
     });
   });
@@ -109,28 +74,21 @@ describe("Settings private access API", () => {
   it("creates default preferences on the first read", async () => {
     mockSelectSettings.mockReset().mockResolvedValue([]);
     const res = await app.request("/api/settings", {}, { DB: {} });
-    const defaults = { leaderboardVisible: true, locale: "zh", includePrivateRepos: true };
 
     expect(res.status).toBe(200);
-    expect(mockInsertSettings).toHaveBeenCalledWith({ userId: "user-1", ...defaults });
-    expect(await res.json()).toMatchObject({
-      success: true,
-      data: { ...defaults, privateAccessStatus: "needs_reauth", lastUpdated: null },
+    expect(mockInsertSettings).toHaveBeenCalledWith({
+      userId: "user-1",
+      leaderboardVisible: true,
+      locale: "zh",
+      includePrivateRepos: true,
     });
-  });
-
-  it.each(["invalid", "en"])("rejects locale %s before writing settings or clearing caches", async (locale) => {
-    const deleteKey = vi.fn();
-    const res = await app.request(
-      "/api/settings",
-      { method: "PUT", body: JSON.stringify({ locale, includePrivateRepos: false }) },
-      { DB: {}, KV: { delete: deleteKey } }
-    );
-
-    expect(res.status).toBe(400);
-    expect(mockInsertSettings).not.toHaveBeenCalled();
-    expect(mockUpdateSettings).not.toHaveBeenCalled();
-    expect(deleteKey).not.toHaveBeenCalled();
+    expect(await res.json()).toEqual({
+      success: true,
+      data: {
+        includePrivateRepos: true,
+        privateAccessStatus: "needs_reauth",
+      },
+    });
   });
 
   it.each([
@@ -138,28 +96,15 @@ describe("Settings private access API", () => {
     { before: false, patch: { includePrivateRepos: true }, invalidate: true },
     { before: undefined, patch: { includePrivateRepos: true }, invalidate: true },
     { before: true, patch: { includePrivateRepos: true }, invalidate: false },
-    { before: true, patch: { locale: "zh" }, invalidate: false },
   ])("PUT /api/settings with $patch when private repos were $before", async ({
     before,
     patch,
     invalidate,
   }) => {
     const deleteKey = vi.fn().mockResolvedValue(undefined);
-    const after = patch.includePrivateRepos ?? before;
-    const defaults = { leaderboardVisible: true, locale: "zh" };
     mockSelectSettings
       .mockReset()
-      .mockResolvedValueOnce(
-        before === undefined ? [] : [{ ...defaults, locale: "en", includePrivateRepos: before }]
-      )
-      .mockResolvedValueOnce([{ ...defaults, ...patch, includePrivateRepos: after }])
-      .mockResolvedValueOnce([
-        {
-          lastUpdated: 1,
-          updateStatus: "completed",
-          dataVersionLabel: "v1",
-        },
-      ]);
+      .mockResolvedValueOnce(before === undefined ? [] : [{ includePrivateRepos: before }]);
 
     const res = await app.request(
       "/api/settings",
@@ -178,19 +123,10 @@ describe("Settings private access API", () => {
     expect(await res.json()).toEqual({
       success: true,
       data: {
-        ...defaults,
-        ...patch,
-        includePrivateRepos: after,
+        includePrivateRepos: patch.includePrivateRepos,
         privateAccessStatus: "needs_reauth",
-        dataVersionLabel: "v1",
-        lastUpdated: 1,
-        updateStatus: "completed",
-        canRefresh: true,
-        nextRefreshAt: null,
       },
     });
-    const write = before === undefined ? mockInsertSettings : mockSetSettings;
-    expect(write).toHaveBeenCalledWith(expect.objectContaining({ ...patch, locale: "zh" }));
     if (invalidate) {
       expect(deleteKey).toHaveBeenCalledTimes(2);
       expect(deleteKey).toHaveBeenCalledWith("profile_v5:pub:octocat");

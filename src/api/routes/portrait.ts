@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
-import type { Bindings } from "@/shared/types/platform/bindings";
+import type { Bindings } from "@/shared/types/bindings";
 import { extractR2Key } from "@/shared/utils/image-url";
 import { aiPortraits } from "../../services/db/schema";
 import { errorResponse, HttpStatus, handleError } from "../utils/response";

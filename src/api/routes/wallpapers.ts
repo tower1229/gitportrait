@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import type { Bindings } from "@/shared/types/platform/bindings";
+import type { Bindings } from "@/shared/types/bindings";
 import {
   getR2Manifest,
   listR2Releases,

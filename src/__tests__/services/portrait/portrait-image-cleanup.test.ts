@@ -18,7 +18,7 @@ import {
   cleanupOrphanedPortraitImages,
   extractPortraitIdFromObject,
 } from "@/services/portrait/portrait-image-cleanup";
-import type { R2BucketLike } from "@/shared/types/platform/bindings";
+import type { R2BucketLike } from "@/shared/types/bindings";
 
 describe("portrait-image-cleanup", () => {
   const validId1 = "11111111-1111-4111-8111-111111111111";

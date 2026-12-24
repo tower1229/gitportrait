@@ -8,7 +8,7 @@
  * - Global 7-day KV cache per username (soul_v8:zh:) so repeat visits cost $0
  */
 
-import type { Bindings, KVNamespaceLike } from "@/shared/types/platform/bindings";
+import type { Bindings, KVNamespaceLike } from "@/shared/types/bindings";
 import type {
   ProfileDataResponse,
   SoulPortraitResult,

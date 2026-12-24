@@ -1,11 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
@@ -17,54 +13,13 @@
     "jsx": "react-jsx",
     "baseUrl": ".",
     "paths": {
-      "@/*": [
-        "./src/*"
-      ],
-      "@/types": [
-        "./src/shared/types"
-      ],
-      "@/types/*": [
-        "./src/shared/types/*"
-      ],
-      "@/stores": [
-        "./src/client/stores"
-      ],
-      "@/stores/*": [
-        "./src/client/stores/*"
-      ],
-      "@/lib/*": [
-        "./src/client/lib/*"
-      ],
-      "@/utils": [
-        "./src/client/lib/utils"
-      ],
-      "@/components/*": [
-        "./src/client/components/*"
-      ],
-      "@/hooks/*": [
-        "./src/client/hooks/*"
-      ],
-      "@/contexts/*": [
-        "./src/client/contexts/*"
-      ],
-      "@/constants": [
-        "./src/shared/constants"
-      ],
-      "@/constants/*": [
-        "./src/shared/constants/*"
-      ],
-      "@/shared/*": [
-        "./src/shared/*"
-      ],
-      "@/client/*": [
-        "./src/client/*"
-      ],
-      "@/api/*": [
-        "./src/api/*"
-      ],
-      "@/services/*": [
-        "./src/services/*"
-      ]
+      "@/lib/*": ["./src/client/lib/*"],
+      "@/components/*": ["./src/client/components/*"],
+      "@/hooks/*": ["./src/client/hooks/*"],
+      "@/constants/*": ["./src/shared/constants/*"],
+      "@/types": ["./src/shared/types"],
+      "@/types/*": ["./src/shared/types/*"],
+      "@/*": ["./src/*"]
     },
     "types": [
       "@cloudflare/workers-types",
@@ -72,14 +27,6 @@
       "vitest/globals"
     ]
   },
-  "include": [
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "vite.config.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "src/**/__tests__/**"
-  ]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"],
+  "exclude": ["node_modules", "dist", "src/**/__tests__/**"]
 }

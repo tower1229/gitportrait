@@ -453,7 +453,7 @@ export function getBestDimension(scores: DimensionScores): {
 // 代码提交型维度的辅助函数
 export function calculateCodeOutputScore(commits: number): number {
   // 基础commit产出评分（非线性增长）
-  let commitScore = 0;
+  let commitScore: number;
   if (commits <= CODE_OUTPUT_THRESHOLDS.BEGINNER) {
     // 新手阶段：每个commit价值更高
     commitScore =
@@ -488,7 +488,7 @@ export function calculateContributionConsistencyScore(
   contributedRepos: number
 ): number {
   // 基于贡献仓库数评估持续贡献能力
-  let consistencyScore = 0;
+  let consistencyScore: number;
   if (contributedRepos <= CONSISTENCY_THRESHOLDS.BASIC) {
     consistencyScore =
       (contributedRepos / CONSISTENCY_THRESHOLDS.BASIC) *
@@ -586,7 +586,7 @@ export function calculateActiveCollaborationScore(
   pullRequests: number
 ): number {
   // Pull Request 主动协作评分（非线性增长）
-  let prScore = 0;
+  let prScore: number;
   if (pullRequests <= ACTIVE_COLLABORATION_THRESHOLDS.BEGINNER) {
     // 初学协作阶段：每个PR价值高
     prScore =
@@ -625,7 +625,7 @@ export function calculateReviewProfessionalismScore(
   pullRequests: number
 ): number {
   // 基础审查能力评分
-  let reviewScore = 0;
+  let reviewScore: number;
   if (reviews <= REVIEW_THRESHOLDS.BEGINNER) {
     // 审查新手阶段
     reviewScore =
@@ -697,7 +697,7 @@ export function calculateCollaborationEfficiencyScore(
   const activities = [pullRequests, reviews, issues];
   const nonZeroActivities = activities.filter((count) => count > 0).length;
 
-  let diversityScore = 0;
+  let diversityScore: number;
   switch (nonZeroActivities) {
     case 3:
       // 全面协作者：PR、Review、Issue 都有参与
@@ -725,7 +725,7 @@ export function calculateCollaborationEfficiencyScore(
 // 开源影响型维度的辅助函数
 export function calculateTechnicalWorkImpactScore(totalStars: number): number {
   // Stars 技术认可度评分（非线性增长）
-  let starScore = 0;
+  let starScore: number;
   if (totalStars <= TECHNICAL_WORK_IMPACT_THRESHOLDS.BEGINNER) {
     // 初期影响阶段：每个star价值较高
     starScore =
@@ -768,7 +768,7 @@ export function calculateTechnicalWorkImpactScore(totalStars: number): number {
 
 export function calculateCommunityLeadershipScore(followers: number): number {
   // 基础社区影响力评分
-  let leadershipScore = 0;
+  let leadershipScore: number;
   if (followers <= COMMUNITY_LEADERSHIP_THRESHOLDS.BEGINNER) {
     // 新兴影响者阶段
     leadershipScore =
@@ -814,7 +814,7 @@ export function calculateInfluenceGrowthScore(
   followers: number
 ): number {
   // Stars 增长潜力评分
-  let starGrowthScore = 0;
+  let starGrowthScore: number;
   if (totalStars >= INFLUENCE_GROWTH_THRESHOLDS.HIGH_STAR_GROWTH) {
     starGrowthScore = INFLUENCE_GROWTH_SCORES.HIGH_STAR_GROWTH; // 快速增长的技术影响力
   } else if (totalStars >= INFLUENCE_GROWTH_THRESHOLDS.MEDIUM_STAR_GROWTH) {
@@ -826,7 +826,7 @@ export function calculateInfluenceGrowthScore(
   }
 
   // Followers 增长潜力评分
-  let followerGrowthScore = 0;
+  let followerGrowthScore: number;
   if (followers >= INFLUENCE_GROWTH_THRESHOLDS.HIGH_FOLLOWER_GROWTH) {
     followerGrowthScore = INFLUENCE_GROWTH_SCORES.HIGH_FOLLOWER_GROWTH; // 快速增长的社区影响力
   } else if (followers >= INFLUENCE_GROWTH_THRESHOLDS.MEDIUM_FOLLOWER_GROWTH) {
@@ -898,7 +898,7 @@ export function calculateInfluenceQualityScore(
 // 学习探索型维度的辅助函数
 export function calculateCareerDepthScore(publicRepos: number): number {
   // 基于仓库数量推断开发经验深度
-  let baseScore = 0;
+  let baseScore: number;
   if (publicRepos <= CAREER_DEPTH_THRESHOLDS.BEGINNER) {
     // 新手期：0-5个仓库
     baseScore =
@@ -971,7 +971,7 @@ export function calculateTechnicalDiversityScore(
 
 export function calculateLearningActivityScore(publicRepos: number): number {
   // 基于仓库创建活跃度评估学习活跃度
-  let activityScore = 0;
+  let activityScore: number;
   if (publicRepos <= LEARNING_ACTIVITY_THRESHOLDS.BEGINNER) {
     activityScore =
       (publicRepos / LEARNING_ACTIVITY_THRESHOLDS.BEGINNER) *
@@ -1084,7 +1084,7 @@ export function calculateAccountMaturityBonus(
   // ============================================================================
   // 第一步：计算基础分（完全基于账号年龄）
   // ============================================================================
-  let baseScore = 0;
+  let baseScore: number;
 
   if (accountAgeYears >= ACCOUNT_MATURITY_THRESHOLDS.VETERAN) {
     // 8年及以上：资深阶段
@@ -1141,7 +1141,7 @@ export function calculateSocialNetworkScore(
   const followRatio = followers > 0 ? following / followers : following / 1;
 
   // 理想的社交比例：既有输出(followers)也有学习(following)
-  let socialBalance = 0;
+  let socialBalance: number;
   if (
     followRatio >= SOCIAL_NETWORK_THRESHOLDS.BALANCED_MIN &&
     followRatio <= SOCIAL_NETWORK_THRESHOLDS.BALANCED_MAX
@@ -1180,7 +1180,7 @@ export function calculateInfluenceSustainability(
     accountAgeYears > 0 ? followers / accountAgeYears : 0;
 
   // 持续性评分
-  let sustainabilityScore = 0;
+  let sustainabilityScore: number;
 
   // 基于年均增长的持续性评估
   if (
@@ -1231,7 +1231,7 @@ export function calculateLearningNetworkScore(
     accountAgeYears > 0 ? following / accountAgeYears : following;
 
   // 学习网络规模评分
-  let networkScore = 0;
+  let networkScore: number;
   if (following >= LEARNING_NETWORK_THRESHOLDS.EXTENSIVE) {
     networkScore = LEARNING_NETWORK_SCORES.EXTENSIVE; // 广泛的学习网络
   } else if (following >= LEARNING_NETWORK_THRESHOLDS.GOOD) {

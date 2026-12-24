@@ -11,7 +11,7 @@
 
 import { drizzle } from "drizzle-orm/d1";
 import { and, desc, eq, sql } from "drizzle-orm";
-import type { Bindings } from "@/shared/types/platform/bindings";
+import type { Bindings } from "@/shared/types/bindings";
 import type {
   FreePortraitQuotaStatus,
   ProfileDataResponse,
@@ -22,7 +22,7 @@ import { aiPortraits, users } from "../db/schema";
 import {
   ImageClientFactory,
   ImageConfigFactory,
-} from "../llm-clients/clients";
+} from "./image-clients/image-factory";
 import { formatPortraitImageUrl } from "@/shared/utils/image-url";
 import {
   checkPortraitAccountEligibility,

@@ -20,7 +20,7 @@
 import { drizzle } from "drizzle-orm/d1";
 import { inArray } from "drizzle-orm";
 import { aiPortraits } from "../db/schema";
-import type { D1DatabaseLike, R2BucketLike } from "../../shared/types/platform/bindings";
+import type { D1DatabaseLike, R2BucketLike } from "@/shared/types/bindings";
 
 // =================================================================
 // Types
@@ -274,13 +274,13 @@ export function extractPortraitIdFromObject(obj: {
   key: string;
   portraitId?: string;
 }): string | null {
-  let portraitId: string | null = null;
+  let portraitId: string | null;
 
   if (obj.portraitId) {
     portraitId = obj.portraitId;
   } else {
     const parts = obj.key.split("/");
-    let filename: string | null = null;
+    let filename: string | null;
 
     if (parts[0] === "ai-portraits" && parts.length === 3) {
       // Lean v4 格式：ai-portraits/{userId}/{portraitId}.{ext}

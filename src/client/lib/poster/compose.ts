@@ -1,8 +1,11 @@
 import { analyze, clamp, gray, W, H, type Exposure } from "./analyze";
 import { surface, type Context } from "./canvas";
+import {
+  COMPOSITION_METHODS as compositionMethods,
+  type CompositionMethod,
+} from "@/shared/poster";
 
-export const compositionMethods = ["original", "split", "shift-0.025", "shift-0.045"] as const;
-export type CompositionMethod = (typeof compositionMethods)[number];
+export { compositionMethods, type CompositionMethod };
 export type Photo = Exposure & { plan: ReturnType<typeof geometry> | null };
 
 // All coordinates are fractions of the poster. Source scale matches frame().

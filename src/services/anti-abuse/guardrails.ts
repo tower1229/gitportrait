@@ -8,7 +8,7 @@
  * 4. Account Anti-Sybil eligibility check for expensive L3 AI portrait image generation
  */
 
-import type { Bindings, KVNamespaceLike } from "@/shared/types/platform/bindings";
+import type { Bindings, KVNamespaceLike } from "@/shared/types/bindings";
 import type { ProfileDataResponse } from "@/shared/types/profile";
 
 export const DEFAULT_DAILY_AI_TEXT_LIMIT = 1000;

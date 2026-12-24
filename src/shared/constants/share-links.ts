@@ -1,1 +1,0 @@
-export const SHARE_LINK_EXPIRATION_DAYS = 3;

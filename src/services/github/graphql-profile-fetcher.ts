@@ -9,7 +9,7 @@
  * - Never silently returns zeros on upstream errors
  */
 
-import type { KVNamespaceLike } from "@/shared/types/platform/bindings";
+import type { KVNamespaceLike } from "@/shared/types/bindings";
 import type { ProfileDataResponse } from "@/shared/types/profile";
 import {
   analyzeGraphQLProfile,

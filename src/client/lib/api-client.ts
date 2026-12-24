@@ -5,8 +5,7 @@
  * Uses shared APIResponse types for consistency with backend.
  */
 
-import type { APIResponse, BaseErrorResponse } from "@/types";
-import type { PrivateAccessStatus } from "@/shared/types/core/private-access";
+import type { APIResponse, BaseErrorResponse, PrivateAccessStatus } from "@/shared/types/api";
 
 /**
  * API error with structured information
@@ -91,13 +90,15 @@ function assertSuccessResponse<T>(
   response: Response,
   data: APIResponse<T>
 ): T {
-  if (data.success === false) {
-    throw createApiError(response, data as ApiErrorPayload);
+  if (typeof data === "object" && data !== null) {
+    if ("success" in data && data.success === false) {
+      throw createApiError(response, data as ApiErrorPayload);
+    }
+    if ("data" in data && data.data !== undefined) {
+      return data.data as T;
+    }
   }
-
-  return "data" in data && data.data !== undefined
-    ? data.data
-    : (data as unknown as T);
+  return data as T;
 }
 
 /**

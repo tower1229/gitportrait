@@ -3,7 +3,6 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { Plugin } from "vite";
-import { readLocal98 } from "./local98";
 import { digest, imageFormat, imagePath, MAX_IMAGE_BYTES, readRelease } from "./release";
 
 const labVersion = "36fb6b51e896367a";
@@ -96,41 +95,21 @@ function send(
   response.end(request.method === "HEAD" ? undefined : body);
 }
 
-export const local98Server = { host: "127.0.0.1", port: 47867, strictPort: true, open: false };
-
 export function localWallpaperPlugin(): Plugin {
   return {
     name: "gitportrait-local-wallpapers",
     apply: "serve",
-    async configureServer(server) {
-      const local98 = server.config.mode === "local98";
+    configureServer(server) {
       let pool: ReturnType<typeof readLocalWallpapers> | undefined;
-      const builtInOnly = server.config.mode === "local-public";
-      const localProfile = local98 || builtInOnly;
-      if (localProfile) {
-        const { host, port, strictPort } = server.config.server;
-        if (host !== local98Server.host || port !== local98Server.port || !strictPort) {
-          throw new Error("本机公开资料预览仅限 127.0.0.1:47867");
-        }
-        // Never consult an optional lab or the frozen 98-image pool in a clean checkout.
-        pool = builtInOnly
-          ? { manifest: JSON.stringify({ version: 1, items: [] }), load: () => null }
-          : await readLocal98(server.config.root);
-      }
       server.middlewares.use((request, response, next) => {
         const path = (request.url ?? "").split("?")[0];
         if (path !== manifestRoute && !path.startsWith(wallPrefix)) return next();
-        const allowed = localProfile
-          ? request.socket.remoteAddress === local98Server.host && request.socket.localPort === local98Server.port &&
-            request.headers.host === `${local98Server.host}:${local98Server.port}`
-          : isLoopback(request);
-        if (allowed && (request.method === "GET" || request.method === "HEAD")) {
+        if (isLoopback(request) && (request.method === "GET" || request.method === "HEAD")) {
           try {
             pool ??= readLocalWallpapers(server.config.root);
             if (path === manifestRoute) return send(request, response, pool.manifest, "application/json", "no-store");
             const image = pool.load(path);
-            if (image) return send(request, response, image, "image/jpeg",
-              local98 ? "private, no-store" : "public, max-age=31536000, immutable");
+            if (image) return send(request, response, image, "image/jpeg", "public, max-age=31536000, immutable");
           } catch {
             // Missing or invalid local data falls back to the built-in photos.
           }

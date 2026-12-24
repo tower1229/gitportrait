@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getFreePortraitQuotaStatus } from "@/services/portrait/free-portrait-service";
-import type { Bindings } from "@/shared/types/platform/bindings";
+import type { Bindings } from "@/shared/types/bindings";
 import type { ProfileDataResponse } from "@/shared/types/profile";
 
 const getRow = vi.fn();

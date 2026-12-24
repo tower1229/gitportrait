@@ -8,7 +8,7 @@
  */
 
 import { Hono } from "hono";
-import type { Bindings } from "@/shared/types/platform/bindings";
+import type { Bindings } from "@/shared/types/bindings";
 import type { SoulLocale } from "@/shared/types/profile";
 import { createAuth } from "../../auth";
 import { errorResponse, HttpStatus } from "../utils/response";

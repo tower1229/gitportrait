@@ -1,121 +1,58 @@
-# GitPortrait v2
+# GitPortrait
 
-GitPortrait v2 - GitHub profile visualization and AI-powered insights.
+将任意 GitHub 用户的公开贡献记录转化为电影质感海报与角色解读，支持分享链接背景锁定、免费本人电影肖像绘制与 Cloudflare R2 独立壁纸图库。
 
-> **完整技术栈列表：** 查看 [文档技术栈](./docs/README.md#technology-stack)
+线上地址：<https://gitportrait.refined-x.workers.dev>
 
-**核心技术：**
+## 核心架构（Lean v4）
 
-- **Hono** - Edge-native web framework
-- **React SPA** - Single Page Application
-- **Better Auth** - Authentication
-- **Cloudflare Workers** - Edge compute platform
+- **L1 硬核数据**：2 次 GitHub GraphQL 请求获取身份、代表作、语言占比、近一年贡献日历与跨年总计，24h KV 缓存（支持本人 OAuth 私有仓库贡献开关）。
+- **L2 角色解读**：单次 DeepSeek Flash（`thinking: disabled` + `role-card-v2.1`）SSE 流式输出，7d KV 缓存。
+- **L3 电影肖像**：仅限已登录本人（账号满 7 天且含活动记录），受单人上限与全站 UTC 日配额保护，R2 + D1 持久化。
+- **Poster Canvas**：前端原生 Canvas 合成 4 项精选指标、毛玻璃光柱日历、角色文案与背景自适应构图，支持无状态 URL 参数（`?w=<id>&m=...`）锁定分享背景与指标，并支持本人默认海报偏好双层保存（`localStorage` + KV）。
+- **独立壁纸图库**：`/wallpapers.json` 与 `/static/wall/*` 由 Cloudflare Worker 优先代理 R2，内置 4 张高质兜底图，支持 GitHub Actions 每周增量上新。
 
-## Quick start · feat-lean-v4
+更多细节见：
+- [架构说明](docs/architecture.md)
+- [壁纸图库与自动上新](docs/wallpapers.md)
 
-[Antigravity 交接文档](./docs/handoffs/antigravity.md) · [本机海报和素材](./docs/guides/poster-wallpapers.md) · [离线判词盲评](./scripts/local98/verdict-pairs.md)
+## 本地开发
 
-Use Node 24 and npm. On a fresh checkout, install the locked dependencies including devDependencies. Reuse an existing installation when available.
-
-```bash
-npm ci
-npm run doctor:98
-npm run test:handoff
-```
-
-For a public GitHub profile preview, configure `GITHUB_TOKENS` in the ignored `.dev.vars` file. Add `AI_GATEWAY_API_KEY` for AI text. Start one preview mode at a time.
+环境要求：Node.js `>=22.12.0`
 
 ```bash
-LOCAL98_SOUL_MODE=free npm run dev:public
+npm install
+npm run build
+npm run dev
 ```
 
-Open <http://127.0.0.1:47867/p/octocat>. This uses the four bundled photos. The separate `npm run dev:98:full` mode requires the local 98-photo inventory and verification records. Neither the inventory nor personal review data is distributed here. The regular `npm run dev` workflow runs the full Wrangler-backed application.
+常用命令：
 
-## Project Structure
-
-```
-gitportrait-v2/
-├── src/
-│   ├── worker/           # Cloudflare Worker entry point
-│   ├── api/              # Hono API routes
-│   │   ├── routes/       # Individual route handlers
-│   │   └── middleware/   # Auth and other middleware
-│   ├── auth/             # Better Auth configuration
-│   ├── client/           # React SPA
-│   │   ├── components/   # React components
-│   │   ├── pages/        # Page components
-│   │   └── hooks/        # Custom React hooks
-│   ├── services/         # Business logic and services
-│   └── shared/           # Shared types and constants
-├── drizzle/              # Database migrations
-├── public/               # Static assets
-└── dist/                 # Build output
-    ├── client/           # Client bundle (served as assets)
-    └── worker/           # Worker bundle
+```bash
+npm run typecheck        # TypeScript 类型检查
+npm run lint             # ESLint 检查（要求 0 error / 0 warning）
+npm test                 # Vitest 单元测试
+npm run test:wallpapers  # 壁纸工具链测试
+npm run build            # 构建 client (dist/client) 与 worker (dist/worker/index.js)
+npm run deploy           # 构建并部署到 Cloudflare Workers
 ```
 
-## Environment Variables
+## 壁纸图库运维
 
-Core secrets (auth, GitHub, AI, image services) are required for production and most local workflows.
+```bash
+npm run wallpapers:sync              # 同步本地壁纸目录到 R2
+npm run wallpapers:import -- <dir>   # 从本地文件夹导入、压缩、质检并上传
+npm run wallpapers:auto -- --dry-run # 演练每周自动上新流程
+```
 
-Full variable list, descriptions, and setup examples:
-- [docs/guides/environment-variables.md](./docs/guides/environment-variables.md)
+## 环境变量与密钥
 
-## Scripts
+运行依赖 Cloudflare Workers 绑定：`DB` (D1)、`KV`、`R2`、`ASSETS`（配置于 `wrangler.jsonc`）。
 
-### Development
-
-- `npm run dev` - Start local development server (API + Client) with hot reload
-- `npm run dev:fresh` - Clean cache, apply migrations, then start
-- `npm run dev:reset` - Full reset: clean all, apply migrations, then start
-
-> **Hot Reload**: Both frontend and backend support hot reload. When you modify:
->
-> - `src/client/**` - Vite HMR updates the browser instantly
-> - `src/api/**` or `src/services/**` - Vite rebuilds the worker, Wrangler auto-reloads
-
-### Build & Deploy
-
-- `npm run build` - Build both client and worker
-- `npm run build:client` - Build client only
-- `npm run build:worker` - Build worker only
-- `npm run deploy` - Build and deploy to Cloudflare
-
-### Database
-
-- `npm run db:generate` - Generate database migrations
-- `npm run db:push` - Apply migrations locally
-- `npm run db:push-remote` - Apply migrations to production
-
-### Utilities
-
-- `npm run clean:cache` - Clear Wrangler and Vite caches
-- `npm run clean:all` - Clear all caches and build artifacts
-
-## Troubleshooting
-
-- **Public preview cannot load GitHub** — check that the local API responds at `http://127.0.0.1:47867/api/local98/status`, that `.dev.vars` contains a valid GitHub token and that the public calendar is reachable. The client alone cannot serve a profile.
-- **Port already in use** — check listeners with `lsof -nP -iTCP:47867 -iTCP:8797 -sTCP:LISTEN`. Reuse a running preview or stop your own instance from its terminal.
-- **Missing D1 schema in Wrangler** — use `npm run db:push` locally. Cache cleanup and reset commands can remove local data. The public preview creates its own ephemeral D1 database.
-
-Deployment, production migrations and publication of new photos are separate release steps. See the [handoff](./docs/handoffs/antigravity.md) before planning a release.
-
-## Architecture Migration
-
-This project is a complete rewrite from Next.js to Hono + React SPA:
-
-| Feature       | Before (Next.js)   | After (Hono + SPA) |
-| ------------- | ------------------ | ------------------ |
-| Framework     | Next.js 16         | Hono + React       |
-| Auth          | NextAuth.js 5      | Better Auth        |
-| Routing       | Next.js App Router | React Router       |
-| Data Fetching | Server Components  | SWR                |
-| Build         | OpenNext.js        | Vite               |
-
-Benefits of the new architecture:
-
-- ✅ Smaller bundle size
-- ✅ Faster cold starts
-- ✅ Native Cloudflare Workers support
-- ✅ Simpler deployment
-- ✅ Better Edge compatibility
+常用 Secret（本地写入 `.dev.vars`，线上通过 `wrangler secret put`）：
+- `GITHUB_ID` / `GITHUB_SECRET` / `GITHUB_TOKENS`
+- `BETTER_AUTH_SECRET` / `TOKEN_ENCRYPTION_KEY`（可选）
+- `DEEPSEEK_API_KEY`
+- `GEMINI_API_KEY` / `OPENROUTER_API_KEY` / `AI_GATEWAY_API_KEY`（图像生成）
+- `REFRESH_CACHE_TOKEN`（壁纸与肖像清理管理接口鉴权）
+- `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`（可选）

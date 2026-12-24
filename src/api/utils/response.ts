@@ -23,7 +23,7 @@ import type { Context } from "hono";
 import {
   NEEDS_REAUTH_ERROR_CODE,
   type PrivateAccessStatus,
-} from "@/shared/types/core/private-access";
+} from "@/shared/types/api";
 
 /**
  * Standard HTTP status codes for API responses

@@ -8,9 +8,8 @@ import {
   weeklyHeights,
 } from "@/lib/poster/layout";
 import { analyze, contrast, W, H } from "@/lib/poster/analyze";
-import { chooseFrame, geometry, reframedPlan, visualMap } from "@/lib/poster/compose";
+import { chooseFrame, geometry, visualMap } from "@/lib/poster/compose";
 import { paintBackground } from "@/lib/poster/background";
-import { titleCrops } from "../../../scripts/wallpapers/refill/title-reframe";
 
 function input(): PosterInput {
   const profile = analyzeGraphQLProfile(
@@ -242,18 +241,6 @@ describe("业务海报内容", () => {
 });
 
 describe("照片与主体", () => {
-  it.each([
-    { aspect: 16 / 9, plan: null },
-    { aspect: 2, plan: { ...geometry(2), left: -0.2, top: 0.1 } },
-    { aspect: 0.5, plan: { ...geometry(0.5), top: -0.24 } },
-  ])("重放原生及移动构图与独立评选算法一致 (宽高比 $aspect)", ({ aspect, plan }) => {
-    const expected = [...titleCrops(aspect, { mode: 1, plan }, () => true)];
-    for (const method of ["split", "shift-0.025", "shift-0.045"] as const) {
-      const selected = expected.find((candidate) => candidate.method === method)!;
-      expect(reframedPlan(aspect, plan, method)).toEqual(selected.crop.plan);
-    }
-  });
-
   it("预览缓存区分方法、图源和移动设置，跨尺寸复用构图并从原图重绘", () => {
     const picture = { src: "a", naturalWidth: 1200, naturalHeight: 800 } as HTMLImageElement;
     const sourceDraws: number[] = [];

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryKVStore } from "@/services/cloudflare/kv-service-memory";
+import { MemoryKVStore } from "@/__tests__/helpers/memory-kv";
 import {
   fetchGitHubProfileV4,
   GitHubUpstreamError,
   ProfileNotFoundError,
 } from "@/services/github/graphql-profile-fetcher";
 import type { RawGraphQLPrimaryUser } from "@/services/github/profile-analyzer";
-import type { KVNamespaceLike } from "@/shared/types/platform/bindings";
+import type { KVNamespaceLike } from "@/shared/types/bindings";
 
 function mockKV() {
   const store = new MemoryKVStore();

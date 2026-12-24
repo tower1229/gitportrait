@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { profileRoutes } from "@/api/routes/profile";
-import type { Bindings } from "@/shared/types/platform/bindings";
+import type { Bindings } from "@/shared/types/bindings";
 
 const getSession = vi.fn();
 vi.mock("@/auth", () => ({

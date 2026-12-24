@@ -1,5 +1,7 @@
 import { defineConfig } from "vitest/config";
-import path from "path";
+import path from "node:path";
+
+const rootDir = import.meta.dirname;
 
 export default defineConfig({
   test: {
@@ -11,36 +13,23 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "json", "html"],
       include: [
-        "src/services/github/score.ts",
-        "src/api/utils/response.ts",
-        "src/services/ai-analysis/**/*.ts",
-        "src/services/portrait/**/*.ts",
+        "src/api/**/*.ts",
+        "src/services/**/*.ts",
+        "src/shared/**/*.ts",
+        "src/client/lib/poster/**/*.ts",
       ],
-      exclude: [
-        "**/*.d.ts",
-        "**/types.ts",
-        "**/index.ts",
-      ],
+      exclude: ["**/*.d.ts", "**/types.ts", "**/index.ts"],
     },
     setupFiles: ["src/__tests__/setup.ts"],
   },
   resolve: {
     alias: {
-      "@/lib": path.resolve(__dirname, "./src/client/lib"),
-      "@/components": path.resolve(__dirname, "./src/client/components"),
-      "@/hooks": path.resolve(__dirname, "./src/client/hooks"),
-      "@/contexts": path.resolve(__dirname, "./src/client/contexts"),
-      "@/stores": path.resolve(__dirname, "./src/client/stores"),
-      "@/constants": path.resolve(__dirname, "./src/shared/constants"),
-      "@/types": path.resolve(__dirname, "./src/shared/types"),
-      "@/client": path.resolve(__dirname, "./src/client"),
-      "@/api": path.resolve(__dirname, "./src/api"),
-      "@/services": path.resolve(__dirname, "./src/services"),
-      "@/shared": path.resolve(__dirname, "./src/shared"),
-      "@shared": path.resolve(__dirname, "./src/shared"),
-      "@shared/*": path.resolve(__dirname, "./src/shared/*"),
-      "@": path.resolve(__dirname, "./src"),
+      "@/lib": path.resolve(rootDir, "./src/client/lib"),
+      "@/components": path.resolve(rootDir, "./src/client/components"),
+      "@/hooks": path.resolve(rootDir, "./src/client/hooks"),
+      "@/constants": path.resolve(rootDir, "./src/shared/constants"),
+      "@/types": path.resolve(rootDir, "./src/shared/types"),
+      "@": path.resolve(rootDir, "./src"),
     },
   },
 });
-

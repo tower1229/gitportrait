@@ -1,23 +1,28 @@
-import type { CompositionMethod } from "@/client/lib/poster/compose";
+import {
+  COMPOSITION_METHODS,
+  WALLPAPER_HEX_ID_PATTERN,
+  type CompositionMethod,
+  type WallpaperManifestItem,
+  type WallpaperManifestPayload,
+} from "@/shared/poster";
+
+export {
+  COMPOSITION_METHODS,
+  type WallpaperManifestItem,
+  type WallpaperManifestPayload,
+};
 
 export const WALLPAPER_MANIFEST_KEY = "wallpapers/manifest.json";
 export const WALLPAPER_FILES_PREFIX = "wallpapers/files/";
 export const WALLPAPER_RELEASES_PREFIX = "wallpapers/releases/";
 export const MAX_WALLPAPER_BYTES = 512 * 1024;
 export const MAX_WALLPAPER_ITEMS = 512;
-export const COMPOSITION_METHODS: readonly CompositionMethod[] = [
-  "original",
-  "split",
-  "shift-0.025",
-  "shift-0.045",
-];
 
 export const WALLPAPER_IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 export const WALLPAPER_MANIFEST_CACHE = "public, max-age=300, stale-while-revalidate=3600";
 
 const FILENAME_PATTERN = /^([a-f0-9]{64})\.(jpg|png|webp)$/;
 const CONTENT_PATH_PATTERN = /^\/static\/wall\/([a-f0-9]{64})\.(jpg|png|webp)$/;
-const WALLPAPER_ID_PREFIX_PATTERN = /^[a-f0-9]{8,64}$/;
 const RELEASE_KEY_PATTERN = /^wallpapers\/releases\/[A-Za-z0-9._-]+\.json$/;
 const ALLOWED_METHODS = new Set<string>(COMPOSITION_METHODS);
 
@@ -27,7 +32,7 @@ export function findManifestWallpaperById(
 ): WallpaperManifestItem | null {
   if (!rawId) return null;
   const normalized = rawId.trim().toLowerCase();
-  if (!WALLPAPER_ID_PREFIX_PATTERN.test(normalized)) return null;
+  if (!WALLPAPER_HEX_ID_PATTERN.test(normalized)) return null;
   const matches = items.filter((item) => {
     const hash = CONTENT_PATH_PATTERN.exec(item.path)?.[1];
     return hash?.startsWith(normalized) ?? false;
@@ -42,17 +47,6 @@ export interface ParsedWallpaperFile {
   hash: string;
   ext: WallpaperExt;
   contentType: string;
-}
-
-export interface WallpaperManifestItem {
-  path: string;
-  move: boolean;
-  method?: CompositionMethod;
-}
-
-export interface WallpaperManifestPayload {
-  version: 1;
-  items: WallpaperManifestItem[];
 }
 
 export class WallpaperValidationError extends Error {

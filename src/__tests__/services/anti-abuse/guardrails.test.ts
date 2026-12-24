@@ -6,8 +6,8 @@ import {
   getDailyGlobalCapStatus,
   verifyTurnstileToken,
 } from "@/services/anti-abuse/guardrails";
-import { MemoryKVStore } from "@/services/cloudflare/kv-service-memory";
-import type { KVNamespaceLike } from "@/shared/types/platform/bindings";
+import { MemoryKVStore } from "@/__tests__/helpers/memory-kv";
+import type { KVNamespaceLike } from "@/shared/types/bindings";
 import type { ProfileDataResponse } from "@/shared/types/profile";
 
 const ip = "192.0.2.1";

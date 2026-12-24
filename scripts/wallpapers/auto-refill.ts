@@ -1,8 +1,8 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createSources } from "./refill/sources";
-import type { Item, Provider, Search } from "./refill/types";
+import { createSources } from "./sources";
+import type { Item, Provider, Search } from "./types";
 import {
   computeDHash,
   evaluateComposition,
@@ -11,19 +11,10 @@ import {
   type EvaluatedComposition,
 } from "./process-image";
 import { digest, MAX_IMAGE_BYTES, MAX_POOL_SIZE } from "./release";
-
-type CompositionMethod = "original" | "split" | "shift-0.025" | "shift-0.045";
-
-interface ManifestItem {
-  path: string;
-  move: boolean;
-  method?: CompositionMethod;
-}
-
-interface ManifestPayload {
-  version: 1;
-  items: ManifestItem[];
-}
+import type {
+  WallpaperManifestItem as ManifestItem,
+  WallpaperManifestPayload as ManifestPayload,
+} from "../../src/shared/poster";
 
 interface AcceptedPhoto {
   id: string;

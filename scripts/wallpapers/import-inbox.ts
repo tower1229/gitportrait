@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
-import type { CompositionMethod } from "../../src/client/lib/poster/compose";
+import type { CompositionMethod } from "../../src/shared/poster";
 import { evaluateComposition, optimizeImage } from "./process-image";
 import { digest } from "./release";
 

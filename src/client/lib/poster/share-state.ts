@@ -1,9 +1,8 @@
+import { WALLPAPER_ID_PATTERN } from "@/shared/poster";
 import type { PrideMetricItem, PrideMetricKey } from "@/shared/types/profile";
 
 export const WALLPAPER_PARAM = "w";
 export const METRICS_PARAM = "m";
-
-const WALLPAPER_ID_PATTERN = /^[a-z0-9]{3,64}$/;
 
 export function parseWallpaperParam(search: string): string | undefined {
   const raw = new URLSearchParams(search).get(WALLPAPER_PARAM);

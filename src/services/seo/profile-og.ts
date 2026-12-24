@@ -1,0 +1,150 @@
+import type { Context } from "hono";
+import type { Bindings } from "@/shared/types/bindings";
+import {
+  getCachedProfile,
+  normalizeGitHubUsername,
+} from "@/services/github/graphql-profile-fetcher";
+import { getPublicLatestPortraitByUsername } from "@/services/portrait/free-portrait-service";
+import { getCachedSoulPortrait } from "@/services/soul/soul-service";
+import { getPosterPreference } from "@/services/wallpapers/poster-preference";
+import {
+  findManifestWallpaperById,
+  getR2Manifest,
+} from "@/services/wallpapers/r2-wallpapers";
+import { WALLPAPER_HEX_ID_PATTERN } from "@/shared/poster";
+
+interface ProfileOgMeta {
+  title: string;
+  description: string;
+  imageUrl: string;
+  canonicalUrl: string;
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+class OgMetaInjector implements HTMLRewriterElementContentHandlers {
+  private injected = false;
+  constructor(private readonly meta: ProfileOgMeta) {}
+
+  element(element: Element): void {
+    if (this.injected) return;
+    this.injected = true;
+    const { title, description, imageUrl, canonicalUrl } = this.meta;
+    const tags = `
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:title" content="${escapeHtml(title)}" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
+    <meta property="og:image" content="${escapeHtml(imageUrl)}" />
+    <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:site_name" content="GitPortrait" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(title)}" />
+    <meta name="twitter:description" content="${escapeHtml(description)}" />
+    <meta name="twitter:image" content="${escapeHtml(imageUrl)}" />
+    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+`;
+    element.append(tags, { html: true });
+  }
+}
+
+class TitleRewriter implements HTMLRewriterElementContentHandlers {
+  private replaced = false;
+  constructor(private readonly title: string) {}
+
+  text(text: Text): void {
+    if (this.replaced) {
+      text.remove();
+      return;
+    }
+    text.replace(this.title);
+    this.replaced = true;
+  }
+}
+
+export async function handleProfileOgPage(
+  c: Context<{ Bindings: Bindings }>
+): Promise<Response> {
+  const username = normalizeGitHubUsername(c.req.param("username") || "");
+  const url = new URL(c.req.url);
+  const origin = c.env.APP_URL || url.origin;
+
+  let title = `@${username} 的代码灵魂海报 · GitPortrait`;
+  let description = `查看 @${username} 的 GitHub 贡献记录、代表作与经典角色解读。`;
+  let imageUrl = `${origin}/logo.png`;
+
+  try {
+    const wallpaperParam = url.searchParams.get("w")?.trim().toLowerCase() ?? "";
+    const hasExplicitHex = WALLPAPER_HEX_ID_PATTERN.test(wallpaperParam);
+    const [profile, soul, portrait, savedPref, directManifest] = await Promise.all([
+      getCachedProfile(c.env.KV, username, false),
+      getCachedSoulPortrait(c.env.KV, username, "zh"),
+      getPublicLatestPortraitByUsername(c.env.DB, username),
+      hasExplicitHex ? Promise.resolve(null) : getPosterPreference(c.env.KV, username),
+      hasExplicitHex && c.env.R2 ? getR2Manifest(c.env.R2).catch(() => null) : Promise.resolve(null),
+    ]);
+
+    if (soul) {
+      title = `@${username} 的角色是${soul.movieWork}中的${soul.movieRole} · GitPortrait`;
+      description = soul.tagline;
+    } else if (profile) {
+      title = `@${profile.identity.login} 的代码灵魂海报 · GitPortrait`;
+      description = `加入 GitHub ${profile.identity.accountYears} 年，收获 ${profile.stats.totalStars} 个星标，贡献 ${profile.stats.careerTotal} 次，最长连续活跃 ${profile.rhythm.longestStreak} 天。`;
+    }
+
+    let lockedWallpaper = directManifest
+      ? findManifestWallpaperById(directManifest.payload.items, wallpaperParam)
+      : null;
+
+    if (!lockedWallpaper && !hasExplicitHex && savedPref?.wallpaperId && c.env.R2) {
+      if (WALLPAPER_HEX_ID_PATTERN.test(savedPref.wallpaperId)) {
+        const prefManifest = await getR2Manifest(c.env.R2).catch(() => null);
+        lockedWallpaper = prefManifest
+          ? findManifestWallpaperById(prefManifest.payload.items, savedPref.wallpaperId)
+          : null;
+      }
+    }
+
+    if (lockedWallpaper) {
+      imageUrl = `${origin}${lockedWallpaper.path}`;
+    } else if (portrait?.imageUrl) {
+      imageUrl = portrait.imageUrl.startsWith("http")
+        ? portrait.imageUrl
+        : `${origin}${portrait.imageUrl}`;
+    } else if (profile?.identity.avatarUrl) {
+      imageUrl = profile.identity.avatarUrl;
+    }
+  } catch {
+    // Fallback to default OG tags
+  }
+
+  const indexResponse = await c.env.ASSETS.fetch(
+    new Request(new URL("/index.html", url.origin))
+  );
+
+  const rewriter = new HTMLRewriter()
+    .on(
+      "head",
+      new OgMetaInjector({
+        title,
+        description,
+        imageUrl,
+        canonicalUrl: `${origin}/p/${encodeURIComponent(username)}`,
+      })
+    )
+    .on("title", new TitleRewriter(title));
+
+  const modifiedResponse = rewriter.transform(indexResponse);
+  return new Response(modifiedResponse.body, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+    },
+  });
+}

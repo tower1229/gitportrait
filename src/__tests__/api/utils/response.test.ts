@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
+import type { Context } from "hono";
 import {
   errorResponse,
   errorWithSuccess,
@@ -25,7 +26,7 @@ const createMockContext = () => {
       return response;
     }),
     _response: response,
-  };
+  } as unknown as Context;
 };
 
 describe("HttpStatus constants", () => {
@@ -44,7 +45,7 @@ describe("HttpStatus constants", () => {
 describe("errorResponse", () => {
   it("returns error with correct status and message", () => {
     const ctx = createMockContext();
-    errorResponse(ctx as any, HttpStatus.NOT_FOUND, "Resource not found");
+    errorResponse(ctx, HttpStatus.NOT_FOUND, "Resource not found");
 
     expect(ctx.json).toHaveBeenCalledWith(
       { error: "Resource not found" },
@@ -55,13 +56,13 @@ describe("errorResponse", () => {
   it("handles various status codes", () => {
     const ctx = createMockContext();
 
-    errorResponse(ctx as any, HttpStatus.BAD_REQUEST, "Bad input");
+    errorResponse(ctx, HttpStatus.BAD_REQUEST, "Bad input");
     expect(ctx.json).toHaveBeenCalledWith({ error: "Bad input" }, 400);
 
-    errorResponse(ctx as any, HttpStatus.UNAUTHORIZED, "Not authenticated");
+    errorResponse(ctx, HttpStatus.UNAUTHORIZED, "Not authenticated");
     expect(ctx.json).toHaveBeenCalledWith({ error: "Not authenticated" }, 401);
 
-    errorResponse(ctx as any, HttpStatus.FORBIDDEN, "No permission");
+    errorResponse(ctx, HttpStatus.FORBIDDEN, "No permission");
     expect(ctx.json).toHaveBeenCalledWith({ error: "No permission" }, 403);
   });
 });
@@ -69,7 +70,7 @@ describe("errorResponse", () => {
 describe("errorWithSuccess", () => {
   it("returns error with success: false wrapper", () => {
     const ctx = createMockContext();
-    errorWithSuccess(ctx as any, HttpStatus.BAD_REQUEST, "Invalid data");
+    errorWithSuccess(ctx, HttpStatus.BAD_REQUEST, "Invalid data");
 
     expect(ctx.json).toHaveBeenCalledWith(
       { success: false, error: "Invalid data" },
@@ -83,7 +84,7 @@ describe("successResponse", () => {
     const ctx = createMockContext();
     const data = { user: { id: "123", name: "Test" } };
 
-    successResponse(ctx as any, data);
+    successResponse(ctx, data);
 
     expect(ctx.json).toHaveBeenCalledWith(data, 200);
   });
@@ -92,7 +93,7 @@ describe("successResponse", () => {
     const ctx = createMockContext();
     const data = { id: "new-resource" };
 
-    successResponse(ctx as any, data, HttpStatus.CREATED);
+    successResponse(ctx, data, HttpStatus.CREATED);
 
     expect(ctx.json).toHaveBeenCalledWith(data, 201);
   });
@@ -103,7 +104,7 @@ describe("successWithWrapper", () => {
     const ctx = createMockContext();
     const data = { user: { id: "123" }, token: "abc" };
 
-    successWithWrapper(ctx as any, data);
+    successWithWrapper(ctx, data);
 
     expect(ctx.json).toHaveBeenCalledWith(
       { success: true, user: { id: "123" }, token: "abc" },
@@ -142,7 +143,7 @@ describe("handleError", () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const error = new Error("Database connection failed");
-    handleError(ctx as any, error, "Failed to process");
+    handleError(ctx, error, "Failed to process");
 
     expect(consoleSpy).toHaveBeenCalledWith("API Error:", error);
     expect(ctx.json).toHaveBeenCalledWith(
@@ -157,7 +158,7 @@ describe("handleError", () => {
     const ctx = createMockContext();
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    handleError(ctx as any, { weird: "object" }, "Operation failed");
+    handleError(ctx, { weird: "object" }, "Operation failed");
 
     expect(ctx.json).toHaveBeenCalledWith({ error: "Operation failed" }, 500);
   });

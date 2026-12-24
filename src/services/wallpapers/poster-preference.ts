@@ -1,20 +1,12 @@
+import {
+  ALLOWED_PRIDE_METRIC_KEYS,
+  WALLPAPER_ID_PATTERN,
+} from "@/shared/poster";
 import type { PosterPreference, PrideMetricKey } from "@/shared/types/profile";
 
-export const POSTER_PREF_PREFIX = "poster_pref:";
+export { ALLOWED_PRIDE_METRIC_KEYS };
 
-const WALLPAPER_ID_PATTERN = /^[a-z0-9]{3,64}$/;
-export const ALLOWED_PRIDE_METRIC_KEYS = new Set<string>([
-  "totalStars",
-  "careerTotal",
-  "careerCommits",
-  "longestStreak",
-  "accountYears",
-  "totalForks",
-  "peakDay",
-  "careerPRs",
-  "publicRepos",
-  "followers",
-]);
+export const POSTER_PREF_PREFIX = "poster_pref:";
 
 export interface PosterPreferenceInput {
   wallpaperId?: string | null;

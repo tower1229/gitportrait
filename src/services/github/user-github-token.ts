@@ -1,11 +1,11 @@
 import { eq, and } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { account, userSettings } from "../db/schema";
-import type { Bindings } from "@/shared/types/platform/bindings";
+import type { Bindings } from "@/shared/types/bindings";
 import type {
   PrivateAccessEvaluation,
   PrivateAccessStatus,
-} from "@/shared/types/core/private-access";
+} from "@/shared/types/api";
 import {
   decryptToken,
   encryptToken,
@@ -247,8 +247,6 @@ export async function getUserGitHubTokenContext(
   env: Bindings,
   userId: string
 ): Promise<UserGitHubTokenContext | null> {
-  const evaluation = await evaluatePrivateAccess(db, userId);
-
   let accountRow = await drizzle(db)
     .select({
       id: account.id,
