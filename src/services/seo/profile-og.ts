@@ -78,7 +78,7 @@ export async function handleProfileOgPage(
 
   let title = `@${username} 的代码灵魂海报 · GitPortrait`;
   let description = `查看 @${username} 的 GitHub 贡献记录、代表作与经典角色解读。`;
-  let imageUrl = `${origin}/logo.png`;
+  let imageUrl = `${origin}/og-default.png`;
 
   try {
     const wallpaperParam = url.searchParams.get("w")?.trim().toLowerCase() ?? "";

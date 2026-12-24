@@ -1,121 +1,112 @@
-import { Code2, Users, Star, Rocket } from "lucide-react";
+import { Code2, Users, Star, Compass } from "lucide-react";
 
 const dimensions = [
-    {
-        title: "代码提交",
-        icon: Code2,
-        description: "提交频率、代码产出和仓库贡献",
-        color: "from-blue-500 to-blue-600",
-    },
-    {
-        title: "社区协作",
-        icon: Users,
-        description: "拉取请求、议题和代码审查",
-        color: "from-green-500 to-green-600",
-    },
-    {
-        title: "开源影响力",
-        icon: Star,
-        description: "项目收获的星标、派生和关注",
-        color: "from-yellow-500 to-yellow-600",
-    },
-    {
-        title: "技术探索",
-        icon: Rocket,
-        description: "编程语言的多样性和持续学习情况",
-        color: "from-purple-500 to-purple-600",
-    },
+  {
+    code: "01",
+    title: "代码提交",
+    icon: Code2,
+    description: "提交频率、代码产出和仓库贡献",
+  },
+  {
+    code: "02",
+    title: "社区协作",
+    icon: Users,
+    description: "拉取请求、议题和代码审查",
+  },
+  {
+    code: "03",
+    title: "开源影响力",
+    icon: Star,
+    description: "项目收获的星标、派生和关注",
+  },
+  {
+    code: "04",
+    title: "技术探索",
+    icon: Compass,
+    description: "编程语言的多样性和持续学习情况",
+  },
 ];
 
 const levels = [
-    {
-        level: "S",
-        title: "多项突出",
-        criteria: "至少三项达到 80 分",
-        desc: "在多个方向都有突出表现。",
-        color: "border-yellow-500/50 bg-yellow-500/10 text-yellow-500",
-    },
-    {
-        level: "A",
-        title: "双项突出",
-        criteria: "两项达到 80 分",
-        desc: "有两个明显的优势方向。",
-        color: "border-gray-300/50 bg-gray-300/10 text-gray-300",
-    },
-    {
-        level: "B",
-        title: "单项突出",
-        criteria: "一项达到 80 分",
-        desc: "在一个方向上表现突出。",
-        color: "border-orange-500/50 bg-orange-500/10 text-orange-500",
-    },
-    {
-        level: "C",
-        title: "稳步发展",
-        criteria: "最高分达到 60 分，低于 80 分",
-        desc: "已有一定积累，可以继续拓展。",
-        color: "border-blue-500/50 bg-blue-500/10 text-blue-300",
-    },
-    {
-        level: "D",
-        title: "起步积累",
-        criteria: "各项均低于 60 分",
-        desc: "目前可见的贡献记录较少。",
-        color: "border-gray-600/50 bg-gray-600/10 text-gray-400",
-    },
+  {
+    level: "S",
+    title: "多项突出",
+    criteria: "至少三项达到 80 分",
+    desc: "在多个方向都有突出表现。",
+  },
+  {
+    level: "A",
+    title: "双项突出",
+    criteria: "两项达到 80 分",
+    desc: "有两个明显的优势方向。",
+  },
+  {
+    level: "B",
+    title: "单项突出",
+    criteria: "一项达到 80 分",
+    desc: "在一个方向上表现突出。",
+  },
+  {
+    level: "C",
+    title: "稳步发展",
+    criteria: "最高分达到 60 分，低于 80 分",
+    desc: "已有一定积累，可以继续拓展。",
+  },
+  {
+    level: "D",
+    title: "起步积累",
+    criteria: "各项均低于 60 分",
+    desc: "目前可见的贡献记录较少。",
+  },
 ];
 
 export const StandardSection = () => {
-    return (
-        <section className="relative overflow-hidden bg-black/20 px-4 py-24 sm:px-6 lg:px-8">
-            <div className="mx-auto max-w-7xl">
-                <div className="about-fade-up mb-16 text-center">
-                    <h2 className="mb-4 text-3xl font-bold text-white md:text-4xl">
-                        如何计算<span className="text-orange-500">四维评分</span>
-                    </h2>
-                    <p className="mx-auto max-w-2xl text-gray-400">
-                        每个维度满分 100 分，在总分中各占 25%。等级取决于各维度的得分，尤其是达到 80 分的项目数。
-                    </p>
-                </div>
+  return (
+    <section className="gp-about-section">
+      <div className="gp-section-head">
+        <h2>
+          如何计算<em>四维评分</em>
+        </h2>
+        <span>4 × 25%</span>
+      </div>
+      <p className="gp-section-lead">
+        每个维度满分 100 分，在总分中各占 25%。等级取决于各维度的得分，尤其是达到
+        80 分的项目数。
+      </p>
 
-                {/* 4 Dimensions */}
-                <div className="mb-20 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-                    {dimensions.map((dim, index) => (
-                        <div
-                            key={index}
-                            style={{ animationDelay: `${index * 100}ms` }}
-                            className="about-fade-up group relative overflow-hidden rounded-xl border border-white/10 p-6 transition-all hover:-translate-y-1 hover:border-white/20 hover:bg-white/5"
-                        >
-                            <div
-                                className={`mb-4 inline-flex h-12 w-12 items-center justify-center rounded-lg bg-gradient-to-br ${dim.color} text-white shadow-lg`}
-                            >
-                                <dim.icon className="h-6 w-6" />
-                            </div>
-                            <h3 className="mb-2 text-lg font-bold text-white">{dim.title}</h3>
-                            <p className="text-sm text-gray-400">{dim.description}</p>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Level System */}
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-8 backdrop-blur-md">
-                    <h3 className="mb-8 text-center text-xl font-semibold text-white">等级说明</h3>
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                        {levels.map((lvl, index) => (
-                            <div
-                                key={index}
-                                style={{ animationDelay: `${index * 80}ms` }}
-                                className={`about-fade-scale flex flex-col rounded-xl border p-4 transition-transform hover:-translate-y-0.5 ${lvl.color}`}
-                            >
-                                <div className="mb-2 text-4xl font-bold">{lvl.level}</div>
-                                <div className="mb-1 font-bold">{lvl.title}</div>
-                                <div className="mb-2 text-xs opacity-80">{lvl.criteria}</div>
-                                <div className="text-xs opacity-60">{lvl.desc}</div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+      <div className="gp-grid-4">
+        {dimensions.map((dim) => (
+          <article key={dim.code} className="gp-card">
+            <div className="gp-card-meta">
+              <span>DIM {dim.code}</span>
+              <dim.icon size={16} />
             </div>
-        </section>
-    );
+            <h3>{dim.title}</h3>
+            <p>{dim.description}</p>
+          </article>
+        ))}
+      </div>
+
+      <div className="gp-grade-panel">
+        <h3>
+          等级说明
+          <span>TIER S — D</span>
+        </h3>
+        <div className="gp-grid-5">
+          {levels.map((lvl) => (
+            <div
+              key={lvl.level}
+              className="gp-grade-card"
+              data-tier={lvl.level}
+            >
+              <div className="gp-grade-letter">{lvl.level}</div>
+              <div className="gp-grade-title">{lvl.title}</div>
+              <div className="gp-grade-criteria">{lvl.criteria}</div>
+              <div className="gp-grade-desc">{lvl.desc}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 };

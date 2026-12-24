@@ -195,19 +195,50 @@ function wave(c: Context, y: number, a: Exposure, weeks: number[]) {
   c.restore();
 }
 
-function aperture(ctx: Context) {
+function projectorLamp(ctx: Context) {
+  const s = 13.5 / 25;
   ctx.save();
   ctx.translate(320, 31);
-  ctx.lineWidth = 2;
+  ctx.scale(s, s);
   ctx.strokeStyle = ink;
-  ctx.beginPath();
-  ctx.arc(0, 0, 12, 0, Math.PI * 2);
-  for (let blade = 0; blade < 6; blade++) {
-    ctx.moveTo(-2.77, -4.8);
-    ctx.lineTo(11, -4.8);
-    ctx.rotate(Math.PI / 3);
+  ctx.fillStyle = ink;
+
+  // Outer 4-segment projector lamp bezel
+  ctx.lineWidth = 4.2;
+  ctx.lineCap = "butt";
+  for (let i = 0; i < 4; i++) {
+    const a0 = i * (Math.PI / 2) + 0.24;
+    const a1 = (i + 1) * (Math.PI / 2) - 0.24;
+    ctx.beginPath();
+    ctx.arc(0, 0, 21.5, a0, a1);
+    ctx.stroke();
   }
-  ctx.stroke();
+
+  // Inner concentric Fresnel ring
+  ctx.lineWidth = 1.9;
+  ctx.globalAlpha = 0.78;
+  for (let i = 0; i < 4; i++) {
+    const a0 = i * (Math.PI / 2) + 0.34;
+    const a1 = (i + 1) * (Math.PI / 2) - 0.34;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, a0, a1);
+    ctx.stroke();
+  }
+
+  // Penetrating anamorphic cinema starlight & lamp core
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, -21);
+  ctx.quadraticCurveTo(0, 0, 24.5, 0);
+  ctx.quadraticCurveTo(0, 0, 0, 21);
+  ctx.quadraticCurveTo(0, 0, -24.5, 0);
+  ctx.quadraticCurveTo(0, 0, 0, -21);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -218,7 +249,7 @@ export function details(
   { initial, avatarX, divider, dividerEnd, y }: ReturnType<typeof paintWords>,
 ) {
   const low = exposure.mode === 3;
-  aperture(ctx);
+  projectorLamp(ctx);
   ctx.save();
   ctx.beginPath();
   ctx.arc(avatarX, y, 35, 0, Math.PI * 2);

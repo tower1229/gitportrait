@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  Aperture,
   ArrowUpRight,
   LogOut,
   X,
 } from "lucide-react";
+import { BrandMark } from "@/components/ui/brand-mark";
 import { GitHubIcon } from "@/components/ui/github-icon";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
@@ -47,8 +47,8 @@ export function Navbar() {
   return (
     <nav className="gp-nav">
       <Link to="/" className="gp-brand">
-        <Aperture size={30} />
-        GitPortrait
+        <BrandMark size={30} />
+        <span>GitPortrait</span>
       </Link>
       {user ? (
         <>

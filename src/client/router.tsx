@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { MainLayout } from "./components/layout/MainLayout";
+import { BrandMark } from "./components/ui/brand-mark";
 import Home from "./pages/Home";
 import { AuthError } from "./pages/AuthError";
 import ProfilePage from "./pages/ProfilePage";
@@ -11,7 +12,16 @@ const Terms = lazy(() => import("./pages/TermsOfService"));
 
 export function AppRouter() {
   return (
-    <Suspense fallback={<div className="gp-wait">GitPortrait</div>}>
+    <Suspense
+      fallback={
+        <div className="gp-wait">
+          <BrandMark animated size={34} />
+          <span className="gp-brand" style={{ marginRight: 0 }}>
+            GitPortrait
+          </span>
+        </div>
+      }
+    >
       <Routes>
         <Route element={<MainLayout />}>
           <Route index element={<Home />} />

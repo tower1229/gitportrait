@@ -1,3 +1,4 @@
+import { AlertTriangle } from "lucide-react";
 import { useSearchParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
@@ -22,37 +23,31 @@ export function AuthError() {
   };
 
   return (
-    <div className="container mx-auto px-4 py-16">
-      <div className="max-w-md mx-auto text-center">
-        <div className="text-red-400 text-6xl mb-6">⚠️</div>
-        <h1 className="text-3xl font-bold mb-4 text-zinc-100">
-          {t("authError.title")}
-        </h1>
-        <p className="text-zinc-400 mb-8">{getErrorMessage(error)}</p>
-
-        {error && (
-          <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4 mb-8">
-            <p className="text-sm text-red-400">
-              {t("authError.errorCode")} <code>{error}</code>
-            </p>
-          </div>
-        )}
-
-        <div className="flex flex-col gap-4">
-          <Link
-            to="/"
-            className="inline-flex items-center justify-center rounded-xl bg-orange-600 px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-orange-500"
-          >
-            {t("authError.returnHome")}
-          </Link>
-          <button
-            onClick={() => window.location.reload()}
-            className="inline-flex items-center justify-center rounded-xl border border-zinc-700 px-5 py-3 text-sm font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
-          >
-            {t("authError.tryAgain")}
-          </button>
-        </div>
+    <section className="gp-error-page" role="alert">
+      <div className="gp-error-icon" aria-hidden="true">
+        <AlertTriangle size={24} />
       </div>
-    </div>
+      <h1>{t("authError.title")}</h1>
+      <p>{getErrorMessage(error)}</p>
+
+      {error && (
+        <div className="gp-error-code">
+          {t("authError.errorCode")} <code>{error}</code>
+        </div>
+      )}
+
+      <div className="gp-error-actions">
+        <Link to="/" className="gp-btn-primary">
+          {t("authError.returnHome")}
+        </Link>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="gp-btn-ghost"
+        >
+          {t("authError.tryAgain")}
+        </button>
+      </div>
+    </section>
   );
 }

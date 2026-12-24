@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Aperture } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { BrandMark } from "@/components/ui/brand-mark";
 import type { PrideMetricKey, ProfileView } from "@/shared/types/profile";
 import { createWallpaperPool, type Wallpaper } from "@/lib/poster/pool";
 import { afterPreviewPaint, createWallpaperQueue, watchPrefetch } from "@/lib/poster/prefetch";
@@ -272,7 +272,7 @@ function Profile({ login }: { login: string }) {
   }
   return (
     <div role="status" className="gp-wait">
-      <Aperture className={error ? "" : "gp-spin"} size={32} />
+      <BrandMark animated={!error} size={36} />
       {error ? (
         <>
           <p>{t(error)}</p>

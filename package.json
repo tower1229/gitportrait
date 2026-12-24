@@ -34,7 +34,8 @@
     "db:push-remote": "wrangler d1 migrations apply github-card-db --remote",
     "wallpapers:auto": "node --import tsx scripts/wallpapers/auto-refill.ts",
     "wallpapers:import": "node --import tsx scripts/wallpapers/import-inbox.ts",
-    "wallpapers:sync": "node --import tsx scripts/wallpapers/sync.ts"
+    "wallpapers:sync": "node --import tsx scripts/wallpapers/sync.ts",
+    "brand:assets": "node --import tsx scripts/brand/generate-assets.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.32",

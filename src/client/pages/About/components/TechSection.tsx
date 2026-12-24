@@ -1,52 +1,48 @@
 import { Cloud, Zap, Cpu, Layers } from "lucide-react";
 
 const techStack = [
-    {
-        name: "Cloudflare Workers",
-        icon: Cloud,
-        desc: "边缘计算",
-    },
-    {
-        name: "Hono",
-        icon: Zap,
-        desc: "服务端框架",
-    },
-    {
-        name: "React 19",
-        icon: Layers,
-        desc: "界面开发",
-    },
-    {
-        name: "TypeScript",
-        icon: Cpu,
-        desc: "类型安全",
-    },
+  {
+    name: "Cloudflare Workers",
+    icon: Cloud,
+    desc: "边缘计算与 R2 图库代理",
+  },
+  {
+    name: "Hono",
+    icon: Zap,
+    desc: "轻量服务端框架",
+  },
+  {
+    name: "React 19",
+    icon: Layers,
+    desc: "前端交互与 Canvas 渲染",
+  },
+  {
+    name: "TypeScript",
+    icon: Cpu,
+    desc: "全栈类型安全",
+  },
 ];
 
 export const TechSection = () => {
-    return (
-        <section className="px-4 py-24 sm:px-6 lg:px-8">
-            <div className="mx-auto max-w-7xl">
-                <div className="about-fade-in rounded-3xl bg-gradient-to-r from-orange-900/20 to-purple-900/20 px-6 py-12 backdrop-blur-3xl sm:px-12 sm:py-16">
-                    <div className="text-center">
-                        <h2 className="mb-8 text-2xl font-bold text-white">技术栈</h2>
-                        <div className="flex flex-wrap justify-center gap-8 md:gap-16">
-                            {techStack.map((tech, index) => (
-                                <div
-                                    key={index}
-                                    style={{ animationDelay: `${index * 80}ms` }}
-                                    className="about-fade-up flex flex-col items-center gap-3 transition-opacity hover:opacity-80"
-                                >
-                                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/10 text-white">
-                                        <tech.icon className="h-6 w-6" />
-                                    </div>
-                                    <div className="text-sm font-medium text-gray-300">{tech.name}</div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
+  return (
+    <section className="gp-about-section">
+      <div className="gp-section-head">
+        <h2>技术底座</h2>
+        <span>EDGE STACK</span>
+      </div>
+      <div className="gp-tech-list">
+        {techStack.map((tech) => (
+          <div key={tech.name} className="gp-tech-item">
+            <div className="gp-tech-icon">
+              <tech.icon size={18} />
             </div>
-        </section>
-    );
+            <div>
+              <strong>{tech.name}</strong>
+              <span>{tech.desc}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 };

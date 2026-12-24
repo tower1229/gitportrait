@@ -1,6 +1,7 @@
-import { ArrowUpRight, Aperture } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { BrandMark } from "@/components/ui/brand-mark";
 import { FEATURED_DEVELOPERS } from "@/shared/types/profile";
 import { ProfileSearch } from "@/components/profile/ProfileSearch";
 import alpine from "../assets/alpine.webp";
@@ -21,7 +22,7 @@ export default function Home() {
     <div className="gp-home">
       <section className="gp-hero">
         <div className="gp-kicker">
-          <Aperture size={16} /> {t("cinema.kicker")}
+          <BrandMark size={16} variant="monochrome" optical="small" /> {t("cinema.kicker")}
         </div>
         <h1>
           {t("cinema.headline")}

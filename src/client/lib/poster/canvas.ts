@@ -4,7 +4,8 @@ export const height = 819.2;
 export const ink = "#fff4df";
 export const serif =
   '"Songti SC","Noto Serif CJK SC","Noto Serif SC",STSong,serif';
-export const roman = 'Georgia,"Times New Roman",serif';
+export const roman =
+  'Didot,"Bodoni 72",Baskerville,Georgia,"Times New Roman",serif';
 export type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 export function context(canvas: HTMLCanvasElement): Context {

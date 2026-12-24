@@ -34,13 +34,15 @@
 
 :root {
   --font-sans: "Inter", system-ui, sans-serif;
+  --font-serif: Didot, "Bodoni 72", Baskerville, "Iowan Old Style", Georgia,
+    "Songti SC", "Noto Serif CJK SC", STSong, serif;
   --font-mono: "JetBrains Mono", "Fira Code", "SF Mono", "Monaco", "Inconsolata",
     "Roboto Mono", monospace;
 }
 
 body {
-  background-color: hsl(220 10% 5%);
-  color: hsl(220 10% 85%);
+  background-color: #080b10;
+  color: #fcf8ef;
   font-family: var(--font-sans);
 }
 
