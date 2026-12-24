@@ -352,9 +352,12 @@ github.post("/data/retry", authMiddleware, async (c) => {
     let fixBasicData: boolean | undefined;
     let fixExtendedData: boolean | undefined;
     try {
-      const body = await c.req.json();
-      fixBasicData = body.fixBasicData;
-      fixExtendedData = body.fixExtendedData;
+      const body = await c.req.json<{
+        fixBasicData?: boolean;
+        fixExtendedData?: boolean;
+      }>();
+      fixBasicData = body?.fixBasicData;
+      fixExtendedData = body?.fixExtendedData;
     } catch {
       // 如果请求体为空或解析失败，使用默认逻辑（修复所有不完整的数据）
     }
@@ -537,8 +540,8 @@ github.post("/extended", authMiddleware, async (c) => {
     // Parse request body for forceUpdate flag
     let forceUpdate = false;
     try {
-      const body = await c.req.json();
-      forceUpdate = body.forceUpdate === true;
+      const body = await c.req.json<{ forceUpdate?: boolean }>();
+      forceUpdate = body?.forceUpdate === true;
     } catch {
       // If no body or parsing fails, use default
       forceUpdate = false;
@@ -643,8 +646,10 @@ github.post("/extended/time-stats", authMiddleware, async (c) => {
       );
     }
 
-    const body = await c.req.json().catch(() => ({}));
-    const force = body.force === true;
+    const body = await c.req
+      .json<{ force?: boolean }>()
+      .catch((): { force?: boolean } => ({}));
+    const force = body?.force === true;
 
     const result = await extendedService.startOrContinueTimeStatsFetch(
       user.id,

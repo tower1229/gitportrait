@@ -1,8 +1,9 @@
 import { BlurFade } from "@/components/blur-fade";
-import { Github, Zap, Share2, Sparkles } from "lucide-react";
+import { Zap, Share2, Sparkles } from "lucide-react";
+import { GitHubIcon } from "@/components/ui/github-icon";
 import { useTranslation } from "react-i18next";
 
-const stepIcons = [Github, Zap, Sparkles, Share2];
+const stepIcons = [GitHubIcon, Zap, Sparkles, Share2];
 const stepBackgrounds = [
   "bg-purple-500/10",
   "bg-green-500/10",

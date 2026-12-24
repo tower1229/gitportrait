@@ -11,7 +11,7 @@ export class PyprojectTomlParser implements TechStackParser {
   async parse(fileData: TechStackFileData): Promise<ParsedTechStackFile | null> {
     try {
       // 解码 Base64 内容
-      const content = Buffer.from(fileData.content, "base64").toString("utf-8");
+      const content: string = Buffer.from(fileData.content, "base64").toString("utf-8");
 
       // 简单的 TOML 解析（仅提取 dependencies）
       // 注意：完整的 TOML 解析需要库，这里使用简单正则匹配
@@ -24,7 +24,7 @@ export class PyprojectTomlParser implements TechStackParser {
         const depsSection = depsMatch[1];
         const depLines = depsSection.match(/^\s*([a-zA-Z0-9_-]+)\s*=/gm);
         if (depLines) {
-          dependencies.push(...depLines.map(line => {
+          dependencies.push(...depLines.map((line: string) => {
             const match = line.match(/^\s*([a-zA-Z0-9_-]+)\s*=/);
             return match ? match[1] : "";
           }).filter(Boolean));
@@ -37,7 +37,7 @@ export class PyprojectTomlParser implements TechStackParser {
         const devDepsSection = devDepsMatch[1];
         const devDepLines = devDepsSection.match(/^\s*([a-zA-Z0-9_-]+)\s*=/gm);
         if (devDepLines) {
-          devDependencies.push(...devDepLines.map(line => {
+          devDependencies.push(...devDepLines.map((line: string) => {
             const match = line.match(/^\s*([a-zA-Z0-9_-]+)\s*=/);
             return match ? match[1] : "";
           }).filter(Boolean));

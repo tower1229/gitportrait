@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import {
   existsSync, mkdirSync, readFileSync, readdirSync, renameSync,
   rmdirSync, unlinkSync, writeFileSync,
@@ -10,7 +11,7 @@ import { providers, type Batch, type Item, type Photo, type Provider } from "./t
 export function save(path: string, data: Buffer | object) {
   mkdirSync(dirname(path), { recursive: true });
   const temp = path + "." + randomUUID() + ".tmp";
-  writeFileSync(temp, Buffer.isBuffer(data) ? data : JSON.stringify(data) + "\n", { flag: "wx", mode: 0o600 });
+  writeFileSync(temp, data instanceof Uint8Array ? data : JSON.stringify(data) + "\n", { flag: "wx", mode: 0o600 });
   renameSync(temp, path);
 }
 

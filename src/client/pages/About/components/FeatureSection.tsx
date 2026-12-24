@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { Brain, Sparkles, Target } from "lucide-react";
 
 const features = [

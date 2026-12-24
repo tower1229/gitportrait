@@ -31,21 +31,37 @@ test("previous narratives stay untouched and are never replayed under a new prom
   const prefix = "local98:" + soulPromptVersion + ":";
   const mf = new Miniflare({
     host: "127.0.0.1", port: 0, cf: false, log: new Log(LogLevel.NONE),
-    bindings: { LOCAL_AUTH: "test", SOUL_CACHE_PREFIX: prefix },
-    modules: [
-      { type: "ESModule", path: "scripts/local98/gate.mjs" },
-      {
-        type: "ESModule", path: "dist/worker/index.js",
-        contents: `export default { async fetch(req, env) {
-          const key = "soul_v8:zh:test";
-          const before = await env.KV.get(key);
-          await env.KV.put(key, "updated");
-          return Response.json({ before, current: await env.KV.get(key) });
-        }}`,
+    workers: [{
+      config: {
+        name: "local98-test",
+        compatibilityDate: "2025-04-02",
+        manifest: {
+          mainModule: "scripts/local98/gate.mjs",
+          modulesRoot: process.cwd(),
+          modules: {
+            "scripts/local98/gate.mjs": { type: "esm", contents: readFileSync("scripts/local98/gate.mjs", "utf8") },
+            "dist/worker/index.js": {
+              type: "esm",
+              contents: `export default { async fetch(req, env) {
+                const key = "soul_v8:zh:test";
+                const before = await env.KV.get(key);
+                await env.KV.put(key, "updated");
+                return Response.json({ before, current: await env.KV.get(key) });
+              }}`,
+            },
+          },
+        },
+        env: {
+          LOCAL_AUTH: { type: "text", value: "test" },
+          SOUL_CACHE_PREFIX: { type: "text", value: prefix },
+          KV: { type: "kv", id: "KV" },
+        },
       },
-    ],
-    kvNamespaces: ["KV"],
-    outboundService: () => new Response(null, { status: 403 }),
+      dev: {
+        rootPath: process.cwd(),
+        outboundService: { type: "fetcher", handler: () => new Response(null, { status: 403 }) },
+      },
+    }],
   });
   t.after(() => mf.dispose());
   const kv = await mf.getKVNamespace("KV");

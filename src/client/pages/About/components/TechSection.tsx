@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { Cloud, Zap, Cpu, Layers } from "lucide-react";
 
 const techStack = [

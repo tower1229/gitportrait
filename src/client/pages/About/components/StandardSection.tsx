@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { Code2, Users, Star, Rocket } from "lucide-react";
 
 const dimensions = [

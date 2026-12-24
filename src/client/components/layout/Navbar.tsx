@@ -3,10 +3,10 @@ import { Link, useLocation } from "react-router-dom";
 import {
   Aperture,
   ArrowUpRight,
-  Github,
   LogOut,
   X,
 } from "lucide-react";
+import { GitHubIcon } from "@/components/ui/github-icon";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import useSWR from "swr";
@@ -72,7 +72,7 @@ export function Navbar() {
             {user.avatarUrl || user.image ? (
               <img src={user.avatarUrl || user.image!} alt="" />
             ) : (
-              <Github size={20} />
+              <GitHubIcon size={20} />
             )}
           </button>
           <dialog
@@ -155,7 +155,7 @@ export function Navbar() {
           disabled={isLoading}
           onClick={() => githubLogin(pathname)}
         >
-          <Github size={17} />
+          <GitHubIcon size={17} />
           {t("nav.signIn")}
         </button>
       )}

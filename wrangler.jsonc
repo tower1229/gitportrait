@@ -41,9 +41,6 @@
       "preview_bucket_name": "github-card-images-preview"
     }
   ],
-  "browser": {
-    "binding": "BROWSER"
-  },
   "vars": {
     "APP_URL": "https://gitportrait.refined-x.workers.dev",
     "MAX_LANGUAGE_ANALYSIS_REPOS": "50",

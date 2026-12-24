@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import type { UserData } from "@/types";
 import { formatDate } from "@/lib/utils";
 import { OptimizedImage } from "@/components/ui/OptimizedImage";

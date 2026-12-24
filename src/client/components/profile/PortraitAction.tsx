@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Clapperboard, Github, LoaderCircle } from "lucide-react";
+import { Clapperboard, LoaderCircle } from "lucide-react";
+import { GitHubIcon } from "@/components/ui/github-icon";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
@@ -129,7 +130,7 @@ export function PortraitAction({
         {drawing ? (
           <LoaderCircle size={18} className="gp-spin" />
         ) : signIn ? (
-          <Github size={18} />
+          <GitHubIcon size={18} />
         ) : (
           <Clapperboard size={18} />
         )}

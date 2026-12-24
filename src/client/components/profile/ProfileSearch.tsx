@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ArrowRight, Github } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { GitHubIcon } from "@/components/ui/github-icon";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
@@ -30,7 +31,7 @@ export function ProfileSearch() {
         navigate(`/p/${login}`);
       }}
     >
-      <Github aria-hidden size={24} />
+      <GitHubIcon aria-hidden size={24} />
       <input
         name="login"
         autoComplete="off"

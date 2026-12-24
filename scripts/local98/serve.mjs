@@ -2,7 +2,7 @@
 // Local-only anonymous Worker entry. Run from the project root after build:worker.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -158,26 +158,46 @@ export async function startLocal98({
   if (kvPersist) mkdirSync(kvPersist, { recursive: true, mode: 0o700 });
   const ddl = execFileSync("node_modules/.bin/drizzle-kit",
     ["export", "--dialect=sqlite", "--schema=./src/services/db/schema.ts"],
-    { encoding: "utf8" }).split(";").map(q => q.trim()).filter(Boolean);
+    { encoding: "utf8" }).split(";").map(q => q.trim()).filter(Boolean)
+    .map(q => q
+      .replace(/^CREATE TABLE (?!IF NOT EXISTS\b)/i, "CREATE TABLE IF NOT EXISTS ")
+      .replace(/^CREATE (UNIQUE )?INDEX (?!IF NOT EXISTS\b)/i, "CREATE $1INDEX IF NOT EXISTS "));
   if (!ddl.length || !ddl.every(q => q.startsWith("CREATE "))) throw new Error("Unexpected local schema");
   const secret = randomBytes(32).toString("hex");
+  const textBindings = {
+    APP_URL: app, LOCAL_AUTH: secret, BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
+    GITHUB_TOKENS: "local98-public", DEEPSEEK_API_KEY: "local98-placeholder", AI_MODEL_SOUL: model,
+    SOUL_CACHE_PREFIX: "local98:" + promptVersion + ":",
+    DAILY_AI_TEXT_LIMIT: "1000", DAILY_PORTRAIT_LIMIT: "0", USER_PORTRAIT_LIMIT: "0",
+  };
   const mf = new Miniflare({
     host, port: 0, cf: false,
-    modules: [
-      { type: "ESModule", path: "scripts/local98/gate.mjs" },
-      { type: "ESModule", path: "dist/worker/index.js" },
-    ],
-    compatibilityDate: "2025-04-02", compatibilityFlags: ["nodejs_compat", "nodejs_als"],
     log: new Log(LogLevel.NONE),
-    handleRuntimeStdio(stdout, stderr) { stdout.resume(); stderr.resume(); },
-    bindings: {
-      APP_URL: app, LOCAL_AUTH: secret, BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
-      GITHUB_TOKENS: "local98-public", DEEPSEEK_API_KEY: "local98-placeholder", AI_MODEL_SOUL: model,
-      SOUL_CACHE_PREFIX: "local98:" + promptVersion + ":",
-      DAILY_AI_TEXT_LIMIT: "1000", DAILY_PORTRAIT_LIMIT: "0", USER_PORTRAIT_LIMIT: "0",
-    },
-    kvNamespaces: ["KV"], kvPersist, d1Databases: ["DB"], d1Persist: false,
-    outboundService: outbound(github, soul),
+    ...(kvPersist ? { resourcePersistencePath: kvPersist } : {}),
+    workers: [{
+      config: {
+        name: "local98",
+        compatibilityDate: "2025-04-02",
+        compatibilityFlags: ["nodejs_compat", "nodejs_als"],
+        manifest: {
+          mainModule: "scripts/local98/gate.mjs",
+          modulesRoot: process.cwd(),
+          modules: {
+            "scripts/local98/gate.mjs": { type: "esm", contents: readFileSync("scripts/local98/gate.mjs", "utf8") },
+            "dist/worker/index.js": { type: "esm", contents: readFileSync("dist/worker/index.js", "utf8") },
+          },
+        },
+        env: {
+          ...Object.fromEntries(Object.entries(textBindings).map(([k, value]) => [k, { type: "text", value }])),
+          KV: { type: "kv", id: "KV" },
+          DB: { type: "d1", id: "DB" },
+        },
+      },
+      dev: {
+        rootPath: process.cwd(),
+        outboundService: { type: "fetcher", handler: outbound(github, soul) },
+      },
+    }],
   });
   const server = listen(mf, secret);
   async function close() {

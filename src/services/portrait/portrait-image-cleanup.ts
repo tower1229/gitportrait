@@ -12,12 +12,13 @@
  * - 使用批量操作避免 N+1 查询
  * - 支持分页处理大量文件
  *
- * R2 路径格式：
- * - ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}
+ * R2 路径格式（同时兼容 Lean v4 与历史格式）：
+ * - 新版（3 段）：ai-portraits/{userId}/{portraitId}.{ext}
+ * - 旧版（5 段）：ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}
  */
 
 import { drizzle } from "drizzle-orm/d1";
-import { inArray, sql } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { aiPortraits } from "../db/schema";
 import type { D1DatabaseLike, R2BucketLike } from "../../shared/types/platform/bindings";
 
@@ -258,14 +259,66 @@ async function scanR2PortraitImages(
   };
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * 从 R2 key 中提取 portraitId
+ * 从单个 R2 对象（customMetadata 或 key 路径）中解析合法的 UUID portraitId
  *
- * R2 key 格式：ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}
- *
- * 提取策略：
- * 1. 优先从 customMetadata 中获取（如果存在）
- * 2. 否则从路径中解析并验证格式
+ * 支持：
+ * 1. customMetadata.portraitId
+ * 2. 新版 3 段路径：ai-portraits/{userId}/{portraitId}.{ext}
+ * 3. 旧版 5 段路径：ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}
+ */
+export function extractPortraitIdFromObject(obj: {
+  key: string;
+  portraitId?: string;
+}): string | null {
+  let portraitId: string | null = null;
+
+  if (obj.portraitId) {
+    portraitId = obj.portraitId;
+  } else {
+    const parts = obj.key.split("/");
+    let filename: string | null = null;
+
+    if (parts[0] === "ai-portraits" && parts.length === 3) {
+      // Lean v4 格式：ai-portraits/{userId}/{portraitId}.{ext}
+      filename = parts[2];
+    } else if (parts[0] === "ai-portraits" && parts.length === 5) {
+      // 历史格式：ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}
+      const year = parts[2];
+      const month = parts[3];
+      if (!/^\d{4}$/.test(year) || !/^\d{2}$/.test(month)) {
+        console.warn(
+          `[PortraitImageCleanup] Invalid date format in path: ${obj.key}, year: ${year}, month: ${month}`
+        );
+      }
+      filename = parts[4];
+    } else {
+      console.warn(
+        `[PortraitImageCleanup] Invalid path format: ${obj.key}, expected: ai-portraits/{userId}/{portraitId}.{ext} or ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}`
+      );
+      return null;
+    }
+
+    const lastDotIndex = filename.lastIndexOf(".");
+    portraitId =
+      lastDotIndex > 0 ? filename.substring(0, lastDotIndex) : filename;
+  }
+
+  if (!portraitId || !UUID_PATTERN.test(portraitId)) {
+    console.warn(
+      `[PortraitImageCleanup] Invalid portraitId format: ${portraitId} in ${obj.key}`
+    );
+    return null;
+  }
+
+  return portraitId;
+}
+
+/**
+ * 从 R2 对象列表中提取全部合法 portraitId
  */
 function extractPortraitIds(
   objects: Array<{ key: string; size: number; uploaded: Date; portraitId?: string }>
@@ -273,51 +326,9 @@ function extractPortraitIds(
   const portraitIds: string[] = [];
 
   for (const obj of objects) {
-    let portraitId: string | null = null;
-
-    // 策略 1: 优先从 customMetadata 获取（如果扫描时已提取）
-    if (obj.portraitId) {
-      portraitId = obj.portraitId;
-    } else {
-      // 策略 2: 从路径中解析
-      // 格式：ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}
-      const parts = obj.key.split("/");
-
-      // 验证路径格式：必须是 5 个部分
-      if (parts.length !== 5 || parts[0] !== "ai-portraits") {
-        console.warn(
-          `[PortraitImageCleanup] Invalid path format: ${obj.key}, expected: ai-portraits/{userId}/{year}/{month}/{portraitId}.{ext}`
-        );
-        continue;
-      }
-
-      // 验证年份和月份格式（可选，但有助于发现异常文件）
-      const year = parts[2];
-      const month = parts[3];
-      if (!/^\d{4}$/.test(year) || !/^\d{2}$/.test(month)) {
-        console.warn(
-          `[PortraitImageCleanup] Invalid date format in path: ${obj.key}, year: ${year}, month: ${month}`
-        );
-        // 继续处理，不跳过（可能是历史数据格式不同）
-      }
-
-      const filename = parts[4];
-      const lastDotIndex = filename.lastIndexOf(".");
-      portraitId = lastDotIndex > 0
-        ? filename.substring(0, lastDotIndex)
-        : filename;
-    }
-
-    // 验证 portraitId 格式（UUID 格式：8-4-4-4-12）
-    if (portraitId && portraitId.length > 0) {
-      // UUID 格式验证（宽松：允许大小写）
-      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(portraitId)) {
-        portraitIds.push(portraitId);
-      } else {
-        console.warn(
-          `[PortraitImageCleanup] Invalid portraitId format: ${portraitId} in ${obj.key}`
-        );
-      }
+    const portraitId = extractPortraitIdFromObject(obj);
+    if (portraitId) {
+      portraitIds.push(portraitId);
     }
   }
 
@@ -370,29 +381,8 @@ function findOrphanedR2Keys(
   const orphanedKeys: string[] = [];
 
   for (const obj of objects) {
-    let portraitId: string | null = null;
-
-    // 优先使用 customMetadata 中的 portraitId
-    if (obj.portraitId) {
-      portraitId = obj.portraitId;
-    } else {
-      // 从路径中提取（复用提取逻辑）
-      const parts = obj.key.split("/");
-      if (parts.length === 5 && parts[0] === "ai-portraits") {
-        const filename = parts[4];
-        const lastDotIndex = filename.lastIndexOf(".");
-        portraitId = lastDotIndex > 0
-          ? filename.substring(0, lastDotIndex)
-          : filename;
-      }
-    }
-
-    // 验证 portraitId 格式并检查是否在孤立列表中
-    if (
-      portraitId &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(portraitId) &&
-      orphanedSet.has(portraitId)
-    ) {
+    const portraitId = extractPortraitIdFromObject(obj);
+    if (portraitId && orphanedSet.has(portraitId)) {
       orphanedKeys.push(obj.key);
     }
   }

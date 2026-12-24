@@ -1,5 +1,5 @@
 
-import { Github } from "lucide-react";
+import { GitHubIcon } from "@/components/ui/github-icon";
 import Qrcode from "qrcode";
 import { cn } from "@/lib/utils";
 import { AnimatedGradientText } from "@/components/magicui/animated-gradient-text";
@@ -104,7 +104,7 @@ export function Footer({ showQrcode = false, showStyle = 1, templateType = "cont
                 WebkitClipPath: "padding-box",
               }}
             />
-            <Github size={20} />
+            <GitHubIcon size={20} />
             <hr className="bg-gray-300 h-4 mx-2 w-px shrink-0" />{" "}
             <AnimatedGradientText className="text-sm font-medium">
               <span
