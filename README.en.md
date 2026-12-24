@@ -1,39 +1,86 @@
-# GitPortrait
+<div align="center">
+  <img src="public/favicon/favicon.svg" width="48" height="48" alt="GitPortrait" />
+  <h1>GitPortrait</h1>
+  <p>Turn any GitHub profile and its contribution history into a 1:1.28 movie-style character poster.</p>
+  <p>
+    <a href="https://gitportrait.refined-x.workers.dev">Live demo</a> ·
+    <a href="#self-hosting">Self-hosting</a> ·
+    <a href="docs/architecture.md">Architecture</a> ·
+    <a href="README.md">简体中文</a>
+  </p>
+  <p>
+    <a href="https://github.com/tower1229/gitportrait-v2/actions/workflows/ci.yml"><img src="https://github.com/tower1229/gitportrait-v2/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+  </p>
+</div>
 
-[![CI](https://github.com/tower1229/gitportrait-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/tower1229/gitportrait-v2/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+<table align="center">
+  <tr>
+    <td align="center" width="33%">
+      <a href="https://gitportrait.refined-x.workers.dev/p/antfu">
+        <img src="docs/assets/poster-antfu.jpg" alt="GitPortrait poster for Anthony Fu" width="100%" />
+      </a>
+      <br />
+      <sub><strong>Anthony Fu</strong> · <code>@antfu</code></sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="https://gitportrait.refined-x.workers.dev/p/yyx990803">
+        <img src="docs/assets/poster-yyx990803.jpg" alt="GitPortrait poster for Evan You" width="100%" />
+      </a>
+      <br />
+      <sub><strong>Evan You</strong> · <code>@yyx990803</code></sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="https://gitportrait.refined-x.workers.dev/p/tower1229">
+        <img src="docs/assets/poster-tower1229.jpg" alt="GitPortrait poster for tower1229" width="100%" />
+      </a>
+      <br />
+      <sub><strong>🦄9527</strong> · <code>@tower1229</code></sub>
+    </td>
+  </tr>
+</table>
 
-[简体中文](README.md) | English
+<p align="center">
+  <sub>Click any poster to open the live page, or look up your own GitHub handle at <a href="https://gitportrait.refined-x.workers.dev">gitportrait.refined-x.workers.dev</a>.</sub>
+</p>
 
-Turn any GitHub user's contribution history into a cinematic poster and AI character reading—featuring shareable locked backgrounds, free self-portrait generation for signed-in owners, and a Cloudflare R2 wallpaper gallery.
+> Note: The web UI is in Simplified Chinese (`zh-CN`), while the codebase, config templates, and Cloudflare Workers deployment setup work anywhere.
 
-Live demo: <https://gitportrait.refined-x.workers.dev>
+## What it does
 
-> Note: The web UI is intentionally streamlined for Simplified Chinese (`zh-CN`), while the codebase, documentation, and Cloudflare Workers deployment templates are designed for global open-source self-hosting.
+GitHub contribution graphs are useful, but dry to share. GitPortrait pulls a user's public activity and turns it into a poster you can save or link directly:
 
-## Architecture Overview (Lean v4)
+1. **Public GitHub snapshot**: Two GraphQL queries fetch multi-year totals, the past 365 days of activity, language share, pinned and flagship repos, longest streak, peak day, and four-dimension scores. Cached in Cloudflare KV for 24 hours.
+2. **Character reading**: Looks at repos, languages, and commit habits, pairs the profile with a fitting film or literature character, and lists three repo-backed reasons. Streamed over SSE and cached in KV for 7 days.
+3. **1:1.28 poster rendering**: Drawn client-side with native HTML5 Canvas 2D and exported as `1800 × 2304` PNG. When you swap backgrounds, it measures luminance and framing weight to keep typography legible, renders a frosted contribution bar chart, and lets you pick 4 metrics. Share URLs encode `?w=<id>&m=...` so recipients see the exact background and metrics you picked.
+4. **Optional owner features**: GitHub OAuth defaults to `read:user` and `user:email` only. Signing in syncs your default poster settings to KV and lets you generate a free self-portrait (for accounts at least 7 days old with activity). Including private repo counts uses incremental `repo` authorization that you can turn on or off anytime in Settings; tokens are encrypted with AES-GCM before entering D1.
 
-- **L1 Hardcore GitHub Data**: Two GitHub GraphQL queries fetch user identity, top repositories, language breakdown, 1-year contribution calendar, and multi-year totals, cached for 24h in Cloudflare KV (with an optional owner-only private contribution toggle).
-- **L2 AI Character Reading**: Single-pass `role-card-v2.1` SSE streaming powered primarily by OpenAI `gpt-6.2-sol` (`reasoning_effort: low`), with automatic fallback to DeepSeek Flash (`thinking: disabled`) on quota/rate-limit/upstream errors, cached for 7 days in KV.
-- **L3 Cinematic Self-Portrait**: Available exclusively to signed-in account owners (account age ≥ 7 days with activity), protected by per-user limits and global UTC daily caps, persisted in Cloudflare R2 + D1.
-- **Poster Canvas**: Native client-side HTML5 Canvas compositing 4 curated metrics, a frosted contribution bar calendar, character copy, and adaptive framing. Share links lock background and metrics statelessly via `?w=<id>&m=...`, and signed-in owners persist defaults in both `localStorage` and KV.
-- **R2 Wallpaper Gallery**: `/wallpapers.json` and `/static/wall/*` are served Worker-first from R2 with immutable caching, automated weekly refills via GitHub Actions, and 4 built-in fallback wallpapers (`alpine`, `skyline`, `temple`, `signal`) in `src/client/assets/`.
+<p align="center">
+  <img src="docs/assets/preview-home.jpg" alt="GitPortrait homepage screenshot" width="100%" />
+</p>
 
-Further reading (in Chinese):
-- [Architecture Guide](docs/architecture.md)
-- [R2 Wallpaper Gallery & Automation](docs/wallpapers.md)
+## Stack
 
-## OAuth Least-Privilege & Privacy
+No Tailwind and no component library. Everything runs on Cloudflare Workers with static assets, KV, D1, and R2 in one place:
 
-- **Minimal default scopes**: GitHub OAuth sign-in requests only `read:user` and `user:email` by default—sufficient for identity verification, saving poster preferences, and generating your own portrait.
-- **Incremental private-repo authorization**: The `repo` scope is requested only when you explicitly opt in to include private repository contributions in Settings. You can disable it anytime or revoke the OAuth app in GitHub.
-- **Encryption at rest**: OAuth tokens are encrypted with Web Crypto AES-GCM before being stored in D1 (a dedicated `TOKEN_ENCRYPTION_KEY` is strongly recommended in production).
+| Layer | Implementation |
+| --- | --- |
+| Runtime & storage | Cloudflare Workers, KV (profile/reading/preference cache), D1 (users & portrait records), R2 (portraits & wallpaper gallery) |
+| Server & auth | Hono + Better Auth (minimal GitHub OAuth scopes, incremental `repo` opt-in, AES-GCM token encryption) |
+| Client & canvas | React 19 + Vite 8 + native Canvas 2D, Simplified Chinese UI |
+| AI fallback chain | Character reading: OpenAI `gpt-6.2-sol` (`reasoning_effort: low`), falling back to DeepSeek Flash (`thinking: disabled`). Portraits: Gemini → OpenRouter → AI Gateway, with global UTC daily caps and per-user limits |
+| Wallpaper gallery | Worker-first R2 proxy for `/wallpapers.json` and `/static/wall/*`, 4 built-in fallback images under `src/client/assets/`, weekly GitHub Actions refill |
 
-## Self-Hosting on Cloudflare Workers
+More docs (in Chinese):
+- [Architecture guide](docs/architecture.md)
+- [R2 wallpaper gallery & automation](docs/wallpapers.md)
+- [Brand visual guidelines](docs/brand-vi.md)
 
-Prerequisites: Node.js `>=22.12.0` (Node `24` recommended, see `.nvmrc`) and a Cloudflare account with Workers, KV, D1, and R2 enabled.
+## Self-hosting
 
-### 1. Create Config & Cloudflare Resources
+You need Node.js `>=22.12.0` (Node `24` recommended, see `.nvmrc`) and a Cloudflare account with Workers, KV, D1, and R2 enabled.
+
+### 1. Config and Cloudflare resources
 
 ```bash
 git clone https://github.com/tower1229/gitportrait-v2.git
@@ -42,7 +89,7 @@ npm install
 cp wrangler.example.jsonc wrangler.jsonc
 ```
 
-Provision your own Cloudflare resources and replace all `<YOUR_...>` placeholders (including `vars.APP_URL`) in `wrangler.jsonc`:
+Provision your own resources, replace the `<YOUR_...>` placeholders in `wrangler.jsonc`, and set `vars.APP_URL` to your domain:
 
 ```bash
 npx wrangler kv namespace create KV
@@ -52,25 +99,25 @@ npx wrangler r2 bucket create gitportrait-images
 npx wrangler r2 bucket create gitportrait-images-preview
 ```
 
-### 2. Initialize D1 Database
+### 2. Initialize D1
 
-For a fresh self-hosted deployment, apply the clean, idempotent Lean v4 6-table baseline schema in `drizzle/bootstrap.sql`:
+For a fresh deployment, apply the idempotent 6-table baseline in `drizzle/bootstrap.sql`:
 
 ```bash
 npx wrangler d1 execute <YOUR_D1_DATABASE_NAME> --remote --file=drizzle/bootstrap.sql
 ```
 
-> Existing deployments tracking full historical migrations can continue running `npm run db:push-remote`. Never edit or renumber historical files in `drizzle/migrations/`.
+> If you are upgrading an existing deployment or need full historical migration tracking, use `npm run db:push-remote`. Do not edit or renumber historical files in `drizzle/migrations/`.
 
-### 3. Configure GitHub OAuth & Secrets
+### 3. GitHub OAuth and secrets
 
-Create a GitHub OAuth App with the Authorization callback URL:
+Create a GitHub OAuth App with the callback URL:
 
 ```text
 https://<YOUR_WORKER_DOMAIN>/api/auth/callback/github
 ```
 
-Set production secrets via `wrangler secret put` (see [`.env.example`](.env.example) for all options):
+Set production secrets with `wrangler secret put` (see [`.env.example`](.env.example) for the full list):
 
 ```bash
 npx wrangler secret put GITHUB_TOKENS           # Required: comma-separated GitHub PATs for public profile fetches
@@ -78,36 +125,37 @@ npx wrangler secret put BETTER_AUTH_SECRET      # Required for auth: Better Auth
 npx wrangler secret put TOKEN_ENCRYPTION_KEY    # Recommended: dedicated master key for OAuth token encryption
 npx wrangler secret put GITHUB_ID               # Required for auth: GitHub OAuth Client ID
 npx wrangler secret put GITHUB_SECRET           # Required for auth: GitHub OAuth Client Secret
-npx wrangler secret put OPENAI_API_KEY          # Optional: primary AI character reading model
-npx wrangler secret put DEEPSEEK_API_KEY        # Optional: fallback AI character reading model
+npx wrangler secret put OPENAI_API_KEY          # Optional: primary model for character reading
+npx wrangler secret put DEEPSEEK_API_KEY        # Optional: fallback model for character reading
 npx wrangler secret put GEMINI_API_KEY          # Optional: portrait generation (Gemini -> OpenRouter -> AI Gateway)
-npx wrangler secret put REFRESH_CACHE_TOKEN     # Optional: Bearer token for R2 wallpaper & portrait cleanup admin APIs
+npx wrangler secret put REFRESH_CACHE_TOKEN     # Optional: Bearer token for wallpaper & portrait cleanup admin APIs
 ```
 
-Optional build-time variable:
-- `VITE_CONTACT_EMAIL`: Custom contact email displayed on the Privacy Policy / Terms of Service pages (e.g. `VITE_CONTACT_EMAIL=admin@example.com npm run deploy`).
+To customize the contact email on the Privacy / Terms pages, pass `VITE_CONTACT_EMAIL` at deploy time:
 
-### 4. Build & Deploy
+```bash
+VITE_CONTACT_EMAIL=admin@example.com npm run deploy
+```
+
+### 4. Build and deploy
 
 ```bash
 npm run deploy
 ```
 
-## Local Development
-
-1. Install dependencies and create local secrets:
+## Local development
 
 ```bash
 npm install
 cp .env.example .dev.vars
 ```
 
-2. Fill in the minimal variables in `.dev.vars`:
-   - **Public profiles & posters only**: `GITHUB_TOKENS`
-   - **AI character reading**: add `OPENAI_API_KEY` and/or `DEEPSEEK_API_KEY`
-   - **Sign-in, private repo toggle, preferences & self-portrait**: add `GITHUB_ID`, `GITHUB_SECRET`, `BETTER_AUTH_SECRET` (and set `APP_URL=http://localhost:3000`)
+Fill in only what you need in `.dev.vars`:
+- Public profiles and posters only: `GITHUB_TOKENS`
+- Character reading: add `OPENAI_API_KEY` and/or `DEEPSEEK_API_KEY`
+- Sign-in, private repo toggle, cloud defaults, and self-portrait: add `GITHUB_ID`, `GITHUB_SECRET`, `BETTER_AUTH_SECRET`, and set `APP_URL=http://localhost:3000`
 
-3. Initialize local D1 and run dev servers:
+Initialize local D1 and start the dev server:
 
 ```bash
 npm run db:push
@@ -115,27 +163,26 @@ npm run db:push
 npm run build && npm run dev
 ```
 
-Useful scripts:
+Common scripts:
 
-```bash
-npm run typecheck        # TypeScript check (src/, tests, scripts/)
-npm run lint             # ESLint (0 error / 0 warning)
-npm test                 # Vitest unit tests
-npm run test:coverage    # Coverage report
-npm run test:wallpapers  # Wallpaper pipeline tests
-npm run build            # Build client (dist/client) & worker (dist/worker/index.js)
-npm run deploy           # Build & deploy to Cloudflare Workers
-```
+| Command | Purpose |
+| --- | --- |
+| `npm run typecheck` | TypeScript check (`src/`, tests, `scripts/`) |
+| `npm run lint` | ESLint (0 error / 0 warning) |
+| `npm test` | Vitest unit tests |
+| `npm run test:coverage` | Coverage report |
+| `npm run test:wallpapers` | Wallpaper pipeline tests |
+| `npm run build` | Build client (`dist/client`) and worker (`dist/worker/index.js`) |
+| `npm run deploy` | Build and deploy to Cloudflare Workers |
 
-## CI Gates
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on Node `24` for every push to `main` and PR: `npm ci` → `typecheck` → `lint` → `test` → local empty-DB D1 migration smoke test → `build`.
 
-`.github/workflows/ci.yml` runs on Node `24` for every push to `main` and Pull Request:
+## Operations notes
 
-`npm ci` → `npm run typecheck` → `npm run lint` → `npm test` → Local empty-DB D1 migration smoke test → `npm run build`
+<details>
+<summary>Wallpaper gallery CLI</summary>
 
-## Wallpaper Operations
-
-Wallpaper scripts read the target deployment URL from `--app-url`, `WALLPAPERS_APP_URL` / `APP_URL`, or `.dev.vars`:
+Wallpaper scripts read the target domain from `--app-url`, `WALLPAPERS_APP_URL` / `APP_URL`, or `.dev.vars`:
 
 ```bash
 APP_URL=https://<YOUR_WORKER_DOMAIN> npm run wallpapers:sync -- status
@@ -143,13 +190,25 @@ npm run wallpapers:import -- <dir> --app-url https://<YOUR_WORKER_DOMAIN>
 npm run wallpapers:auto -- --dry-run
 ```
 
-## Quota Kill Switches
+See [docs/wallpapers.md](docs/wallpapers.md) for the weekly GitHub Actions setup.
 
-`wrangler.jsonc` defaults to `DAILY_AI_TEXT_LIMIT=1000`, `DAILY_PORTRAIT_LIMIT=40`, and `USER_PORTRAIT_LIMIT=2`. Setting any limit to `0` immediately disables the corresponding AI feature while keeping GitHub profile cards and posters fully operational.
+</details>
 
-## License & Community
+<details>
+<summary>Quotas and kill switches</summary>
 
-- License: [MIT License](LICENSE)
-- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Security Policy: [SECURITY.md](SECURITY.md)
-- Code of Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+Defaults in `wrangler.example.jsonc`:
+- `DAILY_AI_TEXT_LIMIT=1000`
+- `DAILY_PORTRAIT_LIMIT=40`
+- `USER_PORTRAIT_LIMIT=2`
+
+Set any of these to `0` to turn off the matching AI feature immediately while keeping profile cards and posters working.
+
+</details>
+
+## License and community
+
+- [MIT License](LICENSE)
+- [CONTRIBUTING.md](CONTRIBUTING.md)
+- [SECURITY.md](SECURITY.md)
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)

@@ -1,7 +1,7 @@
 {
   "name": "gitportrait",
   "version": "1.0.0",
-  "description": "将任意 GitHub 用户的公开贡献记录转化为电影质感海报与 AI 角色解读",
+  "description": "把 GitHub 贡献记录做成 1:1.28 电影角色海报与角色侧写",
   "license": "MIT",
   "private": true,
   "homepage": "https://gitportrait.refined-x.workers.dev",
@@ -13,13 +13,18 @@
     "url": "https://github.com/tower1229/gitportrait-v2/issues"
   },
   "keywords": [
-    "github",
-    "profile",
-    "poster",
+    "github-profile",
+    "github-stats",
+    "github-contributions",
+    "poster-generator",
     "canvas",
     "cloudflare-workers",
+    "cloudflare-r2",
+    "cloudflare-d1",
     "hono",
-    "react"
+    "react",
+    "typescript",
+    "better-auth"
   ],
   "type": "module",
   "engines": {
