@@ -10,21 +10,7 @@
     "saved": "设置已保存",
     "saveError": "保存设置失败",
     "privacy": {
-      "title": "隐私设置",
-      "leaderboardVisibility": "排行榜可见性",
-      "leaderboardDescription": "关闭后，您将不会出现在排行榜中，也不会参与排名计算。",
-      "visible": "可见",
-      "hidden": "隐藏",
-      "privateRepos": "包含私有仓库",
-      "privateReposDescription": "开启后，GitPortrait 将使用您的 GitHub OAuth 令牌采集私有仓库活动数据。",
-      "privateReposEnabled": "已开启",
-      "privateReposDisabled": "已关闭",
-      "privateReposDisabledHint": "私有仓库访问已关闭。请刷新数据以切换为仅采集公开数据。",
-      "needsReauthTitle": "需要重新授权 GitHub",
       "needsReauthDescription": "开启私有仓库访问需要 repo OAuth 权限。请重新授权 GitHub 后继续。",
-      "privateReposEnableConfirmTitle": "开启私有仓库访问？",
-      "privateReposEnableConfirmDescription": "访问私有仓库数据需要以 repo 权限重新授权 GitHub。",
-      "privateReposEnableConfirmAction": "继续",
       "reauthorizeGitHub": "重新授权 GitHub"
     }
   },
@@ -42,7 +28,7 @@
   "terms": {
     "title": "服务条款",
     "lastUpdated": "最后更新",
-    "lastUpdatedDate": "2025年1月15日",
+    "lastUpdatedDate": "2026年12月24日",
     "termsOfService": {
       "title": "服务条款",
       "acceptance": {
@@ -82,11 +68,11 @@
       },
       "dataUsage": {
         "title": "3. 我们如何使用您的数据",
-        "content": "我们使用您的 GitHub 数据来：(a) 生成个性化个人资料卡片和可视化；(b) 执行 AI 分析以提供关于您开发活动的洞察；(c) 创建 AI 生成的画像图片；(d) 计算排行榜功能的排名；(e) 改进我们的服务和用户体验。"
+        "content": "我们使用您的 GitHub 数据来：(a) 基于公开 GitHub 档案及您主动授权的可选私有仓库统计，生成个性化的开发者海报与数据可视化；(b) 执行 AI 角色解读，提供关于您开发活动与代码特质的洞察；(c) 为登录用户本人提供可选的免费 AI 电影肖像绘制；(d) 改进我们的服务与用户体验。"
       },
       "dataSharing": {
         "title": "4. 数据分享",
-        "content": "如果您未在设置中选择退出，您的个人资料数据可能会显示在公开排行榜上。您创建的分享链接是公开可访问的。我们不会将您的个人数据出售给第三方。我们可能会分享汇总的匿名数据用于分析目的。"
+        "content": "您生成的可分享海报链接仅展示公开 GitHub 档案及链接中锁定的背景与自选指标参数，不包含私有仓库数据，且可被任何访问该链接的人查看。私有仓库统计与本人免费电影肖像仅在您登录本人账户时可见。我们不会将您的个人数据出售给第三方，仅可能在脱敏汇总后用于服务稳定性与体验分析。"
       },
       "cookies": {
         "title": "5. Cookie 和跟踪",
@@ -94,7 +80,7 @@
       },
       "userRights": {
         "title": "6. 您的权利",
-        "content": "您有权：(a) 访问您的个人数据；(b) 请求删除您的账户和相关数据；(c) 在设置中选择退出排行榜可见性；(d) 请求您的数据副本。要行使这些权利，请通过 tower1229@gmail.com 联系我们。"
+        "content": "您有权：(a) 访问您的个人数据；(b) 随时在账户设置中关闭私有仓库统计或在 GitHub 撤销应用授权；(c) 请求删除您的账户和相关数据；(d) 请求您的数据副本。要行使这些权利，请通过 tower1229@gmail.com 联系我们。"
       }
     },
     "contact": {
@@ -144,7 +130,7 @@
     "photoFailed": "暂时无法更换背景，请稍后再试。",
     "paintFailed": "海报绘制失败，请重试。",
     "shuffle": "换背景",
-    "publicLink": "复制公开资料链接，不包含背景和自选指标",
+    "publicLink": "复制当前海报分享链接（含已选背景和指标）",
     "choose": "选指标",
     "pickHint": "取消一项，再选新指标。选满 4 项即更新海报。",
     "reset": "恢复默认",
@@ -162,7 +148,7 @@
     "saving": "导出中",
     "saveFailed": "图片导出失败，请重试。",
     "copy": "复制链接",
-    "copied": "已复制公开资料链接，背景和自选指标不会随链接保存。",
+    "copied": "已复制海报链接，打开即可看到相同背景和指标。",
     "manual": "请手动复制链接",
     "portrait": "免费绘制 AI 电影肖像",
     "waitSoul": "解读完成后可绘制本人肖像",

@@ -1,12 +1,12 @@
 import { Hono, type Context } from "hono";
 import type { Bindings } from "@/shared/types/bindings";
+import { adminBearerAuthMiddleware } from "../middleware/auth";
 import {
   getR2Manifest,
   listR2Releases,
   publishR2Manifest,
   putR2WallpaperFile,
   rollbackR2Manifest,
-  timingSafeTokenEqual,
   validateWallpaperFilename,
   WALLPAPER_FILES_PREFIX,
   WallpaperValidationError,
@@ -31,17 +31,7 @@ function handleWallpaperError(c: Context, error: unknown) {
   return c.json({ error: "图库管理接口内部错误" }, 500);
 }
 
-wallpapers.use("/admin/*", async (c, next) => {
-  const expected = c.env.REFRESH_CACHE_TOKEN;
-  if (!expected) {
-    return c.json({ error: "未配置 REFRESH_CACHE_TOKEN" }, 503);
-  }
-  const auth = c.req.header("authorization") ?? "";
-  const match = /^Bearer\s+(.+)$/i.exec(auth.trim());
-  const provided = match?.[1]?.trim() ?? "";
-  if (!provided || !(await timingSafeTokenEqual(provided, expected))) {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
+wallpapers.use("/admin/*", adminBearerAuthMiddleware, async (c, next) => {
   if (!c.env.R2) {
     return c.json({ error: "R2 未绑定" }, 503);
   }

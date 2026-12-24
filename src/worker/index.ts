@@ -12,13 +12,45 @@ import type { Bindings } from "@/shared/types/bindings";
 
 export type { Bindings };
 
+const DEV_ALLOWED_ORIGINS = new Set([
+  "http://localhost:3000",
+  "http://localhost:8787",
+  "http://localhost:8797",
+  "http://127.0.0.1:8797",
+  "http://127.0.0.1:3000",
+]);
+
+function resolveAllowedCorsOrigin(
+  origin: string,
+  appUrl?: string
+): string | null {
+  if (!origin) return null;
+  if (DEV_ALLOWED_ORIGINS.has(origin)) {
+    return origin;
+  }
+  if (appUrl) {
+    try {
+      if (new URL(appUrl).origin === origin) {
+        return origin;
+      }
+    } catch {
+      // Ignore malformed APP_URL
+    }
+  }
+  return null;
+}
+
 const app = new Hono<{ Bindings: Bindings }>();
 
 app.use("*", logger());
 app.use(
   "/api/*",
   cors({
-    origin: (origin) => origin || "*",
+    origin: (origin, c) =>
+      resolveAllowedCorsOrigin(
+        origin,
+        (c.env as Partial<Bindings> | undefined)?.APP_URL
+      ),
     credentials: true,
   })
 );

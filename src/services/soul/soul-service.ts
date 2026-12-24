@@ -26,6 +26,7 @@ import {
 export const SOUL_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 const SOUL_LOCK_TTL_SECONDS = 75;
 const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
+const DEEPSEEK_TIMEOUT_MS = 45_000;
 const DEFAULT_SOUL_MODEL = "deepseek-flash";
 const SOUL_MAX_TOKENS = 1024;
 const SOUL_TEMPERATURE = 0.45;
@@ -199,6 +200,7 @@ export async function generateSoulPortraitStream(
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
+      signal: AbortSignal.timeout(DEEPSEEK_TIMEOUT_MS),
       body: JSON.stringify({
         model,
         stream: true,
@@ -232,6 +234,48 @@ export async function generateSoulPortraitStream(
     let lastHeartbeat = startTime;
     let currentPhase: "thinking" | "composing" = "thinking";
 
+    const processSseLine = (line: string) => {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) return;
+      const payload = trimmed.slice(5).trim();
+      if (!payload || payload === "[DONE]") return;
+
+      try {
+        const chunk = JSON.parse(payload) as {
+          choices?: Array<{
+            delta?: { content?: string; reasoning_content?: string };
+          }>;
+        };
+        const delta = chunk.choices?.[0]?.delta;
+        if (!delta) return;
+
+        if (delta.content) {
+          contentAcc += delta.content;
+          if (currentPhase !== "composing") {
+            currentPhase = "composing";
+            onEvent({
+              type: "status",
+              phase: "composing",
+              elapsedMs: Date.now() - startTime,
+            });
+            lastHeartbeat = Date.now();
+          }
+        }
+
+        const now = Date.now();
+        if (now - lastHeartbeat >= 2000) {
+          onEvent({
+            type: "status",
+            phase: currentPhase,
+            elapsedMs: now - startTime,
+          });
+          lastHeartbeat = now;
+        }
+      } catch {
+        // Ignore malformed SSE chunks
+      }
+    };
+
     onEvent({ type: "status", phase: "thinking", elapsedMs: Date.now() - startTime });
 
     while (true) {
@@ -243,45 +287,14 @@ export async function generateSoulPortraitStream(
       buffer = lines.pop() || "";
 
       for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data:")) continue;
-        const payload = trimmed.slice(5).trim();
-        if (!payload || payload === "[DONE]") continue;
+        processSseLine(line);
+      }
+    }
 
-        try {
-          const chunk = JSON.parse(payload) as {
-            choices?: Array<{
-              delta?: { content?: string; reasoning_content?: string };
-            }>;
-          };
-          const delta = chunk.choices?.[0]?.delta;
-          if (!delta) continue;
-
-          if (delta.content) {
-            contentAcc += delta.content;
-            if (currentPhase !== "composing") {
-              currentPhase = "composing";
-              onEvent({
-                type: "status",
-                phase: "composing",
-                elapsedMs: Date.now() - startTime,
-              });
-              lastHeartbeat = Date.now();
-            }
-          }
-
-          const now = Date.now();
-          if (now - lastHeartbeat >= 2000) {
-            onEvent({
-              type: "status",
-              phase: currentPhase,
-              elapsedMs: now - startTime,
-            });
-            lastHeartbeat = now;
-          }
-        } catch {
-          // Ignore malformed SSE chunks
-        }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      for (const line of buffer.split("\n")) {
+        processSseLine(line);
       }
     }
 

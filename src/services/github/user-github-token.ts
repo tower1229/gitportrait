@@ -42,6 +42,30 @@ export async function getIncludePrivateReposSetting(
   return row?.includePrivateRepos ?? false;
 }
 
+function computePrivateAccessEvaluation(
+  includePrivateRepos: boolean,
+  accountRow: { accessToken: string | null; scope: string | null } | null | undefined
+): PrivateAccessEvaluation {
+  const hasGitHubAccount = Boolean(accountRow?.accessToken);
+  const hasRepoScopeGranted = hasRepoScope(accountRow?.scope);
+
+  let status: PrivateAccessStatus;
+  if (!includePrivateRepos) {
+    status = "disabled";
+  } else if (!hasGitHubAccount || !hasRepoScopeGranted) {
+    status = "needs_reauth";
+  } else {
+    status = "active";
+  }
+
+  return {
+    status,
+    includePrivateRepos,
+    hasRepoScope: hasRepoScopeGranted,
+    hasGitHubAccount,
+  };
+}
+
 export async function evaluatePrivateAccess(
   db: D1Database,
   userId: string
@@ -64,25 +88,10 @@ export async function evaluatePrivateAccess(
       .get(),
   ]);
 
-  const includePrivateRepos = settingsRow?.includePrivateRepos ?? false;
-  const hasGitHubAccount = Boolean(accountRow?.accessToken);
-  const hasRepoScopeGranted = hasRepoScope(accountRow?.scope);
-
-  let status: PrivateAccessStatus;
-  if (!includePrivateRepos) {
-    status = "disabled";
-  } else if (!hasGitHubAccount || !hasRepoScopeGranted) {
-    status = "needs_reauth";
-  } else {
-    status = "active";
-  }
-
-  return {
-    status,
-    includePrivateRepos,
-    hasRepoScope: hasRepoScopeGranted,
-    hasGitHubAccount,
-  };
+  return computePrivateAccessEvaluation(
+    settingsRow?.includePrivateRepos ?? false,
+    accountRow
+  );
 }
 
 export interface UserGitHubTokenContext {
@@ -142,14 +151,21 @@ async function lazyEncryptAccountTokens(
   }
 }
 
+interface RefreshedGitHubToken {
+  accessToken: string;
+  scope: string | null;
+}
+
 async function refreshGitHubAccessToken(
+  db: D1Database,
   env: Bindings,
   accountRow: {
     id: string;
     refreshToken: string | null;
+    scope: string | null;
   },
   decryptedRefreshToken: string
-): Promise<boolean> {
+): Promise<RefreshedGitHubToken | null> {
   const response = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
     headers: {
@@ -168,7 +184,7 @@ async function refreshGitHubAccessToken(
     console.warn(
       `[UserGitHubToken] GitHub refresh failed: HTTP ${response.status}`
     );
-    return false;
+    return null;
   }
 
   const payload = (await response.json()) as GitHubRefreshTokenResponse;
@@ -176,7 +192,7 @@ async function refreshGitHubAccessToken(
     console.warn(
       `[UserGitHubToken] GitHub refresh error: ${payload.error ?? "unknown"}`
     );
-    return false;
+    return null;
   }
 
   const encryptedAccess = await encryptToken(payload.access_token, env);
@@ -195,7 +211,7 @@ async function refreshGitHubAccessToken(
       ? new Date(Date.now() + payload.refresh_token_expires_in * 1000)
       : undefined;
 
-  await drizzle(env.DB)
+  await drizzle(db)
     .update(account)
     .set({
       accessToken: encryptedAccess,
@@ -207,7 +223,10 @@ async function refreshGitHubAccessToken(
     })
     .where(eq(account.id, accountRow.id));
 
-  return true;
+  return {
+    accessToken: payload.access_token,
+    scope: payload.scope ?? accountRow.scope ?? null,
+  };
 }
 
 async function ensureFreshAccessToken(
@@ -217,11 +236,12 @@ async function ensureFreshAccessToken(
     id: string;
     accessToken: string | null;
     refreshToken: string | null;
+    scope: string | null;
     accessTokenExpiresAt: Date | null;
   }
-): Promise<void> {
+): Promise<RefreshedGitHubToken | null> {
   if (!accountRow.refreshToken) {
-    return;
+    return null;
   }
 
   const expiresAtMs = accountRow.accessTokenExpiresAt?.getTime();
@@ -231,15 +251,15 @@ async function ensureFreshAccessToken(
     expiresAtMs - Date.now() < TOKEN_REFRESH_BUFFER_MS;
 
   if (!needsRefresh) {
-    return;
+    return null;
   }
 
   const decryptedRefresh = await decryptToken(accountRow.refreshToken, env);
   if (!decryptedRefresh) {
-    return;
+    return null;
   }
 
-  await refreshGitHubAccessToken(env, accountRow, decryptedRefresh);
+  return refreshGitHubAccessToken(db, env, accountRow, decryptedRefresh);
 }
 
 export async function getUserGitHubTokenContext(
@@ -247,52 +267,49 @@ export async function getUserGitHubTokenContext(
   env: Bindings,
   userId: string
 ): Promise<UserGitHubTokenContext | null> {
-  let accountRow = await drizzle(db)
-    .select({
-      id: account.id,
-      accessToken: account.accessToken,
-      refreshToken: account.refreshToken,
-      scope: account.scope,
-      accessTokenExpiresAt: account.accessTokenExpiresAt,
-    })
-    .from(account)
-    .where(and(eq(account.userId, userId), eq(account.providerId, "github")))
-    .get();
+  const dbClient = drizzle(db);
+  const [accountRow, settingsRow] = await Promise.all([
+    dbClient
+      .select({
+        id: account.id,
+        accessToken: account.accessToken,
+        refreshToken: account.refreshToken,
+        scope: account.scope,
+        accessTokenExpiresAt: account.accessTokenExpiresAt,
+      })
+      .from(account)
+      .where(and(eq(account.userId, userId), eq(account.providerId, "github")))
+      .get(),
+    dbClient
+      .select({ includePrivateRepos: userSettings.includePrivateRepos })
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId))
+      .get(),
+  ]);
 
   if (!accountRow?.accessToken) {
     return null;
   }
 
   await lazyEncryptAccountTokens(db, env, accountRow);
-  await ensureFreshAccessToken(db, env, accountRow);
+  const refreshed = await ensureFreshAccessToken(db, env, accountRow);
 
-  accountRow = await drizzle(db)
-    .select({
-      id: account.id,
-      accessToken: account.accessToken,
-      refreshToken: account.refreshToken,
-      scope: account.scope,
-      accessTokenExpiresAt: account.accessTokenExpiresAt,
-    })
-    .from(account)
-    .where(and(eq(account.userId, userId), eq(account.providerId, "github")))
-    .get();
-
-  if (!accountRow?.accessToken) {
-    return null;
-  }
-
-  const accessToken = await decryptToken(accountRow.accessToken, env);
+  const accessToken =
+    refreshed?.accessToken ?? (await decryptToken(accountRow.accessToken, env));
   if (!accessToken) {
     return null;
   }
 
-  const refreshedEvaluation = await evaluatePrivateAccess(db, userId);
+  const effectiveScope = refreshed ? refreshed.scope : (accountRow.scope ?? null);
+  const evaluation = computePrivateAccessEvaluation(
+    settingsRow?.includePrivateRepos ?? false,
+    { accessToken, scope: effectiveScope }
+  );
 
   return {
     accessToken,
-    scope: accountRow.scope ?? null,
-    includePrivateRepos: refreshedEvaluation.includePrivateRepos,
-    privateAccessStatus: refreshedEvaluation.status,
+    scope: effectiveScope,
+    includePrivateRepos: evaluation.includePrivateRepos,
+    privateAccessStatus: evaluation.status,
   };
 }

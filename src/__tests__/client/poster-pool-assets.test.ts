@@ -124,9 +124,12 @@ describe("poster wallpaper asset validation", () => {
   it("only serves experiment endpoints when both the socket and the hostname are loopback", () => {
     seedLab();
     const middlewareRegistration = localWallpaperPlugin().configureServer;
-    if (typeof middlewareRegistration !== "function") throw new Error("Expected dev middleware");
+    const hook = typeof middlewareRegistration === "function"
+      ? middlewareRegistration
+      : middlewareRegistration?.handler;
+    if (typeof hook !== "function") throw new Error("Expected dev middleware");
     let run!: (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
-    middlewareRegistration({
+    hook.call({} as never, {
       config: { root },
       middlewares: { use: (handler: typeof run) => { run = handler; } },
     } as unknown as ViteDevServer);

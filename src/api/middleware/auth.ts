@@ -1,5 +1,6 @@
 import { Context, Next } from "hono";
 import { createAuth } from "../../auth";
+import { timingSafeTokenEqual } from "@/services/wallpapers/r2-wallpapers";
 import type { Bindings } from "@/shared/types/bindings";
 
 export interface AuthUser {
@@ -47,19 +48,41 @@ export async function authMiddleware(
   await next();
 }
 
-// Optional auth middleware - allows unauthenticated access
-export async function optionalAuthMiddleware(
+// Optional session lookup for public routes (returns null on unauthenticated or lookup failure)
+export async function resolveOptionalSessionUser(
+  env: Bindings,
+  headers: Headers
+): Promise<{ id: string; username: string } | null> {
+  try {
+    const auth = createAuth(env);
+    const session = await auth.api.getSession({ headers });
+    const user = session?.user as { id?: string; username?: string } | undefined;
+    if (user?.id && user?.username) {
+      return { id: user.id, username: user.username };
+    }
+  } catch {
+    // Public route: treat session lookup failure as unauthenticated
+  }
+  return null;
+}
+
+export function extractBearerToken(authHeader?: string | null): string {
+  const match = /^Bearer\s+(.+)$/i.exec((authHeader ?? "").trim());
+  return match?.[1]?.trim() ?? "";
+}
+
+// Fail-closed Bearer token middleware for admin endpoints (REFRESH_CACHE_TOKEN)
+export async function adminBearerAuthMiddleware(
   c: Context<{ Bindings: Bindings }>,
   next: Next
 ) {
-  const auth = createAuth(c.env);
-  const session = await auth.api.getSession({
-    headers: c.req.raw.headers,
-  });
-
-  if (session) {
-    c.set("auth", session as AuthContext);
+  const expected = c.env.REFRESH_CACHE_TOKEN;
+  if (!expected) {
+    return c.json({ error: "未配置 REFRESH_CACHE_TOKEN" }, 503);
   }
-
-  await next();
+  const provided = extractBearerToken(c.req.header("authorization"));
+  if (!provided || !(await timingSafeTokenEqual(provided, expected))) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  return next();
 }

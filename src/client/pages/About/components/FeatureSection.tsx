@@ -1,4 +1,3 @@
-import { motion } from "motion/react";
 import { Brain, Sparkles, Target } from "lucide-react";
 
 const features = [
@@ -28,13 +27,10 @@ export const FeatureSection = () => {
             <div className="mx-auto max-w-7xl">
                 <div className="grid gap-8 md:grid-cols-3">
                     {features.map((feature, index) => (
-                        <motion.div
+                        <div
                             key={index}
-                            initial={{ opacity: 0, y: 20 }}
-                            whileInView={{ opacity: 1, y: 0 }}
-                            viewport={{ once: true }}
-                            transition={{ duration: 0.5, delay: index * 0.1 }}
-                            className="group relative overflow-hidden rounded-2xl border border-white/5 bg-white/5 p-8 backdrop-blur-sm transition-colors hover:border-white/10 hover:bg-white/10"
+                            style={{ animationDelay: `${index * 100}ms` }}
+                            className="about-fade-up group relative overflow-hidden rounded-2xl border border-white/5 bg-white/5 p-8 backdrop-blur-sm transition-colors hover:border-white/10 hover:bg-white/10"
                         >
                             <div
                                 className={`mb-6 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br ${feature.color} text-white shadow-lg`}
@@ -50,7 +46,7 @@ export const FeatureSection = () => {
 
                             {/* Hover Glow Effect */}
                             <div className="absolute -right-12 -top-12 h-32 w-32 rounded-full bg-white/5 blur-[50px] transition-opacity group-hover:opacity-100" />
-                        </motion.div>
+                        </div>
                     ))}
                 </div>
             </div>

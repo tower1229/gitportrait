@@ -21,6 +21,7 @@ class PreviewWorker {
   onerror?: (event: { preventDefault: () => void }) => void;
 }
 const candidate: Wallpaper = {
+  id: "testwall",
   path: "/image.jpg", picture: { src: "blob:test" } as HTMLImageElement,
   method: "split", move: true,
 };

@@ -129,7 +129,3 @@ export const aiPortraits = sqliteTable("ai_portraits", {
     .notNull()
     .default(sql`(unixepoch('now', 'subsec') * 1000)`),
 });
-
-export type Session = typeof session.$inferSelect;
-export type Account = typeof account.$inferSelect;
-export type Verification = typeof verification.$inferSelect;

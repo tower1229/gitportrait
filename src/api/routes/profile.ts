@@ -2,7 +2,7 @@
  * Lean GitPortrait v4 Unified Profile Routes
  *
  * - GET  /api/profile/:username                  -> L1 Hard Data (2-Request GraphQL, 24h KV cache, public)
- * - POST /api/profile/:username/soul/stream      -> L2 Soul Card SSE stream (DeepSeek-Flash high reasoning, 7d KV cache, anti-abuse)
+ * - POST /api/profile/:username/soul/stream      -> L2 Soul Card SSE stream (DeepSeek-Flash thinking: disabled, 7d KV cache, anti-abuse)
  * - GET  /api/profile/:username/portrait/status  -> L3 Free Portrait quota & eligibility status
  * - POST /api/profile/:username/portrait/generate -> L3 Free owner-only AI Portrait draw
  */
@@ -10,11 +10,11 @@
 import { Hono } from "hono";
 import type { Bindings } from "@/shared/types/bindings";
 import type { SoulLocale } from "@/shared/types/profile";
-import { createAuth } from "../../auth";
+import { resolveOptionalSessionUser } from "../middleware/auth";
 import { errorResponse, HttpStatus } from "../utils/response";
 import {
   fetchGitHubProfileV4,
-  getProfileCacheKey,
+  getCachedProfile,
   GitHubUpstreamError,
   isValidGitHubUsername,
   normalizeGitHubUsername,
@@ -44,30 +44,15 @@ import {
   generateFreeOwnerPortrait,
   getFreePortraitQuotaStatus,
   getPublicLatestPortraitByUsername,
+  PortraitServiceError,
 } from "../../services/portrait/free-portrait-service";
+import { ImageClientError } from "../../services/portrait/image-clients/image-types";
 
 const profileRoutes = new Hono<{ Bindings: Bindings }>();
 
 // 兼容旧版查询参数和请求体，语言始终由服务端决定。
 function parseLocale(_raw?: string | null): SoulLocale {
   return "zh";
-}
-
-async function resolveOptionalSessionUser(
-  env: Bindings,
-  headers: Headers
-): Promise<{ id: string; username: string } | null> {
-  try {
-    const auth = createAuth(env);
-    const session = await auth.api.getSession({ headers });
-    const user = session?.user as { id?: string; username?: string } | undefined;
-    if (user?.id && user?.username) {
-      return { id: user.id, username: user.username };
-    }
-  } catch {
-    // Public route: treat session lookup failure as unauthenticated
-  }
-  return null;
 }
 
 /**
@@ -113,10 +98,11 @@ profileRoutes.get("/:username", async (c) => {
 
   const forceRefresh = wantsRefresh && isOwner;
   const includePrivate = Boolean(userOAuthToken);
-  const cacheKey = getProfileCacheKey(username, includePrivate);
-  const hasCache = !forceRefresh && c.env.KV ? Boolean(await c.env.KV.get(cacheKey)) : false;
+  const cachedProfile = !forceRefresh
+    ? await getCachedProfile(c.env.KV, username, includePrivate)
+    : null;
 
-  if (!hasCache) {
+  if (!cachedProfile) {
     const rl = await checkAndConsumeIpRateLimit(c.env.KV, clientIp, "profile");
     if (!rl.allowed) {
       return c.json(
@@ -127,14 +113,16 @@ profileRoutes.get("/:username", async (c) => {
   }
 
   try {
-    const profile = await fetchGitHubProfileV4({
-      username,
-      githubTokens: c.env.GITHUB_TOKENS,
-      userOAuthToken,
-      includePrivate,
-      kv: c.env.KV,
-      forceRefresh,
-    });
+    const profile =
+      cachedProfile ??
+      (await fetchGitHubProfileV4({
+        username,
+        githubTokens: c.env.GITHUB_TOKENS,
+        userOAuthToken,
+        includePrivate,
+        kv: c.env.KV,
+        forceRefresh: true,
+      }));
 
     const [cachedSoul, portraitImage, soulCap, portraitCap, posterPreference] = await Promise.all([
       getCachedSoulPortrait(c.env.KV, profile.identity.login, locale),
@@ -195,7 +183,7 @@ profileRoutes.get("/:username", async (c) => {
 
 /**
  * POST /api/profile/:username/soul/stream
- * Streams DeepSeek-Flash (reasoning_effort: high) soul card generation via SSE.
+ * Streams DeepSeek-Flash (thinking: disabled) soul card generation via SSE.
  * Body: { locale?: "zh", turnstileToken?: string }
  */
 profileRoutes.post("/:username/soul/stream", async (c) => {
@@ -443,12 +431,21 @@ profileRoutes.post("/:username/portrait/generate", async (c) => {
 
     return c.json(result);
   } catch (err) {
+    if (
+      typeof PortraitServiceError === "function" &&
+      err instanceof PortraitServiceError
+    ) {
+      return c.json({ error: err.message, code: err.code }, err.status);
+    }
+    if (err instanceof ProfileNotFoundError) {
+      return c.json({ error: err.message, code: err.code }, HttpStatus.NOT_FOUND);
+    }
     console.error(`[Portrait Generate] Failed for @${username}:`, err);
-    return errorResponse(
-      c,
-      HttpStatus.BAD_REQUEST,
-      "电影肖像绘制失败，请稍后重试。"
-    );
+    const status =
+      err instanceof GitHubUpstreamError || err instanceof ImageClientError
+        ? 502
+        : HttpStatus.INTERNAL_SERVER_ERROR;
+    return errorResponse(c, status, "电影肖像绘制失败，请稍后重试。");
   }
 });
 

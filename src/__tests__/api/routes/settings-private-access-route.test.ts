@@ -78,7 +78,6 @@ describe("Settings private access API", () => {
     expect(res.status).toBe(200);
     expect(mockInsertSettings).toHaveBeenCalledWith({
       userId: "user-1",
-      leaderboardVisible: true,
       locale: "zh",
       includePrivateRepos: true,
     });

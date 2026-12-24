@@ -13,8 +13,6 @@ export interface Bindings {
   BETTER_AUTH_SECRET: string;
   TOKEN_ENCRYPTION_KEY?: string;
 
-  R2_PUBLIC_URL: string;
-
   DEEPSEEK_API_KEY?: string;
   GEMINI_API_KEY?: string;
   OPENROUTER_API_KEY?: string;

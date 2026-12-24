@@ -3,6 +3,14 @@ import { Link, Outlet, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Navbar } from "./Navbar";
 
+function decodeUsername(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export function MainLayout() {
   const { pathname } = useLocation();
   const { t } = useTranslation();
@@ -13,7 +21,7 @@ export function MainLayout() {
       "/auth/error": t("authError.title"),
     };
     const title = pathname.startsWith("/p/")
-      ? `@${pathname.slice(3)} 的代码灵魂海报`
+      ? `@${decodeUsername(pathname.slice(3))} 的代码灵魂海报`
       : titles[pathname] ?? "代码灵魂海报";
     document.title = `${title} · GitPortrait`;
     window.scrollTo(0, 0);

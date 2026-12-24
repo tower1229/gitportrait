@@ -8,10 +8,13 @@
 
 ## 管理接口
 
-所有写操作需携带 `Authorization: Bearer <REFRESH_CACHE_TOKEN>`：
+所有 `/api/wallpapers/admin/*` 接口均需携带 `Authorization: Bearer <REFRESH_CACHE_TOKEN>`（恒定时间校验；未配置 `REFRESH_CACHE_TOKEN` 时 fail-closed 返回 `503`）：
 
-- `PUT /api/wallpapers/admin/files/:file`：上传校验后的内容寻址图片（`<= 512 KB`）。
-- `PUT /api/wallpapers/admin/manifest`：校验所有文件存在后原子更新 `wallpapers/manifest.json` 并写入历史快照 `wallpapers/releases/*.json`。
+- `GET /api/wallpapers/admin/status`：查询当前 R2 清单状态（条目数、ETag、初始化状态及最近最多 10 条历史快照）。
+- `GET/HEAD /api/wallpapers/admin/files/:file`：探测指定内容寻址文件是否已存在于 R2（`HEAD` 返回响应头，`GET` 返回 JSON 元信息，不存在返回 `404`）。
+- `PUT /api/wallpapers/admin/files/:file`：上传校验后的内容寻址图片（`<= 512 KB`，校验文件名 SHA-256 哈希与图片魔数格式）。
+- `PUT /api/wallpapers/admin/manifest`：校验所有引用文件存在后原子更新 `wallpapers/manifest.json` 并写入历史快照 `wallpapers/releases/*.json`。
+- `POST /api/wallpapers/admin/rollback`：将 `wallpapers/manifest.json` 回滚到指定快照（请求体可选 `{ "releaseKey": "wallpapers/releases/..." }`，省略时默认回滚至上一版本快照）。
 
 ## 常用脚本
 

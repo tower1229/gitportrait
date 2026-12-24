@@ -3,6 +3,8 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import type { Bindings } from "@/shared/types/bindings";
 import { extractR2Key } from "@/shared/utils/image-url";
+import { timingSafeTokenEqual } from "@/services/wallpapers/r2-wallpapers";
+import { extractBearerToken } from "../middleware/auth";
 import { aiPortraits } from "../../services/db/schema";
 import { errorResponse, HttpStatus, handleError } from "../utils/response";
 
@@ -113,10 +115,6 @@ portrait.post("/admin", async (c) => {
         batchDeleteSize?: number;
       };
 
-    // Verify token for protected actions
-    const expectedToken = c.env.REFRESH_CACHE_TOKEN;
-    const isAuthorized = !expectedToken || refreshToken === expectedToken;
-
     // Stats action (no auth required)
     if (action === "stats" || action === "health_check") {
       // Return basic stats about cleanup capability
@@ -134,8 +132,24 @@ portrait.post("/admin", async (c) => {
       });
     }
 
-    // Protected actions require authorization
-    if (!isAuthorized) {
+    // Protected actions require REFRESH_CACHE_TOKEN to be configured (fail-closed)
+    const expectedToken = c.env.REFRESH_CACHE_TOKEN;
+    if (!expectedToken) {
+      return c.json(
+        { success: false, error: "未配置 REFRESH_CACHE_TOKEN" },
+        503
+      );
+    }
+
+    const bearerToken = extractBearerToken(c.req.header("authorization"));
+    const bodyToken =
+      typeof refreshToken === "string" ? refreshToken.trim() : "";
+    const providedToken = bearerToken || bodyToken;
+
+    if (
+      !providedToken ||
+      !(await timingSafeTokenEqual(providedToken, expectedToken))
+    ) {
       return c.json({ success: false, error: "Unauthorized" }, 401);
     }
 
@@ -144,7 +158,7 @@ portrait.post("/admin", async (c) => {
       if (!c.env.R2) {
         return c.json(
           { success: false, error: "R2 bucket not available" },
-          500
+          503
         );
       }
 

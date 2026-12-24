@@ -1,7 +1,7 @@
 /**
  * Shared types for Lean GitPortrait v4
  * - L1: 2-Request GraphQL profile & Layer 2 deterministic analysis
- * - L2: Single-step DeepSeek-Flash (reasoning_effort: high) soul card
+ * - L2: Single-step DeepSeek-Flash (thinking: disabled) soul card
  * - L3: Free authenticated AI movie portrait image
  */
 
@@ -50,7 +50,6 @@ export interface ProfileRepoItem {
   pushedAt: string;
   spanYears: number;
   isPinned: boolean;
-  readmeSnippet?: string;
 }
 
 export interface ProfileYearlyPoint {

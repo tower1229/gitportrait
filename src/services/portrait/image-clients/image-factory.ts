@@ -2,7 +2,7 @@
  * Image Client Factory - Dependency Injection Version
  *
  * Creates Image clients based on configuration.
- * Supports OpenRouter (primary) and AI Gateway (fallback).
+ * Supports Gemini (primary), OpenRouter, and AI Gateway fallbacks.
  *
  * Design Principles:
  * - Factory pattern for clean client creation
@@ -75,25 +75,39 @@ export class ImageClientFactory {
   }
 
   /**
-   * Create fallback client if available
+   * Create first fallback client if available
    */
   static createFallback(config: AIImageConfig): IImageClient | null {
-    if (!config.fallbackImage) {
+    const firstFallback = config.fallbackImages?.[0] ?? config.fallbackImage;
+    if (!firstFallback) {
       return null;
     }
-    return this.create(config.fallbackImage);
+    return this.create(firstFallback);
+  }
+
+  /**
+   * Create all configured fallback clients in priority order
+   */
+  static createFallbacks(config: AIImageConfig): IImageClient[] {
+    const fallbackConfigs =
+      config.fallbackImages && config.fallbackImages.length > 0
+        ? config.fallbackImages
+        : config.fallbackImage
+          ? [config.fallbackImage]
+          : [];
+    return fallbackConfigs.map((cfg) => this.create(cfg));
   }
 
   /**
    * Execute with fallback support
    *
-   * Tries primary client first, falls back to secondary on failure.
+   * Tries primary client first, then each configured fallback in order.
    * Does NOT retry within the same provider (Fail Fast principle).
    *
    * @param config - AI Image configuration
    * @param operation - Async operation to execute with client
    * @returns Operation result
-   * @throws ImageClientError if both primary and fallback fail
+   * @throws ImageClientError if primary and all fallbacks fail
    */
   static async executeWithFallback<T>(
     config: AIImageConfig,
@@ -104,33 +118,33 @@ export class ImageClientFactory {
     try {
       return await operation(primary);
     } catch (primaryError) {
-      // Log primary failure
       console.error(
         `Primary image provider (${primary.getProviderType()}) failed:`,
         primaryError
       );
 
-      // Try fallback if available
-      const fallback = this.createFallback(config);
-      if (!fallback) {
+      const fallbacks = this.createFallbacks(config);
+      if (fallbacks.length === 0) {
         throw primaryError;
       }
 
-      console.log(
-        `Attempting fallback image provider: ${fallback.getProviderType()}`
-      );
-
-      try {
-        return await operation(fallback);
-      } catch (fallbackError) {
-        console.error(
-          `Fallback image provider (${fallback.getProviderType()}) also failed:`,
-          fallbackError
+      for (const fallback of fallbacks) {
+        console.log(
+          `Attempting fallback image provider: ${fallback.getProviderType()}`
         );
 
-        // Throw original error as it's likely more informative
-        throw primaryError;
+        try {
+          return await operation(fallback);
+        } catch (fallbackError) {
+          console.error(
+            `Fallback image provider (${fallback.getProviderType()}) also failed:`,
+            fallbackError
+          );
+        }
       }
+
+      // Throw original error as it's likely more informative
+      throw primaryError;
     }
   }
 
@@ -175,11 +189,14 @@ export class ImageConfigFactory {
    * Create AIImageConfig from bindings
    *
    * Provider priority:
-   * 1. OpenRouter (if OPENROUTER_API_KEY is set) - primary
-   * 2. AI Gateway (if AI_GATEWAY_API_KEY is set) - fallback or primary if no OpenRouter
+   * 1. Gemini (if GEMINI_API_KEY is set)
+   * 2. OpenRouter (if OPENROUTER_API_KEY is set)
+   * 3. AI Gateway (if AI_GATEWAY_API_KEY is set)
+   *
+   * All configured providers are preserved in priority order for chained fallback.
    *
    * @param bindings - Cloudflare Worker bindings
-   * @returns AIImageConfig with primary and optional fallback
+   * @returns AIImageConfig with primary and ordered fallbacks
    * @throws ImageClientError if no API key is configured
    */
   static createConfig(bindings: ImageBindings): AIImageConfig {
@@ -224,31 +241,22 @@ export class ImageConfigFactory {
       );
     }
 
-    const [primary, fallback] = providers;
+    const [primary, ...fallbacks] = providers;
 
     console.log(
-      `[ImageConfigFactory] Primary: ${primary.provider}, Fallback: ${fallback?.provider || "none"}`
+      `[ImageConfigFactory] Primary: ${primary.provider}, Fallbacks: ${
+        fallbacks.length > 0
+          ? fallbacks.map((p) => p.provider).join(" -> ")
+          : "none"
+      }`
     );
 
     return {
       image: primary,
-      fallbackImage: fallback,
+      fallbackImage: fallbacks[0],
+      fallbackImages: fallbacks.length > 0 ? fallbacks : undefined,
       defaultTimeout: timeout,
     };
   }
-}
-
-// =================================================================
-// Legacy Compatibility
-// =================================================================
-
-/**
- * Legacy factory function for backwards compatibility
- *
- * @deprecated Use ImageClientFactory.create() or ImageConfigFactory.createConfig() instead
- */
-export function createImageClient(bindings: ImageBindings): IImageClient {
-  const config = ImageConfigFactory.createConfig(bindings);
-  return ImageClientFactory.createPrimary(config);
 }
 

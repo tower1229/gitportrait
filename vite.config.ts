@@ -26,6 +26,7 @@ export default defineConfig(({ mode }) => {
       build: {
         outDir: "dist",
         emptyOutDir: false,
+        copyPublicDir: false,
       },
       resolve: {
         alias: sharedAlias,

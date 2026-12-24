@@ -11,12 +11,12 @@ export default function AboutPage() {
             <div className="fixed inset-0 z-0 overflow-hidden">
                 <div
                     className="absolute inset-0 bg-cover bg-center opacity-30 mix-blend-screen"
-                    style={{ backgroundImage: "url(/images/about_bg.png)" }}
+                    style={{ backgroundImage: "url(/images/about_bg.webp)" }}
                 />
                 <div className="absolute inset-0 bg-gradient-to-b from-black via-black/80 to-[#0a0a0a]" />
             </div>
 
-            <main className="relative z-10">
+            <div className="relative z-10">
                 <HeroSection />
                 <FeatureSection />
                 <StandardSection />
@@ -40,7 +40,7 @@ export default function AboutPage() {
                         </Link>
                     </div>
                 </section>
-            </main>
+            </div>
         </div>
     );
 }

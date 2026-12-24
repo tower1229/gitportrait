@@ -31,6 +31,24 @@ import {
   getGuardrailLimits,
 } from "../anti-abuse/guardrails";
 
+export type PortraitServiceErrorStatus = 400 | 403 | 409 | 429 | 503;
+
+export class PortraitServiceError extends Error {
+  readonly status: PortraitServiceErrorStatus;
+  readonly code: string;
+
+  constructor(
+    message: string,
+    status: PortraitServiceErrorStatus,
+    code: string
+  ) {
+    super(message);
+    this.name = "PortraitServiceError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 const PALETTE_LIGHTING: Record<SoulPalette, string> = {
   noir: "chiaroscuro silver-noir film lighting, deep obsidian shadows, cool tungsten rim light",
   amber: "warm amber cinematic key light, dark mahogany and bronze tones, golden dust motes",
@@ -211,14 +229,33 @@ export async function generateFreeOwnerPortrait(
 }> {
   const status = await getFreePortraitQuotaStatus(env, profile, sessionUser);
   if (!status.eligible) {
-    throw new Error(status.ineligibleReason || "当前账号暂不符合肖像绘制条件。");
+    const message =
+      status.ineligibleReason || "当前账号暂不符合肖像绘制条件。";
+    if (!status.isOwner) {
+      throw new PortraitServiceError(message, 403, "NOT_OWNER");
+    }
+    if (status.userRemaining <= 0) {
+      throw new PortraitServiceError(message, 429, "USER_QUOTA_EXHAUSTED");
+    }
+    if (status.dailyGlobalRemaining <= 0) {
+      throw new PortraitServiceError(message, 429, "DAILY_CAP_EXHAUSTED");
+    }
+    throw new PortraitServiceError(message, 403, "ACCOUNT_INELIGIBLE");
+  }
+
+  if (!env.R2) {
+    throw new PortraitServiceError("图像存储暂不可用", 503, "R2_UNAVAILABLE");
   }
 
   const lockKey = `portrait_draw_lock:${sessionUser.id}`;
   if (env.KV) {
     const existingLock = await env.KV.get(lockKey);
     if (existingLock) {
-      throw new Error("电影肖像正在绘制中，请稍候。");
+      throw new PortraitServiceError(
+        "电影肖像正在绘制中，请稍候。",
+        409,
+        "PORTRAIT_IN_PROGRESS"
+      );
     }
     await env.KV.put(lockKey, "1", { expirationTtl: 90 });
   }

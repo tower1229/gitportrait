@@ -1,4 +1,3 @@
-import { motion } from "motion/react";
 import { Code2, Users, Star, Rocket } from "lucide-react";
 
 const dimensions = [
@@ -70,30 +69,22 @@ export const StandardSection = () => {
     return (
         <section className="relative overflow-hidden bg-black/20 px-4 py-24 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-7xl">
-                <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true }}
-                    className="mb-16 text-center"
-                >
+                <div className="about-fade-up mb-16 text-center">
                     <h2 className="mb-4 text-3xl font-bold text-white md:text-4xl">
                         如何计算<span className="text-orange-500">四维评分</span>
                     </h2>
                     <p className="mx-auto max-w-2xl text-gray-400">
                         每个维度满分 100 分，在总分中各占 25%。等级取决于各维度的得分，尤其是达到 80 分的项目数。
                     </p>
-                </motion.div>
+                </div>
 
                 {/* 4 Dimensions */}
                 <div className="mb-20 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
                     {dimensions.map((dim, index) => (
-                        <motion.div
+                        <div
                             key={index}
-                            initial={{ opacity: 0, y: 20 }}
-                            whileInView={{ opacity: 1, y: 0 }}
-                            viewport={{ once: true }}
-                            transition={{ delay: index * 0.1 }}
-                            className="group relative overflow-hidden rounded-xl border border-white/10 p-6 transition-all hover:-translate-y-1 hover:border-white/20 hover:bg-white/5"
+                            style={{ animationDelay: `${index * 100}ms` }}
+                            className="about-fade-up group relative overflow-hidden rounded-xl border border-white/10 p-6 transition-all hover:-translate-y-1 hover:border-white/20 hover:bg-white/5"
                         >
                             <div
                                 className={`mb-4 inline-flex h-12 w-12 items-center justify-center rounded-lg bg-gradient-to-br ${dim.color} text-white shadow-lg`}
@@ -102,7 +93,7 @@ export const StandardSection = () => {
                             </div>
                             <h3 className="mb-2 text-lg font-bold text-white">{dim.title}</h3>
                             <p className="text-sm text-gray-400">{dim.description}</p>
-                        </motion.div>
+                        </div>
                     ))}
                 </div>
 
@@ -111,19 +102,16 @@ export const StandardSection = () => {
                     <h3 className="mb-8 text-center text-xl font-semibold text-white">等级说明</h3>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                         {levels.map((lvl, index) => (
-                            <motion.div
+                            <div
                                 key={index}
-                                initial={{ opacity: 0, scale: 0.95 }}
-                                whileInView={{ opacity: 1, scale: 1 }}
-                                viewport={{ once: true }}
-                                transition={{ delay: index * 0.1 }}
-                                className={`flex flex-col rounded-xl border p-4 ${lvl.color}`}
+                                style={{ animationDelay: `${index * 80}ms` }}
+                                className={`about-fade-scale flex flex-col rounded-xl border p-4 transition-transform hover:-translate-y-0.5 ${lvl.color}`}
                             >
                                 <div className="mb-2 text-4xl font-bold">{lvl.level}</div>
                                 <div className="mb-1 font-bold">{lvl.title}</div>
                                 <div className="mb-2 text-xs opacity-80">{lvl.criteria}</div>
                                 <div className="text-xs opacity-60">{lvl.desc}</div>
-                            </motion.div>
+                            </div>
                         ))}
                     </div>
                 </div>

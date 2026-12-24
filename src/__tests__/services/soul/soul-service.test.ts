@@ -146,7 +146,16 @@ describe("buildProductionRoleCardEvidence", () => {
         { year: 2026, total: 1400 },
       ],
       pinnedRepos: [
-        { name: "atlas-kit", description: "An open toolkit for organizing references cleanly", language: "TypeScript", spanYears: 3.1, stars: 999, readmeSnippet: "do-not-send" },
+        Object.assign(
+          {
+            name: "atlas-kit",
+            description: "An open toolkit for organizing references cleanly",
+            language: "TypeScript",
+            spanYears: 3.1,
+            stars: 999,
+          },
+          { readmeSnippet: "do-not-send" } as Record<string, string>
+        ),
         { name: "alice-dev-home", description: "Personal page for alice-dev", language: "HTML", spanYears: 2 },
       ],
       recentRepos: [],
@@ -274,6 +283,33 @@ describe("generateSoulPortraitStream", () => {
     );
     expect(kv.put).toHaveBeenCalledTimes(1);
     expect(kv.put).toHaveBeenCalledWith("soul_lock_v8:zh:octocat", "1", expect.anything());
+    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
+  });
+
+  it("flushes and parses the final SSE frame even when it lacks a trailing newline", async () => {
+    const json = JSON.stringify({ ...soul, refs: ["E1"] });
+    const firstFrame = event({ content: json.slice(0, 24) });
+    const finalFrameWithoutNewline =
+      "data: " + JSON.stringify({ choices: [{ delta: { content: json.slice(24) } }] });
+
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(firstFrame));
+        controller.enqueue(encoder.encode(finalFrameWithoutNewline));
+        controller.close();
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(stream));
+
+    const events: SoulStreamEvent[] = [];
+    const result = await generateSoulPortraitStream(env, profile, "zh", (e) => events.push(e));
+
+    expect(result).toMatchObject(soul);
+    expect(events.at(-1)).toEqual({ type: "done", result });
+    expect(kv.put).toHaveBeenCalledWith("soul_v8:zh:octocat", JSON.stringify(result), {
+      expirationTtl: 604800,
+    });
     expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
   });
 });

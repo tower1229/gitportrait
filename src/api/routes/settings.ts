@@ -47,7 +47,6 @@ settings.get("/", authMiddleware, async (c) => {
     if (!existing) {
       await db.insert(userSettings).values({
         userId: user.id,
-        leaderboardVisible: true,
         locale: "zh",
         includePrivateRepos,
       });
@@ -80,7 +79,6 @@ settings.put("/", authMiddleware, async (c) => {
     if (!existing) {
       await db.insert(userSettings).values({
         userId: user.id,
-        leaderboardVisible: true,
         locale: "zh",
         includePrivateRepos: nextValue,
       });

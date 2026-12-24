@@ -2,7 +2,7 @@
  * High-Availability 2-Request GitHub GraphQL Profile Fetcher
  *
  * Replaces fragile multi-request REST Search API + 202 stats polling with:
- * - Query #1 (cost 1): Profile + Top 5 READMEs + Top 30 repos w/ exact language bytes + recent + pinned + 365-day calendar
+ * - Query #1 (cost 1): Profile + Top 30 repos w/ exact language bytes + recent + pinned + 365-day calendar
  * - Query #2 (cost 1, degradable): Aliased multi-year career contributions (up to 10 years)
  * - Health-aware PAT rotation with KV cooldown on 401/403/429
  * - Seamless private contribution support when supplied a user OAuth token
@@ -67,26 +67,6 @@ query($login: String!) {
     createdAt
     followers { totalCount }
     following { totalCount }
-    top5: repositories(
-      ownerAffiliations: OWNER
-      isFork: false
-      privacy: PUBLIC
-      first: 5
-      orderBy: { field: STARGAZERS, direction: DESC }
-    ) {
-      nodes {
-        name
-        description
-        url
-        stargazerCount
-        forkCount
-        createdAt
-        pushedAt
-        primaryLanguage { name color }
-        readmeUpper: object(expression: "HEAD:README.md") { ... on Blob { text } }
-        readmeLower: object(expression: "HEAD:readme.md") { ... on Blob { text } }
-      }
-    }
     repositories(
       ownerAffiliations: OWNER
       isFork: false
@@ -378,9 +358,21 @@ export async function getCachedProfile(
   try {
     const raw = await kv.get(getProfileCacheKey(username, includesPrivate));
     if (!raw) return null;
-    const profile = JSON.parse(raw) as ProfileDataResponse;
-    if (!includesPrivate && profile.meta?.includesPrivate !== false) return null;
-    return profile;
+    const parsed = JSON.parse(raw) as ProfileDataResponse;
+    if (!includesPrivate && parsed.meta?.includesPrivate !== false) return null;
+    // 复用旧版 24 小时数据缓存，仅重建展示字段，避免再次请求 GitHub。
+    if (parsed.rhythm && "rhythmTypeEn" in parsed.rhythm) {
+      delete parsed.rhythm.rhythmTypeEn;
+      if ("influenceArchetypeEn" in parsed.stats) {
+        delete parsed.stats.influenceArchetypeEn;
+      }
+      parsed.scores.bestDimension = getBestDimension(parsed.scores).label;
+      parsed.prideMetrics = formatPrideMetrics(parsed.prideMetrics, parsed);
+    }
+    return {
+      ...parsed,
+      meta: { ...parsed.meta, cached: true },
+    };
   } catch {
     return null;
   }
@@ -434,23 +426,9 @@ export async function fetchGitHubProfileV4(
   const includesPrivate = Boolean(params.userOAuthToken && params.includePrivate);
 
   if (!params.forceRefresh && params.kv) {
-    const parsed = await getCachedProfile(params.kv, username, includesPrivate);
-    if (parsed) {
-      try {
-        // 复用旧版 24 小时数据缓存，仅重建展示字段，避免再次请求 GitHub。
-        if (parsed.rhythm && "rhythmTypeEn" in parsed.rhythm) {
-          delete parsed.rhythm.rhythmTypeEn;
-          if ("influenceArchetypeEn" in parsed.stats) delete parsed.stats.influenceArchetypeEn;
-          parsed.scores.bestDimension = getBestDimension(parsed.scores).label;
-          parsed.prideMetrics = formatPrideMetrics(parsed.prideMetrics, parsed);
-        }
-        return {
-          ...parsed,
-          meta: { ...parsed.meta, cached: true },
-        };
-      } catch {
-        // Ignore corrupt cache entry and refetch
-      }
+    const cached = await getCachedProfile(params.kv, username, includesPrivate);
+    if (cached) {
+      return cached;
     }
   }
 

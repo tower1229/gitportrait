@@ -1,9 +1,8 @@
 /**
  * Layer 2 Deterministic Profile Analyzer
  *
- * Transforms raw 2-Request GitHub GraphQL data into:
- * 1. Rich hard-data metrics for data-driven developers (Smart Pride Picker, streaks, language bytes, yearly trends)
- * 2. Compact high-signal evidence payload for DeepSeek-Flash Soul interpretation
+ * Transforms raw 2-Request GitHub GraphQL data into rich hard-data metrics
+ * (Smart Pride Picker, streaks, language bytes, yearly trends, and capability scores).
  */
 
 import { calculateMultiDimensionScores } from "./score";
@@ -38,8 +37,6 @@ export interface RawGraphQLRepo {
   repositoryTopics?: {
     nodes: Array<{ topic: { name: string } }>;
   };
-  readmeUpper?: { text?: string | null } | null;
-  readmeLower?: { text?: string | null } | null;
 }
 
 export interface RawGraphQLYearCollection {
@@ -64,7 +61,6 @@ export interface RawGraphQLPrimaryUser {
   createdAt: string;
   followers: { totalCount: number };
   following: { totalCount: number };
-  top5?: { nodes: RawGraphQLRepo[] };
   repositories: {
     totalCount: number;
     nodes: RawGraphQLRepo[];
@@ -124,18 +120,6 @@ const FALLBACK_LANG_COLORS: Record<string, string> = {
   Astro: "#ff5a03",
 };
 
-function cleanReadmeSnippet(raw?: string | null, maxLen = 320): string {
-  if (!raw) return "";
-  return raw
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[.*?\]\(.*?\)/g, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, maxLen);
-}
-
 function calcSpanYears(createdAt: string, pushedAt: string): number {
   const start = new Date(createdAt).getTime();
   const end = new Date(pushedAt).getTime();
@@ -193,14 +177,8 @@ export function formatPrideMetrics(
 function toRepoItem(
   repo: RawGraphQLRepo,
   login: string,
-  pinnedSet: Set<string>,
-  readmeMap?: Map<string, string>
+  pinnedSet: Set<string>
 ): ProfileRepoItem {
-  const readmeRaw =
-    repo.readmeUpper?.text ||
-    repo.readmeLower?.text ||
-    readmeMap?.get(repo.name) ||
-    "";
   return {
     name: repo.name,
     description: repo.description || null,
@@ -218,7 +196,6 @@ function toRepoItem(
     pushedAt: repo.pushedAt,
     spanYears: calcSpanYears(repo.createdAt, repo.pushedAt),
     isPinned: pinnedSet.has(repo.name),
-    readmeSnippet: cleanReadmeSnippet(readmeRaw) || undefined,
   };
 }
 
@@ -356,12 +333,6 @@ export function analyzeGraphQLProfile(
 
   // 3. Repositories, exact language bytes, longevity & experimental ratio
   const repos = primaryUser.repositories.nodes || [];
-  const top5WithReadme = primaryUser.top5?.nodes || [];
-  const readmeMap = new Map<string, string>();
-  for (const r of top5WithReadme) {
-    const text = r.readmeUpper?.text || r.readmeLower?.text || "";
-    if (text) readmeMap.set(r.name, text);
-  }
 
   const pinnedRaw = (primaryUser.pinnedItems?.nodes || []).filter(
     (n): n is RawGraphQLRepo => Boolean(n && n.name)
@@ -571,9 +542,9 @@ export function analyzeGraphQLProfile(
 
   const flagshipRepos = repos
     .slice(0, 6)
-    .map((r) => toRepoItem(r, primaryUser.login, pinnedSet, readmeMap));
+    .map((r) => toRepoItem(r, primaryUser.login, pinnedSet));
   const pinnedRepos = pinnedRaw.map((r) =>
-    toRepoItem(r, primaryUser.login, pinnedSet, readmeMap)
+    toRepoItem(r, primaryUser.login, pinnedSet)
   );
   const recentRepos = (primaryUser.recentRepos?.nodes || [])
     .slice(0, 6)
@@ -651,58 +622,4 @@ export function analyzeGraphQLProfile(
     },
   };
   return { ...profile, prideMetrics: formatPrideMetrics(metrics, profile) };
-}
-
-/**
- * Compact evidence payload fed to DeepSeek-Flash (high reasoning) so tokens stay focused on high-signal facts.
- */
-export function buildSoulEvidencePayload(profile: ProfileDataResponse) {
-  return {
-    identity: {
-      login: profile.identity.login,
-      name: profile.identity.name,
-      bio: profile.identity.bio,
-      company: profile.identity.company,
-      location: profile.identity.location,
-      accountYears: profile.identity.accountYears,
-      followers: profile.identity.followers,
-      publicOwnedRepos: profile.identity.publicOwnedRepos,
-      contributedRepos: profile.identity.contributedRepos,
-    },
-    stats: profile.stats,
-    rhythm: profile.rhythm,
-    scores: profile.scores,
-    topLanguages: profile.languages.slice(0, 6).map((l) => ({
-      lang: l.name,
-      pct: l.percentage,
-    })),
-    yearlyTrend: profile.yearlyTrend,
-    peakYear: profile.peakYear,
-    craftSignals: profile.craftSignals,
-    pinned: profile.pinnedRepos.slice(0, 5).map((r) => ({
-      name: r.name,
-      stars: r.stars,
-      forks: r.forks,
-      lang: r.language,
-      desc: r.description,
-      spanYears: r.spanYears,
-    })),
-    flagshipRepos: profile.flagshipRepos.slice(0, 5).map((r) => ({
-      name: r.name,
-      stars: r.stars,
-      forks: r.forks,
-      lang: r.language,
-      desc: r.description,
-      topics: r.topics.slice(0, 4),
-      spanYears: r.spanYears,
-      readmeSnippet: r.readmeSnippet || "",
-    })),
-    recentRepos: profile.recentRepos.slice(0, 6).map((r) => ({
-      name: r.name,
-      stars: r.stars,
-      lang: r.language,
-      pushedAt: r.pushedAt.slice(0, 10),
-      desc: r.description,
-    })),
-  };
 }

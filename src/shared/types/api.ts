@@ -7,8 +7,6 @@ export interface PrivateAccessEvaluation {
   hasGitHubAccount: boolean;
 }
 
-export const NEEDS_REAUTH_ERROR_CODE = "needs_reauth" as const;
-
 export type PortraitStatus =
   | "not_generated"
   | "ready_prompt"

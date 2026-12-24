@@ -43,7 +43,6 @@
   ],
   "vars": {
     "APP_URL": "https://gitportrait.refined-x.workers.dev",
-    "R2_PUBLIC_URL": "https://pub-7fc4aeafd81144928c2b7700b70025da.r2.dev",
     "AI_MODEL_FLASH": "deepseek-flash",
     "AI_MODEL_SOUL": "deepseek-flash",
     "DAILY_AI_TEXT_LIMIT": "1000",

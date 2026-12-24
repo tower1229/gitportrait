@@ -8,7 +8,14 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    ignores: ["dist/**", "node_modules/**", ".wrangler/**"],
+    ignores: [
+      "dist/**",
+      "node_modules/**",
+      ".wrangler/**",
+      "coverage/**",
+      "prototypes/**",
+      ".wallpaper-refill/**",
+    ],
   },
   {
     files: ["src/**/*.{ts,tsx}"],
@@ -44,6 +51,23 @@ export default tseslint.config(
             "process.env is not available in Cloudflare Workers. Use c.env for server-side or import.meta.env for client-side.",
         },
       ],
+    },
+  },
+  {
+    files: ["scripts/**/*.ts"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "module",
+      globals: {
+        ...globals.node,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+      ],
+      "@typescript-eslint/no-explicit-any": "warn",
     },
   }
 );

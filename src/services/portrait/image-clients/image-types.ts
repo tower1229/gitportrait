@@ -13,9 +13,10 @@
 // =================================================================
 
 /**
- * Supported Image providers
- * - openrouter: Primary (300+ models, smart routing, no region restrictions)
- * - aigateway: Vercel AI Gateway (OpenAI compatible, no region restrictions)
+ * Supported Image providers (ordered by default priority)
+ * - gemini: Google Gemini native image API (primary when GEMINI_API_KEY is set)
+ * - openrouter: OpenRouter OpenAI-compatible multimodal API
+ * - aigateway: Vercel AI Gateway (OpenAI compatible)
  */
 export type ImageProviderType = "gemini" | "openrouter" | "aigateway";
 
@@ -93,8 +94,11 @@ export interface AIImageConfig {
   /** Primary Image config */
   image: ImageConfig;
 
-  /** Fallback Image config (optional) */
+  /** First fallback Image config (optional, kept for backward compatibility) */
   fallbackImage?: ImageConfig;
+
+  /** Ordered fallback Image configs (optional, supports multi-provider fallback) */
+  fallbackImages?: ImageConfig[];
 
   /** Default timeout in milliseconds */
   defaultTimeout: number;

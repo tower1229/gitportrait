@@ -78,8 +78,14 @@ function assertSuccessResponse<T>(
   return data as T;
 }
 
-export async function apiGet<T>(url: string): Promise<T> {
-  const response = await fetch(url);
+export async function apiGet<T>(
+  url: string,
+  options?: { signal?: AbortSignal }
+): Promise<T> {
+  const response = await fetch(url, {
+    credentials: "include",
+    signal: options?.signal,
+  });
 
   if (!response.ok) {
     await handleErrorResponse(response);
@@ -95,8 +101,9 @@ export async function apiPost<T, B = unknown>(
 ): Promise<T> {
   const response = await fetch(url, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
   if (!response.ok) {
@@ -113,8 +120,9 @@ export async function apiPut<T, B = unknown>(
 ): Promise<T> {
   const response = await fetch(url, {
     method: "PUT",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
   if (!response.ok) {
