@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import build from "@hono/vite-build/cloudflare-workers";
 import path from "node:path";
-import { localWallpaperPlugin, releaseWallpaperPlugin } from "./scripts/wallpapers/vite";
+import { localWallpaperPlugin, releaseWallpaperPlugin } from "./scripts/wallpapers/vite.ts";
 
 const rootDir = import.meta.dirname;
 
@@ -11,7 +11,6 @@ const sharedAlias = [
   { find: "@/components", replacement: path.resolve(rootDir, "./src/client/components") },
   { find: "@/hooks", replacement: path.resolve(rootDir, "./src/client/hooks") },
   { find: "@/constants", replacement: path.resolve(rootDir, "./src/shared/constants") },
-  { find: "@/types", replacement: path.resolve(rootDir, "./src/shared/types") },
   { find: "@", replacement: path.resolve(rootDir, "./src") },
 ];
 

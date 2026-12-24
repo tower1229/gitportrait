@@ -3,7 +3,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { Plugin } from "vite";
-import { digest, imageFormat, imagePath, MAX_IMAGE_BYTES, readRelease } from "./release";
+import { digest, imageFormat, imagePath, MAX_IMAGE_BYTES, readRelease } from "./release.ts";
 
 const labVersion = "36fb6b51e896367a";
 const labFile = /^(?:\.\/)?((?:engineering\/cache|public\/(?:adaptive|fresh|pool|random|stability|topfour))\/[\w-]+\.jpe?g)$/;

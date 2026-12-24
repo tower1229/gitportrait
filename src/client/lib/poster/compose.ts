@@ -3,7 +3,7 @@ import { surface, type Context } from "./canvas";
 import {
   COMPOSITION_METHODS as compositionMethods,
   type CompositionMethod,
-} from "@/shared/poster";
+} from "../../../shared/poster";
 
 export { compositionMethods, type CompositionMethod };
 export type Photo = Exposure & { plan: ReturnType<typeof geometry> | null };

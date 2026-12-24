@@ -28,7 +28,6 @@ export default defineConfig({
       "@/components": path.resolve(rootDir, "./src/client/components"),
       "@/hooks": path.resolve(rootDir, "./src/client/hooks"),
       "@/constants": path.resolve(rootDir, "./src/shared/constants"),
-      "@/types": path.resolve(rootDir, "./src/shared/types"),
       "@": path.resolve(rootDir, "./src"),
     },
   },

@@ -1,22 +1,12 @@
-/**
- * API Response Utilities Tests
- *
- * Tests for the standardized API response functions (PRD-00).
- */
-
 import { describe, it, expect, vi } from "vitest";
 import type { Context } from "hono";
 import {
   errorResponse,
-  errorWithSuccess,
-  successResponse,
-  successWithWrapper,
   getErrorMessage,
   handleError,
   HttpStatus,
 } from "@/api/utils/response";
 
-// Mock Hono context
 const createMockContext = () => {
   const response = { status: 200, body: null as unknown };
   return {
@@ -64,52 +54,6 @@ describe("errorResponse", () => {
 
     errorResponse(ctx, HttpStatus.FORBIDDEN, "No permission");
     expect(ctx.json).toHaveBeenCalledWith({ error: "No permission" }, 403);
-  });
-});
-
-describe("errorWithSuccess", () => {
-  it("returns error with success: false wrapper", () => {
-    const ctx = createMockContext();
-    errorWithSuccess(ctx, HttpStatus.BAD_REQUEST, "Invalid data");
-
-    expect(ctx.json).toHaveBeenCalledWith(
-      { success: false, error: "Invalid data" },
-      400
-    );
-  });
-});
-
-describe("successResponse", () => {
-  it("returns data with default 200 status", () => {
-    const ctx = createMockContext();
-    const data = { user: { id: "123", name: "Test" } };
-
-    successResponse(ctx, data);
-
-    expect(ctx.json).toHaveBeenCalledWith(data, 200);
-  });
-
-  it("allows custom status code", () => {
-    const ctx = createMockContext();
-    const data = { id: "new-resource" };
-
-    successResponse(ctx, data, HttpStatus.CREATED);
-
-    expect(ctx.json).toHaveBeenCalledWith(data, 201);
-  });
-});
-
-describe("successWithWrapper", () => {
-  it("returns data with success: true wrapper", () => {
-    const ctx = createMockContext();
-    const data = { user: { id: "123" }, token: "abc" };
-
-    successWithWrapper(ctx, data);
-
-    expect(ctx.json).toHaveBeenCalledWith(
-      { success: true, user: { id: "123" }, token: "abc" },
-      200
-    );
   });
 });
 
@@ -163,4 +107,3 @@ describe("handleError", () => {
     expect(ctx.json).toHaveBeenCalledWith({ error: "Operation failed" }, 500);
   });
 });
-

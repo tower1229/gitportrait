@@ -23,7 +23,7 @@
 
 ## 每周自动上新
 
-`.github/workflows/wallpaper-refresh.yml` 每天/每周日 UTC 03:00 运行 `npm run wallpapers:auto`，支持 `workflow_dispatch` 手动触发（可指定 `max_add`、`cap`、`dry_run`）。
+`.github/workflows/wallpaper-refresh.yml` 每周日 UTC 03:00 运行 `npm run wallpapers:auto`，支持 `workflow_dispatch` 手动触发（可指定 `max_add`、`cap`、`dry_run`）。
 
 需要在仓库 Settings → Secrets and variables → Actions 配置：
 - Secret：`REFRESH_CACHE_TOKEN`（必填）

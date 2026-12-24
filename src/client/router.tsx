@@ -6,7 +6,7 @@ import { AuthError } from "./pages/AuthError";
 import ProfilePage from "./pages/ProfilePage";
 import "./styles/cinema.css";
 
-const About = lazy(() => import("./pages/About"));
+const About = lazy(() => import("./pages/About/index"));
 const Terms = lazy(() => import("./pages/TermsOfService"));
 
 export function AppRouter() {

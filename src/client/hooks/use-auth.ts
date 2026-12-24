@@ -41,7 +41,7 @@ export function useAuth() {
     signIn: () =>
       authClient.signIn.social({
         provider: "github",
-        callbackURL: "/git-card",
+        callbackURL: "/",
       }),
     // Simple signOut function
     signOut: () => authClient.signOut(),
