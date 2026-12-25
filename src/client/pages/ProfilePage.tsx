@@ -2,6 +2,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -140,32 +141,30 @@ function Stage({
     [stage],
   );
 
+  const latestPortraitId = stage.portraits[0]?.id ?? null;
+  const shareUrl = useMemo(() => {
+    const origin = typeof window !== "undefined" ? window.location?.origin : "";
+    if (!origin || origin === "null") return undefined;
+    return buildShareUrl({
+      origin,
+      login: profile.identity.login,
+      wallpaperId: wallpaper?.id,
+      backgroundMode: stage.backgroundMode,
+      portraitId: stage.activePortraitId,
+      latestPortraitId,
+      avatarMode: stage.avatarMode,
+      metrics,
+      defaultMetrics: profile.defaultPrideKeys,
+    });
+  }, [
+    profile.identity.login, profile.defaultPrideKeys, wallpaper?.id,
+    stage.backgroundMode, stage.activePortraitId, latestPortraitId, stage.avatarMode, metrics,
+  ]);
+
   useEffect(() => {
     if (stage.backgroundMode === "wallpaper" && !wallpaper?.id && changing) return;
-    syncShareUrl(
-      buildShareUrl({
-        origin: window.location.origin,
-        login: profile.identity.login,
-        wallpaperId: wallpaper?.id,
-        backgroundMode: stage.backgroundMode,
-        portraitId: stage.activePortraitId,
-        latestPortraitId: stage.portraits[0]?.id ?? null,
-        avatarMode: stage.avatarMode,
-        metrics,
-        defaultMetrics: profile.defaultPrideKeys,
-      }),
-    );
-  }, [
-    stage.backgroundMode,
-    wallpaper?.id,
-    changing,
-    stage.activePortraitId,
-    stage.portraits,
-    stage.avatarMode,
-    metrics,
-    profile.identity.login,
-    profile.defaultPrideKeys,
-  ]);
+    if (shareUrl) syncShareUrl(shareUrl);
+  }, [stage.backgroundMode, wallpaper?.id, changing, shareUrl]);
 
   // Persist user-chosen background & metrics: localStorage immediately + debounced KV for owner.
   useEffect(() => {
@@ -252,6 +251,7 @@ function Stage({
             soul={soul}
             metrics={metrics}
             portrait={stage.avatarPortraitUrl}
+            shareUrl={shareUrl}
             coverMetaLabel={coverMetaLabel}
             pilotColor={pilotColor}
             onHueChange={onHueChange}

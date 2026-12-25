@@ -31,6 +31,7 @@ export function SoulPosterCard({
   portrait,
   metrics,
   wallpaper,
+  shareUrl,
   coverMetaLabel,
   pilotColor,
   onHueChange,
@@ -38,6 +39,7 @@ export function SoulPosterCard({
   ref: Ref<PosterHandle>;
   portrait?: string;
   wallpaper: Wallpaper | null;
+  shareUrl?: string;
   coverMetaLabel?: string;
   pilotColor?: string;
   onHueChange?: (hue: number) => void;
@@ -77,13 +79,14 @@ export function SoulPosterCard({
       if (!active || !target) return;
       const renderWidth: 540 | 720 = narrow.matches ? 540 : 720;
       widthRef.current = renderWidth;
-      const shareUrl =
-        window.location?.origin && window.location.origin !== "null"
+      const resolvedShareUrl =
+        shareUrl ||
+        (window.location?.origin && window.location.origin !== "null"
           ? new URL(
               `/p/${encodeURIComponent(profile.identity.login)}`,
               window.location.origin,
             ).toString()
-          : undefined;
+          : undefined);
       const input: PosterInput = {
         profile,
         metrics,
@@ -93,7 +96,7 @@ export function SoulPosterCard({
         move: wallpaper?.move ?? false,
         method: wallpaper?.method ?? "original",
         plan: wallpaper?.plan,
-        shareUrl,
+        shareUrl: resolvedShareUrl,
       };
       try {
         const next = paintPreview(target, input, renderWidth, displayed.current, (meta) => {
@@ -114,7 +117,7 @@ export function SoulPosterCard({
       active = false;
       narrow.removeEventListener("change", paint);
     };
-  }, [avatar, metrics, profile, soul, wallpaper, onHueChange]);
+  }, [avatar, metrics, profile, shareUrl, soul, wallpaper, onHueChange]);
 
   // Lightweight contained in-pillar micro-sparks overlay (never re-runs renderPoster)
   useEffect(() => {

@@ -1,8 +1,13 @@
-// Minimal zero-dependency ISO/IEC 18004 QR Code encoder (Byte mode, ECC Level M, Versions 1..10).
-// Covers URLs up to 213 UTF-8 bytes — plenty for any self-hosted origin + GitHub username.
+// Minimal zero-dependency ISO/IEC 18004 QR Code encoder (Byte mode, Versions 1..10).
+// Uses ECC Level M (15%) up to V4 (62 UTF-8 bytes) and automatically switches to
+// ECC Level L (7%) for longer WYSIWYG share URLs (up to 271 UTF-8 bytes) to keep
+// module density low and scannable on digital posters.
+
+export type QrEccLevel = "M" | "L";
 
 export interface QrMatrix {
   version: number;
+  ecc: QrEccLevel;
   size: number;
   /** Row-major module flags (1 = dark, 0 = light), length = size * size. */
   modules: Uint8Array;
@@ -10,24 +15,30 @@ export interface QrMatrix {
 
 interface VersionSpec {
   version: number;
+  ecc: QrEccLevel;
   totalDataBytes: number;
   ecBytesPerBlock: number;
   blocks: readonly [count: number, dataBytes: number][];
   alignment: readonly number[];
 }
 
-// ISO/IEC 18004 Table 9 (ECC Level M) & Annex E (Alignment Pattern Locations)
-const VERSIONS: readonly VersionSpec[] = [
-  { version: 1, totalDataBytes: 16, ecBytesPerBlock: 10, blocks: [[1, 16]], alignment: [] },
-  { version: 2, totalDataBytes: 28, ecBytesPerBlock: 16, blocks: [[1, 28]], alignment: [6, 18] },
-  { version: 3, totalDataBytes: 44, ecBytesPerBlock: 26, blocks: [[1, 44]], alignment: [6, 22] },
-  { version: 4, totalDataBytes: 64, ecBytesPerBlock: 18, blocks: [[2, 32]], alignment: [6, 26] },
-  { version: 5, totalDataBytes: 86, ecBytesPerBlock: 24, blocks: [[2, 43]], alignment: [6, 30] },
-  { version: 6, totalDataBytes: 108, ecBytesPerBlock: 16, blocks: [[4, 27]], alignment: [6, 34] },
-  { version: 7, totalDataBytes: 124, ecBytesPerBlock: 18, blocks: [[4, 31]], alignment: [6, 22, 38] },
-  { version: 8, totalDataBytes: 154, ecBytesPerBlock: 22, blocks: [[2, 38], [2, 39]], alignment: [6, 24, 42] },
-  { version: 9, totalDataBytes: 182, ecBytesPerBlock: 22, blocks: [[3, 36], [2, 37]], alignment: [6, 26, 46] },
-  { version: 10, totalDataBytes: 216, ecBytesPerBlock: 26, blocks: [[4, 43], [1, 44]], alignment: [6, 28, 50] },
+// ISO/IEC 18004 Table 9 (ECC Level M for short URLs <= 62 bytes)
+const VERSIONS_M: readonly VersionSpec[] = [
+  { version: 1, ecc: "M", totalDataBytes: 16, ecBytesPerBlock: 10, blocks: [[1, 16]], alignment: [] },
+  { version: 2, ecc: "M", totalDataBytes: 28, ecBytesPerBlock: 16, blocks: [[1, 28]], alignment: [6, 18] },
+  { version: 3, ecc: "M", totalDataBytes: 44, ecBytesPerBlock: 26, blocks: [[1, 44]], alignment: [6, 22] },
+  { version: 4, ecc: "M", totalDataBytes: 64, ecBytesPerBlock: 18, blocks: [[2, 32]], alignment: [6, 26] },
+];
+
+// ISO/IEC 18004 Table 9 (ECC Level L for longer WYSIWYG query URLs up to 271 bytes)
+const VERSIONS_L: readonly VersionSpec[] = [
+  { version: 4, ecc: "L", totalDataBytes: 80, ecBytesPerBlock: 20, blocks: [[1, 80]], alignment: [6, 26] },
+  { version: 5, ecc: "L", totalDataBytes: 108, ecBytesPerBlock: 26, blocks: [[1, 108]], alignment: [6, 30] },
+  { version: 6, ecc: "L", totalDataBytes: 136, ecBytesPerBlock: 18, blocks: [[2, 68]], alignment: [6, 34] },
+  { version: 7, ecc: "L", totalDataBytes: 156, ecBytesPerBlock: 20, blocks: [[2, 78]], alignment: [6, 22, 38] },
+  { version: 8, ecc: "L", totalDataBytes: 194, ecBytesPerBlock: 24, blocks: [[2, 97]], alignment: [6, 24, 42] },
+  { version: 9, ecc: "L", totalDataBytes: 232, ecBytesPerBlock: 30, blocks: [[2, 116]], alignment: [6, 26, 46] },
+  { version: 10, ecc: "L", totalDataBytes: 274, ecBytesPerBlock: 18, blocks: [[2, 68], [2, 69]], alignment: [6, 28, 50] },
 ];
 
 // GF(256) lookup tables with primitive polynomial x^8 + x^4 + x^3 + x^2 + 1 (0x11d)
@@ -82,7 +93,7 @@ function rsRemainder(data: Uint8Array, ecCount: number): Uint8Array {
 }
 
 function selectVersion(byteLength: number): VersionSpec {
-  for (const spec of VERSIONS) {
+  for (const spec of [...VERSIONS_M, ...VERSIONS_L]) {
     const headerBits = spec.version <= 9 ? 12 : 20; // 4-bit mode + 8/16-bit byte count
     const capacity = Math.floor((spec.totalDataBytes * 8 - headerBits) / 8);
     if (byteLength <= capacity) return spec;
@@ -158,9 +169,10 @@ function buildCodewords(bytes: Uint8Array, spec: VersionSpec): Uint8Array {
   return interleaved;
 }
 
-function formatBitsForMask(mask: number): number {
-  // ECC Level M indicator = 00
-  const data = (0b00 << 3) | (mask & 7);
+function formatBitsForMask(ecc: QrEccLevel, mask: number): number {
+  // ISO/IEC 18004 format indicators: L = 01, M = 00
+  const eccBits = ecc === "L" ? 0b01 : 0b00;
+  const data = (eccBits << 3) | (mask & 7);
   let rem = data << 10;
   for (let i = 14; i >= 10; i--) {
     if ((rem >>> i) & 1) rem ^= 0x537 << (i - 10);
@@ -190,8 +202,13 @@ function maskCondition(mask: number, row: number, col: number): boolean {
   }
 }
 
-function writeFormatInfo(modules: Uint8Array, size: number, mask: number) {
-  const bits = formatBitsForMask(mask);
+function writeFormatInfo(
+  modules: Uint8Array,
+  size: number,
+  ecc: QrEccLevel,
+  mask: number,
+) {
+  const bits = formatBitsForMask(ecc, mask);
   const bitAt = (i: number) => (bits >>> i) & 1;
 
   // Copy 1: around top-left finder (bit 14 -> bit 0)
@@ -420,7 +437,7 @@ export function encodeQr(text: string): QrMatrix {
         }
       }
     }
-    writeFormatInfo(candidate, size, mask);
+    writeFormatInfo(candidate, size, spec.ecc, mask);
     const score = penaltyScore(candidate, size);
     if (score < bestScore) {
       bestScore = score;
@@ -430,6 +447,7 @@ export function encodeQr(text: string): QrMatrix {
 
   const result: QrMatrix = {
     version: spec.version,
+    ecc: spec.ecc,
     size,
     modules: bestModules,
   };

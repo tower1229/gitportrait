@@ -4,13 +4,13 @@ import type { PosterInput } from "./index";
 import { encodeQr, type QrMatrix } from "./qr";
 
 const COLOPHON_TOP = POSTER_GRID.colophonTopY;
-const SEAL_SIZE = 62;
-const SEAL_X = 532;
-const SEAL_Y = 732;
+const SEAL_SIZE = 64;
+const SEAL_X = 530;
+const SEAL_Y = 731;
 const PLATE_INSET = 3;
-const PLATE_SIZE = SEAL_SIZE - PLATE_INSET * 2; // 56 logical px (157.5px at 1800px export -> 4px/module for V4 QR)
+const PLATE_SIZE = SEAL_SIZE - PLATE_INSET * 2; // 58 logical px (163.1px at 1800px export -> 4px/mod V4, 3px/mod V5-V8)
 const TEXT_LEFT = 46;
-const TEXT_RIGHT_LIMIT = SEAL_X - 18; // 514
+const TEXT_RIGHT_LIMIT = SEAL_X - 18; // 512
 
 const SANS_FONT = '"Inter","PingFang SC","Noto Sans SC",-apple-system,sans-serif';
 const MONO_FONT = '"JetBrains Mono","SF Mono",ui-monospace,Menlo,monospace';
@@ -97,6 +97,17 @@ function tryEncodeQr(url: string | null): QrMatrix | null {
   try {
     return encodeQr(url);
   } catch {
+    // If an ultra-long custom query URL exceeds V10 capacity, fall back to the
+    // shorter canonical /p/<login> URL so the poster still keeps a scannable seal.
+    try {
+      const parsed = new URL(url);
+      if (parsed.search) {
+        parsed.search = "";
+        return encodeQr(parsed.href);
+      }
+    } catch {
+      return null;
+    }
     return null;
   }
 }
@@ -127,10 +138,10 @@ function paintQrSeal(ctx: Context, matrix: QrMatrix) {
   roundBox(ctx, plateX, plateY, PLATE_SIZE, PLATE_SIZE, 3);
   ctx.fill();
 
-  // Render QR modules with >= 2.5-module quiet zone inside the warm-ivory plate.
+  // Render QR modules with a clean warm-ivory quiet zone inside the plate.
   // At high-resolution export (scale >= 2), snap module size to exact integer
   // physical pixels for zero-antialias razor-sharp edges.
-  const quietMin = 2.5;
+  const quietMin = matrix.size >= 45 ? 2 : 2.5;
   const platePx = PLATE_SIZE * scale;
   const integerCellPx = Math.floor(platePx / (matrix.size + quietMin * 2));
   let cell: number;

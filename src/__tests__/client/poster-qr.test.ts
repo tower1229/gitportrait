@@ -117,23 +117,29 @@ function makeMockCtx(canvasWidth = 1800) {
 }
 
 describe("ISO/IEC 18004 二维码矩阵编码器", () => {
-  it("按字节长度自动选择 V1–V10 版本并生成 17+4V 方阵", () => {
+  it("短链使用 ECC M，长参数链接自动切换 ECC L 降低版本密度并生成 17+4V 方阵", () => {
     const v1 = encodeQr("https://a.io");
     expect(v1.version).toBe(1);
+    expect(v1.ecc).toBe("M");
     expect(v1.size).toBe(21);
     expect(v1.modules).toHaveLength(21 * 21);
 
     const v3 = encodeQr("https://example.com/p/octocat");
     expect(v3.version).toBe(3);
+    expect(v3.ecc).toBe("M");
     expect(v3.size).toBe(29);
 
-    const v8 = encodeQr("https://example.com/p/" + "a".repeat(115));
-    expect(v8.version).toBe(8);
-    expect(v8.size).toBe(49);
+    // 带完整剧照 UUID、头像模式与 4 项自定义指标的 WYSIWYG 长链接自动使用 ECC L（V7 45x45）
+    const wysiwyg =
+      "https://gitportrait.example.com/p/tower1229?bg=portrait&p=2d3da5db-0f22-4b60-b880-18948618b799&av=portrait&m=totalStars,careerTotal,maxDay,accountYears";
+    const v7 = encodeQr(wysiwyg);
+    expect(v7.version).toBe(7);
+    expect(v7.ecc).toBe("L");
+    expect(v7.size).toBe(45);
   });
 
   it("所有固定功能区（三个定位符、分隔带、时序线、暗模块、V7+ 校正图形）符合标准", () => {
-    const qr = encodeQr("https://example.com/p/" + "x".repeat(100));
+    const qr = encodeQr("https://example.com/p/" + "x".repeat(130));
     expect(qr.version).toBeGreaterThanOrEqual(7);
     const { size, modules } = qr;
     const at = (r: number, c: number) => modules[r * size + c];
@@ -178,7 +184,7 @@ describe("ISO/IEC 18004 二维码矩阵编码器", () => {
     const a = encodeQr("https://example.com/p/cache-check");
     const b = encodeQr("https://example.com/p/cache-check");
     expect(a).toBe(b);
-    expect(() => encodeQr("https://example.com/" + "z".repeat(220))).toThrow(
+    expect(() => encodeQr("https://example.com/" + "z".repeat(280))).toThrow(
       /超出最大容量/,
     );
   });
@@ -200,22 +206,22 @@ describe("方案 A · 胶片典藏底栏与二维码印章", () => {
       expect.stringMatching(/^EDITION \d{4} · \/p\/octocat$/),
     ]);
 
-    // 暖象牙底板（56x56）和外框（62x62）必须存在
-    expect(rec.roundRects.some((r) => r.w === 62 && r.h === 62)).toBe(true);
-    expect(rec.roundRects.some((r) => r.w === 56 && r.h === 56)).toBe(true);
+    // 暖象牙底板（58x58）和外框（64x64）必须存在
+    expect(rec.roundRects.some((r) => r.w === 64 && r.h === 64)).toBe(true);
+    expect(rec.roundRects.some((r) => r.w === 58 && r.h === 58)).toBe(true);
 
-    // 所有深墨二维码模块均落在暖象牙底板内部并留出 >= 2.5 模块安静区
+    // 所有深墨二维码模块均落在暖象牙底板内部并留出安静区
     const qrModules = rec.fillRects.filter((r) => r.fillStyle === "#0b1220");
     expect(qrModules).toHaveLength(expectedDarkCount);
     for (const m of qrModules) {
-      expect(m.x).toBeGreaterThanOrEqual(535 + 3);
-      expect(m.x + m.w).toBeLessThanOrEqual(591 - 3);
-      expect(m.y).toBeGreaterThanOrEqual(735 + 3);
-      expect(m.y + m.h).toBeLessThanOrEqual(791 - 3);
+      expect(m.x).toBeGreaterThanOrEqual(533 + 2.5);
+      expect(m.x + m.w).toBeLessThanOrEqual(591 - 2.5);
+      expect(m.y).toBeGreaterThanOrEqual(734 + 2.5);
+      expect(m.y + m.h).toBeLessThanOrEqual(792 - 2.5);
     }
   });
 
-  it("无 shareUrl 或 URL 超出容量时优雅降级，不报错也不显示误导性扫码提示", () => {
+  it("超长查询参数超出 V10 容量时自动回退无参规范链接，完全超限时平滑隐藏印章", () => {
     const recNoUrl = makeMockCtx(720);
     const input = makePosterInput(undefined);
     expect(resolvePosterShareUrl(input)).toBeNull();
@@ -223,11 +229,30 @@ describe("方案 A · 胶片典藏底栏与二维码印章", () => {
     expect(recNoUrl.fillTexts[1].text).toBe("探索完整代码档案 · 生成你的电影角色海报");
     expect(recNoUrl.fillRects.filter((r) => r.fillStyle === "#0b1220")).toHaveLength(0);
 
+    // 超长查询参数回退为去掉 query 后的规范 URL，仍保留可扫二维码
+    const recQueryOverflow = makeMockCtx(1800);
+    paintColophon(
+      recQueryOverflow.ctx,
+      makePosterInput("https://example.com/p/octocat?extra=" + "x".repeat(300)),
+      makeExposure(1),
+    );
+    expect(recQueryOverflow.fillTexts[1].text).toBe(
+      "扫码查看完整代码档案 · 生成你的电影角色海报",
+    );
+    const canonicalDark = encodeQr("https://example.com/p/octocat").modules.reduce(
+      (acc, v) => acc + v,
+      0,
+    );
+    expect(
+      recQueryOverflow.fillRects.filter((r) => r.fillStyle === "#0b1220"),
+    ).toHaveLength(canonicalDark);
+
+    // 路径本身超过 271 字节时优雅降级不抛错
     const recOverflow = makeMockCtx(720);
     expect(() =>
       paintColophon(
         recOverflow.ctx,
-        makePosterInput("https://example.com/" + "x".repeat(250)),
+        makePosterInput("https://example.com/" + "x".repeat(300)),
         makeExposure(3),
       ),
     ).not.toThrow();
