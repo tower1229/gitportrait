@@ -2,7 +2,10 @@ import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import type { Bindings } from "@/shared/types/bindings";
-import { extractR2Key } from "@/shared/utils/image-url";
+import {
+  extractR2Key,
+  normalizeSafeImageMimeType,
+} from "@/shared/utils/image-url";
 import { adminBearerAuthMiddleware } from "../middleware/auth";
 import { aiPortraits } from "../../services/db/schema";
 import { logError } from "../utils/logger";
@@ -84,7 +87,22 @@ portrait.get("/view/:id", async (c) => {
       );
     }
 
-    const contentType = object.httpMetadata?.contentType || "image/png";
+    const rawContentType = object.httpMetadata?.contentType;
+    const contentType = rawContentType
+      ? normalizeSafeImageMimeType(rawContentType)
+      : "image/png";
+    if (!contentType) {
+      logError("portrait.view.unsupported_content_type", {
+        portraitId,
+        r2Key,
+        contentType: rawContentType,
+      });
+      return errorResponse(
+        c,
+        HttpStatus.BAD_REQUEST,
+        "Unsupported portrait media type"
+      );
+    }
 
     // Return image for viewing (no download header)
     return new Response(object.body, {

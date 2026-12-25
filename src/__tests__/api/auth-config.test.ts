@@ -18,7 +18,7 @@ vi.mock("drizzle-orm/d1", () => ({
   drizzle: vi.fn(() => ({})),
 }));
 
-import { createAuth } from "@/auth";
+import { createAuth, DISABLED_AUTH_PATHS } from "@/auth";
 
 const baseEnv = {
   DB: {} as D1Database,
@@ -128,5 +128,47 @@ describe("createAuth configuration", () => {
     expect(await decryptToken(updated?.data.accessToken, baseEnv)).toBe(
       "gho_upgraded_repo_token"
     );
+  });
+
+  it("disables unused Better Auth endpoints including /update-user and /get-access-token", () => {
+    mockBetterAuth.mockClear();
+    createAuth(baseEnv);
+
+    const config = mockBetterAuth.mock.calls[0][0] as {
+      disabledPaths: string[];
+    };
+    expect(config.disabledPaths).toEqual(expect.arrayContaining([...DISABLED_AUTH_PATHS]));
+    expect(config.disabledPaths).toContain("/update-user");
+    expect(config.disabledPaths).toContain("/get-access-token");
+    expect(config.disabledPaths).toContain("/refresh-token");
+    expect(config.disabledPaths).toContain("/delete-user");
+    expect(config.disabledPaths).toContain("/unlink-account");
+  });
+
+  it("blocks non-OAuth user updates targeting protected identity fields", async () => {
+    mockBetterAuth.mockClear();
+    createAuth(baseEnv);
+
+    const config = mockBetterAuth.mock.calls[0][0] as {
+      databaseHooks: {
+        user: {
+          update: {
+            before: (
+              record: Record<string, unknown>,
+              ctx?: { path?: string } | null
+            ) => Promise<unknown>;
+          };
+        };
+      };
+    };
+
+    const hook = config.databaseHooks.user.update.before;
+    expect(await hook({ username: "torvalds" }, { path: "/update-user" })).toBe(false);
+    expect(await hook({ githubId: "1024025" }, { path: "/update-user" })).toBe(false);
+    expect(await hook({ avatarUrl: "https://evil.example/a.png" }, null)).toBe(false);
+    expect(await hook({ name: "Allowed Display" }, { path: "/update-user" })).toBeUndefined();
+    expect(
+      await hook({ username: "octocat", avatarUrl: "https://avatars.githubusercontent.com/u/1" }, { path: "/callback/github" })
+    ).toBeUndefined();
   });
 });

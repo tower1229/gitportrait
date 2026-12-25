@@ -7,12 +7,42 @@ import { resolveTrustedOrigins } from "../api/utils/origins";
 import { encryptToken } from "../services/github/token-encryption";
 
 /**
+ * Unused Better Auth endpoints disabled explicitly to minimize attack surface:
+ * - Blocks `/update-user` so client requests cannot tamper with `username` / `githubId` / `avatarUrl`
+ * - Blocks `/get-access-token` & `/refresh-token` so OAuth tokens stored in D1 are never exposed to browsers
+ * - Blocks unused email/password & account mutation endpoints
+ */
+export const DISABLED_AUTH_PATHS = [
+  "/update-user",
+  "/change-email",
+  "/change-password",
+  "/delete-user",
+  "/delete-user/callback",
+  "/get-access-token",
+  "/refresh-token",
+  "/unlink-account",
+  "/account-info",
+  "/list-accounts",
+  "/sign-up/email",
+  "/sign-in/email",
+  "/request-password-reset",
+  "/reset-password",
+  "/verify-password",
+  "/send-verification-email",
+  "/verify-email",
+  "/update-session",
+] as const;
+
+const PROTECTED_IDENTITY_FIELDS = ["githubId", "username", "avatarUrl"] as const;
+
+/**
  * Create auth instance factory (per-request to access env bindings)
  */
 export function createAuth(env: Bindings) {
   const db = drizzle(env.DB, { schema });
 
   return betterAuth({
+    disabledPaths: [...DISABLED_AUTH_PATHS],
     database: drizzleAdapter(db, {
       provider: "sqlite",
       schema: {
@@ -83,6 +113,22 @@ export function createAuth(env: Bindings) {
       },
     },
     databaseHooks: {
+      user: {
+        update: {
+          before: async (userRecord, ctx) => {
+            const path = ctx?.path ?? "";
+            const isOAuthCallback = path.startsWith("/callback/");
+            const touchesProtectedField = PROTECTED_IDENTITY_FIELDS.some(
+              (field) =>
+                field in userRecord &&
+                (userRecord as Record<string, unknown>)[field] !== undefined
+            );
+            if (!isOAuthCallback && touchesProtectedField) {
+              return false;
+            }
+          },
+        },
+      },
       account: {
         create: {
           before: async (accountRecord) => {

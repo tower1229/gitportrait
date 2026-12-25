@@ -17,6 +17,7 @@ import {
   IMAGE_DEFAULT_CONFIG,
   IMAGE_PROVIDER_CONFIG,
 } from "./image-types";
+import { normalizeSafeImageMimeType } from "@/shared/utils/image-url";
 
 interface GeminiGenerateContentResponse {
   candidates?: Array<{
@@ -141,9 +142,21 @@ export class GeminiImageClient implements IImageClient {
         );
       }
 
+      const mimeType = imgPart.inlineData.mimeType
+        ? normalizeSafeImageMimeType(imgPart.inlineData.mimeType)
+        : "image/jpeg";
+      if (!mimeType) {
+        throw new ImageClientError(
+          `Unsupported Gemini image MIME type: ${imgPart.inlineData.mimeType}`,
+          "gemini",
+          "unsupported_mime_type",
+          true
+        );
+      }
+
       return {
         base64: imgPart.inlineData.data,
-        mimeType: imgPart.inlineData.mimeType || "image/jpeg",
+        mimeType,
       };
     } catch (error) {
       clearTimeout(timeoutId);

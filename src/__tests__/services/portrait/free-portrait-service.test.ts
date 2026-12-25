@@ -177,6 +177,13 @@ function createKvMock(initial: Record<string, string> = {}) {
   };
 }
 
+const VALID_PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+]);
+const VALID_PNG_BASE64 = btoa(String.fromCharCode(...VALID_PNG_BYTES));
+const VALID_JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+const VALID_JPEG_BASE64 = btoa(String.fromCharCode(...VALID_JPEG_BYTES));
+
 describe("generateFreeOwnerPortrait", () => {
   const owner = { id: "user-1", username: "octocat" };
   let executeWithFallbackSpy: ReturnType<typeof vi.spyOn>;
@@ -184,12 +191,14 @@ describe("generateFreeOwnerPortrait", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetUserRow.mockResolvedValue(null);
-    mockGetLatestPortraitRow.mockResolvedValue(null);
-    mockGetPortraitRows.mockResolvedValue([]);
-    mockGetCountRow.mockResolvedValue({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null });
-    mockInsertPortraitValues.mockResolvedValue(undefined);
-    mockUpdatePortraitWhere.mockResolvedValue(undefined);
+    mockGetUserRow.mockReset().mockResolvedValue(null);
+    mockGetLatestPortraitRow.mockReset().mockResolvedValue(null);
+    mockGetPortraitRows.mockReset().mockResolvedValue([]);
+    mockGetCountRow
+      .mockReset()
+      .mockResolvedValue({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null });
+    mockInsertPortraitValues.mockReset().mockResolvedValue(undefined);
+    mockUpdatePortraitWhere.mockReset().mockResolvedValue(undefined);
 
     createConfigSpy = vi.spyOn(ImageConfigFactory, "createConfig").mockReturnValue({
       image: { provider: "gemini", apiKey: "gemini-key" },
@@ -198,7 +207,7 @@ describe("generateFreeOwnerPortrait", () => {
     executeWithFallbackSpy = vi
       .spyOn(ImageClientFactory, "executeWithFallback")
       .mockResolvedValue({
-        base64: btoa("fake-png-binary"),
+        base64: VALID_PNG_BASE64,
         mimeType: "image/png",
       });
   });
@@ -453,7 +462,7 @@ describe("generateFreeOwnerPortrait", () => {
     const [putKey, putBytes, putOptions] = r2Put.mock.calls[0];
     expect(putKey).toBe(expectedR2Key);
     expect(putBytes).toBeInstanceOf(Uint8Array);
-    expect(new TextDecoder().decode(putBytes as Uint8Array)).toBe("fake-png-binary");
+    expect(Array.from(putBytes as Uint8Array)).toEqual(Array.from(VALID_PNG_BYTES));
     expect(putOptions).toEqual({
       httpMetadata: {
         contentType: "image/png",
@@ -549,19 +558,30 @@ describe("generateFreeOwnerPortrait", () => {
     ]);
   });
 
-  it("marks D1 reservation as failed and releases KV lock when image generation fails", async () => {
+  it("reserves daily cap before image generation and rolls it back when image generation fails", async () => {
+    const fixedNow = Date.UTC(2026, 2, 15, 12, 0, 0);
     const fixedUuid = "11111111-2222-4333-8444-555555555555";
+    vi.spyOn(Date, "now").mockReturnValue(fixedNow);
     vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
+    const expectedDailyKey = `daily_cap:portrait:${new Date(fixedNow).toISOString().slice(0, 10)}`;
+
     mockGetCountRow
       .mockResolvedValueOnce({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null })
       .mockResolvedValueOnce({ count: 1, doneCount: 0, activeGenerating: 1, winnerId: fixedUuid });
-    executeWithFallbackSpy.mockRejectedValueOnce(new Error("upstream failure"));
+
+    let dailyCapDuringGeneration: string | undefined;
     const { env, kv, r2Put } = createEnv();
+    executeWithFallbackSpy.mockImplementationOnce(async () => {
+      dailyCapDuringGeneration = kv.store.get(expectedDailyKey);
+      throw new Error("upstream failure");
+    });
 
     await expect(
       generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner)
     ).rejects.toThrow("upstream failure");
 
+    expect(dailyCapDuringGeneration).toBe("1");
+    expect(kv.store.get(expectedDailyKey)).toBe("0");
     expect(r2Put).not.toHaveBeenCalled();
     expect(mockInsertPortraitValues).toHaveBeenCalledTimes(1);
     expect(mockUpdatePortraitSet).toHaveBeenCalledWith(
@@ -572,6 +592,66 @@ describe("generateFreeOwnerPortrait", () => {
       })
     );
     expect(kv.delete).toHaveBeenCalledWith("portrait_draw_lock:user-1");
+  });
+
+  it("rejects non-image payloads (e.g. SVG/HTML) before uploading to R2 and rolls back daily cap", async () => {
+    const fixedNow = Date.UTC(2026, 2, 15, 12, 0, 0);
+    const fixedUuid = "11111111-2222-4333-8444-555555555555";
+    vi.spyOn(Date, "now").mockReturnValue(fixedNow);
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
+    const expectedDailyKey = `daily_cap:portrait:${new Date(fixedNow).toISOString().slice(0, 10)}`;
+
+    mockGetCountRow
+      .mockResolvedValueOnce({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null })
+      .mockResolvedValueOnce({ count: 1, doneCount: 0, activeGenerating: 1, winnerId: fixedUuid });
+    executeWithFallbackSpy.mockResolvedValueOnce({
+      base64: btoa("<svg xmlns='http://www.w3.org/2000/svg'></svg>"),
+      mimeType: "image/png",
+    });
+
+    const { env, kv, r2Put } = createEnv();
+
+    await expect(
+      generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner)
+    ).rejects.toMatchObject({
+      name: "ImageClientError",
+      errorCode: "unsupported_image_format",
+    });
+
+    expect(r2Put).not.toHaveBeenCalled();
+    expect(kv.store.get(expectedDailyKey)).toBe("0");
+    expect(mockUpdatePortraitSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        failedStage: "upload",
+      })
+    );
+  });
+
+  it("uses magic-byte detected format (.jpg / image/jpeg) rather than untrusted upstream mimeType", async () => {
+    const fixedUuid = "22222222-2222-4333-8444-555555555555";
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
+    mockGetCountRow
+      .mockResolvedValueOnce({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null })
+      .mockResolvedValueOnce({ count: 1, doneCount: 0, activeGenerating: 1, winnerId: fixedUuid })
+      .mockResolvedValueOnce({ count: 1, doneCount: 1, activeGenerating: 0, winnerId: null });
+    executeWithFallbackSpy.mockResolvedValueOnce({
+      base64: VALID_JPEG_BASE64,
+      mimeType: "image/svg+xml",
+    });
+
+    const { env, r2Put } = createEnv();
+    await generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner);
+
+    expect(r2Put).toHaveBeenCalledWith(
+      `ai-portraits/user-1/${fixedUuid}.jpg`,
+      expect.any(Uint8Array),
+      expect.objectContaining({
+        httpMetadata: expect.objectContaining({
+          contentType: "image/jpeg",
+        }),
+      })
+    );
   });
 });
 

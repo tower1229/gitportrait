@@ -154,6 +154,42 @@ describe("GeminiImageClient", () => {
       retryable: true,
     });
   });
+
+  it("rejects unsupported MIME types such as image/svg+xml", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: "image/svg+xml",
+                      data: "PHN2Zz48L3N2Zz4=",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const client = new GeminiImageClient({
+      provider: "gemini",
+      apiKey: "gemini-secret",
+    });
+
+    await expect(client.generateImage({ prompt: "test" })).rejects.toMatchObject({
+      name: "ImageClientError",
+      provider: "gemini",
+      errorCode: "unsupported_mime_type",
+      retryable: true,
+    });
+  });
 });
 
 describe("OpenRouterImageClient and AIGatewayImageClient", () => {
@@ -317,6 +353,32 @@ describe("OpenRouterImageClient and AIGatewayImageClient", () => {
     );
     await expect(gateway.generateImage({ prompt: "test" })).rejects.toMatchObject({
       provider: "aigateway",
+      errorCode: "no_image_in_response",
+      retryable: true,
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content: [
+                  {
+                    type: "image_url",
+                    image_url: { url: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    await expect(openRouter.generateImage({ prompt: "test" })).rejects.toMatchObject({
+      provider: "openrouter",
       errorCode: "no_image_in_response",
       retryable: true,
     });

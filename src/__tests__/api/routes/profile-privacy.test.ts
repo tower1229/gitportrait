@@ -65,6 +65,7 @@ beforeEach(() => {
   latestPortrait.mockResolvedValue(null);
   listPortraits.mockResolvedValue([]);
   records.clear();
+  records.set("profile_v5:priv:owner:octocat", JSON.stringify(privateProfile));
   records.set("profile_v4:priv:octocat", JSON.stringify(privateProfile));
   records.set("profile_v4:pub:octocat", JSON.stringify({ ...privateProfile, meta: profile.meta }));
   records.set("profile_v5:pub:octocat", JSON.stringify(profile));
@@ -111,6 +112,7 @@ describe("公开资料与本人私有贡献隔离", () => {
     expect(await stream.text()).toContain('"type":"done"');
     expect(getSession).not.toHaveBeenCalled();
     expect(tokenContext).not.toHaveBeenCalled();
+    expect(kv.get).not.toHaveBeenCalledWith("profile_v5:priv:owner:octocat");
     expect(kv.get).not.toHaveBeenCalledWith("profile_v4:priv:octocat");
     expect(kv.get).not.toHaveBeenCalledWith("soul_v6:zh:octocat");
     expect(kv.get).not.toHaveBeenCalledWith("soul_v7:zh:octocat");
@@ -133,9 +135,46 @@ describe("公开资料与本人私有贡献隔离", () => {
     const res = await profileRoutes.request("/OctoCat/soul/stream", post, { ...env, GITHUB_TOKENS: "" });
     expect(res.status).toBe(503);
     expect(kv.get).not.toHaveBeenCalledWith("profile_v4:pub:octocat");
+    expect(kv.get).not.toHaveBeenCalledWith("profile_v5:priv:owner:octocat");
     expect(kv.get).not.toHaveBeenCalledWith("profile_v4:priv:octocat");
     expect(kv.put.mock.calls.some(([key]) => key.startsWith("daily_cap:"))).toBe(false);
+    expect(records.has("soul_lock_v8:zh:octocat")).toBe(false);
     expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("soul/stream 在上游 GitHub 拉取前即抢占并发锁，并在拉取期间拦截并发请求", async () => {
+    records.delete("profile_v5:pub:octocat");
+    let resolveFetch!: (response: Response) => void;
+    outbound.mockImplementationOnce(
+      () => new Promise<Response>((resolve) => { resolveFetch = resolve; })
+    );
+
+    const firstPromise = profileRoutes.request("/OctoCat/soul/stream", post, env);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(records.get("soul_lock_v8:zh:octocat")).toBe("1");
+    const concurrent = await profileRoutes.request("/OctoCat/soul/stream", post, env);
+    expect(concurrent.status).toBe(409);
+    expect(await concurrent.json()).toMatchObject({ code: "SOUL_IN_PROGRESS" });
+
+    resolveFetch(Response.json({ errors: [{ type: "NOT_FOUND" }] }));
+    const first = await firstPromise;
+    expect(first.status).toBe(404);
+    expect(records.has("soul_lock_v8:zh:octocat")).toBe(false);
+  });
+
+  it("私有档案缓存按 userId 隔离，不读取其他用户的私有缓存", async () => {
+    records.delete("profile_v5:priv:owner:octocat");
+    records.set("profile_v5:priv:attacker:octocat", JSON.stringify({ ...privateProfile, stats: { careerTotal: 1 } }));
+    outbound.mockResolvedValueOnce(Response.json({ data: { user: githubUser } }));
+
+    const res = await profileRoutes.request("/OctoCat", {}, env);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      stats: { careerTotal: 321 },
+      meta: { includesPrivate: true, cached: false },
+    });
+    expect(records.has("profile_v5:priv:owner:octocat")).toBe(true);
   });
 
   it("soul/stream 生成失败时回退每日全站配额", async () => {

@@ -16,6 +16,7 @@ import {
   IMAGE_DEFAULT_CONFIG,
   IMAGE_PROVIDER_CONFIG,
 } from "./image-types";
+import { normalizeSafeImageMimeType } from "@/shared/utils/image-url";
 
 export interface OpenAICompatibleProviderMeta {
   provider: "openrouter" | "aigateway";
@@ -234,8 +235,17 @@ export class OpenAICompatibleImageClient implements IImageClient {
       return null;
     }
 
+    const mimeType = normalizeSafeImageMimeType(match[1]);
+    if (!mimeType) {
+      console.error(
+        `[${this.meta.logPrefix}] Unsupported image MIME type:`,
+        match[1]
+      );
+      return null;
+    }
+
     return {
-      mimeType: match[1],
+      mimeType,
       base64: match[2],
     };
   }

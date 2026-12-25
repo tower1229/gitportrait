@@ -31,17 +31,17 @@ src/
 ## 核心数据流
 
 1. **公开档案 (`GET /api/profile/:username`)**
-   - 优先读取 `KV` 缓存（`profile_v5:pub:<login>` / `profile_v4:priv:<login>`，24h）。
+   - 优先读取 `KV` 缓存（`profile_v5:pub:<login>` / 按 `userId` 隔离的 `profile_v5:priv:<userId>:<login>`，24h）。
    - 未命中时执行 2 次 GitHub GraphQL 查询，并并发读取 `cachedSoul`（7d KV）、全部已完成公开电影剧照列表 `portraits` 与当前选中项 `portraitImage`（D1，含 `id` 与 `tagline`）、日配额状态与 `posterPreference`（KV）。
    - 若请求者为已登录本人且开启私有仓库开关，后端自动使用加密存储的 OAuth token 拉取含私有贡献的视图，响应头标记 `Cache-Control: private, no-store`。
 
 2. **角色解读 (`POST /api/profile/:username/soul/stream`)**
    - 命中 `soul_v8:zh:<login>` 时直接以 SSE 返回缓存，零模型开销。
-   - 未命中时依次执行 Turnstile 校验、全站日上限、IP 限流与并发锁，始终基于公开档案优先调用 OpenAI `gpt-6.2-sol`（`reasoning_effort: low`），限额/额度异常时自动回退至 DeepSeek Flash（`thinking: disabled`）。
+   - 未命中时依次执行 Turnstile 校验、全站日上限、IP 限流与前置并发锁（在拉取 GitHub 档案前抢占并在异常或结束时释放），始终基于公开档案优先调用 OpenAI `gpt-6.2-sol`（`reasoning_effort: low`），限额/额度异常时自动回退至 DeepSeek Flash（`thinking: disabled`）。
 
 3. **电影剧照 (`GET /api/profile/:username/portrait/status`, `POST .../portrait/generate`, `GET /api/ai/portrait/view/:id`)**
    - 仅限本人触发；要求账号满 7 天、非空活动、未超过单人上限（默认 2）与全站 UTC 日上限（默认 40）。
-   - 生成前先通过 D1 占坑锁（写入进行中记录）防止并发请求突破单人配额上限；默认生成 `3:4` 竖版剧照并保存至 R2 `ai-portraits/<userId>/<portraitId>.<ext>`，元数据与最终状态写入 D1 `ai_portraits` 表；每天 UTC 00:00 Cron 清理孤立 R2 对象。
+   - 生成前先通过 D1 占坑锁（写入进行中记录）并前置预扣全站日配额（失败自动回滚）防止并发请求突破配额上限；上游返回的图片经安全光栅 MIME 白名单（PNG/JPEG/WebP）与文件魔数校验后保存至 R2 `ai-portraits/<userId>/<portraitId>.<ext>`，元数据与最终状态写入 D1 `ai_portraits` 表；代理读取端点同样校验 R2 Key 前缀白名单与安全 `Content-Type`；每天 UTC 00:00 Cron 清理孤立 R2 对象。
    - 客户端在剧照作海报主画面时执行实时双版式构图评估（`portrait-fit.ts`）：同时测算 `normal`（满幅顶部标题，含无顶部拉伸约束的 `shift` 轻移）与 `split`（上图下文零虚化分栏，必要时自动上提防人脸腰斩）的总遮挡风险并择优直传 `plan` 至 `developPlan`；保留多张历史剧照切换、暗房胶片控制台、无字原图 `<dialog>` 揭晓弹窗及深度档案 `01 — 07` 按当前/过往角色隔离展示。
    - 海报渲染管线内置零依赖 ISO/IEC 18004 二维码编码器（`qr.ts`，V1–V10 自适应 ECC M/L）与底部胶片典藏底栏（`colophon.ts`），实时预览与 `1800 × 2304` 导出均编码与「复制链接」完全一致的所见即所得分享链接（含当前壁纸/剧照、头像模式与 4 项指标参数，超长时自动回退无参规范链接），并在实时预览上叠加独立 HiDPI 光柱内微光粒子层（`sparks.ts`）。
 
@@ -70,7 +70,7 @@ Worker 侧同时处理非 API 路由：`/p/:username`（OG meta 注入）、`/wa
 
 ## 鉴权与安全边界
 
-- **OAuth 最小权限与增量授权**：GitHub OAuth 登录默认仅申请 `read:user` 与 `user:email`；仅在用户于设置页主动开启「包含私有仓库贡献」时，再按需增量申请 `repo` 权限，最小化默认凭证权限面。
+- **OAuth 最小权限、增量授权与最小端点暴露**：GitHub OAuth 登录默认仅申请 `read:user` 与 `user:email`；仅在用户于设置页主动开启「包含私有仓库贡献」时，再按需增量申请 `repo` 权限。Better Auth 通过 `disabledPaths` 显式关闭 `/update-user`、`/get-access-token`、`/refresh-token`、`/unlink-account`、`/delete-user` 等未使用的内置路由，并在 `databaseHooks.user.update.before` 中阻止非 OAuth 回调修改 `githubId`、`username`、`avatarUrl` 等受保护身份字段。
 - **HKDF v2 Token 静态加密**：GitHub OAuth Access/Refresh Token 写入 D1 前采用 Web Crypto AES-GCM 静态加密，使用 HKDF-SHA256 派生独立密钥（`enc:v2:` 格式，同时向后兼容解密历史 `enc:v1:` 密文）；生产环境推荐配置独立 `TOKEN_ENCRYPTION_KEY` 与会话签名密钥 `BETTER_AUTH_SECRET` 分离。
 - **生产 CORS 收紧**：`/api/*` 在生产环境仅允许 `APP_URL` 精确同源携带凭据访问，不再对生产域名放行本地 `localhost` / `127.0.0.1` origin；本地开发 origin 仅在本地运行环境（`APP_URL` 为本地地址）放行。
 - **安全响应头**：Worker 响应统一注入安全响应头（包括 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy` 以及适用的 `Content-Security-Policy` / HSTS 策略），防御点击劫持、MIME 嗅探与常见前端注入风险。

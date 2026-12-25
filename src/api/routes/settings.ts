@@ -101,6 +101,7 @@ settings.put("/", authMiddleware, async (c) => {
     ) {
       const results = await Promise.allSettled([
         c.env.KV.delete(getProfileCacheKey(user.username, false)),
+        c.env.KV.delete(getProfileCacheKey(user.username, true, user.id)),
         c.env.KV.delete(getProfileCacheKey(user.username, true)),
       ]);
       if (results.some((result) => result.status === "rejected")) {

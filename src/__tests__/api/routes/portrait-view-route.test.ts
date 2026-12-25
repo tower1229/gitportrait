@@ -62,6 +62,32 @@ describe("public portrait view", () => {
     errorSpy.mockRestore();
   });
 
+  it("rejects unsafe stored Content-Type such as image/svg+xml or text/html", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const unsafeType of ["image/svg+xml", "text/html"]) {
+      getObject.mockResolvedValueOnce({
+        body: "<svg></svg>",
+        httpMetadata: { contentType: unsafeType },
+      });
+      const res = await request(path);
+      expect(res.status).toBe(400);
+    }
+    errorSpy.mockRestore();
+  });
+
+  it("rejects disallowed bare R2 keys stored in D1 without reading R2", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    findPortrait.mockResolvedValueOnce({ imageUrl: "wallpapers/manifest.json" });
+
+    const res = await request(path);
+    expect(res.status).toBe(400);
+    expect(getObject).not.toHaveBeenCalled();
+
+    errorSpy.mockRestore();
+    warnSpy.mockRestore();
+  });
+
   it("does not expose the old generation or deletion endpoints", async () => {
     const generate = await request("/api/ai/portrait/generate-image", "POST");
     const remove = await request("/api/ai/portrait/p1", "DELETE");

@@ -131,8 +131,9 @@ describe("Settings private access API", () => {
       },
     });
     if (invalidate) {
-      expect(deleteKey).toHaveBeenCalledTimes(2);
+      expect(deleteKey).toHaveBeenCalledTimes(3);
       expect(deleteKey).toHaveBeenCalledWith("profile_v5:pub:octocat");
+      expect(deleteKey).toHaveBeenCalledWith("profile_v5:priv:user-1:octocat");
       expect(deleteKey).toHaveBeenCalledWith("profile_v4:priv:octocat");
     } else {
       expect(deleteKey).not.toHaveBeenCalled();

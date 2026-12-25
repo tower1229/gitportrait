@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { extractR2Key, formatPortraitImageUrl } from "@/shared/utils/image-url";
+import {
+  detectSafeRasterImage,
+  extractR2Key,
+  formatPortraitImageUrl,
+  normalizeSafeImageMimeType,
+} from "@/shared/utils/image-url";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -43,6 +48,17 @@ describe("extractR2Key", () => {
     expect(warnSpy).toHaveBeenCalledTimes(2);
   });
 
+  it("rejects bare R2 keys with disallowed prefixes or path traversal segments", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(extractR2Key("wallpapers/manifest.json")).toBeNull();
+    expect(extractR2Key("avatars/user.png")).toBeNull();
+    expect(extractR2Key("ai-portraits/../secret.png")).toBeNull();
+    expect(extractR2Key("images/./bg.webp")).toBeNull();
+    expect(extractR2Key("ai-portraits\\u1\\p.png")).toBeNull();
+    expect(warnSpy).toHaveBeenCalledTimes(5);
+  });
+
   it("returns null for malformed URLs", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -74,5 +90,36 @@ describe("formatPortraitImageUrl", () => {
         "p-99"
       )
     ).toBe("/api/ai/portrait/view/p-99");
+  });
+});
+
+describe("normalizeSafeImageMimeType & detectSafeRasterImage", () => {
+  it("accepts only safe raster MIME types", () => {
+    expect(normalizeSafeImageMimeType("image/png")).toBe("image/png");
+    expect(normalizeSafeImageMimeType("image/JPG; charset=utf-8")).toBe("image/jpeg");
+    expect(normalizeSafeImageMimeType("IMAGE/WEBP")).toBe("image/webp");
+    expect(normalizeSafeImageMimeType("image/svg+xml")).toBeNull();
+    expect(normalizeSafeImageMimeType("text/html")).toBeNull();
+    expect(normalizeSafeImageMimeType(undefined)).toBeNull();
+  });
+
+  it("detects PNG, JPEG, and WebP magic bytes and rejects SVG/HTML", () => {
+    expect(
+      detectSafeRasterImage(
+        new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])
+      )
+    ).toEqual({ mimeType: "image/png", ext: "png" });
+    expect(detectSafeRasterImage(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toEqual({
+      mimeType: "image/jpeg",
+      ext: "jpg",
+    });
+    expect(
+      detectSafeRasterImage(
+        new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])
+      )
+    ).toEqual({ mimeType: "image/webp", ext: "webp" });
+    expect(
+      detectSafeRasterImage(new TextEncoder().encode("<svg></svg>"))
+    ).toBeNull();
   });
 });

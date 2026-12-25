@@ -334,29 +334,38 @@ export interface FetchGraphQLProfileParams {
   githubTokens?: string;
   userOAuthToken?: string | null;
   includePrivate?: boolean;
+  ownerUserId?: string;
   kv?: KVNamespaceLike;
   forceRefresh?: boolean;
 }
 
 export function getProfileCacheKey(
   username: string,
-  includesPrivate: boolean
+  includesPrivate: boolean,
+  ownerUserId?: string
 ): string {
   // v4 public snapshots may have used owner OAuth even with private stats off.
   const normalized = username.toLowerCase();
-  return includesPrivate
-    ? `profile_v4:priv:${normalized}`
-    : `profile_v5:pub:${normalized}`;
+  if (!includesPrivate) {
+    return `profile_v5:pub:${normalized}`;
+  }
+  const scopedOwner = ownerUserId?.trim();
+  return scopedOwner
+    ? `profile_v5:priv:${scopedOwner}:${normalized}`
+    : `profile_v4:priv:${normalized}`;
 }
 
 export async function getCachedProfile(
   kv: KVNamespaceLike | undefined,
   username: string,
-  includesPrivate: boolean
+  includesPrivate: boolean,
+  ownerUserId?: string
 ): Promise<ProfileDataResponse | null> {
   if (!kv) return null;
   try {
-    const raw = await kv.get(getProfileCacheKey(username, includesPrivate));
+    const raw = await kv.get(
+      getProfileCacheKey(username, includesPrivate, ownerUserId)
+    );
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ProfileDataResponse;
     if (!includesPrivate && parsed.meta?.includesPrivate !== false) return null;
@@ -424,9 +433,15 @@ export async function fetchGitHubProfileV4(
   }
 
   const includesPrivate = Boolean(params.userOAuthToken && params.includePrivate);
+  const cacheOwnerId = includesPrivate ? params.ownerUserId : undefined;
 
   if (!params.forceRefresh && params.kv) {
-    const cached = await getCachedProfile(params.kv, username, includesPrivate);
+    const cached = await getCachedProfile(
+      params.kv,
+      username,
+      includesPrivate,
+      cacheOwnerId
+    );
     if (cached) {
       return cached;
     }
@@ -528,7 +543,11 @@ export async function fetchGitHubProfileV4(
 
   if (params.kv) {
     try {
-      const cacheKey = getProfileCacheKey(username, includesPrivate);
+      const cacheKey = getProfileCacheKey(
+        username,
+        includesPrivate,
+        cacheOwnerId
+      );
       await params.kv.put(cacheKey, JSON.stringify(profile), {
         expirationTtl: PROFILE_CACHE_TTL_SECONDS,
       });

@@ -25,12 +25,17 @@ import {
   ImageClientFactory,
   ImageConfigFactory,
 } from "./image-clients/image-factory";
-import { formatPortraitImageUrl } from "@/shared/utils/image-url";
+import { ImageClientError } from "./image-clients/image-types";
+import {
+  detectSafeRasterImage,
+  formatPortraitImageUrl,
+} from "@/shared/utils/image-url";
 import {
   checkPortraitAccountEligibility,
   consumeDailyGlobalCap,
   getDailyGlobalCapStatus,
   getGuardrailLimits,
+  releaseDailyGlobalCap,
 } from "../anti-abuse/guardrails";
 
 export const PORTRAIT_GENERATION_LOCK_TTL_MS = 90_000;
@@ -412,6 +417,7 @@ export async function generateFreeOwnerPortrait(
   const startedAt = Date.now();
   const db = drizzle(env.DB);
   let reserved = false;
+  let dailyCapReserved = false;
   let stage: "image" | "upload" | null = "image";
 
   try {
@@ -464,6 +470,25 @@ export async function generateFreeOwnerPortrait(
       );
     }
 
+    // Reserve global daily cap before calling paid upstream image models; rollback on failure.
+    const preDaily = await getDailyGlobalCapStatus(env.KV, env, "portrait");
+    if (preDaily.exhausted) {
+      reserved = false;
+      await markPortraitReservationFailed(
+        env.DB,
+        portraitId,
+        null,
+        "Global daily portrait cap exhausted"
+      );
+      throw new PortraitServiceError(
+        "今日全站肖像名额已满，UTC 0 点恢复。",
+        429,
+        "DAILY_CAP_EXHAUSTED"
+      );
+    }
+    await consumeDailyGlobalCap(env.KV, env, "portrait");
+    dailyCapReserved = true;
+
     const imageConfig = ImageConfigFactory.createConfig(env);
     const prompt = buildCinematicPortraitPrompt(profile, soul);
     const generated = await ImageClientFactory.executeWithFallback(
@@ -476,13 +501,21 @@ export async function generateFreeOwnerPortrait(
     );
 
     stage = "upload";
-    const ext = generated.mimeType.includes("jpeg") ? "jpg" : "png";
-    const r2Key = `ai-portraits/${sessionUser.id}/${portraitId}.${ext}`;
     const bytes = base64ToUint8Array(generated.base64);
+    const detectedImage = detectSafeRasterImage(bytes);
+    if (!detectedImage) {
+      throw new ImageClientError(
+        "Generated portrait payload is not a supported PNG, JPEG, or WebP image",
+        imageConfig.image.provider,
+        "unsupported_image_format",
+        false
+      );
+    }
+    const r2Key = `ai-portraits/${sessionUser.id}/${portraitId}.${detectedImage.ext}`;
 
     await env.R2.put(r2Key, bytes, {
       httpMetadata: {
-        contentType: generated.mimeType || "image/png",
+        contentType: detectedImage.mimeType,
         cacheControl: "public, max-age=31536000, immutable",
       },
       customMetadata: {
@@ -504,8 +537,7 @@ export async function generateFreeOwnerPortrait(
       })
       .where(eq(aiPortraits.id, portraitId));
     reserved = false;
-
-    await consumeDailyGlobalCap(env.KV, env, "portrait");
+    dailyCapReserved = false;
 
     const updatedQuota = await getFreePortraitQuotaStatus(
       env,
@@ -524,6 +556,9 @@ export async function generateFreeOwnerPortrait(
       quota: updatedQuota,
     };
   } catch (error) {
+    if (dailyCapReserved) {
+      await releaseDailyGlobalCap(env.KV, env, "portrait");
+    }
     if (reserved) {
       await markPortraitReservationFailed(
         env.DB,

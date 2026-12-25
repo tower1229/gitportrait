@@ -11,7 +11,7 @@ import { Hono } from "hono";
 import type { Bindings } from "@/shared/types/bindings";
 import type { SoulLocale } from "@/shared/types/profile";
 import { resolveOptionalSessionUser } from "../middleware/auth";
-import { logError } from "../utils/logger";
+import { logError, logWarn } from "../utils/logger";
 import { errorResponse, HttpStatus } from "../utils/response";
 import {
   parseJsonObject,
@@ -39,6 +39,7 @@ import {
   generateSoulPortraitStream,
   getCachedSoulPortrait,
   getSoulLockKey,
+  SOUL_LOCK_TTL_SECONDS,
   type SoulStreamEvent,
 } from "../../services/soul/soul-service";
 import {
@@ -105,8 +106,9 @@ profileRoutes.get("/:username", async (c) => {
 
   const forceRefresh = wantsRefresh && isOwner;
   const includePrivate = Boolean(userOAuthToken);
+  const cacheOwnerId = includePrivate ? sessionUser?.id : undefined;
   const cachedProfile = !forceRefresh
-    ? await getCachedProfile(c.env.KV, username, includePrivate)
+    ? await getCachedProfile(c.env.KV, username, includePrivate, cacheOwnerId)
     : null;
 
   if (!cachedProfile) {
@@ -127,6 +129,7 @@ profileRoutes.get("/:username", async (c) => {
         githubTokens: c.env.GITHUB_TOKENS,
         userOAuthToken,
         includePrivate,
+        ownerUserId: cacheOwnerId,
         kv: c.env.KV,
         forceRefresh: true,
       }));
@@ -280,9 +283,21 @@ profileRoutes.post("/:username/soul/stream", async (c) => {
     );
   }
 
-  // Concurrent dedupe check
+  // Concurrent dedupe check & early lock acquisition before slow upstream fetches
+  const soulLockKey = getSoulLockKey(username, locale);
+  let acquiredSoulLock = false;
+  const releaseSoulLock = async () => {
+    if (!acquiredSoulLock || !c.env.KV) return;
+    acquiredSoulLock = false;
+    try {
+      await c.env.KV.delete(soulLockKey);
+    } catch (error) {
+      logWarn("profile.soul.lock_release_failed", { username, error });
+    }
+  };
+
   if (c.env.KV) {
-    const inFlight = await c.env.KV.get(getSoulLockKey(username, locale));
+    const inFlight = await c.env.KV.get(soulLockKey);
     if (inFlight) {
       return c.json(
         {
@@ -291,6 +306,14 @@ profileRoutes.post("/:username/soul/stream", async (c) => {
         },
         409
       );
+    }
+    try {
+      await c.env.KV.put(soulLockKey, "1", {
+        expirationTtl: SOUL_LOCK_TTL_SECONDS,
+      });
+      acquiredSoulLock = true;
+    } catch (error) {
+      logWarn("profile.soul.lock_put_failed", { username, error });
     }
   }
 
@@ -303,6 +326,7 @@ profileRoutes.post("/:username/soul/stream", async (c) => {
       kv: c.env.KV,
     });
   } catch (err) {
+    await releaseSoulLock();
     if (err instanceof ProfileNotFoundError) {
       return c.json({ error: err.message, code: err.code }, HttpStatus.NOT_FOUND);
     }
@@ -341,6 +365,7 @@ profileRoutes.post("/:username/soul/stream", async (c) => {
           message: "灵魂解读暂时中断，请稍后重试。",
         });
       } finally {
+        await releaseSoulLock();
         try {
           controller.close();
         } catch {

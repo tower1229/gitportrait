@@ -23,7 +23,7 @@ import {
 } from "./role-card";
 
 export const SOUL_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
-const SOUL_LOCK_TTL_SECONDS = 75;
+export const SOUL_LOCK_TTL_SECONDS = 75;
 const OPENAI_API_URL = "https://api.openai.com/v1/chat/completions";
 const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
 const SOUL_PROVIDER_TIMEOUT_MS = 35_000;
