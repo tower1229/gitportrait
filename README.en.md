@@ -52,17 +52,19 @@ GitHub contribution graphs are useful, but dry to share. GitPortrait pulls a use
 
 1. **Public GitHub snapshot**: Two GraphQL queries fetch multi-year totals, the past 365 days of activity, language share, pinned and flagship repos, longest streak, peak day, and four-dimension scores. Cached in Cloudflare KV for 24 hours.
 2. **Character reading**: Looks at repos, languages, and commit habits, pairs the profile with a fitting film or literature character, and lists three repo-backed reasons. Streamed over SSE and cached in KV for 7 days.
-3. **1:1.28 poster rendering**: Drawn client-side with native HTML5 Canvas 2D and exported as `1800 × 2304` PNG. Whenever a wallpaper or portrait cover is painted, it measures luminance and framing weight to keep typography legible (automatically shifting or switching to split framing when a subject enters the headline band), renders a frosted contribution bar chart, and lets you pick 4 metrics. Share URLs encode `?w=<id>&m=...` or `?bg=portrait&p=<id>&av=portrait` so recipients see the exact look and metrics you picked.
+3. **1:1.28 poster rendering**: Drawn client-side with native HTML5 Canvas 2D and exported as `1800 × 2304` PNG. Whenever a wallpaper or portrait cover is painted, it scores luminance and dual-layout framing (`normal` vs `split` with upward lift) so subjects are never bisected or covered by headlines. The lower darkroom area pairs a luminous glass contribution chart (with subtle in-pillar sparks on live previews), 4 selectable metrics, and an archival film colophon footer with a built-in, zero-dependency scannable QR seal snapped to crisp device pixels on export. Share URLs encode `?w=<id>&m=...` or `?bg=portrait&p=<id>&av=portrait` so recipients see the exact look and metrics you picked.
 4. **Optional owner features**: GitHub OAuth defaults to `read:user` and `user:email` only. Signing in syncs your default poster settings to KV and lets you generate free `3:4` cinematic portrait stills (for accounts at least 7 days old with activity). Stills can be used directly as the poster cover with multi-frame switching, full-size textless download, and role-separated archival in the Deep Archive, while the small badge keeps your GitHub avatar by default (switchable anytime). Including private repo counts uses incremental `repo` authorization that you can turn on or off anytime in Settings; tokens are encrypted with AES-GCM before entering D1.
 
 <p align="center">
-  <img src="docs/assets/preview-home.jpg" alt="GitPortrait homepage screenshot" width="100%" />
+  <img src="docs/assets/preview-premiere.jpg" alt="GitPortrait profile share page with framed poster and darkroom console" width="100%" />
+  <br />
+  <sub>Profile share page: double-matted poster stage, in-pillar sparks, still/wallpaper film console, and curatorial header.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/preview-archive.jpg" alt="GitPortrait deep archive: character profile, repo-backed traits, and language share" width="76%" />
+  <img src="docs/assets/preview-archive.jpg" alt="GitPortrait deep archive 01-07 darkroom folio and still dossier" width="84%" />
   <br />
-  <sub>Deep archive: character profile, three repo-backed traits, and language share (followed by yearly trend, 365-day calendar, and 4-dimension scores).</sub>
+  <sub>Deep archive (01 — 07): long-form reading, role & still dossier, repo-backed traits, 4-dimension scores, language share, and 52-week heatmap.</sub>
 </p>
 
 ## Stack

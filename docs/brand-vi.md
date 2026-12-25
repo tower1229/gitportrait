@@ -16,7 +16,7 @@ GitPortrait 的视觉核心定位为 **「代码暗房电影馆（The Code Darkr
   - **极小尺寸（`<= 18px` / `optical="small"`）**：自动隐藏内层细环与对角刻度，加粗外环笔触至 `5.2`（`64×64` 坐标系），保证在 `16×16` 浏览器标签栏中依然锐利清晰。
 - **代码实现**：
   - React 组件：[src/client/components/ui/brand-mark.tsx](../src/client/components/ui/brand-mark.tsx)（支持 `variant="color" | "monochrome"`、`optical="default" | "small"`、`animated` 加载运转态）。
-  - Canvas 海报顶部单色印记：[src/client/lib/poster/details.ts](../src/client/lib/poster/details.ts) 中的 `projectorLamp(ctx)`。
+  - Canvas 海报印记：[src/client/lib/poster/details.ts](../src/client/lib/poster/details.ts) 中的顶部 `projectorLamp(ctx)` 与 [src/client/lib/poster/colophon.ts](../src/client/lib/poster/colophon.ts) 中的底栏迷你放映机徽标 `miniLamp(ctx)`。
 
 ---
 
@@ -45,7 +45,7 @@ GitPortrait 的视觉核心定位为 **「代码暗房电影馆（The Code Darkr
 | `--gp-muted` | `#A4AEBE` | 冷月灰蓝 | 次级文案、帧号边码、辅助信息 |
 | `--gp-line` | `#FFFFFF26` | 银盐细框 | `1px` 分割线、卡片边框与相纸描边 |
 
-> 海报画布（`1:1.28`）保留独立的背景自适应曝光色系（`src/client/lib/poster/analyze.ts`），顶部印记统一使用象牙纸墨 `#FFF4DF`。
+> 海报画布（`1:1.28`）保留独立的背景自适应曝光色系（`src/client/lib/poster/analyze.ts`），顶部印记统一使用象牙纸墨 `#FFF4DF`；底部胶片典藏底栏采用暖象牙底板（`#F6EFE2`）配深墨码点（`#0B1220`，对比度 `> 16:1`）嵌入暗房外框，确保在深色剧照与各类风景壁纸上兼具收藏质感与秒扫识别率；在线预览额外呈现双层卡纸裁切角标与限定在光柱内部的微光粒子（`src/client/lib/poster/sparks.ts`）。
 
 ---
 

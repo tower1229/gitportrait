@@ -1,4 +1,4 @@
-# GitPortrait Lean v4 架构说明
+# GitPortrait 架构说明
 
 ## 目录结构
 
@@ -12,18 +12,20 @@ src/
 ├── auth/            # Better Auth GitHub OAuth 配置（最小权限 + 增量授权 + Token 静态加密）
 ├── services/
 │   ├── anti-abuse/  # IP 限流、全站 UTC 日配额、Turnstile 与账号资格校验
-│   ├── db/          # Drizzle D1 表结构（仅保留 Lean v4 活跃的 6 张表）
+│   ├── db/          # Drizzle D1 表结构（6 张核心活跃表）
 │   ├── github/      # GraphQL 数据抓取、指标分析、评分、Token 加密与私有库访问
 │   ├── portrait/    # 免费本人肖像生成（含 D1 占坑锁）、R2 孤立图片清理与图像客户端
 │   ├── seo/         # /p/:username 服务端 OG meta 注入（HTMLRewriter）
-│   ├── soul/        # 角色解读服务（OpenAI gpt-6.2-sol 主用 + DeepSeek Flash 回退，role-card-v2.1 SSE 流式输出）
+│   ├── soul/        # 角色解读服务（OpenAI gpt-6.2-sol 主用 + DeepSeek Flash 回退，SSE 流式输出）
 │   └── wallpapers/  # R2 manifest/文件校验读写与 KV 默认海报偏好
 ├── shared/
 │   ├── constants/   # 评分与维度权重常量
 │   ├── poster.ts    # 前后端共享的构图方法、manifest 与偏好校验单一事实源
 │   ├── types/       # 精简后的共享类型（profile、bindings、api）
 │   └── utils/       # 紧凑数字格式化与肖像 URL 工具
-└── client/          # React 19 + Vite 8 纯手写暗房 CSS SPA（纯中文 UI + Poster Canvas 渲染）
+└── client/          # React 19 + Vite 8 手写暗房 CSS SPA（纯中文 UI、双栏首映礼控制台与 Poster Canvas 渲染引擎）
+    ├── hooks/       # 认证、设置、剧照舞台状态机（use-portrait-stage）与壁纸队列（use-wallpaper）
+    └── lib/poster/  # 曝光分析、双版式人像构图（portrait-fit）、文字对比度修复、光柱粒子（sparks）、典藏底栏（colophon）与零依赖 QR 编码（qr）
 ```
 
 ## 核心数据流
@@ -40,7 +42,8 @@ src/
 3. **电影剧照 (`GET /api/profile/:username/portrait/status`, `POST .../portrait/generate`, `GET /api/ai/portrait/view/:id`)**
    - 仅限本人触发；要求账号满 7 天、非空活动、未超过单人上限（默认 2）与全站 UTC 日上限（默认 40）。
    - 生成前先通过 D1 占坑锁（写入进行中记录）防止并发请求突破单人配额上限；默认生成 `3:4` 竖版剧照并保存至 R2 `ai-portraits/<userId>/<portraitId>.<ext>`，元数据与最终状态写入 D1 `ai_portraits` 表；每天 UTC 00:00 Cron 清理孤立 R2 对象。
-   - 客户端在剧照作海报主画面时执行实时构图分析（`portrait-fit.ts`），对顶部中心带存在人脸/主体遮挡风险的画面自动切为 `shift` 轻移或 `split` 上图下文零虚化分栏；保留多张历史剧照切换、暗房底片条、无字原图 `<dialog>` 揭晓弹窗及深度档案按当前/过往角色隔离展示（避免新旧角色文案混拼）。
+   - 客户端在剧照作海报主画面时执行实时双版式构图评估（`portrait-fit.ts`）：同时测算 `normal`（满幅顶部标题，含无顶部拉伸约束的 `shift` 轻移）与 `split`（上图下文零虚化分栏，必要时自动上提防人脸腰斩）的总遮挡风险并择优直传 `plan` 至 `developPlan`；保留多张历史剧照切换、暗房胶片控制台、无字原图 `<dialog>` 揭晓弹窗及深度档案 `01 — 07` 按当前/过往角色隔离展示。
+   - 海报渲染管线内置零依赖 ISO/IEC 18004 二维码编码器（`qr.ts`，V1–V10 / ECC Level M）与底部胶片典藏底栏（`colophon.ts`），实时预览与 `1800 × 2304` 导出均按当前访问域名生成 `/p/<login>` 暖象牙二维码印章，并在实时预览上叠加独立 HiDPI 光柱内微光粒子层（`sparks.ts`）。
 
 4. **海报偏好与分享锁定**
    - 切换背景图、剧照封面/风景模式、选中剧照、头像模式或 4 项指标时，通过 `history.replaceState` 同步 URL（风景模式 `?w=<id>&m=...`，剧照模式 `?bg=portrait&p=<id>&av=portrait&m=...`）。
@@ -83,6 +86,6 @@ Worker 侧同时处理非 API 路由：`/p/:username`（OG meta 注入）、`/wa
 
 ## 数据库基线与迁移冻结策略
 
-- **全新自托管基线 (`drizzle/bootstrap.sql`)**：提供干净幂等（`CREATE TABLE IF NOT EXISTS`）的 Lean v4 6 张活跃表基线脚本（`users`、`session`、`account`、`verification`、`user_settings`、`ai_portraits` 及对应索引），适合全新自托管部署直接通过 `npx wrangler d1 execute <DB> --remote --file=drizzle/bootstrap.sql` 初始化。
+- **全新自托管基线 (`drizzle/bootstrap.sql`)**：提供干净幂等（`CREATE TABLE IF NOT EXISTS`）的 6 张活跃表基线脚本（`users`、`session`、`account`、`verification`、`user_settings`、`ai_portraits` 及对应索引），适合全新自托管部署直接通过 `npx wrangler d1 execute <DB> --remote --file=drizzle/bootstrap.sql` 初始化。
 - **历史迁移冻结 (`drizzle/migrations/`)**：现有历史迁移文件已应用于生产 D1，且包含 `0026`–`0039` 历史同前缀文件。为保持与生产 D1 `d1_migrations` 记录表一致，**所有历史迁移文件保持冻结，禁止修改、删除或重编号**。
 - **增量演进与 CI 校验**：后续所有 Schema 变更仅通过 `npm run db:generate` 追加新的迁移文件，同步更新 `drizzle/bootstrap.sql`，并使用 `npm run db:push`（本地）或 `npm run db:push-remote`（线上）顺序应用。CI（`.github/workflows/ci.yml`）已包含空库本地 D1 迁移冒烟测试，保障完整迁移链路始终可从零执行通过。
