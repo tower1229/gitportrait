@@ -4,7 +4,7 @@ import {
   hasRoleText,
   isHistoricalPortrait,
 } from "@/shared/poster";
-import { selectedRepos } from "@/lib/profile";
+import { pairedArchiveRepos } from "@/lib/profile";
 import type {
   PortraitRecord,
   PrideMetricKey,
@@ -62,6 +62,8 @@ export function Archive({
   const showSpread1 = Boolean(soul || hasPortraits);
   const showTraits = Boolean(soul && soul.traits.length > 0);
   const showSpread2 = Boolean(showTraits || scores);
+  const { featured: featuredRepos, recent: recentRepos } =
+    pairedArchiveRepos(profile);
 
   const joinYear = identity.createdAt.slice(0, 4);
   const latestYear =
@@ -126,11 +128,12 @@ export function Archive({
                 </div>
 
                 {hasRoleBlock && soul ? (
-                  currentRoleStills.length === 1 ? (
+                  currentRoleStills.length > 0 ? (
                     <StillDossierList
                       login={identity.login}
                       items={currentRoleStills}
                       activePortraitId={activePortraitId}
+                      compact={historicalStills.length > 0}
                       roleOverride={{
                         work: cleanRoleText(soul.movieWork),
                         role: cleanRoleText(soul.movieRole),
@@ -153,15 +156,6 @@ export function Archive({
                           )}
                         </div>
                       </div>
-                      {currentRoleStills.length > 1 && (
-                        <StillDossierList
-                          login={identity.login}
-                          items={currentRoleStills}
-                          activePortraitId={activePortraitId}
-                          compact
-                          onInspectPortrait={onInspectPortrait}
-                        />
-                      )}
                     </div>
                   )
                 ) : (
@@ -170,6 +164,7 @@ export function Archive({
                     items={numberedPortraits}
                     activePortraitId={activePortraitId}
                     compact
+                    kickerLabel="电影剧照"
                     onInspectPortrait={onInspectPortrait}
                   />
                 )}
@@ -185,6 +180,7 @@ export function Archive({
                       items={historicalStills}
                       activePortraitId={activePortraitId}
                       compact
+                      kickerLabel="过往角色留影"
                       onInspectPortrait={onInspectPortrait}
                     />
                   </div>
@@ -301,14 +297,14 @@ export function Archive({
           <ProjectsColumn
             title="代表作"
             meta="07"
-            repos={selectedRepos(profile)}
+            repos={featuredRepos}
             spanPrefix="维护"
             accentIndex
           />
           <ProjectsColumn
             title="最近活跃"
             meta="近期更新"
-            repos={profile.recentRepos}
+            repos={recentRepos}
             spanPrefix="跨度"
           />
         </div>

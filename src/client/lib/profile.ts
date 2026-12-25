@@ -7,11 +7,26 @@ import type {
 } from "@/shared/types/profile";
 import { ApiError } from "./api-client";
 
+export const MAX_ARCHIVE_REPOS = 6;
+
 export function selectedRepos(profile: ProfileView) {
   const all = [...profile.pinnedRepos, ...profile.flagshipRepos];
   return all.filter(
     (repo, i) => all.findIndex((r) => r.url === repo.url) === i
   );
+}
+
+export function pairedArchiveRepos(profile: ProfileView) {
+  const featured = selectedRepos(profile).slice(0, MAX_ARCHIVE_REPOS);
+  const recent = profile.recentRepos.slice(0, MAX_ARCHIVE_REPOS);
+  if (featured.length > 0 && recent.length > 0) {
+    const count = Math.min(featured.length, recent.length);
+    return {
+      featured: featured.slice(0, count),
+      recent: recent.slice(0, count),
+    };
+  }
+  return { featured, recent };
 }
 
 export const DAILY_CAP_MESSAGE = "今日全站解读名额已满，UTC 0 点恢复。";

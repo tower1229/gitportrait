@@ -32,6 +32,7 @@ export function StillDossierList({
   items,
   activePortraitId,
   compact = false,
+  kickerLabel = "过往角色留影",
   roleOverride,
   onInspectPortrait,
 }: {
@@ -39,6 +40,7 @@ export function StillDossierList({
   items: NumberedPortrait[];
   activePortraitId?: string | null;
   compact?: boolean;
+  kickerLabel?: string;
   roleOverride?: { work: string; role: string; reason: string } | null;
   onInspectPortrait?: (portrait: PortraitRecord) => void;
 }) {
@@ -60,10 +62,131 @@ export function StillDossierList({
     }
   }
 
+  if (roleOverride && items.length > 1) {
+    const activeItem =
+      items.find(({ portrait }) => portrait.id === activePortraitId) ?? null;
+    const primaryItem = activeItem ?? items[0];
+    const latestTimestamp = items.reduce(
+      (max, { portrait }) => Math.max(max, portrait.createdAt || 0),
+      0,
+    );
+    const dateLabel = formatStillDate(latestTimestamp);
+    const heading = `${roleOverride.work} · ${roleOverride.role}`;
+    const firstFrame = items[0]?.frameNumber ?? "01";
+    const lastFrame = items[items.length - 1]?.frameNumber ?? firstFrame;
+    const specLabel = activeItem
+      ? `FRAME ${activeItem.frameNumber} · 当前封面`
+      : `FRAME ${firstFrame}–${lastFrame} · 3:4 剧照`;
+
+    return (
+      <div
+        className="gp-archive-stills"
+        data-count="multi"
+        data-grouped="true"
+        data-compact={compact ? "true" : "false"}
+      >
+        <div
+          className="gp-still-dossier gp-still-dossier-multi"
+          data-active={activeItem ? "true" : "false"}
+        >
+          <div className="gp-still-strip">
+            {items.map(({ portrait: item, frameNumber: frame }) => {
+              const isActive = item.id === activePortraitId;
+              const altLabel =
+                cleanRoleText(item.movieRole) ||
+                cleanRoleText(item.movieWork) ||
+                roleOverride.role ||
+                `剧照 ${frame}`;
+
+              return (
+                <figure
+                  key={item.id}
+                  className="gp-archive-still gp-archive-still-tile"
+                  data-active={isActive ? "true" : "false"}
+                >
+                  <button
+                    type="button"
+                    className="gp-archive-still-view"
+                    onClick={() => onInspectPortrait?.(item)}
+                    aria-label={`放大查看剧照 ${frame}`}
+                  >
+                    <img
+                      src={item.imageUrl}
+                      alt={`@${login} 的电影剧照 ${altLabel}`}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <span className="gp-archive-still-frame">{frame}</span>
+                    <span className="gp-archive-still-zoom" aria-hidden="true">
+                      <Expand size={11} />
+                    </span>
+                  </button>
+                  <figcaption className="gp-archive-still-bar">
+                    <span
+                      className="gp-archive-still-state"
+                      data-active={isActive ? "true" : "false"}
+                    >
+                      {isActive ? "封面" : "剧照"}
+                    </span>
+                    <button
+                      type="button"
+                      className="gp-still-mini-btn"
+                      disabled={downloadingId === item.id}
+                      onClick={() => void handleDownload(item, frame)}
+                      aria-label={`下载剧照 ${frame} 原图`}
+                      title="下载原图"
+                    >
+                      <Download size={10} />
+                      原图
+                    </button>
+                  </figcaption>
+                </figure>
+              );
+            })}
+          </div>
+
+          <div className="gp-still-dossier-body">
+            <div className="gp-still-dossier-top">
+              <div className="gp-still-dossier-kicker">
+                <span>当前角色映射 · {items.length} 张剧照</span>
+                {dateLabel && <em>{dateLabel}</em>}
+              </div>
+              <div className="gp-folio-role-text">
+                <strong>{heading}</strong>
+                {roleOverride.reason && <p>{roleOverride.reason}</p>}
+              </div>
+            </div>
+
+            <div className="gp-still-dossier-foot">
+              <span
+                className="gp-still-dossier-spec"
+                data-active={activeItem ? "true" : "false"}
+              >
+                {specLabel}
+              </span>
+              <div className="gp-still-dossier-actions">
+                <button
+                  type="button"
+                  className="gp-still-action-btn"
+                  onClick={() => onInspectPortrait?.(primaryItem.portrait)}
+                  aria-label={`查看剧照 ${primaryItem.frameNumber} 大图`}
+                >
+                  <Expand size={12} />
+                  查看
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className="gp-archive-stills"
       data-count={items.length > 1 ? "multi" : "single"}
+      data-grouped="false"
       data-compact={compact ? "true" : "false"}
     >
       {items.map(({ portrait: item, frameNumber: frame }) => {
@@ -107,6 +230,8 @@ export function StillDossierList({
                 <img
                   src={item.imageUrl}
                   alt={`@${login} 的电影剧照 ${altLabel}`}
+                  loading="lazy"
+                  decoding="async"
                 />
                 <span className="gp-archive-still-frame">{frame}</span>
                 <span className="gp-archive-still-zoom" aria-hidden="true">
@@ -118,7 +243,7 @@ export function StillDossierList({
             <div className="gp-still-dossier-body">
               <div className="gp-still-dossier-top">
                 <div className="gp-still-dossier-kicker">
-                  <span>{roleOverride ? "当前角色映射" : "过往角色留影"}</span>
+                  <span>{roleOverride ? "当前角色映射" : kickerLabel}</span>
                   {dateLabel && <em>{dateLabel}</em>}
                 </div>
                 <div className="gp-folio-role-text">

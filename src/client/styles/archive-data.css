@@ -1,0 +1,468 @@
+/* Spread 3: 05 Languages + 06 Yearly Bars & 4-Stage Developing Heatmap */
+.gp-folio-data {
+  padding: 28px 30px;
+  border-bottom: 1px solid rgba(255, 248, 232, 0.11);
+  background: #080c13;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.gp-folio-languages {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gp-languages {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  padding: 2px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 248, 232, 0.14);
+  background: #06090f;
+}
+
+.gp-languages i {
+  display: block;
+  height: 100%;
+}
+
+.gp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  font-size: 13px;
+  color: #d5dce8;
+}
+
+.gp-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.gp-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+}
+
+.gp-legend b {
+  font: 500 12px/1 var(--mono);
+  color: var(--gp-ink);
+}
+
+.gp-folio-hairline {
+  height: 1px;
+  background: rgba(255, 248, 232, 0.09);
+}
+
+.gp-folio-contrib {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.gp-peak-note {
+  font-size: 12px;
+  color: var(--gp-gold-hi);
+}
+
+.gp-peak-note em {
+  font: 12px/1 var(--mono);
+  font-style: normal;
+}
+
+.gp-folio-notice,
+.gp-folio-empty {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--gp-muted);
+}
+
+.gp-years-chart {
+  position: relative;
+  padding: 6px 4px 0;
+  border-bottom: 1px solid rgba(255, 248, 232, 0.14);
+  overflow-x: auto;
+}
+
+.gp-years-chart::before,
+.gp-years-chart::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed rgba(255, 248, 232, 0.08);
+  pointer-events: none;
+}
+
+.gp-years-chart::before {
+  top: 38px;
+}
+
+.gp-years-chart::after {
+  top: 92px;
+}
+
+.gp-years {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--gp-year-cols, 10), minmax(44px, 1fr));
+  gap: 14px;
+  align-items: end;
+}
+
+.gp-year-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font: 12px/1 var(--mono);
+  color: var(--gp-muted);
+}
+
+.gp-year-col b {
+  font-size: 11px;
+  font-weight: 400;
+  color: #9ea9ba;
+}
+
+.gp-year-track {
+  width: 100%;
+  max-width: 52px;
+  height: 136px;
+  display: flex;
+  align-items: flex-end;
+}
+
+.gp-year-track i {
+  display: block;
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(
+    180deg,
+    rgba(164, 174, 190, 0.42) 0%,
+    rgba(110, 122, 140, 0.22) 100%
+  );
+  border-top: 1px solid rgba(255, 248, 232, 0.24);
+}
+
+.gp-year-col span {
+  padding-bottom: 8px;
+}
+
+.gp-year-col[data-peak="true"] b {
+  color: var(--gp-gold-hi);
+}
+
+.gp-year-col[data-peak="true"] .gp-year-track i {
+  background: linear-gradient(180deg, #ffbd80 0%, #d87a34 65%, #7e3f14 100%);
+  border-top: 2px solid #ffe0be;
+  box-shadow: 0 0 22px rgba(255, 172, 104, 0.28);
+}
+
+.gp-year-col[data-peak="true"] span {
+  color: var(--gold);
+}
+
+/* 52-Week 4-Stage Silver-Halide Developing Heatmap */
+.gp-heatmap-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gp-heatmap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.gp-heatmap-total {
+  color: #d5dce8;
+  font-weight: 500;
+}
+
+.gp-heatmap-total strong {
+  font: 500 13px/1 var(--mono);
+  color: var(--gp-gold-hi);
+}
+
+.gp-heatmap-scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #9ea9ba;
+}
+
+.gp-heatmap-scale i {
+  width: 9px;
+  height: 9px;
+  border-radius: 1px;
+  display: inline-block;
+}
+
+.gp-calendar-well {
+  padding: 8px;
+  border-radius: 3px;
+  background: #06090f;
+  border: 1px solid rgba(255, 248, 232, 0.07);
+}
+
+.gp-calendar {
+  display: flex;
+  gap: clamp(1.5px, 0.24vw, 3px);
+}
+
+.gp-calendar > div {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  gap: inherit;
+  flex: 1;
+}
+
+.gp-calendar i {
+  aspect-ratio: 1;
+  border-radius: 1px;
+}
+
+.gp-calendar i[data-level="0"],
+.gp-heatmap-scale i[data-level="0"] {
+  background: #101622;
+}
+
+.gp-calendar i[data-level="1"],
+.gp-heatmap-scale i[data-level="1"] {
+  background: #3b281b;
+}
+
+.gp-calendar i[data-level="2"],
+.gp-heatmap-scale i[data-level="2"] {
+  background: #7c4b25;
+}
+
+.gp-calendar i[data-level="3"],
+.gp-heatmap-scale i[data-level="3"] {
+  background: #cf8241;
+}
+
+.gp-calendar i[data-level="4"],
+.gp-heatmap-scale i[data-level="4"] {
+  background: #ffd29d;
+  box-shadow: 0 0 6px rgba(255, 210, 157, 0.35);
+}
+
+.gp-calendar:focus i[data-current="true"],
+.gp-calendar:hover i[data-current="true"] {
+  outline: 1.5px solid #fff;
+  outline-offset: 1px;
+}
+
+.gp-calendar-output {
+  display: block;
+  min-height: 18px;
+  font: 12px/1.3 var(--mono);
+  color: #9ea9ba;
+}
+
+.gp-rhythm-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+  padding-top: 2px;
+}
+
+.gp-rhythm-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gp-rhythm-stats span {
+  font-size: 12px;
+  color: #9ea9ba;
+}
+
+.gp-rhythm-stats strong {
+  font: 600 14px/1.3 var(--mono);
+  color: var(--gp-ink);
+}
+
+.gp-rhythm-stats strong.gp-rhythm-type {
+  font-family: Inter, "PingFang SC", system-ui, sans-serif;
+  color: var(--gp-gold-hi);
+}
+
+/* Spread 4: 07 Featured & Recent Repos */
+.gp-projects {
+  background: #0a0e16;
+}
+
+.gp-folio-repo-list {
+  flex: 1;
+  display: grid;
+  grid-auto-rows: 1fr;
+}
+
+.gp-project-row {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  align-content: start;
+  align-items: start;
+  gap: 10px;
+  padding: 14px 8px;
+  border-top: 1px solid rgba(255, 248, 232, 0.1);
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.gp-project-row:hover {
+  background-color: rgba(255, 172, 104, 0.05);
+  border-top-color: rgba(255, 172, 104, 0.38);
+}
+
+.gp-project-idx {
+  font: 11px/1.2 var(--mono);
+  color: #9ea9ba;
+  padding-top: 3px;
+}
+
+.gp-project-idx[data-accent="true"] {
+  color: var(--gold);
+}
+
+.gp-project-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.gp-project-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gp-project-top strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--gp-ink);
+  overflow-wrap: anywhere;
+}
+
+.gp-project-row:hover .gp-project-top strong {
+  color: var(--gp-gold-hi);
+}
+
+.gp-project-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 12px/1 var(--mono);
+  color: var(--gp-muted);
+  flex-shrink: 0;
+}
+
+.gp-project-stars[data-accent="true"] {
+  color: var(--gp-gold-hi);
+}
+
+.gp-project-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #b4bece;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.gp-project-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #9ea9ba;
+}
+
+.gp-project-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gp-project-lang i {
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  display: inline-block;
+}
+
+/* Bottom Discovery Transition */
+.gp-next {
+  padding: 56px 0 12px;
+  border-top: 1px solid rgba(255, 248, 232, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+}
+
+.gp-next h2 {
+  margin: 0;
+  font: 600 clamp(24px, 3.2vw, 36px) / 1.25 var(--serif-display);
+  color: var(--gp-ink);
+  text-wrap: balance;
+}
+
+.gp-next .gp-search {
+  margin-top: 4px;
+  width: min(100%, 620px);
+}
+
+.gp-sample-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.gp-sample-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 248, 232, 0.14);
+  background: #0c111a;
+  font: 12px/1.2 var(--mono);
+  color: #cbd2de;
+}
+
+.gp-sample-chip span {
+  color: var(--gold);
+}
+
+.gp-sample-chip:hover {
+  border-color: rgba(255, 172, 104, 0.58);
+  color: var(--gp-gold-hi);
+  background: rgba(255, 172, 104, 0.08);
+}

@@ -1,0 +1,436 @@
+/* Responsive Breakpoints */
+@media (max-width: 1180px) and (min-width: 960px) {
+  .gp-stage {
+    padding: 0 32px 52px;
+  }
+  .gp-premiere-hero {
+    flex-wrap: nowrap;
+    gap: 32px;
+    padding: 24px 0 52px;
+  }
+  .gp-premiere-left {
+    flex: 0 0 clamp(396px, 40vw, 472px);
+    min-width: 0;
+  }
+  .gp-premiere-right {
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 16px;
+    padding-top: 26px;
+  }
+  .gp-curatorial {
+    gap: 16px;
+  }
+  .gp-curatorial-title {
+    font-size: clamp(30px, 3.4vw, 42px);
+  }
+  .gp-curatorial-tagline {
+    font-size: clamp(17px, 1.8vw, 21px);
+  }
+  .gp-console {
+    padding: 14px;
+    gap: 12px;
+  }
+  .gp-visual-row {
+    gap: 10px;
+  }
+  .gp-film-thumb,
+  .gp-film-add {
+    width: 44px;
+    height: 56px;
+  }
+  .gp-folio-cell,
+  .gp-folio-data {
+    padding: 22px 24px;
+  }
+  .gp-still-dossier {
+    grid-template-columns: 122px minmax(0, 1fr);
+    gap: 14px;
+    padding: 12px;
+  }
+  .gp-still-dossier-multi {
+    grid-template-columns: minmax(0, 196px) minmax(0, 1fr);
+    gap: 14px;
+    padding: 12px;
+  }
+  .gp-still-strip {
+    gap: 8px;
+  }
+  .gp-archive-stills[data-count="multi"][data-grouped="false"] {
+    grid-template-columns: 1fr;
+  }
+  .gp-archive-stills[data-count="multi"][data-grouped="false"] .gp-still-dossier {
+    grid-template-columns: 94px minmax(0, 1fr);
+    gap: 12px;
+    padding: 11px;
+  }
+  .gp-still-dossier-compact {
+    grid-template-columns: 94px minmax(0, 1fr);
+    gap: 12px;
+    padding: 11px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .gp-hero::before {
+    background-image:
+      linear-gradient(transparent 82%, #080b10 99%),
+      linear-gradient(#050912 37%, transparent 65%),
+      url("../assets/horizon.webp");
+    background-size:
+      100% 100%,
+      100% 100%,
+      1050px auto;
+    background-color: #050912;
+    background-position:
+      center,
+      center,
+      86% bottom;
+  }
+  .gp-hero {
+    padding-bottom: 185px;
+    min-height: 585px;
+  }
+  .gp-search {
+    width: min(90%, 560px);
+  }
+  .gp-featured > div {
+    gap: 12px;
+  }
+  .gp-featured a {
+    padding: 12px;
+  }
+}
+@media (max-width: 959px) {
+  .gp-stage {
+    padding: 0 28px 48px;
+  }
+  .gp-premiere-hero {
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    padding: 20px 0 48px;
+  }
+  .gp-premiere-left {
+    flex: none;
+    width: 100%;
+    max-width: 540px;
+    margin: 0 auto;
+  }
+  .gp-premiere-right {
+    flex: none;
+    width: 100%;
+    max-width: 540px;
+    margin: 0 auto;
+    padding-top: 0;
+    gap: 20px;
+  }
+  .gp-console {
+    order: -1;
+    margin-top: 0;
+  }
+  .gp-folio-cell,
+  .gp-folio-data {
+    padding: 24px 24px;
+  }
+  .gp-folio-spread-lead[data-cols="2"] {
+    grid-template-columns: 1fr;
+  }
+  .gp-folio-spread-lead[data-cols="2"] > .gp-folio-cell:first-child {
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 248, 232, 0.1);
+  }
+  .gp-reveal-body {
+    grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+@media (max-width: 780px) {
+  .gp {
+    --nav: 72px;
+  }
+  .gp-nav {
+    gap: 16px;
+  }
+  .gp-brand {
+    font-size: 21px;
+    gap: 8px;
+  }
+  .gp-brand svg {
+    width: 25px;
+    height: 25px;
+  }
+  .gp-login {
+    padding: 9px 12px;
+  }
+  .gp-hero {
+    min-height: 550px;
+    padding-bottom: 176px;
+  }
+  .gp-hero::before {
+    background-size:
+      100% 100%,
+      100% 100%,
+      920px auto;
+    background-position:
+      center,
+      center,
+      90% bottom;
+  }
+  .gp-featured > div {
+    grid-template-columns: 1fr 1fr;
+  }
+  .gp-featured {
+    max-width: 540px;
+  }
+  .gp-handle {
+    margin-top: 7px;
+  }
+  .gp-stage {
+    padding: 0 24px 48px;
+  }
+}
+@media (max-width: 720px) {
+  .gp-folio-spread[data-cols="2"] {
+    grid-template-columns: 1fr;
+  }
+  .gp-folio-spread[data-cols="2"] > .gp-folio-cell:first-child {
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 248, 232, 0.1);
+  }
+  .gp-folio-repo-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .gp-choose > div {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .gp-choose {
+    padding: 12px;
+  }
+  .gp-choose header {
+    flex-wrap: wrap;
+  }
+  .gp-choose header span {
+    order: 1;
+    width: 100%;
+  }
+  .gp-reveal-body {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+}
+@media (max-width: 600px) {
+  .gp-hero {
+    min-height: 510px;
+    padding: 104px 5% 178px;
+    justify-content: flex-start;
+  }
+  .gp-hero::before {
+    inset: 0 0 -3%;
+    background-image:
+      linear-gradient(transparent 86%, #080b10 100%),
+      linear-gradient(#050912 43%, transparent 70%),
+      url("../assets/horizon.webp");
+    background-size:
+      100% 100%,
+      100% 100%,
+      680px auto;
+    background-position:
+      center,
+      center,
+      99% bottom;
+  }
+  .gp-hero h1 {
+    margin: 16px 0 12px;
+    font-size: clamp(26px, 8vw, 44px);
+    letter-spacing: 0;
+  }
+  .gp-hero > p {
+    font-size: 14px;
+    white-space: pre-line;
+    max-width: 260px;
+  }
+  .gp-kicker {
+    font-size: 10px;
+  }
+  .gp-search {
+    width: 100%;
+    padding: 6px 6px 6px 13px;
+    margin-top: 24px;
+    gap: 10px;
+  }
+  .gp-search input {
+    height: 44px;
+  }
+  .gp-search input::placeholder {
+    font-size: 14px;
+  }
+  .gp-search button {
+    min-height: 44px;
+    min-width: 46px;
+    padding: 0;
+  }
+  .gp-search button span {
+    display: none;
+  }
+  .gp-search p {
+    background: #0a1019ed;
+    border-radius: 4px;
+    padding: 4px;
+    font-size: 12px;
+  }
+  .gp-featured {
+    margin-bottom: 10px;
+  }
+  .gp-featured a {
+    padding: 12px;
+    min-width: 0;
+    min-height: 178px;
+  }
+  .gp-featured strong {
+    font-size: 16px;
+  }
+  .gp-featured small {
+    font-size: 11px;
+  }
+  .gp-featured .gp-frame,
+  .gp-featured svg {
+    top: 10px;
+    font-size: 10px;
+  }
+  .gp-frame {
+    left: 10px;
+  }
+  .gp-featured svg {
+    right: 10px;
+  }
+  .gp-featured h2 {
+    margin-bottom: 14px;
+    gap: 12px;
+    font-size: 14px;
+  }
+  .gp-footer {
+    font-size: 11px;
+    gap: 12px;
+  }
+  .gp-stage {
+    padding: 0 16px 38px;
+  }
+  .gp-premiere-hero {
+    gap: 18px;
+    padding: 14px 0 36px;
+  }
+  .gp-console {
+    padding: 12px;
+    gap: 11px;
+  }
+  .gp-film-thumb,
+  .gp-film-add {
+    width: 42px;
+    height: 54px;
+  }
+  .gp-visual-tools {
+    width: 100%;
+    justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 248, 232, 0.08);
+  }
+  .gp-ticket-stub {
+    flex-direction: column;
+  }
+  .gp-ticket-perf {
+    width: 100%;
+    height: 0;
+    border-left: none;
+    border-top: 1px dashed rgba(255, 172, 104, 0.44);
+  }
+  .gp-ticket-perf::before,
+  .gp-ticket-perf::after {
+    display: none;
+  }
+  .gp-ticket-cta {
+    flex: auto;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .gp-ticket-btn {
+    width: auto;
+    padding: 0 14px;
+  }
+  .gp-hanging-quote {
+    position: static;
+    margin-right: 1px;
+  }
+  .gp-folio-cell,
+  .gp-folio-data {
+    padding: 20px 16px;
+  }
+  .gp-trait {
+    grid-template-columns: 24px 68px 1fr;
+    gap: 8px;
+  }
+  .gp-archive-titlebar h2 {
+    font-size: 22px;
+  }
+  .gp-still-dossier {
+    grid-template-columns: 108px minmax(0, 1fr);
+    gap: 13px;
+    padding: 11px;
+  }
+  .gp-still-dossier-multi {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 12px;
+  }
+  .gp-archive-stills[data-count="multi"][data-grouped="false"] {
+    grid-template-columns: 1fr;
+  }
+  .gp-archive-stills[data-count="multi"][data-grouped="false"] .gp-still-dossier {
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 12px;
+    padding: 10px;
+  }
+  .gp-still-dossier-compact {
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 12px;
+    padding: 10px;
+  }
+  .gp-still-dossier .gp-folio-role-text strong {
+    font-size: 15px;
+  }
+  .gp-still-dossier .gp-folio-role-text p {
+    font-size: 13px;
+    line-height: 1.62;
+  }
+  .gp-still-dossier-foot {
+    padding-top: 8px;
+  }
+  .gp-reveal-body {
+    padding: 16px;
+  }
+  .gp-private {
+    text-align: center;
+  }
+  .gp-next {
+    padding: 40px 0 8px;
+  }
+}
+@media (max-width: 370px) {
+  .gp-nav {
+    gap: 12px;
+  }
+  .gp-search input::placeholder {
+    font-size: 13px;
+  }
+  .gp-handle {
+    display: none;
+  }
+  .gp-featured strong {
+    font-size: 14px;
+  }
+  .gp-featured small {
+    font-size: 10px;
+  }
+}

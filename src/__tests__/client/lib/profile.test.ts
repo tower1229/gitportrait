@@ -3,6 +3,8 @@ import { ApiError } from "@/lib/api-client";
 import {
   DAILY_CAP_MESSAGE,
   fetchProfile,
+  MAX_ARCHIVE_REPOS,
+  pairedArchiveRepos,
   requestMessage,
   savePosterPreference,
   selectedRepos,
@@ -112,6 +114,61 @@ describe("selectedRepos", () => {
     } as unknown as ProfileView;
 
     expect(selectedRepos(profile)).toEqual([]);
+  });
+});
+
+describe("pairedArchiveRepos", () => {
+  it("caps both columns to MAX_ARCHIVE_REPOS and matches their lengths when featured has more items", () => {
+    const pinnedRepos = Array.from({ length: 6 }, (_, i) =>
+      makeRepo({ name: `pinned-${i}`, url: `https://github.com/octocat/pinned-${i}`, isPinned: true }),
+    );
+    const flagshipRepos = Array.from({ length: 6 }, (_, i) =>
+      makeRepo({ name: `flag-${i}`, url: `https://github.com/octocat/flag-${i}` }),
+    );
+    const recentRepos = Array.from({ length: 6 }, (_, i) =>
+      makeRepo({ name: `recent-${i}`, url: `https://github.com/octocat/recent-${i}` }),
+    );
+
+    const profile = {
+      pinnedRepos,
+      flagshipRepos,
+      recentRepos,
+    } as unknown as ProfileView;
+
+    const { featured, recent } = pairedArchiveRepos(profile);
+    expect(featured).toHaveLength(MAX_ARCHIVE_REPOS);
+    expect(recent).toHaveLength(MAX_ARCHIVE_REPOS);
+    expect(featured.length).toBe(recent.length);
+  });
+
+  it("trims the longer list to match the shorter non-empty list", () => {
+    const profile = {
+      pinnedRepos: Array.from({ length: 5 }, (_, i) =>
+        makeRepo({ name: `pinned-${i}`, url: `https://github.com/octocat/pinned-${i}`, isPinned: true }),
+      ),
+      flagshipRepos: [],
+      recentRepos: Array.from({ length: 3 }, (_, i) =>
+        makeRepo({ name: `recent-${i}`, url: `https://github.com/octocat/recent-${i}` }),
+      ),
+    } as unknown as ProfileView;
+
+    const { featured, recent } = pairedArchiveRepos(profile);
+    expect(featured).toHaveLength(3);
+    expect(recent).toHaveLength(3);
+  });
+
+  it("keeps the non-empty column when the other side has no repos", () => {
+    const profile = {
+      pinnedRepos: Array.from({ length: 4 }, (_, i) =>
+        makeRepo({ name: `pinned-${i}`, url: `https://github.com/octocat/pinned-${i}`, isPinned: true }),
+      ),
+      flagshipRepos: [],
+      recentRepos: [],
+    } as unknown as ProfileView;
+
+    const { featured, recent } = pairedArchiveRepos(profile);
+    expect(featured).toHaveLength(4);
+    expect(recent).toHaveLength(0);
   });
 });
 

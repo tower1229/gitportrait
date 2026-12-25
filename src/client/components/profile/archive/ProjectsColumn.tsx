@@ -54,7 +54,9 @@ export function ProjectsColumn({
                   </span>
                 </div>
                 {repo.description && (
-                  <p className="gp-project-desc">{repo.description}</p>
+                  <p className="gp-project-desc" title={repo.description}>
+                    {repo.description}
+                  </p>
                 )}
                 <div className="gp-project-meta">
                   {repo.language && (

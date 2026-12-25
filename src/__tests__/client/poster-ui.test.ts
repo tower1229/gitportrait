@@ -294,6 +294,95 @@ describe("海报文字和档案", () => {
     expect(archive.indexOf('src="/api/ai/portrait/view/p2"')).toBeGreaterThan(historicalSectionIdx);
   });
 
+  it("同角色两张剧照收束在单个横版双图卡片中，且代表作与最近活跃保持等长", () => {
+    const balancedProfile: ProfileView = {
+      ...profile,
+      pinnedRepos: Array.from({ length: 5 }, (_, i) => ({
+        name: `pinned-${i}`,
+        description: `pinned desc ${i}`,
+        url: `https://github.com/sample/pinned-${i}`,
+        stars: 100 - i,
+        forks: 10,
+        language: "TypeScript",
+        languageColor: "#3178c6",
+        topics: [],
+        createdAt: "2020-01-01T00:00:00Z",
+        pushedAt: "2026-01-01T00:00:00Z",
+        spanYears: 6,
+        isPinned: true,
+      })),
+      flagshipRepos: Array.from({ length: 5 }, (_, i) => ({
+        name: `flag-${i}`,
+        description: `flag desc ${i}`,
+        url: `https://github.com/sample/flag-${i}`,
+        stars: 50 - i,
+        forks: 5,
+        language: "TypeScript",
+        languageColor: "#3178c6",
+        topics: [],
+        createdAt: "2021-01-01T00:00:00Z",
+        pushedAt: "2026-01-01T00:00:00Z",
+        spanYears: 5,
+        isPinned: false,
+      })),
+      recentRepos: Array.from({ length: 4 }, (_, i) => ({
+        name: `recent-${i}`,
+        description: `recent desc ${i}`,
+        url: `https://github.com/sample/recent-${i}`,
+        stars: 10 - i,
+        forks: 1,
+        language: "TypeScript",
+        languageColor: "#3178c6",
+        topics: [],
+        createdAt: "2024-01-01T00:00:00Z",
+        pushedAt: "2026-12-01T00:00:00Z",
+        spanYears: 2,
+        isPinned: false,
+      })),
+    };
+    const archive = renderToStaticMarkup(
+      createElement(Archive, {
+        profile: balancedProfile,
+        soul: legacySoul,
+        metrics,
+        activePortraitId: "p2",
+        portraits: [
+          {
+            id: "p1",
+            imageUrl: "/api/ai/portrait/view/p1",
+            movieWork: "片名",
+            movieRole: "角色名",
+            tagline: "第一张标语",
+            createdAt: Date.UTC(2026, 11, 25),
+          },
+          {
+            id: "p2",
+            imageUrl: "/api/ai/portrait/view/p2",
+            movieWork: "片名",
+            movieRole: "角色名",
+            tagline: "第二张标语",
+            createdAt: Date.UTC(2026, 11, 25),
+          },
+        ],
+      }),
+    );
+
+    expect(archive).toContain("gp-still-dossier-multi");
+    expect(archive).toContain("gp-still-strip");
+    expect(archive).toContain("当前角色映射 · 2 张剧照");
+    expect(archive).toContain("FRAME 02 · 当前封面");
+    expect(archive).not.toContain("过往角色留影");
+    expect(archive.match(/gp-still-dossier-multi/g)).toHaveLength(1);
+    expect(archive.match(/片名 · 角色名/g)).toHaveLength(1);
+    expect(archive).toContain('aria-label="下载剧照 01 原图"');
+    expect(archive).toContain('aria-label="下载剧照 02 原图"');
+
+    // 代表作与最近活跃被截齐为相同条数（各 4 条）
+    const [featuredCol, recentCol] = archive.split("<h3>最近活跃</h3>");
+    expect(featuredCol.match(/class="gp-project-row"/g)).toHaveLength(4);
+    expect(recentCol.match(/class="gp-project-row"/g)).toHaveLength(4);
+  });
+
   it("过往角色剧照在底片条与揭晓弹窗中诚实标注并隔离新旧文案", () => {
     const currentSoul: SoulPortraitResult = {
       ...legacySoul,
