@@ -1,0 +1,88 @@
+{
+  "projectName": "GitPortrait",
+  "repoSlug": "tower1229/gitportrait",
+  "localOnlyFiles": [
+    ".env",
+    ".dev.vars",
+    "wrangler.jsonc"
+  ],
+  "appendOnlyPaths": [
+    "drizzle/migrations/"
+  ],
+  "requiredFiles": [
+    "LICENSE",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "CODE_OF_CONDUCT.md",
+    "README.md",
+    "README.en.md",
+    "wrangler.example.jsonc",
+    "drizzle/bootstrap.sql",
+    ".env.example",
+    ".github/ISSUE_TEMPLATE/config.yml",
+    ".github/dependabot.yml"
+  ],
+  "readmeFiles": [
+    "README.md",
+    "README.en.md"
+  ],
+  "forbiddenPatterns": [
+    {
+      "name": "Zero hardcoded personal domain/email in runtime & CI",
+      "pattern": "refined-x\\.workers\\.dev|tower1229@gmail\\.com",
+      "paths": [
+        "src",
+        "scripts",
+        ".github/workflows",
+        "wrangler.example.jsonc"
+      ],
+      "severity": "fail"
+    },
+    {
+      "name": "Zero removed Tailwind / i18next remnants",
+      "pattern": "tailwindcss|i18next|useTranslation",
+      "paths": [
+        "src",
+        "index.html",
+        "package.json"
+      ],
+      "severity": "fail"
+    },
+    {
+      "name": "Zero legacy 'gitportrait-v2' repo name references",
+      "pattern": "gitportrait-v2",
+      "paths": [
+        "README.md",
+        "README.en.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "package.json",
+        "wrangler.example.jsonc",
+        ".github",
+        "docs",
+        "scripts",
+        "src"
+      ],
+      "severity": "fail"
+    }
+  ],
+  "warnExtensionsInDirs": [
+    {
+      "name": "Compressed web fonts in public/fonts",
+      "dir": "public/fonts",
+      "ext": ".ttf",
+      "message": "Found uncompressed .ttf fonts; prefer subsetted .woff2"
+    }
+  ],
+  "bundleDirs": [
+    "dist/client/assets",
+    "dist/client/fonts",
+    "dist/worker"
+  ],
+  "customChecks": [
+    {
+      "name": "d1-migration-smoke",
+      "command": "node -e 'const fs=require(\"fs\"),os=require(\"os\"),path=require(\"path\"),{execFileSync}=require(\"child_process\");const tmp=fs.mkdtempSync(path.join(os.tmpdir(),\"gp-d1-audit-\"));try{const cfgPath=path.join(tmp,\"wrangler.audit.jsonc\");const persistDir=path.join(tmp,\"persist\");const cfg=fs.readFileSync(\"wrangler.example.jsonc\",\"utf8\").replaceAll(\"<YOUR_KV_NAMESPACE_ID>\",\"00000000000000000000000000000000\").replaceAll(\"<YOUR_KV_PREVIEW_NAMESPACE_ID>\",\"00000000000000000000000000000001\").replaceAll(\"<YOUR_D1_DATABASE_NAME>\",\"github-card-db\").replaceAll(\"<YOUR_D1_DATABASE_ID>\",\"00000000-0000-0000-0000-000000000000\").replaceAll(\"<YOUR_R2_BUCKET_NAME>\",\"gitportrait-audit\").replaceAll(\"<YOUR_R2_PREVIEW_BUCKET_NAME>\",\"gitportrait-audit-preview\").replaceAll(\"https://<YOUR_WORKER_DOMAIN>\",\"http://localhost:3000\").replaceAll(\"\\\"migrations_dir\\\": \\\"drizzle/migrations\\\"\",\"\\\"migrations_dir\\\": \\\"\"+process.cwd()+\"/drizzle/migrations\\\"\");fs.writeFileSync(cfgPath,cfg);execFileSync(\"npx\",[\"wrangler\",\"d1\",\"migrations\",\"apply\",\"github-card-db\",\"--local\",\"--config\",cfgPath,\"--persist-to\",persistDir,\"--force\"],{stdio:\"inherit\",env:{...process.env,WRANGLER_SEND_METRICS:\"false\"}});}finally{fs.rmSync(tmp,{recursive:true,force:true});}'"
+    }
+  ]
+}
