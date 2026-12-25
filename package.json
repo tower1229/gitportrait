@@ -56,6 +56,7 @@
     "db:studio": "drizzle-kit studio",
     "db:push": "wrangler d1 migrations apply github-card-db",
     "db:push-remote": "wrangler d1 migrations apply github-card-db --remote",
+    "portrait:reset-quota": "node --import tsx scripts/portrait/reset-quota.ts",
     "wallpapers:auto": "node --import tsx scripts/wallpapers/auto-refill.ts",
     "wallpapers:import": "node --import tsx scripts/wallpapers/import-inbox.ts",
     "wallpapers:sync": "node --import tsx scripts/wallpapers/sync.ts",
