@@ -279,3 +279,22 @@ export function develop({ pixels, plan, split }: ReturnType<typeof scanPhoto>): 
 export function reframe(img: HTMLImageElement, photo: Photo, method: CompositionMethod): Photo {
   return method === "original" ? photo : develop(scanPhoto(img, photo.plan, method));
 }
+
+// Analyze an explicit framing plan computed by portrait-fit without overriding it.
+export function developPlan(
+  img: HTMLImageElement,
+  plan: NonNullable<Photo["plan"]>,
+  split: boolean,
+): Photo {
+  const scan = surface(W, H);
+  try {
+    drawPhoto(scan, img, { plan, mode: split ? 3 : 1 });
+    return develop({
+      pixels: scan.getImageData(0, 0, W, H).data,
+      plan,
+      split,
+    });
+  } finally {
+    scan.canvas.width = 0;
+  }
+}

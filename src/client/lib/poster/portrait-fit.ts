@@ -1,5 +1,6 @@
 import { surface } from "./canvas";
 import {
+  chooseFrame,
   composition,
   geometry,
   reframe,
@@ -12,14 +13,21 @@ import {
 export interface PortraitFitDecision {
   move: boolean;
   method: CompositionMethod;
+  plan?: Photo["plan"];
 }
 
 interface BandSaliency {
-  titleMean: number;
-  titlePeak: number;
-  clearMean: number;
+  logoTopMean: number;
+  titleCoreMean: number;
+  titleCoreTop: number;
+  titleEdgeMean: number;
+  clearMidMean: number;
   titleShare: number;
   splitUpperMean: number;
+  aboveCutMean: number;
+  belowCutMean: number;
+  cutBandMean: number;
+  cutBisect: number;
 }
 
 function measureBandSaliency(
@@ -31,64 +39,236 @@ function measureBandSaliency(
   split: boolean,
 ): BandSaliency {
   const crop = plan ?? geometry(aspect, split);
-  let titleSum = 0;
-  let titleRows = 0;
-  let titlePeak = 0;
-  let clearSum = 0;
-  let clearRows = 0;
+
+  let logoSum = 0;
+  let logoRows = 0;
+  let titleCoreSum = 0;
+  let titleCoreRows = 0;
+  const titleCoreValues: number[] = [];
+  let titleEdgeSum = 0;
+  let titleEdgeRows = 0;
+  let clearMidSum = 0;
+  let clearMidRows = 0;
   let splitUpperSum = 0;
   let splitUpperRows = 0;
+  let aboveCutSum = 0;
+  let aboveCutRows = 0;
+  let belowCutSum = 0;
+  let belowCutRows = 0;
+  let cutBandSum = 0;
+  let cutBandRows = 0;
 
   for (let y = 0; y < height; y++) {
     const v = ((y + 0.5) * crop.h) / height + crop.top;
-    if (v < 0.06 || v > 0.58) continue;
+    if (v < 0.02 || v > 0.6) continue;
 
+    // Weight central subject corridor (u in [0.20, 0.80]) with gentle center bias
+    // so peripheral props near edges do not masquerade as a centered face.
     let rowSum = 0;
-    let rowCount = 0;
+    let rowWeight = 0;
     for (let x = 0; x < width; x++) {
       const u = ((x + 0.5) * crop.w) / width + crop.left;
       if (u < 0.2 || u > 0.8) continue;
-      rowSum += map[y * width + x];
-      rowCount++;
+      const t = (u - 0.2) / 0.6;
+      const w = 0.55 + 0.45 * Math.sin(Math.PI * t);
+      rowSum += map[y * width + x] * w;
+      rowWeight += w;
     }
-    if (!rowCount) continue;
-    const rowMean = rowSum / rowCount;
+    if (!rowWeight) continue;
+    const rowMean = rowSum / rowWeight;
 
-    if (v >= 0.1 && v <= 0.29) {
-      titleSum += rowMean;
-      titleRows++;
-      if (rowMean > titlePeak) titlePeak = rowMean;
-    } else if (v >= 0.3 && v <= 0.58) {
-      clearSum += rowMean;
-      clearRows++;
+    if (v >= 0.02 && v < 0.085) {
+      logoSum += rowMean;
+      logoRows++;
     }
-    if (v >= 0.06 && v <= 0.49) {
+    if (v >= 0.1 && v <= 0.245) {
+      titleCoreSum += rowMean;
+      titleCoreRows++;
+      titleCoreValues.push(rowMean);
+    } else if (v > 0.245 && v <= 0.285) {
+      titleEdgeSum += rowMean;
+      titleEdgeRows++;
+    } else if (v > 0.285 && v <= 0.58) {
+      clearMidSum += rowMean;
+      clearMidRows++;
+    }
+
+    if (v >= 0.085 && v <= 0.475) {
       splitUpperSum += rowMean;
       splitUpperRows++;
     }
+    if (v >= 0.34 && v < 0.49) {
+      aboveCutSum += rowMean;
+      aboveCutRows++;
+    }
+    if (v >= 0.49 && v <= 0.59) {
+      belowCutSum += rowMean;
+      belowCutRows++;
+    }
+    if (v >= 0.46 && v <= 0.54) {
+      cutBandSum += rowMean;
+      cutBandRows++;
+    }
   }
 
-  const titleMean = titleRows ? titleSum / titleRows : 0;
-  const clearMean = clearRows ? clearSum / clearRows : 0;
-  const splitUpperMean = splitUpperRows ? splitUpperSum / splitUpperRows : 0;
-  const titleShare = titleMean / Math.max(1e-6, titleMean + clearMean);
+  titleCoreValues.sort((a, b) => b - a);
+  const topCount = Math.max(1, Math.ceil(titleCoreValues.length * 0.25));
+  let topSum = 0;
+  for (let i = 0; i < topCount && i < titleCoreValues.length; i++) {
+    topSum += titleCoreValues[i];
+  }
 
-  return { titleMean, titlePeak, clearMean, titleShare, splitUpperMean };
+  const logoTopMean = logoRows ? logoSum / logoRows : 0;
+  const titleCoreMean = titleCoreRows ? titleCoreSum / titleCoreRows : 0;
+  const titleCoreTop = titleCoreValues.length ? topSum / topCount : 0;
+  const titleEdgeMean = titleEdgeRows ? titleEdgeSum / titleEdgeRows : 0;
+  const clearMidMean = clearMidRows ? clearMidSum / clearMidRows : 0;
+  const splitUpperMean = splitUpperRows ? splitUpperSum / splitUpperRows : 0;
+  const aboveCutMean = aboveCutRows ? aboveCutSum / aboveCutRows : 0;
+  const belowCutMean = belowCutRows ? belowCutSum / belowCutRows : 0;
+  const cutBandMean = cutBandRows ? cutBandSum / cutBandRows : 0;
+
+  const titleEnergy = titleCoreMean + titleEdgeMean * 0.22;
+  const titleShare = titleEnergy / Math.max(1e-6, titleEnergy + clearMidMean);
+  // A face bisected at y = 407/820 (0.496) has high energy on BOTH sides of the cut.
+  const cutBisect =
+    Math.min(aboveCutMean, belowCutMean) + cutBandMean * 0.35;
+
+  return {
+    logoTopMean,
+    titleCoreMean,
+    titleCoreTop,
+    titleEdgeMean,
+    clearMidMean,
+    titleShare,
+    splitUpperMean,
+    aboveCutMean,
+    belowCutMean,
+    cutBandMean,
+    cutBisect,
+  };
 }
 
-function isTitleOccluded(photo: Photo, sal: BandSaliency): boolean {
+function isFullBleedHardBlocked(photo: Photo, sal: BandSaliency): boolean {
+  if (photo.mode === 3 || photo.blur > 0.52) return true;
+  if (sal.titleCoreMean >= 12 && sal.titleShare >= 0.32) return true;
+  if (
+    sal.titleCoreTop >= 22 &&
+    sal.titleCoreMean >= 8 &&
+    sal.titleCoreTop >= sal.clearMidMean * 0.9
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function fullBleedOcclusionCost(photo: Photo, sal: BandSaliency): number {
+  const coreNorm = sal.titleCoreMean / Math.max(8, sal.clearMidMean);
+  const edgeNorm = sal.titleEdgeMean / Math.max(8, sal.clearMidMean);
+  const blurPenalty = Math.max(0, photo.blur - 0.25) * 1.4;
   return (
-    photo.mode === 3 ||
-    photo.blur > 0.45 ||
-    (sal.titleMean >= 10 && sal.titleShare >= 0.3) ||
-    (sal.titlePeak >= 18 && sal.titlePeak >= sal.clearMean * 0.85)
+    sal.titleShare * 2.2 +
+    coreNorm * 0.95 +
+    Math.max(0, edgeNorm - 0.45) * 0.35 +
+    blurPenalty
   );
+}
+
+function splitFramingCost(sal: BandSaliency): number {
+  const ref = Math.max(8, sal.splitUpperMean, sal.clearMidMean);
+  const bisectRatio = sal.cutBisect / ref;
+  const headClipPenalty =
+    sal.logoTopMean > 24 ? ((sal.logoTopMean - 24) / ref) * 0.55 : 0;
+  const lowUpperPenalty =
+    sal.splitUpperMean < sal.belowCutMean * 0.65 ? 0.45 : 0;
+  return bisectRatio * 2.0 + headClipPenalty + lowUpperPenalty;
+}
+
+function chooseBestSplitCandidate(
+  map: Float32Array,
+  thumbW: number,
+  thumbH: number,
+  aspect: number,
+  moved: Photo,
+): { move: boolean; plan?: Photo["plan"]; cost: number; sal: BandSaliency } {
+  const baseGeo = geometry(aspect, true);
+  const baseSal = measureBandSaliency(map, thumbW, thumbH, aspect, null, true);
+  let best: {
+    move: boolean;
+    plan?: Photo["plan"];
+    cost: number;
+    sal: BandSaliency;
+  } = {
+    move: false,
+    plan: undefined,
+    cost: splitFramingCost(baseSal),
+    sal: baseSal,
+  };
+
+  // Only consider lifting/re-framing in split mode when the native split cut
+  // genuinely bisects a strong subject (high saliency on both sides of 0.496),
+  // not faint dark jacket/shoulders beneath a head that already sits high.
+  const nativeNeedsLift =
+    baseSal.cutBisect >= 20 &&
+    baseSal.aboveCutMean >= 14 &&
+    baseSal.belowCutMean >= 15;
+  if (!nativeNeedsLift) return best;
+
+  const candidates: NonNullable<Photo["plan"]>[] = [];
+
+  // 1. Existing moved split plan (preserves horizontal focal column if any)
+  if (moved.plan) {
+    const mapped =
+      moved.mode === 3
+        ? moved.plan
+        : reframedPlan(aspect, moved.plan, "split");
+    if (mapped) candidates.push(mapped);
+  }
+
+  // 2. Saliency-guided split frame from compose.chooseFrame(..., split=true)
+  const autoSplit = chooseFrame(map, thumbW, thumbH, aspect, true);
+  if (autoSplit) {
+    candidates.push({
+      w: autoSplit.w,
+      h: autoSplit.h,
+      left: autoSplit.left,
+      top: autoSplit.top,
+    });
+  }
+
+  // 3. Controlled upward lift steps to eat unused dark headroom above a low-sitting face
+  const minTop = Math.max(0.515 - baseGeo.h, baseGeo.top - 0.24);
+  for (let shift = 0.04; shift <= 0.24 + 1e-6; shift += 0.04) {
+    const nextTop = baseGeo.top - shift;
+    if (nextTop < minTop - 1e-6) break;
+    candidates.push({
+      ...baseGeo,
+      top: Math.max(minTop, nextTop),
+    });
+  }
+
+  for (const plan of candidates) {
+    // Keep image covering the entire [0, 0.515] upper clear band
+    if (plan.top > 0 || plan.top + plan.h < 0.51) continue;
+    const sal = measureBandSaliency(map, thumbW, thumbH, aspect, plan, true);
+    // Must meaningfully reduce 49.6% cut-line bisection.
+    if (sal.cutBisect >= baseSal.cutBisect * 0.78) continue;
+    // Slight preference for smaller lifts when costs are equal
+    const liftPenalty = Math.abs(plan.top - baseGeo.top) * 0.45;
+    const cost = splitFramingCost(sal) + liftPenalty;
+    if (cost + 0.08 < best.cost) {
+      best = { move: true, plan, cost, sal };
+    }
+  }
+
+  return best;
 }
 
 /**
  * Evaluate framing and layout for a portrait still before painting the poster.
- * Mirrors offline wallpaper evaluation while adding center-band face/subject
- * occlusion checks so the top blur and headline never cover a centered subject.
+ * Balances top-headline occlusion in full-bleed mode against bottom-glass
+ * bisection (y = 407/820 = 49.6%) in split mode, lifting low subjects upward
+ * into unused headroom when split framing is required.
  */
 export function evaluatePortraitFit(img: HTMLImageElement): PortraitFitDecision {
   if (!img || !img.naturalWidth || !img.naturalHeight) {
@@ -103,87 +283,90 @@ export function evaluatePortraitFit(img: HTMLImageElement): PortraitFitDecision 
   try {
     thumb = surface(thumbW, thumbH);
     thumb.drawImage(img, 0, 0, thumbW, thumbH);
-    const map = visualMap(thumb.getImageData(0, 0, thumbW, thumbH).data, thumbW, thumbH);
+    const map = visualMap(
+      thumb.getImageData(0, 0, thumbW, thumbH).data,
+      thumbW,
+      thumbH,
+    );
 
     const base = composition(img, false);
     const moved = composition(img, true, { map, w: thumbW, h: thumbH });
+    const baseGeo = geometry(aspect, false);
+    // Prevent portrait frames (baseGeo.top <= 0) from stretching a single top
+    // pixel row across > 4.5% of the poster height.
+    const maxAllowedTop = Math.max(baseGeo.top + 0.05, 0.045);
     const useMove =
       Boolean(moved.plan) &&
+      moved.plan!.top <= maxAllowedTop &&
       moved.mode <= base.mode &&
       moved.blur <= base.blur + 0.15;
     const move = useMove;
     const chosen = useMove ? moved : base;
 
-    const sal = measureBandSaliency(map, thumbW, thumbH, aspect, chosen.plan, chosen.mode === 3);
-    const occluded = isTitleOccluded(chosen, sal);
+    const splitCandidate = chooseBestSplitCandidate(
+      map,
+      thumbW,
+      thumbH,
+      aspect,
+      moved,
+    );
 
-    if (!occluded) {
-      if (chosen.blur > 0.35) {
-        const shifted = reframe(img, chosen, "shift-0.025");
-        const shiftedSal = measureBandSaliency(
-          map,
-          thumbW,
-          thumbH,
-          aspect,
-          shifted.plan,
-          false,
-        );
-        if (
-          shifted.mode <= chosen.mode &&
-          shifted.blur + 0.06 < chosen.blur &&
-          !isTitleOccluded(shifted, shiftedSal)
-        ) {
-          return { move, method: "shift-0.025" };
-        }
+    // Evaluate full-bleed candidates: original, shift-0.025, shift-0.045
+    const fullBleedMethods: readonly ("original" | "shift-0.025" | "shift-0.045")[] =
+      chosen.mode === 3 ? [] : ["original", "shift-0.025", "shift-0.045"];
+
+    let bestFull: {
+      method: "original" | "shift-0.025" | "shift-0.045";
+      cost: number;
+      hardBlocked: boolean;
+      sal: BandSaliency;
+    } | null = null;
+
+    for (const method of fullBleedMethods) {
+      const candidatePhoto =
+        method === "original" ? chosen : reframe(img, chosen, method);
+      if (candidatePhoto.plan && candidatePhoto.plan.top > maxAllowedTop) {
+        continue;
       }
-      return { move, method: "original" };
-    }
-
-    // Try a gentle downward shift first when the subject only grazes the title band.
-    if (chosen.mode !== 3) {
-      for (const method of ["shift-0.025", "shift-0.045"] as const) {
-        const shifted = reframe(img, chosen, method);
-        const shiftedSal = measureBandSaliency(
-          map,
-          thumbW,
-          thumbH,
-          aspect,
-          shifted.plan,
-          false,
-        );
-        if (
-          shifted.mode <= chosen.mode &&
-          shifted.blur <= 0.38 &&
-          shiftedSal.titleShare < 0.25 &&
-          shiftedSal.titlePeak < 14
-        ) {
-          return { move, method };
-        }
-      }
-    }
-
-    // Fall back to split cinema framing (clear upper frame, headline on bottom glass).
-    const splitBaseSal = measureBandSaliency(map, thumbW, thumbH, aspect, null, true);
-    const splitMovedPlan = moved.plan
-      ? moved.mode === 3
-        ? moved.plan
-        : reframedPlan(aspect, moved.plan, "split")
-      : null;
-    if (splitMovedPlan && splitMovedPlan.top >= -0.12) {
-      const splitMovedSal = measureBandSaliency(
+      const sal = measureBandSaliency(
         map,
         thumbW,
         thumbH,
         aspect,
-        splitMovedPlan,
-        true,
+        candidatePhoto.plan,
+        candidatePhoto.mode === 3,
       );
-      if (splitMovedSal.splitUpperMean > splitBaseSal.splitUpperMean * 1.12) {
-        return { move: true, method: "split" };
+      const hardBlocked = isFullBleedHardBlocked(candidatePhoto, sal);
+      // Small bias to keep original when shifts don't materially lower occlusion
+      const shiftBias =
+        method === "original" ? 0 : method === "shift-0.025" ? 0.04 : 0.08;
+      const cost = fullBleedOcclusionCost(candidatePhoto, sal) + shiftBias;
+      if (
+        !bestFull ||
+        (bestFull.hardBlocked && !hardBlocked) ||
+        (bestFull.hardBlocked === hardBlocked && cost < bestFull.cost)
+      ) {
+        bestFull = { method, cost, hardBlocked, sal };
       }
     }
 
-    return { move: false, method: "split" };
+    // Prefer full-bleed whenever a non-blocked full-bleed framing exists and
+    // doesn't severely lose to split (preserving full-frame portrait composition
+    // and avoiding bisecting centered faces at 49.6%).
+    if (bestFull && !bestFull.hardBlocked) {
+      if (
+        bestFull.sal.titleCoreMean < 9 ||
+        bestFull.cost <= splitCandidate.cost + 0.25
+      ) {
+        return { move, method: bestFull.method };
+      }
+    }
+
+    return {
+      move: splitCandidate.move,
+      method: "split",
+      ...(splitCandidate.plan ? { plan: splitCandidate.plan } : {}),
+    };
   } catch {
     return { move: false, method: "split" };
   } finally {

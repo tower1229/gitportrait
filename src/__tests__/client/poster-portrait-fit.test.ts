@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { geometry } from "@/lib/poster/compose";
 import { evaluatePortraitFit } from "@/lib/poster/portrait-fit";
 
 type PixelSampler = (u: number, v: number) => [number, number, number];
@@ -135,6 +136,44 @@ describe("evaluatePortraitFit", () => {
 
     const fit = evaluatePortraitFit(img);
     expect(fit.move || fit.method !== "original").toBe(true);
+  });
+
+  it("keeps full-bleed framing when dark headroom sits above a centered face whose hair touches v = 0.27 (prevents 49.6% split bisection)", () => {
+    stubCanvasForSampler();
+    // Mirrors real still 2d3da5db: clean dark navy headroom [0, 0.27],
+    // head/glasses/chin across [0.27, 0.58], and glowing side glass prop on the right.
+    const img = createSyntheticImage(896, 1194, (u, v) => {
+      const inHairTop = u >= 0.28 && u <= 0.62 && v >= 0.265 && v <= 0.34;
+      if (inHairTop) return [72, 66, 62];
+      const inFace = u >= 0.30 && u <= 0.62 && v > 0.34 && v <= 0.58;
+      if (inFace) return [192, 152, 124];
+      const inSideScreen = u >= 0.72 && u <= 0.96 && v >= 0.32 && v <= 0.56;
+      if (inSideScreen) return [110, 148, 178];
+      return [10, 18, 30];
+    });
+
+    const fit = evaluatePortraitFit(img);
+    expect(fit.method).not.toBe("split");
+  });
+
+  it("lifts a low-sitting face upward into unused headroom when busy top clutter forces split framing", () => {
+    stubCanvasForSampler();
+    // High-contrast top clutter at [0.06, 0.24] forces split mode, while face sits
+    // low across the 49.6% split line at [0.34, 0.58] with clean dark strip [0, 0.06].
+    const img = createSyntheticImage(900, 1200, (u, v) => {
+      if (v >= 0.11 && v <= 0.23 && u >= 0.12 && u <= 0.88) {
+        const stripe = (Math.floor(u * 60) + Math.floor(v * 60)) % 2 === 0;
+        return stripe ? [235, 230, 220] : [20, 22, 28];
+      }
+      const inFace = u >= 0.34 && u <= 0.66 && v >= 0.34 && v <= 0.58;
+      if (inFace) return [198, 158, 128];
+      return [14, 16, 22];
+    });
+
+    const fit = evaluatePortraitFit(img);
+    expect(fit.method).toBe("split");
+    expect(fit.plan).toBeDefined();
+    expect(fit.plan!.top).toBeLessThan(geometry(900 / 1200, true).top);
   });
 
   it("falls back safely to split framing for zero-dimension images or canvas errors", () => {

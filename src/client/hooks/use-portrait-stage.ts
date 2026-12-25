@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import type { PosterAvatarMode, PosterBackgroundMode } from "@/shared/poster";
 import type { PortraitRecord, ProfileView } from "@/shared/types/profile";
-import type { CompositionMethod } from "@/lib/poster/compose";
+import type { CompositionMethod, Photo } from "@/lib/poster/compose";
 import type { Wallpaper } from "@/lib/poster/pool";
 import { evaluatePortraitFit } from "@/lib/poster/portrait-fit";
 import {
@@ -34,6 +34,7 @@ interface CachedPortraitEntry {
   picture: HTMLImageElement;
   move: boolean;
   method: CompositionMethod;
+  plan?: Photo["plan"];
 }
 
 export function usePortraitStage({
@@ -121,6 +122,7 @@ export function usePortraitStage({
           picture,
           move: fit.move,
           method: fit.method,
+          plan: fit.plan,
         };
         portraitCacheRef.current.set(activePortraitId, entry);
         setLoadedPortrait({ id: activePortraitId, ...entry });
@@ -142,6 +144,7 @@ export function usePortraitStage({
           path: isCurrent ? activePortrait.imageUrl : "",
           move: loadedPortrait.move,
           method: loadedPortrait.method,
+          plan: loadedPortrait.plan,
           picture: loadedPortrait.picture,
         };
       }
@@ -155,6 +158,7 @@ export function usePortraitStage({
         path: "",
         move: loadedPortrait.move,
         method: loadedPortrait.method,
+        plan: loadedPortrait.plan,
         picture: loadedPortrait.picture,
       };
     }

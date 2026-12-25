@@ -23,13 +23,15 @@ export function paintPreview(
     const reuse = previous?.picture && (
       previous.picture !== input.picture ||
       previous.move !== input.move ||
-      (previous.method ?? "original") !== (input.method ?? "original")
+      (previous.method ?? "original") !== (input.method ?? "original") ||
+      previous.plan !== input.plan
     );
     input = {
       ...input,
       picture: reuse ? previous.picture : null,
       move: reuse ? previous.move : false,
       method: reuse ? previous.method : "original",
+      plan: reuse ? previous.plan : undefined,
     };
     result = renderPoster(frame, input, width);
   }

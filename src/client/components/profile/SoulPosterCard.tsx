@@ -85,6 +85,7 @@ export function SoulPosterCard({
         picture: wallpaper?.picture ?? null,
         move: wallpaper?.move ?? false,
         method: wallpaper?.method ?? "original",
+        plan: wallpaper?.plan,
       };
       try {
         const next = paintPreview(target, input, renderWidth, displayed.current, (meta) => {

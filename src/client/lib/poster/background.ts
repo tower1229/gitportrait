@@ -1,7 +1,14 @@
 import type { SoulPalette } from "@/shared/types/profile";
 import { type Exposure, W, H } from "./analyze";
 import { type Context, surface, width, height, gradient } from "./canvas";
-import { composition, drawPhoto, reframe, type CompositionMethod, type Photo } from "./compose";
+import {
+  composition,
+  developPlan,
+  drawPhoto,
+  reframe,
+  type CompositionMethod,
+  type Photo,
+} from "./compose";
 
 type OpacityStops = [number, number][];
 
@@ -230,7 +237,13 @@ interface Background {
   exposure: Photo;
   move: boolean;
   method: CompositionMethod;
+  planKey: string;
   src: string;
+}
+
+function serializePlan(plan?: Photo["plan"]): string {
+  if (!plan) return "";
+  return `${plan.left.toFixed(4)},${plan.top.toFixed(4)},${plan.w.toFixed(4)},${plan.h.toFixed(4)}`;
 }
 
 // No user data on the cached layer. Keep at most one preview per live image,
@@ -242,7 +255,7 @@ const previews = new WeakMap<HTMLImageElement, Background>();
 export function cachePreview(
   picture: HTMLImageElement,
   plate: Context["canvas"],
-  result: Omit<Background, "layer"> & { layer: ImageBitmap },
+  result: Omit<Background, "layer" | "planKey"> & { layer: ImageBitmap; planKey?: string },
 ) {
   const { exposure, layer } = result;
   const ctx = surface(plate.width, plate.height);
@@ -252,7 +265,11 @@ export function cachePreview(
     glass(ctx, plate, exposure);
     rim(ctx, exposure);
   }
-  previews.set(picture, { ...result, layer: ctx.canvas });
+  previews.set(picture, {
+    ...result,
+    planKey: result.planKey ?? "",
+    layer: ctx.canvas,
+  });
 }
 
 export function finishBackground(ctx: Context, plate: Context["canvas"], exposure: Exposure) {
@@ -266,11 +283,18 @@ export function paintBackground(
   move: boolean,
   palette: SoulPalette = "noir",
   method: CompositionMethod = "original",
+  explicitPlan?: Photo["plan"],
 ): Exposure {
   const { width: w, height: h } = ctx.canvas;
   const src = picture?.currentSrc || picture?.src || "";
+  const planKey = serializePlan(explicitPlan);
   const cached = picture && previews.get(picture);
-  const samePhoto = cached && cached.move === move && cached.method === method && cached.src === src;
+  const samePhoto =
+    cached &&
+    cached.move === move &&
+    cached.method === method &&
+    cached.planKey === planKey &&
+    cached.src === src;
   if (samePhoto && cached.layer.width === w && cached.layer.height === h) {
     ctx.drawImage(cached.layer, 0, 0, width, height);
     return cached.exposure;
@@ -281,6 +305,8 @@ export function paintBackground(
   if (samePhoto) {
     // Reuse the exact crop at a new resolution, never upscale a preview.
     exposure = cached.exposure;
+  } else if (picture && explicitPlan) {
+    exposure = developPlan(picture, explicitPlan, method === "split");
   } else if (picture) {
     const photo = composition(picture, move);
     exposure = reframe(picture, photo, method);
@@ -293,7 +319,14 @@ export function paintBackground(
   rim(ctx, exposure);
   if (picture && w <= 960) {
     plate.drawImage(ctx.canvas, 0, 0);
-    previews.set(picture, { layer: plate.canvas, exposure, move, method, src });
+    previews.set(picture, {
+      layer: plate.canvas,
+      exposure,
+      move,
+      method,
+      planKey,
+      src,
+    });
   } else {
     plate.canvas.width = 0;
   }

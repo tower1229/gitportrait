@@ -11,7 +11,7 @@ import {
   height as gridHeight,
 } from "./canvas";
 import { paintBackground } from "./background";
-import type { CompositionMethod } from "./compose";
+import type { CompositionMethod, Photo } from "./compose";
 import { paintWords, posterContent } from "./layout";
 import { details } from "./details";
 import { protect, repairBands, type GlyphMask } from "./legibility";
@@ -24,6 +24,7 @@ export interface PosterInput {
   avatar: HTMLImageElement | null;
   move: boolean;
   method?: CompositionMethod;
+  plan?: Photo["plan"];
 }
 
 interface TextLayer {
@@ -75,6 +76,7 @@ export function renderPoster(
       input.move,
       input.soul?.palette,
       input.method,
+      input.plan,
     );
     const { mode } = exposure;
     const entry = previewText(input, width);
