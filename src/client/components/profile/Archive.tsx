@@ -1,12 +1,100 @@
 import { useState } from "react";
-import { ArrowUpRight, ChevronDown, Star } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Download, Expand, Star } from "lucide-react";
+import toast from "react-hot-toast";
+import { formatFrameNumber, hasRoleText, isHistoricalPortrait } from "@/shared/poster";
 import { selectedRepos } from "@/lib/profile";
 import type {
+  PortraitRecord,
   PrideMetricKey,
   ProfileView,
   ProfileRepoItem,
   SoulPortraitResult,
 } from "@/shared/types/profile";
+import { downloadPortraitImage } from "./poster-frame";
+
+type NumberedPortrait = { portrait: PortraitRecord; frameNumber: string };
+
+function StillGallery({
+  login,
+  items,
+  activePortraitId,
+  onInspectPortrait,
+}: {
+  login: string;
+  items: NumberedPortrait[];
+  activePortraitId?: string | null;
+  onInspectPortrait?: (portrait: PortraitRecord) => void;
+}) {
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  async function handleDownload(portrait: PortraitRecord, frame: string) {
+    if (downloadingId) return;
+    setDownloadingId(portrait.id);
+    try {
+      await downloadPortraitImage(
+        portrait.imageUrl,
+        `gitportrait-still-${login}-${frame}`,
+      );
+      toast.success("原图已开始下载");
+    } catch {
+      toast.error("原图下载失败，请稍后重试。");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  return (
+    <div
+      className="gp-archive-stills"
+      data-count={items.length > 1 ? "multi" : "single"}
+    >
+      {items.map(({ portrait: item, frameNumber: frame }) => {
+        const isActive = item.id === activePortraitId;
+        const caption =
+          hasRoleText(item.movieWork) && hasRoleText(item.movieRole)
+            ? `${item.movieWork} · ${item.movieRole}`
+            : hasRoleText(item.movieRole)
+              ? item.movieRole!
+              : hasRoleText(item.movieWork)
+                ? item.movieWork!
+                : `剧照 ${frame}`;
+        return (
+          <figure
+            key={item.id}
+            className="gp-archive-still"
+            data-active={isActive ? "true" : "false"}
+          >
+            <button
+              type="button"
+              className="gp-archive-still-view"
+              onClick={() => onInspectPortrait?.(item)}
+              aria-label={`放大查看剧照 ${frame}`}
+            >
+              <img src={item.imageUrl} alt={`@${login} 的电影剧照 ${caption}`} />
+              <span className="gp-archive-still-frame">{frame}</span>
+              <span className="gp-archive-still-zoom" aria-hidden="true">
+                <Expand size={14} />
+              </span>
+            </button>
+            <figcaption>
+              <strong>{caption}</strong>
+              <button
+                type="button"
+                disabled={downloadingId === item.id}
+                onClick={() => void handleDownload(item, frame)}
+                aria-label={`下载剧照 ${frame} 原图`}
+                title="下载原图"
+              >
+                <Download size={14} />
+                原图
+              </button>
+            </figcaption>
+          </figure>
+        );
+      })}
+    </div>
+  );
+}
 
 function Projects({
   title,
@@ -168,21 +256,41 @@ function Contributions({ profile }: { profile: ProfileView }) {
   );
 }
 
-function hasRoleText(field?: string | null) {
-  const text = typeof field === "string" ? field.trim() : "";
-  return text !== "" && text !== "—";
-}
-
 export function Archive({
   profile,
   soul,
   metrics,
+  portraits,
+  activePortraitId,
+  onInspectPortrait,
 }: {
   metrics: PrideMetricKey[];
   profile: ProfileView;
   soul?: SoulPortraitResult | null;
+  portraits?: PortraitRecord[];
+  activePortraitId?: string | null;
+  onInspectPortrait?: (portrait: PortraitRecord) => void;
 }) {
   const { identity, scores, languages } = profile;
+  const numberedPortraits: NumberedPortrait[] = (portraits ?? []).map(
+    (portrait, idx) => ({ portrait, frameNumber: formatFrameNumber(idx) }),
+  );
+  const hasPortraits = numberedPortraits.length > 0;
+  const hasRoleBlock = Boolean(
+    soul && hasRoleText(soul.movieWork) && hasRoleText(soul.movieRole),
+  );
+  const currentRoleStills =
+    hasRoleBlock && soul
+      ? numberedPortraits.filter(
+          ({ portrait }) => !isHistoricalPortrait(portrait, soul),
+        )
+      : [];
+  const historicalStills =
+    hasRoleBlock && soul
+      ? numberedPortraits.filter(({ portrait }) =>
+          isHistoricalPortrait(portrait, soul),
+        )
+      : [];
   const dimensions = scores
     ? [
         { name: "提交", score: scores.commitScore },
@@ -243,16 +351,49 @@ export function Archive({
               <span>深度凝视</span>
             </h3>
             <p>{soul.gazeParagraph}</p>
-            {hasRoleText(soul.movieWork) && hasRoleText(soul.movieRole) && (
+            {hasRoleBlock && soul && (
               <>
                 <h3>角色映射</h3>
                 <strong>
                   {soul.movieWork} · {soul.movieRole}
                 </strong>
                 {hasRoleText(soul.roleReason) && <p>{soul.roleReason}</p>}
+                {currentRoleStills.length > 0 && (
+                  <StillGallery
+                    login={identity.login}
+                    items={currentRoleStills}
+                    activePortraitId={activePortraitId}
+                    onInspectPortrait={onInspectPortrait}
+                  />
+                )}
               </>
             )}
           </section>
+          {hasRoleBlock && historicalStills.length > 0 && (
+            <section>
+              <h3>
+                过往剧照
+                <span>此前角色留影</span>
+              </h3>
+              <StillGallery
+                login={identity.login}
+                items={historicalStills}
+                activePortraitId={activePortraitId}
+                onInspectPortrait={onInspectPortrait}
+              />
+            </section>
+          )}
+          {!hasRoleBlock && hasPortraits && (
+            <section>
+              <h3>电影剧照</h3>
+              <StillGallery
+                login={identity.login}
+                items={numberedPortraits}
+                activePortraitId={activePortraitId}
+                onInspectPortrait={onInspectPortrait}
+              />
+            </section>
+          )}
           {soul.traits.length > 0 && (
             <section>
               <h3>代码特质</h3>
@@ -265,6 +406,17 @@ export function Archive({
             </section>
           )}
         </>
+      )}
+      {!soul && hasPortraits && (
+        <section>
+          <h3>电影剧照</h3>
+          <StillGallery
+            login={identity.login}
+            items={numberedPortraits}
+            activePortraitId={activePortraitId}
+            onInspectPortrait={onInspectPortrait}
+          />
+        </section>
       )}
       <section>
         <h3>语言分布</h3>

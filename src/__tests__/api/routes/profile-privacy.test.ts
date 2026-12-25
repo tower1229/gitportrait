@@ -8,6 +8,7 @@ const tokenContext = vi.fn();
 const draw = vi.fn();
 const quota = vi.fn();
 const latestPortrait = vi.fn();
+const listPortraits = vi.fn();
 vi.mock("@/auth", () => ({
   createAuth: () => ({ api: { getSession } }),
 }));
@@ -18,6 +19,7 @@ vi.mock("@/services/portrait/free-portrait-service", () => ({
   generateFreeOwnerPortrait: (...args: unknown[]) => draw(...args),
   getFreePortraitQuotaStatus: (...args: unknown[]) => quota(...args),
   getPublicLatestPortraitByUsername: (...args: unknown[]) => latestPortrait(...args),
+  getPublicPortraitsByUsername: (...args: unknown[]) => listPortraits(...args),
 }));
 
 const records = new Map<string, string>();
@@ -61,6 +63,7 @@ beforeEach(() => {
     accessToken: "owner-token", includePrivateRepos: true, privateAccessStatus: "active",
   });
   latestPortrait.mockResolvedValue(null);
+  listPortraits.mockResolvedValue([]);
   records.clear();
   records.set("profile_v4:priv:octocat", JSON.stringify(privateProfile));
   records.set("profile_v4:pub:octocat", JSON.stringify({ ...privateProfile, meta: profile.meta }));
@@ -227,6 +230,35 @@ describe("公开资料与本人私有贡献隔离", () => {
     expect(await response.json()).toMatchObject({ code: "NOT_OWNER" });
     expect(outbound).not.toHaveBeenCalled();
   });
+
+  it("GET /:username 返回多张历史肖像并在 portraitImage 中保留 id", async () => {
+    listPortraits.mockResolvedValueOnce([
+      {
+        id: "p2",
+        imageUrl: "/api/ai/portrait/view/p2",
+        movieWork: "《沙丘》",
+        movieRole: "保罗",
+        createdAt: 200,
+      },
+      {
+        id: "p1",
+        imageUrl: "/api/ai/portrait/view/p1",
+        movieWork: "《夜航》",
+        movieRole: "守塔人",
+        createdAt: 100,
+      },
+    ]);
+    const res = await profileRoutes.request("/OctoCat", {}, env);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      portraitImage: { id: "p2", imageUrl: "/api/ai/portrait/view/p2" },
+      portraits: [
+        { id: "p2", imageUrl: "/api/ai/portrait/view/p2" },
+        { id: "p1", imageUrl: "/api/ai/portrait/view/p1" },
+      ],
+    });
+  });
 });
 
 describe("Worker 公开分享摘要", () => {
@@ -271,11 +303,66 @@ describe("Worker 公开分享摘要", () => {
   });
 
   it("有公开判词与肖像时优先展示", async () => {
-    latestPortrait.mockResolvedValue({ imageUrl: "/public-portrait" });
+    listPortraits.mockResolvedValue([
+      { id: "p1", imageUrl: "/public-portrait", movieWork: null, movieRole: null, createdAt: 1 },
+    ]);
     records.set("soul_v8:zh:octocat", JSON.stringify(soul));
     const html = await shareMeta();
     expect(html).toContain(soul.tagline);
     expect(html).toContain("https://example.test/public-portrait");
+  });
+
+  it("bg=portrait&p=<id> 时精确选中指定历史肖像作为 og:image", async () => {
+    listPortraits.mockResolvedValue([
+      { id: "p2", imageUrl: "/api/ai/portrait/view/p2", movieWork: null, movieRole: null, createdAt: 2 },
+      { id: "p1", imageUrl: "/api/ai/portrait/view/p1", movieWork: null, movieRole: null, createdAt: 1 },
+    ]);
+    records.set("soul_v8:zh:octocat", JSON.stringify(soul));
+    const html = await shareMeta("/p/OctoCat?bg=portrait&p=p1");
+    expect(html).toContain("https://example.test/api/ai/portrait/view/p1");
+  });
+
+  it("老用户 KV 仅保存 wallpaperId 且有肖像时，裸链接 OG 默认与前端一致返回肖像", async () => {
+    const hash = "a".repeat(64);
+    const r2Get = vi.fn(async () => ({
+      text: async () => JSON.stringify({
+        version: 1,
+        items: [{ path: `/static/wall/${hash}.jpg`, move: false }],
+      }),
+    }));
+    records.set("poster_pref:octocat", JSON.stringify({ wallpaperId: hash.slice(0, 10), metrics: null }));
+    listPortraits.mockResolvedValue([
+      { id: "p1", imageUrl: "/api/ai/portrait/view/p1", movieWork: null, movieRole: null, createdAt: 1 },
+    ]);
+    records.set("soul_v8:zh:octocat", JSON.stringify(soul));
+
+    let html = "";
+    vi.stubGlobal("HTMLRewriter", class {
+      on(selector: string, handler: HTMLRewriterElementContentHandlers) {
+        if (selector === "head") handler.element?.({ append: (tags: string) => { html += tags; } } as Element);
+        return this;
+      }
+      transform(response: Response) { return response; }
+    });
+    const res = await worker.fetch(new Request("https://example.test/p/OctoCat"), {
+      ...env,
+      R2: { get: r2Get },
+    } as unknown as Bindings);
+    expect(res.status).toBe(200);
+    expect(html).toContain("https://example.test/api/ai/portrait/view/p1");
+
+    // 显式保存 backgroundMode: "wallpaper" 时 OG 返回锁定壁纸
+    records.set(
+      "poster_pref:octocat",
+      JSON.stringify({ wallpaperId: hash.slice(0, 10), metrics: null, backgroundMode: "wallpaper" }),
+    );
+    html = "";
+    const wallRes = await worker.fetch(new Request("https://example.test/p/OctoCat"), {
+      ...env,
+      R2: { get: r2Get },
+    } as unknown as Bindings);
+    expect(wallRes.status).toBe(200);
+    expect(html).toContain(`https://example.test/static/wall/${hash}.jpg`);
   });
 
   it.each([

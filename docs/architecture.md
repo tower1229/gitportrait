@@ -30,21 +30,22 @@ src/
 
 1. **公开档案 (`GET /api/profile/:username`)**
    - 优先读取 `KV` 缓存（`profile_v5:pub:<login>` / `profile_v4:priv:<login>`，24h）。
-   - 未命中时执行 2 次 GitHub GraphQL 查询，并并发读取 `cachedSoul`（7d KV）、最新公开电影肖像（D1）、日配额状态与 `posterPreference`（KV）。
+   - 未命中时执行 2 次 GitHub GraphQL 查询，并并发读取 `cachedSoul`（7d KV）、全部已完成公开电影剧照列表 `portraits` 与当前选中项 `portraitImage`（D1，含 `id` 与 `tagline`）、日配额状态与 `posterPreference`（KV）。
    - 若请求者为已登录本人且开启私有仓库开关，后端自动使用加密存储的 OAuth token 拉取含私有贡献的视图，响应头标记 `Cache-Control: private, no-store`。
 
 2. **角色解读 (`POST /api/profile/:username/soul/stream`)**
    - 命中 `soul_v8:zh:<login>` 时直接以 SSE 返回缓存，零模型开销。
    - 未命中时依次执行 Turnstile 校验、全站日上限、IP 限流与并发锁，始终基于公开档案优先调用 OpenAI `gpt-6.2-sol`（`reasoning_effort: low`），限额/额度异常时自动回退至 DeepSeek Flash（`thinking: disabled`）。
 
-3. **电影肖像 (`GET /api/profile/:username/portrait/status`, `POST .../portrait/generate`, `GET /api/ai/portrait/view/:id`)**
+3. **电影剧照 (`GET /api/profile/:username/portrait/status`, `POST .../portrait/generate`, `GET /api/ai/portrait/view/:id`)**
    - 仅限本人触发；要求账号满 7 天、非空活动、未超过单人上限（默认 2）与全站 UTC 日上限（默认 40）。
-   - 生成前先通过 D1 占坑锁（写入进行中记录）防止并发请求突破单人配额上限；图片保存至 R2 `ai-portraits/<userId>/<portraitId>.<ext>`，元数据与最终状态写入 D1 `ai_portraits` 表；每天 UTC 00:00 Cron 清理孤立 R2 对象。
+   - 生成前先通过 D1 占坑锁（写入进行中记录）防止并发请求突破单人配额上限；默认生成 `3:4` 竖版剧照并保存至 R2 `ai-portraits/<userId>/<portraitId>.<ext>`，元数据与最终状态写入 D1 `ai_portraits` 表；每天 UTC 00:00 Cron 清理孤立 R2 对象。
+   - 客户端在剧照作海报主画面时执行实时构图分析（`portrait-fit.ts`），对顶部中心带存在人脸/主体遮挡风险的画面自动切为 `shift` 轻移或 `split` 上图下文零虚化分栏；保留多张历史剧照切换、暗房底片条、无字原图 `<dialog>` 揭晓弹窗及深度档案按当前/过往角色隔离展示（避免新旧角色文案混拼）。
 
 4. **海报偏好与分享锁定**
-   - 切换背景图或 4 项指标时，通过 `history.replaceState` 同步 URL `?w=<id>&m=...`。
-   - 登录本人访问自己页面时，同步写入 `localStorage`（零闪烁首屏）并防抖写入 `PUT /api/profile/:username/preference`（KV `poster_pref:<login>`）。
-   - 服务端 `/p/:username` 通过 `HTMLRewriter` 注入 OG 元信息：显式 `?w=` 参数优先，其次回退至本人云端保存的 `wallpaperId`。
+   - 切换背景图、剧照封面/风景模式、选中剧照、头像模式或 4 项指标时，通过 `history.replaceState` 同步 URL（风景模式 `?w=<id>&m=...`，剧照模式 `?bg=portrait&p=<id>&av=portrait&m=...`）。
+   - 登录本人访问自己页面时，同步写入 `localStorage`（零闪烁首屏）并防抖写入 `PUT /api/profile/:username/preference`（KV `poster_pref:<login>`，支持 `wallpaperId`、`metrics`、`backgroundMode`、`portraitId`、`avatarMode`）。
+   - 服务端 `/p/:username` 通过 `HTMLRewriter` 注入 OG 元信息，与前端首屏策略保持一致：显式 `?bg=portrait` 或（无显式 `?w=` 且存在公开剧照、KV 未显式设为 `"wallpaper"`）时优先使用对应剧照，其余情况按锁定壁纸 → 剧照 → GitHub 头像回退。
 
 ## 活跃 API 路由
 
@@ -52,11 +53,11 @@ src/
 | --- | --- | --- |
 | `GET /api/health` | 公开 | 服务健康检查，返回 `{ status: "ok", timestamp }` |
 | `GET/POST /api/auth/*` | Better Auth | GitHub OAuth 登录、增量授权回调、会话查询与登出 |
-| `GET /api/profile/:username` | 公开（本人会话可选） | L1 GitHub 档案数据、缓存角色解读、最新肖像、日配额状态与海报偏好 |
+| `GET /api/profile/:username` | 公开（本人会话可选） | L1 GitHub 档案数据、缓存角色解读、`portraits` 历史剧照列表、日配额状态与海报偏好 |
 | `POST /api/profile/:username/soul/stream` | 公开（防刷保护） | L2 角色解读 SSE 流式生成（7d KV 缓存） |
-| `GET /api/profile/:username/portrait/status` | 公开（本人会话可选） | 查询本人电影肖像绘制资格与配额状态 |
-| `POST /api/profile/:username/portrait/generate` | 登录本人 | 触发本人电影肖像生成（要求已有角色解读，受 D1 占坑锁与配额保护） |
-| `PUT /api/profile/:username/preference` | 登录本人 | 保存本人默认海报壁纸与指标偏好至 KV |
+| `GET /api/profile/:username/portrait/status` | 公开（本人会话可选） | 查询本人电影肖像绘制资格、配额状态与已完成历史剧照列表 |
+| `POST /api/profile/:username/portrait/generate` | 登录本人 | 触发本人 `3:4` 电影剧照生成（要求已有角色解读，受 D1 占坑锁与配额保护） |
+| `PUT /api/profile/:username/preference` | 登录本人 | 保存本人默认海报壁纸、剧照封面/头像模式与指标偏好至 KV |
 | `GET /api/ai/portrait/view/:id` | 公开 | 代理输出 R2 电影肖像图片 |
 | `POST /api/ai/portrait/admin` | `cleanup`: Bearer 管理令牌；`stats`/`health_check`: 公开状态探测 | 孤立肖像 R2 文件清理（fail-closed 管理鉴权）与清理能力状态探测（不含敏感数据） |
 | `GET /api/settings` / `PUT /api/settings` | 登录用户 | 读取/更新私有仓库贡献开关与 OAuth 私有访问状态，变更时失效本人档案缓存 |

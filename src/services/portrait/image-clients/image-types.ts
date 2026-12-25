@@ -29,7 +29,7 @@ export type ImageProviderType = "gemini" | "openrouter" | "aigateway";
  */
 export interface ImageGenerationOptions {
   prompt: string;
-  aspectRatio?: "1:1" | "16:9" | "9:16";
+  aspectRatio?: "1:1" | "3:4" | "4:5" | "16:9" | "9:16";
 }
 
 /**

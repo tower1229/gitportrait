@@ -6,6 +6,7 @@ import { aiPortraits, users } from "@/services/db/schema";
 
 const mockGetUserRow = vi.fn();
 const mockGetLatestPortraitRow = vi.fn();
+const mockGetPortraitRows = vi.fn();
 const mockGetCountRow = vi.fn();
 const mockInsertPortraitValues = vi.fn();
 const mockUpdatePortraitWhere = vi.fn();
@@ -34,6 +35,7 @@ vi.mock("drizzle-orm/d1", () => ({
             orderBy: () => ({
               limit: () => ({
                 get: () => mockGetLatestPortraitRow(),
+                all: () => mockGetPortraitRows(),
               }),
             }),
           }),
@@ -84,6 +86,7 @@ vi.mock("@/services/soul/soul-service", async (importOriginal) => {
 
 import {
   generateFreeOwnerPortrait,
+  getPublicPortraitsByUsername,
   PortraitServiceError,
 } from "@/services/portrait/free-portrait-service";
 import {
@@ -183,6 +186,7 @@ describe("generateFreeOwnerPortrait", () => {
     vi.clearAllMocks();
     mockGetUserRow.mockResolvedValue(null);
     mockGetLatestPortraitRow.mockResolvedValue(null);
+    mockGetPortraitRows.mockResolvedValue([]);
     mockGetCountRow.mockResolvedValue({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null });
     mockInsertPortraitValues.mockResolvedValue(undefined);
     mockUpdatePortraitWhere.mockResolvedValue(undefined);
@@ -420,6 +424,14 @@ describe("generateFreeOwnerPortrait", () => {
 
     expect(createConfigSpy).toHaveBeenCalledWith(env);
     expect(executeWithFallbackSpy).toHaveBeenCalledTimes(1);
+    const generateCallback = executeWithFallbackSpy.mock.calls[0][1] as (client: {
+      generateImage: (opts: { prompt: string; aspectRatio?: string }) => Promise<unknown>;
+    }) => Promise<unknown>;
+    const mockClient = { generateImage: vi.fn().mockResolvedValue({ base64: "", mimeType: "image/png" }) };
+    await generateCallback(mockClient);
+    expect(mockClient.generateImage).toHaveBeenCalledWith(
+      expect.objectContaining({ aspectRatio: "3:4" })
+    );
 
     // D1 reservation insert
     expect(mockInsertPortraitValues).toHaveBeenCalledWith({
@@ -483,8 +495,58 @@ describe("generateFreeOwnerPortrait", () => {
         userUsed: 1,
         userRemaining: 1,
         dailyGlobalUsed: 1,
+        portraits: [],
       },
     });
+  });
+
+  it("returns multiple completed portraits and filters invalid entries", async () => {
+    mockGetUserRow.mockResolvedValueOnce({ id: "user-1" });
+    mockGetPortraitRows.mockResolvedValueOnce([
+      {
+        id: "p2",
+        imageUrl: "ai-portraits/user-1/p2.png",
+        tagline: "把荒地编成辞典。",
+        movieWork: "《沙丘》",
+        movieRole: "保罗",
+        createdAt: 200,
+      },
+      {
+        id: "p-empty",
+        imageUrl: null,
+        tagline: null,
+        movieWork: null,
+        movieRole: null,
+        createdAt: 150,
+      },
+      {
+        id: "p1",
+        imageUrl: "ai-portraits/user-1/p1.jpg",
+        tagline: "   ",
+        movieWork: "《星际穿越》",
+        movieRole: "库珀",
+        createdAt: 100,
+      },
+    ]);
+
+    const list = await getPublicPortraitsByUsername({} as D1Database, "OctoCat");
+    expect(list).toEqual([
+      {
+        id: "p2",
+        imageUrl: "/api/ai/portrait/view/p2",
+        tagline: "把荒地编成辞典。",
+        movieWork: "《沙丘》",
+        movieRole: "保罗",
+        createdAt: 200,
+      },
+      {
+        id: "p1",
+        imageUrl: "/api/ai/portrait/view/p1",
+        movieWork: "《星际穿越》",
+        movieRole: "库珀",
+        createdAt: 100,
+      },
+    ]);
   });
 
   it("marks D1 reservation as failed and releases KV lock when image generation fails", async () => {
@@ -520,6 +582,7 @@ describe("POST /api/profile/:username/portrait/generate error passthrough", () =
     vi.clearAllMocks();
     mockGetUserRow.mockResolvedValue(null);
     mockGetLatestPortraitRow.mockResolvedValue(null);
+    mockGetPortraitRows.mockResolvedValue([]);
     mockGetCountRow.mockResolvedValue({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null });
     mockFetchGitHubProfileV4.mockResolvedValue(createProfile());
     mockGetCachedSoulPortrait.mockResolvedValue(sampleSoul);

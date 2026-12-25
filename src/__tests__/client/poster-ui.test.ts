@@ -5,13 +5,21 @@ import { analyzeGraphQLProfile } from "@/services/github/profile-analyzer";
 import type { ProfileView, SoulPortraitResult } from "@/shared/types/profile";
 import { renderPoster, type PosterInput } from "@/lib/poster";
 import { Archive } from "@/components/profile/Archive";
+import { PortraitAction } from "@/components/profile/PortraitAction";
+import { PortraitRevealModal } from "@/components/profile/PortraitRevealModal";
 import { PosterActions } from "@/components/profile/PosterActions";
 import { SoulPosterCard } from "@/components/profile/SoulPosterCard";
 import {
+  downloadPortraitImage,
   downloadPoster,
   loadAvatar,
+  loadPosterImage,
   paintPreview,
 } from "@/components/profile/poster-frame";
+
+vi.mock("@/lib/github-login", () => ({
+  githubLogin: vi.fn(),
+}));
 
 vi.mock("@/lib/poster", () => ({
   renderPoster: vi.fn((canvas: HTMLCanvasElement, _: PosterInput, width: number) => {
@@ -188,6 +196,255 @@ describe("海报文字和档案", () => {
     expect(actions.match(/type="checkbox"/g)).toHaveLength(10);
     for (const label of ["换背景", "选指标", "复制链接", "保存海报"])
       expect(actions).toContain(label);
+
+    const portraitActions = renderToStaticMarkup(
+      createElement(PosterActions, {
+        profile, metrics, card: { current: null }, changing: false,
+        backgroundMode: "portrait",
+        onChange: vi.fn(), onMetrics: vi.fn(),
+      })
+    );
+    expect(portraitActions).toContain("换风景");
+    expect(portraitActions).not.toContain("换背景");
+  });
+
+  it("深度档案按当前角色与过往角色分离剧照并保留全局帧号", () => {
+    const archive = renderToStaticMarkup(
+      createElement(Archive, {
+        profile,
+        soul: legacySoul,
+        metrics,
+        activePortraitId: "p1",
+        portraits: [
+          {
+            id: "p2",
+            imageUrl: "/api/ai/portrait/view/p2",
+            movieWork: "《沙丘》",
+            movieRole: "保罗",
+            createdAt: 200,
+          },
+          {
+            id: "p1",
+            imageUrl: "/api/ai/portrait/view/p1",
+            movieWork: "片名",
+            movieRole: "角色名",
+            createdAt: 100,
+          },
+        ],
+      })
+    );
+    expect(archive).toContain("gp-archive-stills");
+    expect(archive).toContain("过往剧照");
+    expect(archive).toContain("此前角色留影");
+    expect(archive).toContain("/api/ai/portrait/view/p2");
+    expect(archive).toContain("/api/ai/portrait/view/p1");
+    expect(archive).toContain("01");
+    expect(archive).toContain("02");
+    // 同角色剧照 p1 挂在角色映射下，过往剧照 p2 落在独立“过往剧照”区块中
+    const roleSectionIdx = archive.indexOf("<h3>角色映射</h3>");
+    const historicalSectionIdx = archive.indexOf("过往剧照");
+    expect(archive.indexOf('src="/api/ai/portrait/view/p1"')).toBeGreaterThan(roleSectionIdx);
+    expect(archive.indexOf('src="/api/ai/portrait/view/p1"')).toBeLessThan(historicalSectionIdx);
+    expect(archive.indexOf('src="/api/ai/portrait/view/p2"')).toBeGreaterThan(historicalSectionIdx);
+  });
+
+  it("过往角色剧照在底片条与揭晓弹窗中诚实标注并隔离新旧文案", () => {
+    const currentSoul: SoulPortraitResult = {
+      ...legacySoul,
+      movieWork: "《火星救援》",
+      movieRole: "马克·沃特尼",
+      archetypeTitle: "火星解题手",
+      roleReason: "沃特尼擅长把棘手处境拆成可操作的问题。",
+    };
+    const oldPortrait = {
+      id: "old-1",
+      imageUrl: "/api/ai/portrait/view/old-1",
+      tagline: "把时间留给每一词一字。",
+      movieWork: "《编舟记》",
+      movieRole: "马缔光也",
+      createdAt: Date.UTC(2026, 0, 1),
+    };
+
+    const tray = renderToStaticMarkup(
+      createElement(PortraitAction, {
+        profile,
+        soul: currentSoul,
+        ready: true,
+        portraits: [oldPortrait],
+        activePortraitId: "old-1",
+        backgroundMode: "portrait",
+        onPortraitsSync: vi.fn(),
+        onPortraitCreated: vi.fn(),
+        onSelectPortrait: vi.fn(),
+        onSetBackgroundMode: vi.fn(),
+        onOpenReveal: vi.fn(),
+      }),
+    );
+    expect(tray).toContain("过往剧照 · 马缔光也");
+    expect(tray).not.toContain("专属剧照 · 马缔光也");
+
+    const modal = renderToStaticMarkup(
+      createElement(PortraitRevealModal, {
+        open: true,
+        isNew: false,
+        login: "sample",
+        portraits: [oldPortrait],
+        previewId: "old-1",
+        activePortraitId: "old-1",
+        soul: currentSoul,
+        backgroundMode: "portrait",
+        avatarMode: "github",
+        onPreviewPortrait: vi.fn(),
+        onApplyCover: vi.fn(),
+        onUseWallpaper: vi.fn(),
+        onApplyAvatar: vi.fn(),
+        onUseGithubAvatar: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(modal).toContain("过往角色剧照 · ARCHIVE STILL");
+    expect(modal).toContain("《编舟记》 · 马缔光也");
+    expect(modal).toContain("把时间留给每一词一字。");
+    expect(modal).toContain("绘制于此前角色侧写，当前角色已更新为「马克·沃特尼」。");
+    expect(modal).not.toContain("火星解题手");
+    expect(modal).not.toContain("沃特尼擅长把棘手处境拆成可操作的问题");
+  });
+
+  it("PortraitRevealModal 区分新显影与普通查看，并精准展示当前预览图的封面/头像状态", () => {
+    const portraits = [
+      {
+        id: "p2",
+        imageUrl: "/api/ai/portrait/view/p2",
+        movieWork: "《沙丘》",
+        movieRole: "保罗",
+        createdAt: Date.UTC(2026, 0, 2),
+      },
+      {
+        id: "p1",
+        imageUrl: "/api/ai/portrait/view/p1",
+        movieWork: "《星际穿越》",
+        movieRole: "库珀",
+        createdAt: Date.UTC(2026, 0, 1),
+      },
+    ];
+
+    const revealed = renderToStaticMarkup(
+      createElement(PortraitRevealModal, {
+        open: true,
+        isNew: true,
+        login: "sample",
+        portraits,
+        previewId: "p2",
+        activePortraitId: "p2",
+        soul: legacySoul,
+        backgroundMode: "portrait",
+        avatarMode: "github",
+        onPreviewPortrait: vi.fn(),
+        onApplyCover: vi.fn(),
+        onUseWallpaper: vi.fn(),
+        onApplyAvatar: vi.fn(),
+        onUseGithubAvatar: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(revealed).toContain("显影完成 · 专属剧照");
+    expect(revealed).toContain("01 / 02");
+    expect(revealed).toContain("当前海报封面 · 切回风景");
+    expect(revealed).toContain("同时设为海报头像");
+    expect(revealed).toContain("保存无字原图");
+
+    // 预览与当前 soul 角色一致但非当前封面剧照 p1 时，显示普通剧照眉标与“设为海报封面”
+    const previewOther = renderToStaticMarkup(
+      createElement(PortraitRevealModal, {
+        open: true,
+        isNew: false,
+        login: "sample",
+        portraits,
+        previewId: "p1",
+        activePortraitId: "p2",
+        soul: { ...legacySoul, movieWork: "《星际穿越》", movieRole: "库珀" },
+        backgroundMode: "portrait",
+        avatarMode: "portrait",
+        onPreviewPortrait: vi.fn(),
+        onApplyCover: vi.fn(),
+        onUseWallpaper: vi.fn(),
+        onApplyAvatar: vi.fn(),
+        onUseGithubAvatar: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(previewOther).toContain("电影剧照 · CINEMA STILL");
+    expect(previewOther).toContain("02 / 02");
+    expect(previewOther).toContain("设为海报封面");
+    expect(previewOther).not.toContain("当前海报封面");
+    expect(previewOther).toContain("同时设为海报头像");
+    expect(previewOther).not.toContain("改用 GitHub 原头像");
+  });
+
+  it("PortraitAction 无剧照时展示预期说明，有剧照时渲染暗房底片条并移除重复开关与下载按钮", () => {
+    const empty = renderToStaticMarkup(
+      createElement(PortraitAction, {
+        profile,
+        ready: true,
+        portraits: [],
+        activePortraitId: null,
+        backgroundMode: "wallpaper",
+        onPortraitsSync: vi.fn(),
+        onPortraitCreated: vi.fn(),
+        onSelectPortrait: vi.fn(),
+        onSetBackgroundMode: vi.fn(),
+        onOpenReveal: vi.fn(),
+      }),
+    );
+    expect(empty).toContain("gp-draw-hint");
+    expect(empty).toContain("可直接作为海报主画面并下载原图");
+
+    const portraits = [
+      { id: "p2", imageUrl: "/p2", movieWork: "《沙丘》", movieRole: "保罗", createdAt: 2 },
+      { id: "p1", imageUrl: "/p1", movieWork: "《星际穿越》", movieRole: "库珀", createdAt: 1 },
+    ];
+
+    const coverTray = renderToStaticMarkup(
+      createElement(PortraitAction, {
+        profile,
+        soul: { ...legacySoul, movieWork: "《星际穿越》", movieRole: "库珀" },
+        ready: true,
+        portraits,
+        activePortraitId: "p1",
+        backgroundMode: "portrait",
+        onPortraitsSync: vi.fn(),
+        onPortraitCreated: vi.fn(),
+        onSelectPortrait: vi.fn(),
+        onSetBackgroundMode: vi.fn(),
+        onOpenReveal: vi.fn(),
+      }),
+    );
+    expect(coverTray).toContain("gp-portrait-tray");
+    expect(coverTray).toContain("专属剧照 · 库珀");
+    expect(coverTray).toContain("已用作海报封面 · 点缩略图切换");
+    expect(coverTray).toContain("gp-portrait-thumb-tag");
+    expect(coverTray).toContain("无字原图");
+    expect(coverTray).not.toContain("gp-portrait-switch");
+    expect(coverTray).not.toContain("下载当前剧照原图");
+
+    const wallpaperTray = renderToStaticMarkup(
+      createElement(PortraitAction, {
+        profile,
+        ready: true,
+        portraits,
+        activePortraitId: "p1",
+        backgroundMode: "wallpaper",
+        onPortraitsSync: vi.fn(),
+        onPortraitCreated: vi.fn(),
+        onSelectPortrait: vi.fn(),
+        onSetBackgroundMode: vi.fn(),
+        onOpenReveal: vi.fn(),
+      }),
+    );
+    expect(wallpaperTray).toContain("点击缩略图设为海报封面");
+    expect(wallpaperTray).not.toContain("gp-portrait-thumb-tag");
+    expect(wallpaperTray).toContain('data-active="false"');
+    expect(wallpaperTray).toContain('data-selected="true"');
   });
 });
 
@@ -284,5 +541,79 @@ describe("头像回退与切人", () => {
     const stale = loadAvatar("/slow", "/avatar", controller.signal);
     controller.abort();
     expect(await stale).toBeNull();
+  });
+});
+
+class PosterImageStub {
+  src = "";
+  crossOrigin = "";
+  referrerPolicy = "";
+  naturalWidth = 900;
+  naturalHeight = 1200;
+  removeAttribute() {
+    this.src = "";
+  }
+  async decode() {
+    if (this.crossOrigin !== "anonymous" || this.src === "/bad") {
+      throw new Error("CORS");
+    }
+    if (this.src === "/zero") {
+      this.naturalWidth = 0;
+      return;
+    }
+    if (this.src === "/slow") {
+      return new Promise<void>(() => {});
+    }
+  }
+}
+
+describe("剧照加载与原图下载", () => {
+  it("loadPosterImage 校验 CORS 与尺寸，支持超时和 abort 取消", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("Image", PosterImageStub);
+    const controller = new AbortController();
+
+    const ok = await loadPosterImage("/portrait.png", controller.signal);
+    expect(ok?.src).toBe("/portrait.png");
+    expect(ok?.crossOrigin).toBe("anonymous");
+    expect(await loadPosterImage("/bad", controller.signal)).toBeNull();
+    expect(await loadPosterImage("/zero", controller.signal)).toBeNull();
+
+    const timedOut = loadPosterImage("/slow", controller.signal);
+    await vi.advanceTimersByTimeAsync(8001);
+    expect(await timedOut).toBeNull();
+
+    const aborted = loadPosterImage("/slow", controller.signal);
+    controller.abort();
+    expect(await aborted).toBeNull();
+  });
+
+  it("downloadPortraitImage 按 MIME 类型生成扩展名并在失败时抛错", async () => {
+    const anchor = { download: "", href: "", click: vi.fn() };
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("document", { createElement: () => anchor });
+    vi.stubGlobal("window", { setTimeout: (fn: () => void) => fn() });
+    vi.stubGlobal("URL", {
+      createObjectURL: () => "blob:portrait-1",
+      revokeObjectURL,
+    });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(new Blob(["jpg"], { type: "image/jpeg" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Blob(["webp"], { type: "image/webp" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response("not found", { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await downloadPortraitImage("/api/ai/portrait/view/p1", "gitportrait-still-sample-01");
+    expect(anchor.download).toBe("gitportrait-still-sample-01.jpg");
+    expect(anchor.click).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:portrait-1");
+
+    await downloadPortraitImage("/api/ai/portrait/view/p2", "gitportrait-still-sample-02");
+    expect(anchor.download).toBe("gitportrait-still-sample-02.webp");
+    expect(anchor.click).toHaveBeenCalledTimes(2);
+
+    await expect(
+      downloadPortraitImage("/api/ai/portrait/view/missing", "gitportrait-still-sample-03"),
+    ).rejects.toThrow("Failed to fetch portrait image: 404");
   });
 });

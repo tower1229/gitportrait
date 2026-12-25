@@ -1,6 +1,9 @@
 import {
   ALLOWED_PRIDE_METRIC_KEYS,
+  PORTRAIT_ID_PATTERN,
   WALLPAPER_ID_PATTERN,
+  type PosterAvatarMode,
+  type PosterBackgroundMode,
 } from "@/shared/poster";
 import type { PosterPreference, PrideMetricKey } from "@/shared/types/profile";
 
@@ -11,6 +14,9 @@ export const POSTER_PREF_PREFIX = "poster_pref:";
 export interface PosterPreferenceInput {
   wallpaperId?: string | null;
   metrics?: unknown;
+  backgroundMode?: unknown;
+  portraitId?: unknown;
+  avatarMode?: unknown;
 }
 
 export function getPosterPreferenceKey(username: string): string {
@@ -41,6 +47,32 @@ export function normalizeMetrics(raw: unknown): PrideMetricKey[] | null | undefi
   return picked;
 }
 
+export function normalizeBackgroundMode(
+  raw: unknown,
+): PosterBackgroundMode | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === "") return null;
+  if (raw === "wallpaper" || raw === "portrait") return raw;
+  return undefined;
+}
+
+export function normalizePortraitId(raw: unknown): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === "") return null;
+  if (typeof raw !== "string") return undefined;
+  const normalized = raw.trim();
+  return PORTRAIT_ID_PATTERN.test(normalized) ? normalized : undefined;
+}
+
+export function normalizeAvatarMode(
+  raw: unknown,
+): PosterAvatarMode | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === "") return null;
+  if (raw === "github" || raw === "portrait") return raw;
+  return undefined;
+}
+
 export class PosterPreferenceError extends Error {
   constructor(
     message: string,
@@ -62,12 +94,21 @@ export async function getPosterPreference(
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const wallpaperId = normalizeWallpaperId(parsed.wallpaperId) ?? null;
     const metrics = normalizeMetrics(parsed.metrics) ?? null;
+    const backgroundMode = normalizeBackgroundMode(parsed.backgroundMode) ?? null;
+    const portraitId = normalizePortraitId(parsed.portraitId) ?? null;
+    const avatarMode = normalizeAvatarMode(parsed.avatarMode) ?? null;
     const updatedAt =
       typeof parsed.updatedAt === "number" && Number.isFinite(parsed.updatedAt)
         ? parsed.updatedAt
         : 0;
-    if (!wallpaperId && !metrics) return null;
-    return { wallpaperId, metrics, updatedAt };
+    if (!wallpaperId && !metrics && !backgroundMode && !portraitId && !avatarMode) {
+      return null;
+    }
+    const result: PosterPreference = { wallpaperId, metrics, updatedAt };
+    if (backgroundMode) result.backgroundMode = backgroundMode;
+    if (portraitId) result.portraitId = portraitId;
+    if (avatarMode) result.avatarMode = avatarMode;
+    return result;
   } catch {
     return null;
   }
@@ -98,12 +139,48 @@ export async function savePosterPreference(
     }
   }
 
+  let backgroundMode: PosterBackgroundMode | null | undefined;
+  if (input.backgroundMode !== undefined) {
+    backgroundMode = normalizeBackgroundMode(input.backgroundMode);
+    if (backgroundMode === undefined) {
+      throw new PosterPreferenceError("backgroundMode 格式无效", 400);
+    }
+  }
+
+  let portraitId: string | null | undefined;
+  if (input.portraitId !== undefined) {
+    portraitId = normalizePortraitId(input.portraitId);
+    if (portraitId === undefined) {
+      throw new PosterPreferenceError("portraitId 格式无效", 400);
+    }
+  }
+
+  let avatarMode: PosterAvatarMode | null | undefined;
+  if (input.avatarMode !== undefined) {
+    avatarMode = normalizeAvatarMode(input.avatarMode);
+    if (avatarMode === undefined) {
+      throw new PosterPreferenceError("avatarMode 格式无效", 400);
+    }
+  }
+
   const existing = await getPosterPreference(kv, username);
+  const nextBackgroundMode =
+    backgroundMode === undefined
+      ? (existing?.backgroundMode ?? null)
+      : backgroundMode;
+  const nextPortraitId =
+    portraitId === undefined ? (existing?.portraitId ?? null) : portraitId;
+  const nextAvatarMode =
+    avatarMode === undefined ? (existing?.avatarMode ?? null) : avatarMode;
+
   const next: PosterPreference = {
     wallpaperId: wallpaperId === undefined ? (existing?.wallpaperId ?? null) : wallpaperId,
     metrics: metrics === undefined ? (existing?.metrics ?? null) : metrics,
     updatedAt: Date.now(),
   };
+  if (nextBackgroundMode) next.backgroundMode = nextBackgroundMode;
+  if (nextPortraitId) next.portraitId = nextPortraitId;
+  if (nextAvatarMode) next.avatarMode = nextAvatarMode;
 
   await kv.put(getPosterPreferenceKey(username), JSON.stringify(next));
   return next;

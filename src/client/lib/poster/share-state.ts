@@ -1,14 +1,56 @@
-import { WALLPAPER_ID_PATTERN } from "@/shared/poster";
-import type { PrideMetricItem, PrideMetricKey } from "@/shared/types/profile";
+import {
+  PORTRAIT_ID_PATTERN,
+  WALLPAPER_ID_PATTERN,
+  type PosterAvatarMode,
+  type PosterBackgroundMode,
+} from "@/shared/poster";
+import type {
+  PortraitRecord,
+  PosterPreference,
+  PrideMetricItem,
+  PrideMetricKey,
+} from "@/shared/types/profile";
 
 export const WALLPAPER_PARAM = "w";
 export const METRICS_PARAM = "m";
+export const BACKGROUND_MODE_PARAM = "bg";
+export const PORTRAIT_PARAM = "p";
+export const AVATAR_MODE_PARAM = "av";
 
 export function parseWallpaperParam(search: string): string | undefined {
   const raw = new URLSearchParams(search).get(WALLPAPER_PARAM);
   if (!raw) return undefined;
   const normalized = raw.trim().toLowerCase();
   return WALLPAPER_ID_PATTERN.test(normalized) ? normalized : undefined;
+}
+
+export function parseBackgroundModeParam(
+  search: string,
+): PosterBackgroundMode | undefined {
+  const raw = new URLSearchParams(search).get(BACKGROUND_MODE_PARAM);
+  if (!raw) return undefined;
+  const normalized = raw.trim().toLowerCase();
+  return normalized === "portrait" || normalized === "wallpaper"
+    ? normalized
+    : undefined;
+}
+
+export function parsePortraitParam(search: string): string | undefined {
+  const raw = new URLSearchParams(search).get(PORTRAIT_PARAM);
+  if (!raw) return undefined;
+  const normalized = raw.trim();
+  return PORTRAIT_ID_PATTERN.test(normalized) ? normalized : undefined;
+}
+
+export function parseAvatarModeParam(
+  search: string,
+): PosterAvatarMode | undefined {
+  const raw = new URLSearchParams(search).get(AVATAR_MODE_PARAM);
+  if (!raw) return undefined;
+  const normalized = raw.trim().toLowerCase();
+  return normalized === "portrait" || normalized === "github"
+    ? normalized
+    : undefined;
 }
 
 export function parseMetricsParam(
@@ -46,6 +88,10 @@ export interface ShareUrlInput {
   wallpaperId?: string | null;
   metrics: PrideMetricKey[];
   defaultMetrics: PrideMetricKey[];
+  backgroundMode?: PosterBackgroundMode;
+  portraitId?: string | null;
+  avatarMode?: PosterAvatarMode;
+  latestPortraitId?: string | null;
 }
 
 export function buildShareUrl({
@@ -54,14 +100,42 @@ export function buildShareUrl({
   wallpaperId,
   metrics,
   defaultMetrics,
+  backgroundMode = "wallpaper",
+  portraitId,
+  avatarMode = "github",
+  latestPortraitId,
 }: ShareUrlInput): string {
   const url = new URL(`/p/${encodeURIComponent(login)}`, origin);
-  if (wallpaperId) {
-    const normalized = wallpaperId.trim().toLowerCase();
-    if (WALLPAPER_ID_PATTERN.test(normalized)) {
-      url.searchParams.set(WALLPAPER_PARAM, normalized);
+  const validPortraitId =
+    portraitId && PORTRAIT_ID_PATTERN.test(portraitId.trim())
+      ? portraitId.trim()
+      : undefined;
+
+  if (backgroundMode === "portrait") {
+    url.searchParams.set(BACKGROUND_MODE_PARAM, "portrait");
+    if (validPortraitId) {
+      url.searchParams.set(PORTRAIT_PARAM, validPortraitId);
+    }
+  } else {
+    if (wallpaperId) {
+      const normalized = wallpaperId.trim().toLowerCase();
+      if (WALLPAPER_ID_PATTERN.test(normalized)) {
+        url.searchParams.set(WALLPAPER_PARAM, normalized);
+      }
+    }
+    if (
+      avatarMode === "portrait" &&
+      validPortraitId &&
+      validPortraitId !== latestPortraitId
+    ) {
+      url.searchParams.set(PORTRAIT_PARAM, validPortraitId);
     }
   }
+
+  if (avatarMode === "portrait") {
+    url.searchParams.set(AVATAR_MODE_PARAM, "portrait");
+  }
+
   if (metrics.length === 4 && !isDefaultMetrics(metrics, defaultMetrics)) {
     url.searchParams.set(METRICS_PARAM, metrics.join(","));
   }
@@ -88,6 +162,9 @@ export function syncShareUrl(
 export interface LocalPosterPreference {
   wallpaperId: string | null;
   metrics: PrideMetricKey[] | null;
+  backgroundMode?: PosterBackgroundMode | null;
+  portraitId?: string | null;
+  avatarMode?: PosterAvatarMode | null;
   updatedAt: number;
 }
 
@@ -123,9 +200,32 @@ export function readLocalPosterPreference(
       ? (parsed.metrics.filter((k): k is PrideMetricKey => typeof k === "string"))
       : null;
     const validMetrics = metrics && metrics.length === 4 ? metrics : null;
+    const backgroundMode =
+      parsed.backgroundMode === "portrait" || parsed.backgroundMode === "wallpaper"
+        ? parsed.backgroundMode
+        : null;
+    const portraitId =
+      typeof parsed.portraitId === "string" &&
+      PORTRAIT_ID_PATTERN.test(parsed.portraitId.trim())
+        ? parsed.portraitId.trim()
+        : null;
+    const avatarMode =
+      parsed.avatarMode === "portrait" || parsed.avatarMode === "github"
+        ? parsed.avatarMode
+        : null;
     const updatedAt = typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0;
-    if (!wallpaperId && !validMetrics) return null;
-    return { wallpaperId, metrics: validMetrics, updatedAt };
+    if (!wallpaperId && !validMetrics && !backgroundMode && !portraitId && !avatarMode) {
+      return null;
+    }
+    const result: LocalPosterPreference = {
+      wallpaperId,
+      metrics: validMetrics,
+      updatedAt,
+    };
+    if (backgroundMode) result.backgroundMode = backgroundMode;
+    if (portraitId) result.portraitId = portraitId;
+    if (avatarMode) result.avatarMode = avatarMode;
+    return result;
   } catch {
     return null;
   }
@@ -133,7 +233,13 @@ export function readLocalPosterPreference(
 
 export function writeLocalPosterPreference(
   login: string,
-  pref: { wallpaperId: string | null; metrics: PrideMetricKey[] | null },
+  pref: {
+    wallpaperId: string | null;
+    metrics: PrideMetricKey[] | null;
+    backgroundMode?: PosterBackgroundMode | null;
+    portraitId?: string | null;
+    avatarMode?: PosterAvatarMode | null;
+  },
   storage: Pick<Storage, "setItem"> | undefined = getDefaultStorage(),
 ): void {
   if (!storage || !login.trim()) return;
@@ -143,11 +249,26 @@ export function writeLocalPosterPreference(
         ? pref.wallpaperId.trim().toLowerCase()
         : null;
     const metrics = pref.metrics && pref.metrics.length === 4 ? pref.metrics : null;
+    const backgroundMode =
+      pref.backgroundMode === "portrait" || pref.backgroundMode === "wallpaper"
+        ? pref.backgroundMode
+        : null;
+    const portraitId =
+      pref.portraitId && PORTRAIT_ID_PATTERN.test(pref.portraitId.trim())
+        ? pref.portraitId.trim()
+        : null;
+    const avatarMode =
+      pref.avatarMode === "portrait" || pref.avatarMode === "github"
+        ? pref.avatarMode
+        : null;
     const payload: LocalPosterPreference = {
       wallpaperId,
       metrics,
       updatedAt: Date.now(),
     };
+    if (backgroundMode) payload.backgroundMode = backgroundMode;
+    if (portraitId) payload.portraitId = portraitId;
+    if (avatarMode) payload.avatarMode = avatarMode;
     storage.setItem(localPrefKey(login), JSON.stringify(payload));
   } catch {
     // Ignore storage quota or private-mode errors
@@ -196,4 +317,54 @@ export function resolveInitialMetrics({
   const fromLocal = validateMetricList(localMetrics, available);
   if (fromLocal) return fromLocal;
   return [...defaults];
+}
+
+export function resolveInitialPosterDisplay({
+  search,
+  cloudPref,
+  localPref,
+  portraits,
+}: {
+  search: string;
+  cloudPref?: PosterPreference | null;
+  localPref?: LocalPosterPreference | null;
+  portraits: Pick<PortraitRecord, "id">[];
+}): {
+  backgroundMode: PosterBackgroundMode;
+  selectedPortraitId: string | null;
+  avatarMode: PosterAvatarMode;
+} {
+  if (!portraits.length) {
+    return {
+      backgroundMode: "wallpaper",
+      selectedPortraitId: null,
+      avatarMode: "github",
+    };
+  }
+
+  const availableIds = new Set(portraits.map((item) => item.id));
+  const urlPortraitId = parsePortraitParam(search);
+  const cloudPortraitId = cloudPref?.portraitId ?? undefined;
+  const localPortraitId = localPref?.portraitId ?? undefined;
+
+  const selectedPortraitId =
+    (urlPortraitId && availableIds.has(urlPortraitId) ? urlPortraitId : undefined) ??
+    (cloudPortraitId && availableIds.has(cloudPortraitId) ? cloudPortraitId : undefined) ??
+    (localPortraitId && availableIds.has(localPortraitId) ? localPortraitId : undefined) ??
+    portraits[0].id;
+
+  const urlBg = parseBackgroundModeParam(search);
+  const urlWallpaper = parseWallpaperParam(search);
+  const backgroundMode: PosterBackgroundMode =
+    urlBg === "portrait"
+      ? "portrait"
+      : urlBg === "wallpaper" || urlWallpaper
+        ? "wallpaper"
+        : (cloudPref?.backgroundMode ?? localPref?.backgroundMode ?? "portrait");
+
+  const urlAvatar = parseAvatarModeParam(search);
+  const avatarMode: PosterAvatarMode =
+    urlAvatar ?? cloudPref?.avatarMode ?? localPref?.avatarMode ?? "github";
+
+  return { backgroundMode, selectedPortraitId, avatarMode };
 }

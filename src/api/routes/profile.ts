@@ -50,7 +50,7 @@ import {
 import {
   generateFreeOwnerPortrait,
   getFreePortraitQuotaStatus,
-  getPublicLatestPortraitByUsername,
+  getPublicPortraitsByUsername,
   PortraitServiceError,
 } from "../../services/portrait/free-portrait-service";
 import { ImageClientError } from "../../services/portrait/image-clients/image-types";
@@ -131,13 +131,20 @@ profileRoutes.get("/:username", async (c) => {
         forceRefresh: true,
       }));
 
-    const [cachedSoul, portraitImage, soulCap, portraitCap, posterPreference] = await Promise.all([
+    const [cachedSoul, portraits, soulCap, portraitCap, posterPreference] = await Promise.all([
       getCachedSoulPortrait(c.env.KV, profile.identity.login, locale),
-      getPublicLatestPortraitByUsername(c.env.DB, profile.identity.login),
+      getPublicPortraitsByUsername(c.env.DB, profile.identity.login),
       getDailyGlobalCapStatus(c.env.KV, c.env, "soul"),
       getDailyGlobalCapStatus(c.env.KV, c.env, "portrait"),
       getPosterPreference(c.env.KV, profile.identity.login),
     ]);
+
+    const selectedPortrait =
+      (posterPreference?.portraitId
+        ? portraits.find((item) => item.id === posterPreference.portraitId)
+        : undefined) ??
+      portraits[0] ??
+      null;
 
     // The same URL may return owner-only statistics depending on the session.
     c.header("Cache-Control", "private, no-store");
@@ -146,12 +153,15 @@ profileRoutes.get("/:username", async (c) => {
       isOwner,
       posterPreference,
       cachedSoul,
-      portraitImage: portraitImage
+      portraits,
+      portraitImage: selectedPortrait
         ? {
-            imageUrl: portraitImage.imageUrl,
-            movieWork: portraitImage.movieWork,
-            movieRole: portraitImage.movieRole,
-            createdAt: portraitImage.createdAt,
+            id: selectedPortrait.id,
+            imageUrl: selectedPortrait.imageUrl,
+            ...(selectedPortrait.tagline ? { tagline: selectedPortrait.tagline } : {}),
+            movieWork: selectedPortrait.movieWork,
+            movieRole: selectedPortrait.movieRole,
+            createdAt: selectedPortrait.createdAt,
           }
         : null,
       runtimeConfig: {
@@ -530,6 +540,27 @@ profileRoutes.put("/:username/preference", async (c) => {
         HttpStatus.BAD_REQUEST,
         "metrics 必须是 4 个不重复的合法指标键"
       );
+    }
+    if (
+      rawBody.backgroundMode !== undefined &&
+      rawBody.backgroundMode !== null &&
+      typeof rawBody.backgroundMode !== "string"
+    ) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "backgroundMode 格式无效");
+    }
+    if (
+      rawBody.portraitId !== undefined &&
+      rawBody.portraitId !== null &&
+      typeof rawBody.portraitId !== "string"
+    ) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "portraitId 格式无效");
+    }
+    if (
+      rawBody.avatarMode !== undefined &&
+      rawBody.avatarMode !== null &&
+      typeof rawBody.avatarMode !== "string"
+    ) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "avatarMode 格式无效");
     }
 
     const preference = await savePosterPreference(

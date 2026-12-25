@@ -7,6 +7,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import type { PosterAvatarMode, PosterBackgroundMode } from "@/shared/poster";
 import type { PrideMetricKey, ProfileView } from "@/shared/types/profile";
 import type { PosterHandle } from "./SoulPosterCard";
 import { downloadPoster } from "./poster-frame";
@@ -15,6 +16,10 @@ import { buildShareUrl } from "@/lib/poster/share-state";
 interface ActionProps {
   card: RefObject<PosterHandle | null>;
   wallpaperId?: string | null;
+  backgroundMode?: PosterBackgroundMode;
+  portraitId?: string | null;
+  latestPortraitId?: string | null;
+  avatarMode?: PosterAvatarMode;
   changing: boolean;
   onChange: () => void;
   profile: ProfileView;
@@ -25,6 +30,10 @@ interface ActionProps {
 export function PosterActions({
   card,
   wallpaperId,
+  backgroundMode,
+  portraitId,
+  latestPortraitId,
+  avatarMode,
   changing,
   onChange,
   profile,
@@ -39,17 +48,25 @@ export function PosterActions({
         </p>
       )}
       <div className="gp-actions">
-        <button onClick={onChange} aria-busy={changing}>
+        <button
+          onClick={onChange}
+          aria-busy={changing}
+          title={backgroundMode === "portrait" ? "切换为风景壁纸" : undefined}
+        >
           {changing ? (
             <LoaderCircle className="gp-spin" size={17} />
           ) : (
             <Shuffle size={17} />
           )}
-          换背景
+          {backgroundMode === "portrait" ? "换风景" : "换背景"}
         </button>
         <PosterControls
           card={card}
           wallpaperId={wallpaperId}
+          backgroundMode={backgroundMode}
+          portraitId={portraitId}
+          latestPortraitId={latestPortraitId}
+          avatarMode={avatarMode}
           profile={profile}
           metrics={metrics}
           onMetrics={onMetrics}
@@ -63,6 +80,10 @@ export function PosterActions({
 const PosterControls = memo(function PosterControls({
   card,
   wallpaperId,
+  backgroundMode,
+  portraitId,
+  latestPortraitId,
+  avatarMode,
   profile,
   metrics,
   onMetrics,
@@ -97,12 +118,16 @@ const PosterControls = memo(function PosterControls({
       origin: window.location.origin,
       login,
       wallpaperId,
+      backgroundMode,
+      portraitId,
+      latestPortraitId,
+      avatarMode,
       metrics,
       defaultMetrics: profile.defaultPrideKeys,
     });
     try {
       await navigator.clipboard.writeText(url);
-      toast.success("已复制海报链接，打开即可看到相同背景和指标。");
+      toast.success("已复制海报链接，打开即可看到相同画面和指标。");
     } catch {
       window.prompt("请手动复制链接", url);
     }

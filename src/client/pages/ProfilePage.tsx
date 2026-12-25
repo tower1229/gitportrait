@@ -1,6 +1,8 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
+import toast from "react-hot-toast";
 import { BrandMark } from "@/components/ui/brand-mark";
+import type { PosterAvatarMode, PosterBackgroundMode } from "@/shared/poster";
 import type { PrideMetricKey, ProfileView } from "@/shared/types/profile";
 import { createWallpaperPool, type Wallpaper } from "@/lib/poster/pool";
 import { afterPreviewPaint, createWallpaperQueue, watchPrefetch } from "@/lib/poster/prefetch";
@@ -8,21 +10,24 @@ import { prepareWallpaper } from "@/lib/poster/prepare";
 import {
   buildShareUrl,
   isDefaultMetrics,
+  parseBackgroundModeParam,
   parseWallpaperParam,
   readLocalPosterPreference,
   resolveInitialMetrics,
+  resolveInitialPosterDisplay,
   syncShareUrl,
   writeLocalPosterPreference,
   type LocalPosterPreference,
 } from "@/lib/poster/share-state";
-import toast from "react-hot-toast";
 import { fetchProfile, requestMessage, savePosterPreference } from "@/lib/profile";
+import { initialPortraits, usePortraitStage } from "@/hooks/use-portrait-stage";
 import { ProfileSearch } from "@/components/profile/ProfileSearch";
 import { Archive } from "@/components/profile/Archive";
 import { SoulPosterCard, type PosterHandle } from "@/components/profile/SoulPosterCard";
 import { SoulReading } from "@/components/profile/SoulReading";
 import { PosterActions } from "@/components/profile/PosterActions";
 import { PortraitAction } from "@/components/profile/PortraitAction";
+import { PortraitRevealModal } from "@/components/profile/PortraitRevealModal";
 
 const ProfileArchive = memo(Archive);
 const ProfileCard = memo(SoulPosterCard);
@@ -92,18 +97,24 @@ function Stage({
   wallpaper,
   changing,
   onChange,
+  onRequireWallpaper,
 }: {
   profile: ProfileView;
   initialSearch: string;
   localPref: LocalPosterPreference | null;
   userEditedRef: { current: boolean };
+  onRequireWallpaper: () => void;
 } & ReturnType<typeof useWallpaper>) {
   const card = useRef<PosterHandle>(null);
   const cloudSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingCloudPayload = useRef<{
     wallpaperId: string | null;
     metrics: PrideMetricKey[] | null;
+    backgroundMode: PosterBackgroundMode | null;
+    portraitId: string | null;
+    avatarMode: PosterAvatarMode | null;
   } | null>(null);
+
   const [metrics, setMetrics] = useState(() =>
     resolveInitialMetrics({
       search: initialSearch,
@@ -114,8 +125,16 @@ function Stage({
     }),
   );
   const [soul, setSoul] = useState(profile.cachedSoul);
-  const [portrait, setPortrait] = useState(profile.portraitImage?.imageUrl);
   const [metricsVersion, setMetricsVersion] = useState(0);
+
+  const stage = usePortraitStage({
+    profile,
+    initialSearch,
+    localPref,
+    userEditedRef,
+    wallpaper,
+    onRequireWallpaper,
+  });
 
   const handleMetrics = (next: PrideMetricKey[]) => {
     userEditedRef.current = true;
@@ -123,26 +142,61 @@ function Stage({
     setMetricsVersion((n) => n + 1);
   };
 
+  const handlePosterChange = () => {
+    if (stage.backgroundMode === "portrait") {
+      stage.handleUseWallpaper();
+      if (!wallpaper) onChange();
+      return;
+    }
+    onChange();
+  };
+
   useEffect(() => {
-    if (!wallpaper?.id && changing) return;
+    if (stage.backgroundMode === "wallpaper" && !wallpaper?.id && changing) return;
     syncShareUrl(
       buildShareUrl({
         origin: window.location.origin,
         login: profile.identity.login,
         wallpaperId: wallpaper?.id,
+        backgroundMode: stage.backgroundMode,
+        portraitId: stage.activePortraitId,
+        latestPortraitId: stage.portraits[0]?.id ?? null,
+        avatarMode: stage.avatarMode,
         metrics,
         defaultMetrics: profile.defaultPrideKeys,
       }),
     );
-  }, [wallpaper?.id, changing, metrics, profile.identity.login, profile.defaultPrideKeys]);
+  }, [
+    stage.backgroundMode,
+    wallpaper?.id,
+    changing,
+    stage.activePortraitId,
+    stage.portraits,
+    stage.avatarMode,
+    metrics,
+    profile.identity.login,
+    profile.defaultPrideKeys,
+  ]);
 
   // Persist user-chosen background & metrics: localStorage immediately + debounced KV for owner.
   useEffect(() => {
-    if (!userEditedRef.current || changing || !wallpaper?.id) return;
+    if (!userEditedRef.current) return;
+    if (stage.backgroundMode === "wallpaper" && (changing || !wallpaper?.id)) return;
     const savedMetrics = isDefaultMetrics(metrics, profile.defaultPrideKeys)
       ? null
       : metrics;
-    const payload = { wallpaperId: wallpaper.id, metrics: savedMetrics };
+    const preservedWallpaperId =
+      wallpaper?.id ??
+      profile.posterPreference?.wallpaperId ??
+      localPref?.wallpaperId ??
+      null;
+    const payload = {
+      wallpaperId: preservedWallpaperId,
+      metrics: savedMetrics,
+      backgroundMode: stage.backgroundMode,
+      portraitId: stage.activePortraitId,
+      avatarMode: stage.avatarMode,
+    };
     writeLocalPosterPreference(profile.identity.login, payload);
 
     if (!profile.isOwner) return;
@@ -157,11 +211,17 @@ function Stage({
   }, [
     wallpaper?.id,
     changing,
+    stage.backgroundMode,
+    stage.activePortraitId,
+    stage.avatarMode,
+    stage.displayVersion,
     metrics,
     metricsVersion,
     profile.identity.login,
     profile.defaultPrideKeys,
+    profile.posterPreference?.wallpaperId,
     profile.isOwner,
+    localPref?.wallpaperId,
     userEditedRef,
   ]);
 
@@ -183,17 +243,21 @@ function Stage({
       <div className="gp-print">
         <ProfileCard
           ref={card}
-          wallpaper={wallpaper}
+          wallpaper={stage.effectiveWallpaper}
           profile={profile}
           soul={soul}
           metrics={metrics}
-          portrait={portrait}
+          portrait={stage.avatarPortraitUrl}
         />
         <PosterActions
           card={card}
           wallpaperId={wallpaper?.id}
-          changing={changing}
-          onChange={onChange}
+          backgroundMode={stage.backgroundMode}
+          portraitId={stage.activePortraitId}
+          latestPortraitId={stage.portraits[0]?.id ?? null}
+          avatarMode={stage.avatarMode}
+          changing={stage.backgroundMode === "wallpaper" ? changing : false}
+          onChange={handlePosterChange}
           profile={profile}
           metrics={metrics}
           onMetrics={handleMetrics}
@@ -202,12 +266,44 @@ function Stage({
         {!profile.meta.publicCalendar && (
           <ProfilePortrait
             profile={profile}
+            soul={soul}
             ready={!!soul}
-            onPortrait={setPortrait}
+            portraits={stage.portraits}
+            activePortraitId={stage.activePortraitId}
+            backgroundMode={stage.backgroundMode}
+            onPortraitsSync={stage.handlePortraitsSync}
+            onPortraitCreated={stage.handlePortraitCreated}
+            onSelectPortrait={stage.handleSelectPortrait}
+            onSetBackgroundMode={stage.handleSetBackgroundMode}
+            onOpenReveal={stage.openCurrentReveal}
           />
         )}
       </div>
-      <ProfileArchive profile={profile} soul={soul} metrics={metrics} />
+      <ProfileArchive
+        profile={profile}
+        soul={soul}
+        metrics={metrics}
+        portraits={stage.portraits}
+        activePortraitId={stage.activePortraitId}
+        onInspectPortrait={stage.handleInspectPortrait}
+      />
+      <PortraitRevealModal
+        open={stage.revealState.open}
+        isNew={stage.revealState.isNew}
+        login={profile.identity.login}
+        portraits={stage.portraits}
+        previewId={stage.revealState.previewId ?? stage.activePortraitId}
+        activePortraitId={stage.activePortraitId}
+        soul={soul}
+        backgroundMode={stage.backgroundMode}
+        avatarMode={stage.avatarMode}
+        onPreviewPortrait={stage.previewPortrait}
+        onApplyCover={stage.handleApplyCover}
+        onUseWallpaper={stage.handleUseWallpaper}
+        onApplyAvatar={stage.handleApplyAvatar}
+        onUseGithubAvatar={stage.handleUseGithubAvatar}
+        onClose={stage.closeReveal}
+      />
     </>
   );
 }
@@ -219,9 +315,22 @@ function Profile({ login }: { login: string }) {
   const [localPref] = useState(() => readLocalPosterPreference(login));
   const userEditedRef = useRef(false);
   const [profile, setProfile] = useState<ProfileView>();
+  const [wallpaperEnabled, setWallpaperEnabled] = useState(false);
   const [error, setError] = useState("");
+  const explicitBg = parseBackgroundModeParam(initialSearch);
   const explicitWallpaperId = parseWallpaperParam(initialSearch);
-  const canDraw = Boolean(explicitWallpaperId || profile);
+  const initialMode = profile
+    ? resolveInitialPosterDisplay({
+        search: initialSearch,
+        cloudPref: profile.posterPreference,
+        localPref,
+        portraits: initialPortraits(profile),
+      }).backgroundMode
+    : "portrait";
+  const canDraw = Boolean(
+    (explicitWallpaperId && explicitBg !== "portrait") ||
+      (profile && (wallpaperEnabled || initialMode === "wallpaper")),
+  );
   const resolvedPreferredId =
     explicitWallpaperId ??
     profile?.posterPreference?.wallpaperId ??
@@ -235,6 +344,9 @@ function Profile({ login }: { login: string }) {
       userEditedRef.current = true;
     },
   );
+  const handleRequireWallpaper = useCallback(() => {
+    setWallpaperEnabled(true);
+  }, []);
 
   useEffect(() => {
     if (error) return;
@@ -263,6 +375,7 @@ function Profile({ login }: { login: string }) {
         initialSearch={initialSearch}
         localPref={localPref}
         userEditedRef={userEditedRef}
+        onRequireWallpaper={handleRequireWallpaper}
         {...background}
       />
     );

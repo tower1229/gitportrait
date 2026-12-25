@@ -91,3 +91,61 @@ export async function loadAvatar(
   }
   return null;
 }
+
+export function loadPosterImage(
+  url: string,
+  signal: AbortSignal
+): Promise<HTMLImageElement | null> {
+  if (signal.aborted || !url) return Promise.resolve(null);
+  return new Promise<HTMLImageElement | null>((resolve) => {
+    const image = new Image();
+    const timer = setTimeout(cancel, 8000);
+    function finish(value: HTMLImageElement | null) {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", cancel);
+      resolve(value);
+    }
+    function cancel() {
+      image.removeAttribute("src");
+      finish(null);
+    }
+    signal.addEventListener("abort", cancel, { once: true });
+    // Set CORS mode before src so an unreadable image fails here, not at export.
+    image.crossOrigin = "anonymous";
+    image.referrerPolicy = "no-referrer";
+    image.src = url;
+    image.decode().then(
+      () => finish(image.naturalWidth > 0 && image.naturalHeight > 0 ? image : null),
+      () => finish(null)
+    );
+  });
+}
+
+function extensionFromMime(mimeType: string): string {
+  const lower = mimeType.toLowerCase();
+  if (lower.includes("jpeg") || lower.includes("jpg")) return "jpg";
+  if (lower.includes("webp")) return "webp";
+  return "png";
+}
+
+export async function downloadPortraitImage(
+  url: string,
+  filenameBase: string
+): Promise<void> {
+  const response = await fetch(url, { credentials: "same-origin" });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch portrait image: ${response.status}`);
+  }
+  const blob = await response.blob();
+  const ext = extensionFromMime(blob.type || response.headers.get("content-type") || "");
+  const safeBase = filenameBase.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "portrait";
+  const link = document.createElement("a");
+  link.download = `${safeBase}.${ext}`;
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    link.href = objectUrl;
+    link.click();
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+  }
+}

@@ -14,6 +14,7 @@ import { and, desc, eq, gte, or, sql } from "drizzle-orm";
 import type { Bindings } from "@/shared/types/bindings";
 import type {
   FreePortraitQuotaStatus,
+  PortraitRecord,
   ProfileDataResponse,
   SoulPalette,
   SoulPortraitResult,
@@ -72,6 +73,7 @@ function buildCinematicPortraitPrompt(
     `Editorial 35mm cinema still portrait inspired by the mood and essence of "${soul.movieRole}" from ${soul.movieWork}.`,
     `Archetype vibe: ${soul.archetypeTitle}. Metaphor: ${soul.roleReason}`,
     `Visual atmosphere: ${lighting}.`,
+    `Vertical 3:4 cinema poster composition with clean dark atmospheric negative space in the upper quarter for headroom, subject centered in the middle frame.`,
     `Subtle environmental storytelling hinting at a nocturnal craftsman working with ${primaryLang} architecture, translucent glass reflections, subtle analog grain, shallow depth of field, medium close-up composition.`,
     `High-fashion cinema poster aesthetic, museum-grade art direction, painterly realism.`,
     `STRICTLY NO text, NO letters, NO numbers, NO watermarks, NO logos, NO UI overlays anywhere in the image.`,
@@ -170,16 +172,11 @@ async function markPortraitReservationFailed(
   }
 }
 
-export async function getPublicLatestPortraitByUsername(
+export async function getPublicPortraitsByUsername(
   dbBinding: D1Database,
-  username: string
-): Promise<{
-  id: string;
-  imageUrl: string;
-  movieWork: string | null;
-  movieRole: string | null;
-  createdAt: number;
-} | null> {
+  username: string,
+  limit = 10
+): Promise<PortraitRecord[]> {
   const db = drizzle(dbBinding);
   const userRow = await db
     .select({ id: users.id })
@@ -187,12 +184,13 @@ export async function getPublicLatestPortraitByUsername(
     .where(sql`lower(${users.username}) = ${username.toLowerCase()}`)
     .get();
 
-  if (!userRow) return null;
+  if (!userRow) return [];
 
-  const portrait = await db
+  const query = db
     .select({
       id: aiPortraits.id,
       imageUrl: aiPortraits.imageUrl,
+      tagline: aiPortraits.tagline,
       movieWork: aiPortraits.movieWork,
       movieRole: aiPortraits.movieRole,
       createdAt: aiPortraits.createdAt,
@@ -202,20 +200,56 @@ export async function getPublicLatestPortraitByUsername(
       and(eq(aiPortraits.userId, userRow.id), eq(aiPortraits.status, "done"))
     )
     .orderBy(desc(aiPortraits.createdAt))
-    .limit(1)
-    .get();
+    .limit(limit);
 
-  if (!portrait?.imageUrl) return null;
-  const formatted = formatPortraitImageUrl(portrait.imageUrl, portrait.id);
-  if (!formatted) return null;
+  const rawRows = (await query.all()) as
+    | Array<{
+        id: string;
+        imageUrl: string | null;
+        tagline?: string | null;
+        movieWork: string | null;
+        movieRole: string | null;
+        createdAt: number;
+      }>
+    | {
+        results?: Array<{
+          id: string;
+          imageUrl: string | null;
+          tagline?: string | null;
+          movieWork: string | null;
+          movieRole: string | null;
+          createdAt: number;
+        }>;
+      };
 
-  return {
-    id: portrait.id,
-    imageUrl: formatted,
-    movieWork: portrait.movieWork,
-    movieRole: portrait.movieRole,
-    createdAt: portrait.createdAt,
-  };
+  const rows = Array.isArray(rawRows) ? rawRows : (rawRows?.results ?? []);
+  const results: PortraitRecord[] = [];
+  for (const portrait of rows) {
+    if (!portrait?.imageUrl) continue;
+    const formatted = formatPortraitImageUrl(portrait.imageUrl, portrait.id);
+    if (!formatted) continue;
+    const record: PortraitRecord = {
+      id: portrait.id,
+      imageUrl: formatted,
+      movieWork: portrait.movieWork,
+      movieRole: portrait.movieRole,
+      createdAt: portrait.createdAt,
+    };
+    if (typeof portrait.tagline === "string" && portrait.tagline.trim()) {
+      record.tagline = portrait.tagline;
+    }
+    results.push(record);
+  }
+
+  return results;
+}
+
+export async function getPublicLatestPortraitByUsername(
+  dbBinding: D1Database,
+  username: string
+): Promise<PortraitRecord | null> {
+  const list = await getPublicPortraitsByUsername(dbBinding, username, 1);
+  return list[0] ?? null;
 }
 
 async function getFreePortraitQuotaStatusInternal(
@@ -225,10 +259,11 @@ async function getFreePortraitQuotaStatusInternal(
 ): Promise<{ status: FreePortraitQuotaStatus; activeGenerating: number }> {
   const limits = getGuardrailLimits(env);
   const daily = await getDailyGlobalCapStatus(env.KV, env, "portrait");
-  const latestPublic = await getPublicLatestPortraitByUsername(
+  const portraits = await getPublicPortraitsByUsername(
     env.DB,
     profile.identity.login
   );
+  const latestPublic = portraits[0] ?? null;
 
   if (!sessionUser) {
     return {
@@ -245,6 +280,7 @@ async function getFreePortraitQuotaStatusInternal(
         dailyGlobalLimit: daily.limit,
         dailyGlobalRemaining: daily.remaining,
         latestPortrait: latestPublic,
+        portraits,
       },
     };
   }
@@ -293,6 +329,7 @@ async function getFreePortraitQuotaStatusInternal(
       dailyGlobalLimit: daily.limit,
       dailyGlobalRemaining: daily.remaining,
       latestPortrait: latestPublic,
+      portraits,
     },
   };
 }
@@ -318,6 +355,7 @@ export async function generateFreeOwnerPortrait(
 ): Promise<{
   id: string;
   imageUrl: string;
+  tagline: string;
   movieWork: string;
   movieRole: string;
   createdAt: number;
@@ -433,7 +471,7 @@ export async function generateFreeOwnerPortrait(
       (client) =>
         client.generateImage({
           prompt,
-          aspectRatio: "1:1",
+          aspectRatio: "3:4",
         })
     );
 
@@ -479,6 +517,7 @@ export async function generateFreeOwnerPortrait(
     return {
       id: portraitId,
       imageUrl: publicUrl,
+      tagline: soul.tagline,
       movieWork: soul.movieWork,
       movieRole: soul.movieRole,
       createdAt: completedAt,

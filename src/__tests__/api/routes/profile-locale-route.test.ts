@@ -8,6 +8,7 @@ vi.mock("@/auth", () => ({
 }));
 vi.mock("@/services/portrait/free-portrait-service", () => ({
   getPublicLatestPortraitByUsername: async () => null,
+  getPublicPortraitsByUsername: async () => [],
 }));
 
 const profile = { identity: { login: "OctoCat" }, meta: { cached: true, includesPrivate: false } };

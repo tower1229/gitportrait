@@ -3,10 +3,14 @@ import type { PrideMetricKey } from "@/shared/types/profile";
 import {
   buildShareUrl,
   isDefaultMetrics,
+  parseAvatarModeParam,
+  parseBackgroundModeParam,
   parseMetricsParam,
+  parsePortraitParam,
   parseWallpaperParam,
   readLocalPosterPreference,
   resolveInitialMetrics,
+  resolveInitialPosterDisplay,
   syncShareUrl,
   writeLocalPosterPreference,
 } from "@/lib/poster/share-state";
@@ -215,5 +219,127 @@ describe("poster share state helpers", () => {
         defaults: DEFAULT_KEYS,
       }),
     ).toEqual(DEFAULT_KEYS);
+  });
+
+  it("supports portrait background, selected frame, and avatar mode in share URLs and preferences", () => {
+    expect(parseBackgroundModeParam("?bg=portrait")).toBe("portrait");
+    expect(parseBackgroundModeParam("?bg=wallpaper")).toBe("wallpaper");
+    expect(parseBackgroundModeParam("?bg=invalid")).toBeUndefined();
+    expect(parsePortraitParam("?p=abc-123_456")).toBe("abc-123_456");
+    expect(parsePortraitParam("?p=../bad")).toBeUndefined();
+    expect(parseAvatarModeParam("?av=portrait")).toBe("portrait");
+    expect(parseAvatarModeParam("?av=github")).toBe("github");
+    expect(parseAvatarModeParam("?av=other")).toBeUndefined();
+
+    // Portrait cover omits w and locks bg + p
+    expect(
+      buildShareUrl({
+        origin: "https://gitportrait.example",
+        login: "tower1229",
+        wallpaperId: "36fb6b51e8",
+        backgroundMode: "portrait",
+        portraitId: "p-01",
+        avatarMode: "github",
+        metrics: DEFAULT_KEYS,
+        defaultMetrics: DEFAULT_KEYS,
+      }),
+    ).toBe("https://gitportrait.example/p/tower1229?bg=portrait&p=p-01");
+
+    // Wallpaper mode with portrait avatar includes av=portrait and non-latest p
+    expect(
+      buildShareUrl({
+        origin: "https://gitportrait.example",
+        login: "tower1229",
+        wallpaperId: "temple",
+        backgroundMode: "wallpaper",
+        portraitId: "p-01",
+        latestPortraitId: "p-02",
+        avatarMode: "portrait",
+        metrics: DEFAULT_KEYS,
+        defaultMetrics: DEFAULT_KEYS,
+      }),
+    ).toBe("https://gitportrait.example/p/tower1229?w=temple&p=p-01&av=portrait");
+
+    const map = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+    };
+    writeLocalPosterPreference(
+      "tower1229",
+      {
+        wallpaperId: "temple",
+        metrics: null,
+        backgroundMode: "portrait",
+        portraitId: "p-01",
+        avatarMode: "portrait",
+      },
+      storage,
+    );
+    expect(readLocalPosterPreference("tower1229", storage)).toMatchObject({
+      wallpaperId: "temple",
+      backgroundMode: "portrait",
+      portraitId: "p-01",
+      avatarMode: "portrait",
+    });
+
+    const portraits = [{ id: "p-02" }, { id: "p-01" }];
+    // No portraits -> forced wallpaper + github
+    expect(
+      resolveInitialPosterDisplay({
+        search: "?bg=portrait&p=p-01&av=portrait",
+        portraits: [],
+      }),
+    ).toEqual({
+      backgroundMode: "wallpaper",
+      selectedPortraitId: null,
+      avatarMode: "github",
+    });
+
+    // With portraits and bare URL -> defaults to portrait cover + github avatar + newest frame
+    expect(
+      resolveInitialPosterDisplay({
+        search: "",
+        portraits,
+      }),
+    ).toEqual({
+      backgroundMode: "portrait",
+      selectedPortraitId: "p-02",
+      avatarMode: "github",
+    });
+
+    // Explicit ?w= overrides default portrait cover
+    expect(
+      resolveInitialPosterDisplay({
+        search: "?w=temple",
+        portraits,
+      }),
+    ).toEqual({
+      backgroundMode: "wallpaper",
+      selectedPortraitId: "p-02",
+      avatarMode: "github",
+    });
+
+    // URL > cloud > local priority
+    expect(
+      resolveInitialPosterDisplay({
+        search: "?bg=portrait&p=p-01&av=portrait",
+        cloudPref: {
+          wallpaperId: null,
+          metrics: null,
+          backgroundMode: "wallpaper",
+          portraitId: "p-02",
+          avatarMode: "github",
+          updatedAt: 1,
+        },
+        portraits,
+      }),
+    ).toEqual({
+      backgroundMode: "portrait",
+      selectedPortraitId: "p-01",
+      avatarMode: "portrait",
+    });
   });
 });

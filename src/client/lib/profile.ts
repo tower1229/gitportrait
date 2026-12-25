@@ -1,3 +1,4 @@
+import type { PosterAvatarMode, PosterBackgroundMode } from "@/shared/poster";
 import type {
   PosterPreference,
   PrideMetricKey,
@@ -58,7 +59,13 @@ export async function fetchProfile(
 
 export async function savePosterPreference(
   login: string,
-  payload: { wallpaperId?: string | null; metrics?: PrideMetricKey[] | null },
+  payload: {
+    wallpaperId?: string | null;
+    metrics?: PrideMetricKey[] | null;
+    backgroundMode?: PosterBackgroundMode | null;
+    portraitId?: string | null;
+    avatarMode?: PosterAvatarMode | null;
+  },
 ): Promise<PosterPreference | null> {
   try {
     const response = await fetch(

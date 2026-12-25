@@ -186,29 +186,46 @@ export function frame(
 }
 
 // Decide once at a fixed resolution. The final render can be a preview or PNG.
-export function composition(img: HTMLImageElement, move: boolean) {
+export function composition(
+  img: HTMLImageElement,
+  move: boolean,
+  precomputed?: { map: Float32Array; w: number; h: number },
+) {
   const scan = surface(W, H);
-  const read = () => analyze(scan.getImageData(0, 0, W, H).data);
-  frame(scan, img);
-  const original = read();
-  if (!move) return { ...original, plan: null };
-  const aspect = img.naturalWidth / img.naturalHeight;
-  const w = 112;
-  const h = Math.min(400, Math.max(24, Math.round(w / aspect)));
-  const thumb = surface(w, h);
-  thumb.drawImage(img, 0, 0, w, h);
-  const map = visualMap(thumb.getImageData(0, 0, w, h).data, w, h);
-  const plan = chooseFrame(map, w, h, aspect);
-  if (plan) drawFrame(scan, img, plan);
-  const selected = plan ? read() : original;
-  if (selected.mode !== 3) return { ...selected, plan };
+  let thumb: ReturnType<typeof surface> | undefined;
+  try {
+    const read = () => analyze(scan.getImageData(0, 0, W, H).data);
+    frame(scan, img);
+    const original = read();
+    if (!move) return { ...original, plan: null };
+    const aspect = img.naturalWidth / img.naturalHeight;
+    let map: Float32Array;
+    let w: number;
+    let h: number;
+    if (precomputed) {
+      ({ map, w, h } = precomputed);
+    } else {
+      w = 112;
+      h = Math.min(400, Math.max(24, Math.round(w / aspect)));
+      thumb = surface(w, h);
+      thumb.drawImage(img, 0, 0, w, h);
+      map = visualMap(thumb.getImageData(0, 0, w, h).data, w, h);
+    }
+    const plan = chooseFrame(map, w, h, aspect);
+    if (plan) drawFrame(scan, img, plan);
+    const selected = plan ? read() : original;
+    if (selected.mode !== 3) return { ...selected, plan };
 
-  // The split layout has a different clear band. Recompute the palette on
-  // the final crop without recursively changing the selected layout.
-  const upper = chooseFrame(map, w, h, aspect, true);
-  if (!upper) return { ...original, plan: null };
-  drawFrame(scan, img, upper);
-  return { ...read(), mode: 3, plan: upper };
+    // The split layout has a different clear band. Recompute the palette on
+    // the final crop without recursively changing the selected layout.
+    const upper = chooseFrame(map, w, h, aspect, true);
+    if (!upper) return { ...original, plan: null };
+    drawFrame(scan, img, upper);
+    return { ...read(), mode: 3, plan: upper };
+  } finally {
+    scan.canvas.width = 0;
+    if (thumb) thumb.canvas.width = 0;
+  }
 }
 
 // Replay a fixed crop from the manifest. Selection and title-risk evaluation

@@ -80,6 +80,50 @@ describe("poster preference KV service", () => {
     await expect(
       savePosterPreference(kv, "tower1229", { metrics: ["totalStars"] }),
     ).rejects.toBeInstanceOf(PosterPreferenceError);
+
+    // Portrait display fields persist, merge partially, and clear on null
+    const fourth = await savePosterPreference(kv, "tower1229", {
+      backgroundMode: "portrait",
+      portraitId: "p-01_abc",
+      avatarMode: "github",
+    });
+    expect(fourth).toMatchObject({
+      wallpaperId: "36fb6b51e8",
+      metrics: null,
+      backgroundMode: "portrait",
+      portraitId: "p-01_abc",
+      avatarMode: "github",
+    });
+
+    const fifth = await savePosterPreference(kv, "tower1229", {
+      avatarMode: "portrait",
+    });
+    expect(fifth).toMatchObject({
+      wallpaperId: "36fb6b51e8",
+      backgroundMode: "portrait",
+      portraitId: "p-01_abc",
+      avatarMode: "portrait",
+    });
+
+    const sixth = await savePosterPreference(kv, "tower1229", {
+      backgroundMode: null,
+      portraitId: null,
+      avatarMode: null,
+    });
+    expect(sixth.backgroundMode).toBeUndefined();
+    expect(sixth.portraitId).toBeUndefined();
+    expect(sixth.avatarMode).toBeUndefined();
+
+    // Invalid portrait display values rejected
+    await expect(
+      savePosterPreference(kv, "tower1229", { backgroundMode: "video" }),
+    ).rejects.toBeInstanceOf(PosterPreferenceError);
+    await expect(
+      savePosterPreference(kv, "tower1229", { portraitId: "../bad" }),
+    ).rejects.toBeInstanceOf(PosterPreferenceError);
+    await expect(
+      savePosterPreference(kv, "tower1229", { avatarMode: "emoji" }),
+    ).rejects.toBeInstanceOf(PosterPreferenceError);
   });
 });
 

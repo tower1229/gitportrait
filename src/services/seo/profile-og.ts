@@ -5,7 +5,7 @@ import {
   isValidGitHubUsername,
   normalizeGitHubUsername,
 } from "@/services/github/graphql-profile-fetcher";
-import { getPublicLatestPortraitByUsername } from "@/services/portrait/free-portrait-service";
+import { getPublicPortraitsByUsername } from "@/services/portrait/free-portrait-service";
 import { getCachedSoulPortrait } from "@/services/soul/soul-service";
 import { getPosterPreference } from "@/services/wallpapers/poster-preference";
 import {
@@ -97,12 +97,15 @@ export async function handleProfileOgPage(
     try {
       const wallpaperParam =
         url.searchParams.get("w")?.trim().toLowerCase() ?? "";
+      const bgParam = url.searchParams.get("bg")?.trim().toLowerCase() ?? "";
+      const portraitParam = url.searchParams.get("p")?.trim() ?? "";
       const hasExplicitHex = WALLPAPER_HEX_ID_PATTERN.test(wallpaperParam);
-      const [profile, soul, portrait, savedPref, directManifest] =
+      const hasExplicitWallpaper = wallpaperParam.length > 0;
+      const [profile, soul, portraits, savedPref, directManifest] =
         await Promise.all([
           getCachedProfile(c.env.KV, username, false),
           getCachedSoulPortrait(c.env.KV, username, "zh"),
-          getPublicLatestPortraitByUsername(c.env.DB, username),
+          getPublicPortraitsByUsername(c.env.DB, username),
           hasExplicitHex
             ? Promise.resolve(null)
             : getPosterPreference(c.env.KV, username),
@@ -119,7 +122,21 @@ export async function handleProfileOgPage(
         description = `加入 GitHub ${profile.identity.accountYears} 年，收获 ${profile.stats.totalStars} 个星标，贡献 ${profile.stats.careerTotal} 次，最长连续活跃 ${profile.rhythm.longestStreak} 天。`;
       }
 
-      let lockedWallpaper = directManifest
+      const preferredPortraitId = portraitParam || savedPref?.portraitId || "";
+      const selectedPortrait =
+        (preferredPortraitId
+          ? portraits.find((item) => item.id === preferredPortraitId)
+          : undefined) ??
+        portraits[0] ??
+        null;
+      const wantsPortraitOg =
+        Boolean(selectedPortrait) &&
+        (bgParam === "portrait" ||
+          (bgParam !== "wallpaper" &&
+            !hasExplicitWallpaper &&
+            savedPref?.backgroundMode !== "wallpaper"));
+
+      let lockedWallpaper = !wantsPortraitOg && directManifest
         ? findManifestWallpaperById(
             directManifest.payload.items,
             wallpaperParam
@@ -127,6 +144,7 @@ export async function handleProfileOgPage(
         : null;
 
       if (
+        !wantsPortraitOg &&
         !lockedWallpaper &&
         !hasExplicitHex &&
         savedPref?.wallpaperId &&
@@ -143,12 +161,16 @@ export async function handleProfileOgPage(
         }
       }
 
-      if (lockedWallpaper) {
+      if (wantsPortraitOg && selectedPortrait?.imageUrl) {
+        imageUrl = selectedPortrait.imageUrl.startsWith("http")
+          ? selectedPortrait.imageUrl
+          : `${origin}${selectedPortrait.imageUrl}`;
+      } else if (lockedWallpaper) {
         imageUrl = `${origin}${lockedWallpaper.path}`;
-      } else if (portrait?.imageUrl) {
-        imageUrl = portrait.imageUrl.startsWith("http")
-          ? portrait.imageUrl
-          : `${origin}${portrait.imageUrl}`;
+      } else if (selectedPortrait?.imageUrl) {
+        imageUrl = selectedPortrait.imageUrl.startsWith("http")
+          ? selectedPortrait.imageUrl
+          : `${origin}${selectedPortrait.imageUrl}`;
       } else if (profile?.identity.avatarUrl) {
         imageUrl = profile.identity.avatarUrl;
       }

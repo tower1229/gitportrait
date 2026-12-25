@@ -1,3 +1,5 @@
+import type { PosterAvatarMode, PosterBackgroundMode } from "../poster";
+
 /**
  * Shared types for Lean GitPortrait v4
  * - L1: 2-Request GraphQL profile & Layer 2 deterministic analysis
@@ -72,9 +74,21 @@ export interface ProfileCalendarWeek {
   total: number;
 }
 
+export interface PortraitRecord {
+  id: string;
+  imageUrl: string;
+  tagline?: string | null;
+  movieWork: string | null;
+  movieRole: string | null;
+  createdAt: number;
+}
+
 export interface PosterPreference {
   wallpaperId: string | null;
   metrics: PrideMetricKey[] | null;
+  backgroundMode?: PosterBackgroundMode | null;
+  portraitId?: string | null;
+  avatarMode?: PosterAvatarMode | null;
   updatedAt: number;
 }
 
@@ -152,12 +166,9 @@ export interface ProfileDataResponse {
     yearsCovered: number;
   };
   /** Optional public portrait image if the owner has already generated one */
-  portraitImage?: {
-    imageUrl: string;
-    movieWork: string | null;
-    movieRole: string | null;
-    createdAt: number;
-  } | null;
+  portraitImage?: PortraitRecord | null;
+  /** All completed public portrait images (newest first) */
+  portraits?: PortraitRecord[];
   /** Cached Chinese soul card, if already generated */
   cachedSoul?: SoulPortraitResult | null;
   /** Whether the current authenticated viewer owns this profile */
@@ -222,13 +233,8 @@ export interface FreePortraitQuotaStatus {
   dailyGlobalUsed: number;
   dailyGlobalLimit: number;
   dailyGlobalRemaining: number;
-  latestPortrait: {
-    id: string;
-    imageUrl: string;
-    movieWork: string | null;
-    movieRole: string | null;
-    createdAt: number;
-  } | null;
+  latestPortrait: PortraitRecord | null;
+  portraits: PortraitRecord[];
 }
 
 export const FEATURED_DEVELOPERS = [
