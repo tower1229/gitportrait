@@ -1,5 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildResetSql,
@@ -108,11 +109,61 @@ describe("scripts/portrait/reset-quota", () => {
       });
     });
 
-    it("extracts D1 and KV metadata from wrangler.jsonc", () => {
-      const resources = readWranglerResources(resolve("wrangler.jsonc"));
-      expect(resources.databaseName).toBe("github-card-db");
-      expect(resources.kvBinding).toBe("KV");
-      expect(resources.kvNamespaceId).toBeTruthy();
+    it("extracts D1 and KV metadata from a JSONC config file", () => {
+      const tempDir = mkdtempSync(join(tmpdir(), "gp-reset-quota-test-"));
+      try {
+        const configPath = join(tempDir, "wrangler.test.jsonc");
+        writeFileSync(
+          configPath,
+          `{
+            // dummy wrangler config for unit tests
+            "name": "gitportrait-test",
+            /* keep URL slashes intact */
+            "vars": {
+              "APP_URL": "https://example.com/a/*not-a-comment*/"
+            },
+            "d1_databases": [
+              {
+                "binding": "DB",
+                "database_name": "test-portrait-db",
+                "database_id": "00000000-0000-0000-0000-000000000000"
+              }
+            ],
+            "kv_namespaces": [
+              {
+                "binding": "PORTRAIT_KV",
+                "id": "00000000000000000000000000000000",
+                "preview_id": "00000000000000000000000000000001"
+              }
+            ]
+          }`,
+          "utf8",
+        );
+
+        const resources = readWranglerResources(configPath);
+        expect(resources).toEqual({
+          databaseName: "test-portrait-db",
+          kvBinding: "PORTRAIT_KV",
+          kvNamespaceId: "00000000000000000000000000000000",
+        });
+      } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+
+    it("falls back to default D1 and KV metadata when config file is missing", () => {
+      const tempDir = mkdtempSync(join(tmpdir(), "gp-reset-quota-missing-"));
+      try {
+        const missingPath = join(tempDir, "missing-wrangler.jsonc");
+        const resources = readWranglerResources(missingPath);
+        expect(resources).toEqual({
+          databaseName: "github-card-db",
+          kvBinding: "KV",
+        });
+        expect(resources.kvNamespaceId).toBeUndefined();
+      } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+      }
     });
   });
 
