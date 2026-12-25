@@ -12,6 +12,8 @@
  *   --quick           Skip production build & bundle snapshot
  *   --with-custom     Run profile.customChecks (e.g., clean DB migration smoke)
  *   --base <ref>      Also audit committed diff against <ref>...HEAD (PR mode)
+ *   --all-files       Run code health size/escape warnings across entire repo (default: changed files when diff exists)
+ *   --verbose         Show passing checks, full command output, and artifact snapshot
  *   --profile <path>  Path to custom profile.json
  *   --json            Emit machine-readable JSON report to stdout
  *   -h, --help        Show usage
@@ -86,6 +88,8 @@ const SOURCE_CODE_EXTENSIONS = new Set([
   ".swift",
 ]);
 
+const STYLE_EXTENSIONS = new Set([".css", ".scss", ".less"]);
+
 const LOCKFILES = new Set([
   "package-lock.json",
   "pnpm-lock.yaml",
@@ -103,6 +107,8 @@ function parseCliArgs(argv) {
     quick: false,
     withCustom: false,
     baseRef: null,
+    allFiles: false,
+    verbose: false,
     profilePath: null,
     json: false,
     help: false,
@@ -111,6 +117,8 @@ function parseCliArgs(argv) {
     const arg = argv[i];
     if (arg === "--quick") opts.quick = true;
     else if (arg === "--with-custom") opts.withCustom = true;
+    else if (arg === "--all-files") opts.allFiles = true;
+    else if (arg === "--verbose") opts.verbose = true;
     else if (arg === "--json") opts.json = true;
     else if (arg === "-h" || arg === "--help") opts.help = true;
     else if (arg === "--base") {
@@ -272,6 +280,8 @@ function main() {
         "  --quick           Skip production build & bundle snapshot",
         "  --with-custom     Run custom checks declared in profile.json",
         "  --base <ref>      Include committed changes in <ref>...HEAD",
+        "  --all-files       Run size/escape warnings across all repo files (L3)",
+        "  --verbose         Print passing checks and full command output",
         "  --profile <path>  Override profile.json path",
         "  --json            Print JSON summary",
       ].join("\n")
@@ -292,11 +302,11 @@ function main() {
   const checks = [];
   const bundleSnapshots = {};
   const logSection = (title) => {
-    if (!opts.json) console.log(`\n=== ${title} ===`);
+    if (!opts.json && opts.verbose) console.log(`\n=== ${title} ===`);
   };
   const record = (status, name, detail, hits = []) => {
     checks.push({ status, name, detail, hits });
-    if (!opts.json) {
+    if (!opts.json && (opts.verbose || status !== "pass")) {
       const tag = status === "pass" ? "[PASS]" : status === "warn" ? "[WARN]" : "[FAIL]";
       console.log(`${tag} ${name}${detail ? ` — ${detail}` : ""}`);
       if (hits.length > 0) {
@@ -309,7 +319,20 @@ function main() {
   // 1. Git Scope & Protected Files
   logSection("1. Git Scope & Protected Files");
   const gitStatus = runGit(rootDir, ["status", "--short"]);
-  if (!opts.json && gitStatus) console.log(gitStatus);
+  if (!opts.json && opts.verbose && gitStatus) console.log(gitStatus);
+
+  const changedFilesSet = new Set();
+  for (const line of runGit(rootDir, ["diff", "--name-only", "HEAD"]).split("\n")) {
+    if (line.trim()) changedFilesSet.add(line.trim());
+  }
+  for (const line of runGit(rootDir, ["ls-files", "--others", "--exclude-standard"]).split("\n")) {
+    if (line.trim()) changedFilesSet.add(line.trim());
+  }
+  if (opts.baseRef) {
+    for (const line of runGit(rootDir, ["diff", "--name-only", `${opts.baseRef}...HEAD`]).split("\n")) {
+      if (line.trim()) changedFilesSet.add(line.trim());
+    }
+  }
 
   const localOnlyFiles = Array.from(
     new Set([...DEFAULT_LOCAL_ONLY_FILES, ...(profile.localOnlyFiles || [])])
@@ -391,22 +414,30 @@ function main() {
     record("pass", "Hardcoded secret scan", `${trackedFiles.length} tracked files scanned, 0 hits`);
   }
 
-  // 2b. Generic Code Health Signals (debugger, type escape hatches, oversized source files)
+  // 2b. Generic Code Health Signals (debugger, type escape hatches, oversized source/style files)
   const codeHealth = profile.codeHealth || {};
   const maxFileLines =
     typeof codeHealth.maxFileLines === "number" && codeHealth.maxFileLines > 0
       ? codeHealth.maxFileLines
       : 500;
+  const maxStyleLines =
+    typeof codeHealth.maxStyleLines === "number" && codeHealth.maxStyleLines > 0
+      ? codeHealth.maxStyleLines
+      : 800;
   const codeHealthIgnore = (codeHealth.ignorePaths || []).map((p) => new RegExp(p));
+  const scopeToChanged = !opts.allFiles && changedFilesSet.size > 0;
+  const healthTargetFiles = Array.from(new Set([...trackedFiles, ...changedFilesSet]));
   const debuggerHits = [];
   const typeEscapeHits = [];
   const oversizedFiles = [];
   let scannedSourceFiles = 0;
 
-  for (const relPath of trackedFiles) {
+  for (const relPath of healthTargetFiles) {
     const baseName = path.basename(relPath);
     const ext = path.extname(relPath).toLowerCase();
-    if (!SOURCE_CODE_EXTENSIONS.has(ext)) continue;
+    const isCode = SOURCE_CODE_EXTENSIONS.has(ext);
+    const isStyle = STYLE_EXTENSIONS.has(ext);
+    if (!isCode && !isStyle) continue;
     if (relPath.startsWith(".agents/")) continue;
     if (/(^|\/)(__tests__|tests?|fixtures?|mocks?)\//i.test(relPath) || /\.test\.[^/]+$/i.test(baseName)) {
       continue;
@@ -424,16 +455,20 @@ function main() {
     }
     scannedSourceFiles++;
     const lines = content.split("\n");
-    if (lines.length > maxFileLines) {
-      oversizedFiles.push(`${relPath} (${lines.length} lines > ${maxFileLines})`);
+    const isChanged = changedFilesSet.has(relPath);
+    const lineLimit = isStyle ? maxStyleLines : maxFileLines;
+    if (lines.length > lineLimit && (!scopeToChanged || isChanged)) {
+      oversizedFiles.push(`${relPath} (${lines.length} lines > ${lineLimit})`);
     }
-    for (let idx = 0; idx < lines.length; idx++) {
-      const line = lines[idx];
-      if (/^\s*debugger\s*;?\s*$/.test(line)) {
-        debuggerHits.push(`${relPath}:${idx + 1}`);
-      }
-      if (/@ts-ignore\b|@ts-nocheck\b|\bas\s+any\b/.test(line)) {
-        typeEscapeHits.push(`${relPath}:${idx + 1}: ${line.trim().slice(0, 100)}`);
+    if (isCode) {
+      for (let idx = 0; idx < lines.length; idx++) {
+        const line = lines[idx];
+        if (/^\s*debugger\s*;?\s*$/.test(line)) {
+          debuggerHits.push(`${relPath}:${idx + 1}`);
+        }
+        if ((!scopeToChanged || isChanged) && /@ts-ignore\b|@ts-nocheck\b|\bas\s+any\b/.test(line)) {
+          typeEscapeHits.push(`${relPath}:${idx + 1}: ${line.trim().slice(0, 100)}`);
+        }
       }
     }
   }
@@ -441,18 +476,19 @@ function main() {
   if (debuggerHits.length > 0) {
     record("fail", "Zero debugger statements in source", `${debuggerHits.length} hit(s)`, debuggerHits);
   } else {
-    record("pass", "Zero debugger statements in source", `${scannedSourceFiles} source files scanned`);
+    record("pass", "Zero debugger statements in source", `${scannedSourceFiles} files scanned`);
   }
 
+  const scopeLabel = scopeToChanged ? "changed files" : "all files";
   if (typeEscapeHits.length > 0) {
     record(
       "warn",
-      "Type escape hatches (@ts-ignore / @ts-nocheck / as any)",
+      `Type escape hatches (${scopeLabel})`,
       `${typeEscapeHits.length} occurrence(s) — verify necessity`,
       typeEscapeHits
     );
   } else {
-    record("pass", "Type escape hatches (@ts-ignore / @ts-nocheck / as any)", "0 hits");
+    record("pass", `Type escape hatches (${scopeLabel})`, "0 hits");
   }
 
   if (oversizedFiles.length > 0) {
@@ -463,12 +499,12 @@ function main() {
     });
     record(
       "warn",
-      `Oversized source files (> ${maxFileLines} lines)`,
+      `Oversized source/style files (${scopeLabel})`,
       `${oversizedFiles.length} file(s) — review cohesion & modularity`,
       oversizedFiles
     );
   } else {
-    record("pass", `Oversized source files (> ${maxFileLines} lines)`, "0 files");
+    record("pass", `Oversized source/style files (${scopeLabel})`, "0 files");
   }
 
   // Profile forbiddenPatterns
@@ -580,13 +616,13 @@ function main() {
       record("pass", `gate:${gate.name}`, "skipped (--quick)");
       continue;
     }
-    const res = runShellCommand(gate.command, rootDir, !opts.json);
+    const res = runShellCommand(gate.command, rootDir, !opts.json && opts.verbose);
     if (res.ok) {
       if (gate.phase === "build") buildPassed = true;
       record("pass", `gate:${gate.name}`, `${gate.command} (${res.durationMs}ms)`);
     } else {
-      const tail = (res.stderr || res.stdout).trim().split("\n").slice(-5);
-      record("fail", `gate:${gate.name}`, `${gate.command} exited ${res.status}`, opts.json ? tail : []);
+      const tail = (res.stderr || res.stdout).trim().split("\n").slice(-15);
+      record("fail", `gate:${gate.name}`, `${gate.command} exited ${res.status}`, opts.verbose ? [] : tail);
     }
   }
 
@@ -598,12 +634,12 @@ function main() {
       record("warn", "Custom deep checks", "No customChecks configured in profile.json");
     }
     for (const check of customChecks) {
-      const res = runShellCommand(check.command, rootDir, !opts.json);
+      const res = runShellCommand(check.command, rootDir, !opts.json && opts.verbose);
       if (res.ok) {
         record("pass", `custom:${check.name}`, `${res.durationMs}ms`);
       } else {
-        const tail = (res.stderr || res.stdout).trim().split("\n").slice(-5);
-        record("fail", `custom:${check.name}`, `exited ${res.status}`, opts.json ? tail : []);
+        const tail = (res.stderr || res.stdout).trim().split("\n").slice(-15);
+        record("fail", `custom:${check.name}`, `exited ${res.status}`, opts.verbose ? [] : tail);
       }
     }
   }
@@ -625,7 +661,7 @@ function main() {
           })
           .sort((a, b) => b.bytes - a.bytes);
         bundleSnapshots[dir] = entries;
-        if (!opts.json) {
+        if (!opts.json && opts.verbose) {
           console.log(`--- ${dir} ---`);
           for (const item of entries) {
             console.log(`  ${item.human.padStart(9)}  ${item.file}`);

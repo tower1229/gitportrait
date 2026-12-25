@@ -25,15 +25,17 @@ description: >-
 ### 自适应审查深度（避免一刀切与审查疲劳）
 | 深度 | 适用范围 | 自动化命令 | 人工审阅范围 |
 | :--- | :--- | :--- | :--- |
-| **L1 · Quick Gate** | 单文件小修、纯文案、样式微调 | `node .agents/skills/oss-release-review/scripts/audit.mjs --quick` | 仅加载命中的 1 份参考清单 |
-| **L2 · Standard Gate** | 常规 Feature、重构、Bugfix、依赖调整 | `node .agents/skills/oss-release-review/scripts/audit.mjs` | 按 diff 路由加载命中的参考清单 |
-| **L3 · Full Audit** | 公开开源发布、大版本 Milestone、全仓体检、涉库迁移 | `node .agents/skills/oss-release-review/scripts/audit.mjs --with-custom` | 全 5 份参考清单 + 多维 10 分制评分卡 + 若已部署则线上冒烟 |
+| **L1 · Quick Gate** | 单文件小修、纯单测修复、纯文案、局部样式微调 | `node .agents/skills/oss-release-review/scripts/audit.mjs --quick` | 仅加载命中的 1 份参考清单 |
+| **L2 · Standard Gate** | 常规 Feature、重构、多文件 Bugfix、依赖调整 | `node .agents/skills/oss-release-review/scripts/audit.mjs` | 按 diff 路由加载命中的参考清单 |
+| **L3 · Full Audit** | 公开开源发布、大版本 Milestone、全仓体检、涉库迁移 | `node .agents/skills/oss-release-review/scripts/audit.mjs --with-custom --all-files` | 全 5 份参考清单 + 多维 10 分制评分卡 + 若已部署则线上冒烟 |
 
 ---
 
-## 2. 防橡皮图章协议（Anti-Rubber-Stamp）
+## 2. 防橡皮图章协议与异常优先输出（Signal-Only）
 
-1. **证据绑定**：任何关键项标 `PASS` 必须给出可复核句柄（命令退出码、测试数、精确 `file:line` 或扫描 `0 hits`）。未检查的维度必须标 `N/A（原因）`，绝不混入 `PASS`。
+1. **内部证据闭环，对外只报异常**：
+   - **执行期（严格基于证据）**：必须真实运行巡检脚本、真实阅读 `git diff` 与上下文代码，不得跳步或凭感觉判断通过；未核查到的风险不得当作没问题。
+   - **输出期（静默通过，零噪音）**：**只向用户反馈发现的问题、修改建议与必须处理的运维/风险提醒**。所有通过的检查项（如 0 hits、0 broken、某项 PASS、P0: 0 项、N/A 维度）**一律不需要展开输出**——用户不需要阅读一长串“某某没问题”的流水账（仅当用户明确追问或 L3 全仓体检需要评分卡时才展示量化明细）。
 2. **核实底层真实行为**：涉及鉴权框架、ORM、运行时存储（SQL/KV/对象存储/边缘运行时）的关键语义时，必须查阅实际源码或本地实测，绝不凭训练记忆假设。
 3. **禁止 4 大审查反模式**：
    - 为让测试变绿而弱化断言或过度 mock 核心逻辑；
@@ -78,21 +80,28 @@ node .agents/skills/oss-release-review/scripts/audit.mjs
 - **P1（高优先）**：自托管耦合、文档严重漂移、核心测试盲区、显著性能退化、供应链/运维隐患。
 - **P2（精进优化）**：防御性细节、代码整洁度、次要可观测性提升。
 
-### 第 5 步：输出结构化审查报告
+### 第 5 步：异常优先输出审查结果（只报问题与建议）
 
-```markdown
-## 发布审查结论：[PASS | PASS WITH NOTES | BLOCKED]
-- 模式与深度：`audit-only | gate-and-fix` · `L1 | L2 | L3`
+**原则：没问题的项目一律不输出。** 按实际结果二选一：
 
-### 1. 门禁与量化证据
-- 自动化巡检：退出码、类型/Lint/测试（文件数、用例数、耗时、噪音状态）、构建与关键产物快照
-- 静态合规：密钥扫描、保护路径、自托管硬编码、README 死链校验结果
-- （仅 L3 输出）多维 10 分制评分卡
+- **情况 A：无未解决的问题且无运维提醒**
+  - 仅输出 **1 行极简结论**，禁止罗列各项 PASS 明细、扫描计数或 `P0/P1: 0 项`：
+    ```markdown
+    发布审查通过（`L1/L2`）：无阻断或需关注问题。
+    ```
+  - （注：若在 `gate-and-fix` 中当场修掉了真实发现的 P0/P1 问题，可额外用 1–2 行简述已修复项；其余正常通过的门禁不展开。）
 
-### 2. 审查发现与处理状态
-- 按 P0 / P1 / P2 列出：`file:line` + 触发机制 + 修复结果或修复建议（无阻断则明确写“P0：0 项”）
-- 显式列出本次跳过检查的维度：`N/A（原因）`
+- **情况 B：存在未解决的问题、改进建议或运维提醒**
+  - 只列出**问题 + 精确位置 + 修改建议**（以及必须人工介入的运维项），不列任何通过项：
+    ```markdown
+    ## 发布审查发现（[PASS WITH NOTES | BLOCKED] · `audit-only | gate-and-fix` · `L1 | L2 | L3`）
 
-### 3. 上线与运维提醒（如有）
-- 需同步配置的 CI Variables / Secrets、破坏性变更说明、或部署后线上冒烟结果
-```
+    - **[P0/P1/P2] 问题标题**（`path/to/file:line`）
+      - **问题**：简述触发机制与实际风险
+      - **建议**：具体可落地的修改方案（若已在 `gate-and-fix` 修复，注明已修复）
+
+    ### 上线与运维提醒（仅在确实存在时输出）
+    - 需同步配置的 CI Variables / Secrets、破坏性变更或部署后需关注的异常
+    ```
+
+- **仅 L3 全仓体检（或用户主动追问）例外**：可附 1 张精简多维评分表，但文字正文依然只聚焦扣分项与改进建议，不堆砌表扬与无问题清单。
