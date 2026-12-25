@@ -1,5 +1,6 @@
 import { type Context, width, ink, gradient, serif } from "./canvas";
 import type { Exposure } from "./analyze";
+import { paintColophon } from "./colophon";
 import type { PosterInput } from "./index";
 import { type paintWords, weeklyHeights } from "./layout";
 
@@ -284,12 +285,13 @@ export function details(
   ctx.fillStyle = "#fff4df80";
   ctx.fillRect(divider, y, dividerEnd - divider, 1);
   for (let i = 0; i < 3; i++) {
-    ctx.fillRect(183.5 + i * 137, low ? 712 : 702, 0.9, 53);
+    ctx.fillRect(183.5 + i * 137, low ? 665 : 656, 0.9, low ? 48 : 50);
   }
   wave(
     ctx,
-    low ? 657 : 636,
+    low ? 632 : 608,
     exposure,
     weeklyHeights(input.profile.calendarWeeks),
   );
+  paintColophon(ctx, input, exposure);
 }

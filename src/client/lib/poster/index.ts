@@ -25,6 +25,7 @@ export interface PosterInput {
   move: boolean;
   method?: CompositionMethod;
   plan?: Photo["plan"];
+  shareUrl?: string;
 }
 
 interface TextLayer {

@@ -184,8 +184,8 @@ describe("业务海报内容", () => {
       for (const l of title) {
         expect(l.size).toBeGreaterThanOrEqual(32);
         expect(l.span).toBeLessThanOrEqual(542);
-        expect(l.y - l.size / 2).toBeGreaterThanOrEqual(low ? 426 : 98);
-        expect(l.y + l.size / 2).toBeLessThanOrEqual(low ? 552 : 225);
+        expect(l.y - l.size / 2).toBeGreaterThanOrEqual(low ? 412 : 98);
+        expect(l.y + l.size / 2).toBeLessThanOrEqual(low ? 524 : 225);
       }
       const [name, handle] = labels.slice(4, 6);
       expect(handle.text).toBe("@" + data.profile.identity.login);

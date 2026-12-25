@@ -28,15 +28,15 @@ export function protect(ctx: Context, text: Context["canvas"], low: boolean, gly
   const bands = low
     ? [
         [0, 75, 4.5],
-        [426, 552, 3],
-        [556, 616, 4.5],
-        [706, 785, 4.5],
+        [412, 524, 3],
+        [528, 588, 4.5],
+        [654, 722, 4.5],
       ]
     : [
         [0, 75, 4.5],
         [98, 225, 3],
-        [526, 586, 4.5],
-        [690, 772, 4.5],
+        [498, 558, 4.5],
+        [645, 718, 4.5],
       ];
 
   if (!glyphs.bands) {
@@ -90,7 +90,7 @@ export function repairBands(
     sigma = w / 370;
   const large = (y: number) =>
     mode === 3
-      ? (y * 819.2) / h >= 415 && (y * 819.2) / h <= 555
+      ? (y * 819.2) / h >= 408 && (y * 819.2) / h <= 526
       : (y * 819.2) / h >= 90 && (y * 819.2) / h <= 240;
   function inspect(track: boolean) {
     const min: [number, number] = [Infinity, Infinity];

@@ -9,7 +9,7 @@ import {
 } from "react";
 import toast from "react-hot-toast";
 import type { PosterInput } from "@/lib/poster";
-import { width as gridWidth } from "@/lib/poster/canvas";
+import { height as gridHeight, width as gridWidth } from "@/lib/poster/canvas";
 import type { Wallpaper } from "@/lib/poster/pool";
 import {
   createSparkSystem,
@@ -77,6 +77,13 @@ export function SoulPosterCard({
       if (!active || !target) return;
       const renderWidth: 540 | 720 = narrow.matches ? 540 : 720;
       widthRef.current = renderWidth;
+      const shareUrl =
+        window.location?.origin && window.location.origin !== "null"
+          ? new URL(
+              `/p/${encodeURIComponent(profile.identity.login)}`,
+              window.location.origin,
+            ).toString()
+          : undefined;
       const input: PosterInput = {
         profile,
         metrics,
@@ -86,6 +93,7 @@ export function SoulPosterCard({
         move: wallpaper?.move ?? false,
         method: wallpaper?.method ?? "original",
         plan: wallpaper?.plan,
+        shareUrl,
       };
       try {
         const next = paintPreview(target, input, renderWidth, displayed.current, (meta) => {
@@ -201,8 +209,8 @@ export function SoulPosterCard({
   }, [sparkSystem, metaVersion]);
 
   const dotColor = pilotColor || "#7ec4f8";
-  const sparksTopPct = `${(SPARK_BAND_TOP_GRID / 820) * 100}%`;
-  const sparksHeightPct = `${(SPARK_BAND_HEIGHT_GRID / 820) * 100}%`;
+  const sparksTopPct = `${(SPARK_BAND_TOP_GRID / gridHeight) * 100}%`;
+  const sparksHeightPct = `${(SPARK_BAND_HEIGHT_GRID / gridHeight) * 100}%`;
 
   return (
     <div className="gp-poster-stage">

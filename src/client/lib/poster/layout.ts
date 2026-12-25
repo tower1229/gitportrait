@@ -162,7 +162,7 @@ function excerpt(text: string, measure: (s: string) => number) {
 export function headline(text: string, advance: Measure, low: boolean) {
   let tracking = /[\u3400-\u9fff]/.test(text) ? 2 : 0;
   const measure = (s: string, size = minSize) => advance(s, size, tracking);
-  let size = low ? 51 : 56;
+  let size = low ? 46 : 56;
   const short = (s: string) => {
     if (measure(s, size) <= maxLine) return [s];
     return measure(s) <= 2 * maxLine ? balancedPair(s, maxLine, measure) : null;
@@ -180,7 +180,7 @@ export function headline(text: string, advance: Measure, low: boolean) {
       ];
     }
   }
-  if (lines.length === 3) size = low ? 34 : 36;
+  if (lines.length === 3) size = low ? 32 : 36;
   while (size > minSize && lines.some((s) => measure(s, size) > maxLine))
     size--;
   return { size, tracking, lines };
@@ -224,14 +224,15 @@ export function paintWords(ctx: Context, input: PosterInput, low: boolean) {
     },
     low,
   );
-  const center = low ? 490 : 162;
-  const lineHeight = title.size + (title.lines.length === 3 ? 6 : 9);
+  const center = low ? 468 : 162;
+  const lineHeight =
+    title.size + (title.lines.length === 3 ? (low ? 4 : 6) : low ? 8 : 9);
   title.lines.forEach((s, i) => {
     const y = center + (i - (title.lines.length - 1) / 2) * lineHeight;
     label(s, 320, y, maxLine, title.size, title.size, serif, title.tracking);
   });
 
-  const y = low ? 586 : 556;
+  const y = low ? 558 : 528;
   font(24, serif, 0);
   const nameWidth = ctx.measureText(content.name).width;
   font(16, roman, 0);
@@ -280,9 +281,9 @@ export function paintWords(ctx: Context, input: PosterInput, low: boolean) {
   content.metrics.forEach((metric, i) => {
     if (!metric) return;
     const x = 115 + i * 137;
-    const baseline = low ? 729 : 719;
+    const baseline = low ? 678 : 670;
     label(metric.displayValue, x, baseline, 120, 34, 21, roman);
-    label(metric.labelZh, x, baseline + 32, 120, 15, 14, serif, 4);
+    label(metric.labelZh, x, baseline + (low ? 29 : 30), 120, 15, 14, serif, 4);
   });
   return {
     initial: content.initial,

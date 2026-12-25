@@ -509,6 +509,7 @@ describe("poster details 渲染引擎", () => {
     expect(rec.counts().saveCount).toBe(rec.counts().restoreCount);
 
     // 2. 放映机顶部徽标：平移到 (320, 31) 并按 13.5/25 缩放，绘制 4 段外环 + 4 段内环 + 中心光点 + 四角星
+    // （典藏底栏还会绘制一枚迷你放映机图标：4 段弧 + 4 条贝塞尔曲线）
     expect(rec.translates[0]).toEqual([320, 31]);
     expect(rec.scales[0]).toEqual([13.5 / 25, 13.5 / 25]);
     const outerArcs = rec.arcs.filter((a) => a.r === 21.5);
@@ -517,8 +518,8 @@ describe("poster details 渲染引擎", () => {
     expect(outerArcs).toHaveLength(4);
     expect(innerArcs).toHaveLength(4);
     expect(coreArcs).toHaveLength(1);
-    expect(rec.quadraticCurves).toHaveLength(4);
-    expect(rec.counts().closePathCount).toBe(1);
+    expect(rec.quadraticCurves).toHaveLength(8);
+    expect(rec.counts().closePathCount).toBe(2);
 
     // 3. 头像居中正方形裁剪：400x200 -> sx=100, sy=0, sw=200, sh=200，绘制到 70x70 圆形裁切区
     expect(rec.arcs.some((a) => a.x === layout.avatarX && a.y === layout.y && a.r === 35)).toBe(true);
@@ -527,7 +528,12 @@ describe("poster details 渲染引擎", () => {
       image: avatar,
       args: [100, 0, 200, 200, layout.avatarX - 35, layout.y - 35, 70, 70],
     });
-    expect(rec.fillTexts).toHaveLength(0);
+    // 无头像首字母降级文字，仅绘制 3 行典藏底栏文案
+    expect(rec.fillTexts.map((t) => t.text)).toEqual([
+      "GITPORTRAIT · CODE ARCHIVE",
+      "探索完整代码档案 · 生成你的电影角色海报",
+      expect.stringMatching(/^EDITION \d{4} · \/p\/linus-dev$/),
+    ]);
 
     // 4. 头像圆框描边在 restore 之后以 #fff4df80, lineWidth=1 执行
     const avatarBorderStroke = rec.strokes.find(
@@ -536,7 +542,7 @@ describe("poster details 渲染引擎", () => {
     expect(avatarBorderStroke).toBeDefined();
     expect(avatarBorderStroke?.afterRestore).toBe(true);
 
-    // 5. 身份与称号之间的横分隔线 + 3 条指标竖分隔线 (mode !== 3 -> y = 702)
+    // 5. 身份与称号之间的横分隔线 + 3 条指标竖分隔线 (mode !== 3 -> y = 656, h = 50)
     expect(
       rec.fillRects.some(
         (r) =>
@@ -548,16 +554,16 @@ describe("poster details 渲染引擎", () => {
       ),
     ).toBe(true);
     const metricDividers = rec.fillRects.filter(
-      (r) => r.w === 0.9 && r.h === 53 && r.fillStyle === "#fff4df80",
+      (r) => r.w === 0.9 && r.h === 50 && r.fillStyle === "#fff4df80",
     );
     expect(metricDividers.map((r) => [r.x, r.y])).toEqual([
-      [183.5, 702],
-      [320.5, 702],
-      [457.5, 702],
+      [183.5, 656],
+      [320.5, 656],
+      [457.5, 656],
     ]);
 
-    // 6. 波浪图平移到 (320, 636)，绘制底座光束 + 6 个活跃周的倒影与本体柱体
-    expect(rec.translates[1]).toEqual([320, 636]);
+    // 6. 波浪图平移到 (320, 608)，绘制底座光束 + 6 个活跃周的倒影与本体柱体
+    expect(rec.translates[1]).toEqual([320, 608]);
     expect(rec.scales).toContainEqual([1, -1.2]);
     // 6 个活跃周 * (倒影 2 次 pillarPath + 本体 3 次 pillarPath) = 30 个 roundRect
     const roundRects = rec.shapes.filter((s) => s.kind === "roundRect");
@@ -638,18 +644,16 @@ describe("poster details 渲染引擎", () => {
     // surface 底色填充
     expect(rec.fills.some((f) => f.fillStyle === "hsl(224 56% 10%)")).toBe(true);
     // 首字母绘制样式
-    expect(rec.fillTexts).toEqual([
-      {
-        text: "G",
-        x: layout.avatarX,
-        y: layout.y,
-        maxWidth: 56,
-        font: "bold 34px " + serif,
-        fillStyle: ink,
-        textAlign: "center",
-        textBaseline: "middle",
-      },
-    ]);
+    expect(rec.fillTexts[0]).toEqual({
+      text: "G",
+      x: layout.avatarX,
+      y: layout.y,
+      maxWidth: 56,
+      font: "bold 34px " + serif,
+      fillStyle: ink,
+      textAlign: "center",
+      textBaseline: "middle",
+    });
     expect(rec.counts().saveCount).toBe(rec.counts().restoreCount);
   });
 
@@ -682,11 +686,11 @@ describe("poster details 渲染引擎", () => {
     // 无活跃周时不应绘制任何柱体和 screen 光核
     expect(rec.shapes).toHaveLength(0);
     expect(rec.fillRects.filter((r) => r.globalCompositeOperation === "screen")).toHaveLength(0);
-    // 指标区 3 条分隔线仍在常规高度 y=702
+    // 指标区 3 条分隔线仍在常规高度 y=656
     const metricDividers = rec.fillRects.filter(
-      (r) => r.w === 0.9 && r.h === 53 && r.fillStyle === "#fff4df80",
+      (r) => r.w === 0.9 && r.h === 50 && r.fillStyle === "#fff4df80",
     );
-    expect(metricDividers.every((r) => r.y === 702)).toBe(true);
+    expect(metricDividers.every((r) => r.y === 656)).toBe(true);
     expect(rec.counts().saveCount).toBe(rec.counts().restoreCount);
   });
 
@@ -730,7 +734,7 @@ describe("poster details 渲染引擎", () => {
     expect(rec.fills.some((f) => f.shadowBlur === 6 * highResScale)).toBe(true);
   });
 
-  it("mode === 3（下移分栏布局）时指标分隔线与波浪图整体下移至 712 / 657", () => {
+  it("mode === 3（下移分栏布局）时指标分隔线与波浪图整体下移至 665 / 632", () => {
     const input = makeInput({
       metrics: ["totalStars", "careerTotal", "careerPRs", "followers"],
     });
@@ -738,28 +742,28 @@ describe("poster details 渲染引擎", () => {
 
     const textRec = createCanvasRecorder();
     const layout = paintWords(textRec.ctx, input, true);
-    expect(layout.y).toBe(586);
+    expect(layout.y).toBe(558);
 
     const rec = createCanvasRecorder();
     details(rec.ctx, input, exposure, layout);
 
-    // 身份横分隔线跟随 layout.y = 586
+    // 身份横分隔线跟随 layout.y = 558
     expect(
       rec.fillRects.some(
-        (r) => r.x === layout.divider && r.y === 586 && r.h === 1,
+        (r) => r.x === layout.divider && r.y === 558 && r.h === 1,
       ),
     ).toBe(true);
-    // 指标竖分隔线下移至 y = 712
+    // 指标竖分隔线下移至 y = 665, h = 48
     const metricDividers = rec.fillRects.filter(
-      (r) => r.w === 0.9 && r.h === 53 && r.fillStyle === "#fff4df80",
+      (r) => r.w === 0.9 && r.h === 48 && r.fillStyle === "#fff4df80",
     );
     expect(metricDividers.map((r) => [r.x, r.y])).toEqual([
-      [183.5, 712],
-      [320.5, 712],
-      [457.5, 712],
+      [183.5, 665],
+      [320.5, 665],
+      [457.5, 665],
     ]);
-    // 波浪图下移至 y = 657
-    expect(rec.translates[1]).toEqual([320, 657]);
+    // 波浪图下移至 y = 632
+    expect(rec.translates[1]).toEqual([320, 632]);
   });
 
   it("当 Canvas 上下文缺少 roundRect 且 accent 为非 hsl 颜色时平稳降级为 rect 与原始色值", () => {
@@ -837,7 +841,7 @@ describe("poster details 渲染引擎", () => {
     ).toBe(true);
     // 即使 metrics 传入 5 项，指标区仍只渲染 3 条分隔线（最多展示 4 列）
     const metricDividers = rec.fillRects.filter(
-      (r) => r.w === 0.9 && r.h === 53 && r.fillStyle === "#fff4df80",
+      (r) => r.w === 0.9 && r.h === 50 && r.fillStyle === "#fff4df80",
     );
     expect(metricDividers).toHaveLength(3);
   });

@@ -82,7 +82,7 @@ function tint(ctx: Context, color: string, stops: OpacityStops) {
 
 function glassPath(c: Context, mode: number) {
   c.beginPath();
-  if (mode === 2) c.roundRect(31, 507, 578, 285, 26);
+  if (mode === 2) c.roundRect(31, 478, 578, 326, 26);
   if (mode === 3) c.rect(-2, 407, 644, 416);
 }
 function backdrop(ctx: Context, base: Context["canvas"], a: Exposure) {
@@ -126,23 +126,23 @@ function backdrop(ctx: Context, base: Context["canvas"], a: Exposure) {
     ctx.save();
     frost(ctx, base, 42, [
       [0, 0],
-      [0.595, 0],
-      [0.76, 0.97],
+      [0.565, 0],
+      [0.73, 0.97],
       [1, 1],
     ]);
     tint(ctx, a.surface, [
       [0, 0],
-      [0.542, 0],
-      [0.658, 0.57],
-      [0.79, 0.68],
-      [1, 0.85],
+      [0.52, 0],
+      [0.63, 0.57],
+      [0.76, 0.72],
+      [1, 0.88],
     ]);
     tint(ctx, a.night, [
       [0, 0],
-      [0.58, 0],
-      [0.67, 0.31],
-      [0.79, 0.32],
-      [1, 0.71],
+      [0.55, 0],
+      [0.64, 0.34],
+      [0.76, 0.42],
+      [1, 0.78],
     ]);
     ctx.restore();
   }
@@ -174,7 +174,7 @@ function glass(ctx: Context, base: Context["canvas"], a: Exposure) {
       [0.16, "#ffffff00"],
       [1, "#ffffff04"],
     ],
-    mode === 2 ? 507 : 407,
+    mode === 2 ? 478 : 407,
   );
   ctx.fillRect(0, 0, width, height);
   ctx.restore();
@@ -184,7 +184,7 @@ function rim(c: Context, a: Exposure) {
   if (mode === 1) return;
   c.save();
   glassPath(c, mode);
-  const edge = c.createLinearGradient(32, 508, 606, 794);
+  const edge = c.createLinearGradient(32, 478, 606, 804);
   ["#fff7ecca", "#ffffff34", a.accent, "#ffffff38", "#fff9ebc0"].forEach(
     (color, i) => edge.addColorStop(i / 4, color),
   );
@@ -192,7 +192,7 @@ function rim(c: Context, a: Exposure) {
   c.lineWidth = 1.5;
   c.stroke();
   c.clip();
-  const y = mode === 2 ? 508 : 407;
+  const y = mode === 2 ? 478 : 407;
   for (const x of [58, 578]) {
     const flare = c.createRadialGradient(x, y, 0, x, y, 100);
     flare.addColorStop(0, a.accent);
