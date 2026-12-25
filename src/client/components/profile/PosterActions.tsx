@@ -1,5 +1,6 @@
 import { memo, useState, type RefObject } from "react";
 import {
+  Check,
   Download,
   Link2,
   LoaderCircle,
@@ -22,6 +23,7 @@ interface ActionProps {
   avatarMode?: PosterAvatarMode;
   changing: boolean;
   onChange: () => void;
+  hideWallpaperButton?: boolean;
   profile: ProfileView;
   metrics: PrideMetricKey[];
   onMetrics: (keys: PrideMetricKey[]) => void;
@@ -36,43 +38,33 @@ export function PosterActions({
   avatarMode,
   changing,
   onChange,
+  hideWallpaperButton = false,
   profile,
   metrics,
   onMetrics,
 }: ActionProps) {
   return (
-    <>
+    <div className="gp-console-export">
       {profile.meta.includesPrivate && (
         <p className="gp-private">
           海报和导出的 PNG 含私有仓库统计，链接仅分享公开资料。
         </p>
       )}
-      <div className="gp-actions">
-        <button
-          onClick={onChange}
-          aria-busy={changing}
-          title={backgroundMode === "portrait" ? "切换为风景壁纸" : undefined}
-        >
-          {changing ? (
-            <LoaderCircle className="gp-spin" size={17} />
-          ) : (
-            <Shuffle size={17} />
-          )}
-          {backgroundMode === "portrait" ? "换风景" : "换背景"}
-        </button>
-        <PosterControls
-          card={card}
-          wallpaperId={wallpaperId}
-          backgroundMode={backgroundMode}
-          portraitId={portraitId}
-          latestPortraitId={latestPortraitId}
-          avatarMode={avatarMode}
-          profile={profile}
-          metrics={metrics}
-          onMetrics={onMetrics}
-        />
-      </div>
-    </>
+      <PosterControls
+        card={card}
+        wallpaperId={wallpaperId}
+        backgroundMode={backgroundMode}
+        portraitId={portraitId}
+        latestPortraitId={latestPortraitId}
+        avatarMode={avatarMode}
+        changing={changing}
+        onChange={onChange}
+        hideWallpaperButton={hideWallpaperButton}
+        profile={profile}
+        metrics={metrics}
+        onMetrics={onMetrics}
+      />
+    </div>
   );
 }
 
@@ -84,11 +76,15 @@ const PosterControls = memo(function PosterControls({
   portraitId,
   latestPortraitId,
   avatarMode,
+  changing,
+  onChange,
+  hideWallpaperButton,
   profile,
   metrics,
   onMetrics,
-}: Omit<ActionProps, "changing" | "onChange">) {
+}: ActionProps) {
   const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [draft, setDraft] = useState(metrics);
   const [choosing, setChoosing] = useState(false);
   const { login } = profile.identity;
@@ -127,46 +123,72 @@ const PosterControls = memo(function PosterControls({
     });
     try {
       await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2400);
       toast.success("已复制海报链接，打开即可看到相同画面和指标。");
     } catch {
       window.prompt("请手动复制链接", url);
     }
   }
 
+  const activeCount = choosing ? draft.length : metrics.length;
+
   return (
-    <>
-      <button
-        aria-expanded={choosing}
-        aria-controls="pride-picker"
-        onClick={() => {
-          setDraft(metrics);
-          setChoosing(!choosing);
-        }}
+    <div className="gp-console-actions">
+      <div
+        className="gp-console-row"
+        data-cols={hideWallpaperButton ? "2" : "3"}
       >
-        <SlidersHorizontal size={16} />
-        选指标
-      </button>
-      <button
-        onClick={copy}
-        title="复制当前海报分享链接（含已选背景和指标）"
-      >
-        <Link2 size={18} />
-        复制链接
-      </button>
-      <button
-        className="gp-save"
-        onClick={save}
-        disabled={saving}
-        title="PNG · 1800 × 2304"
-      >
-        <Download size={17} />
-        {saving ? "导出中" : "保存海报"}
-      </button>
+        {!hideWallpaperButton && (
+          <button
+            type="button"
+            className="gp-key-btn"
+            onClick={onChange}
+            aria-busy={changing}
+            title={backgroundMode === "portrait" ? "切换为风景壁纸" : undefined}
+          >
+            {changing ? (
+              <LoaderCircle className="gp-spin" size={15} />
+            ) : (
+              <Shuffle size={15} />
+            )}
+            {backgroundMode === "portrait" ? "换风景" : "换背景"}
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="gp-key-btn"
+          aria-expanded={choosing}
+          aria-controls="pride-picker"
+          onClick={() => {
+            setDraft(metrics);
+            setChoosing(!choosing);
+          }}
+        >
+          <SlidersHorizontal size={14} />
+          选指标 · {activeCount} / 4
+        </button>
+
+        <button
+          type="button"
+          className="gp-key-btn"
+          onClick={copy}
+          title="复制当前海报分享链接（含已选背景和指标）"
+        >
+          {copied ? <Check size={14} /> : <Link2 size={14} />}
+          {copied ? "已复制链接" : "复制链接"}
+        </button>
+      </div>
+
       <div className="gp-choose" id="pride-picker" hidden={!choosing}>
         <header>
           <strong aria-live="polite">{draft.length} / 4</strong>
           <span>取消一项，再选新指标。选满 4 项即更新海报。</span>
-          <button onClick={() => choose(profile.defaultPrideKeys)}>
+          <button
+            type="button"
+            onClick={() => choose(profile.defaultPrideKeys)}
+          >
             恢复默认
           </button>
         </header>
@@ -174,7 +196,7 @@ const PosterControls = memo(function PosterControls({
           {profile.prideMetrics.map(({ key, labelZh, displayValue }) => {
             const selected = draft.includes(key);
             return (
-              <label key={key}>
+              <label key={key} data-selected={selected ? "true" : "false"}>
                 <input
                   type="checkbox"
                   checked={selected}
@@ -183,17 +205,29 @@ const PosterControls = memo(function PosterControls({
                     choose(
                       selected
                         ? draft.filter((x) => x !== key)
-                        : [...draft, key]
+                        : [...draft, key],
                     )
                   }
                 />
-                {labelZh}
+                <span>{labelZh}</span>
                 <b>{displayValue}</b>
               </label>
             );
           })}
         </div>
       </div>
-    </>
+
+      <button
+        type="button"
+        className="gp-brass-btn gp-save"
+        onClick={save}
+        disabled={saving}
+        title="PNG · 1800 × 2304"
+      >
+        <Download size={15} />
+        <span>{saving ? "导出中…" : "保存海报"}</span>
+        <em className="gp-save-spec">PNG · 1800×2304</em>
+      </button>
+    </div>
   );
 });

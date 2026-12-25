@@ -8,6 +8,7 @@ import { Archive } from "@/components/profile/Archive";
 import { PortraitAction } from "@/components/profile/PortraitAction";
 import { PortraitRevealModal } from "@/components/profile/PortraitRevealModal";
 import { PosterActions } from "@/components/profile/PosterActions";
+import { ProfileCuratorialHeader } from "@/components/profile/ProfileCuratorialHeader";
 import { SoulPosterCard } from "@/components/profile/SoulPosterCard";
 import {
   downloadPortraitImage,
@@ -96,7 +97,50 @@ describe("海报文字和档案", () => {
     expect(card.match(/<dt>/g)).toHaveLength(4);
   });
 
-  it("档案保留长句、电影角色、特质证据、语言、评级和节奏", () => {
+  it("策展头呈现灵魂原型、悬挂引号判词、角色映射与评级铭牌，无评级时隐藏铭牌", () => {
+    const quotedSoul: SoulPortraitResult = {
+      ...legacySoul,
+      tagline: "“世界便有了可读的纹理。”",
+    };
+    const header = renderToStaticMarkup(
+      createElement(ProfileCuratorialHeader, {
+        profile,
+        soul: quotedSoul,
+        onSoulReady: vi.fn(),
+      }),
+    );
+    expect(header).toContain("守望者");
+    expect(header).toContain("综合评级");
+    expect(header).toContain("世界便有了可读的纹理。”");
+    expect(header).not.toContain("““");
+    expect(header).toContain("角色映射");
+    expect(header).toContain("片名");
+    expect(header).toContain("角色名");
+    expect(header).toContain("对应理由");
+
+    const publicHeader = renderToStaticMarkup(
+      createElement(ProfileCuratorialHeader, {
+        profile: local,
+        soul: { ...legacySoul, movieWork: "—", movieRole: "—", roleReason: "—" },
+        onSoulReady: vi.fn(),
+      }),
+    );
+    expect(publicHeader).not.toContain("gp-grade-plaque");
+    expect(publicHeader).not.toContain("综合评级");
+    expect(publicHeader).not.toContain("角色映射");
+
+    const loadingHeader = renderToStaticMarkup(
+      createElement(ProfileCuratorialHeader, {
+        profile,
+        soul: null,
+        onSoulReady: vi.fn(),
+      }),
+    );
+    expect(loadingHeader).toContain(profile.stats.influenceArchetypeZh);
+    expect(loadingHeader).toContain("gp-curatorial-reading");
+  });
+
+  it("档案保留深度凝视、电影角色、特质证据、语言、评级和节奏", () => {
     const archive = renderToStaticMarkup(
       createElement(Archive, {
         profile: {
@@ -108,10 +152,11 @@ describe("海报文字和档案", () => {
       })
     );
     for (const text of [
-      legacySoul.tagline, "守望者", "全文", "证据1", "证据2",
+      "守望者", "全文", "证据1", "证据2",
       "证据3", "Rust", "100%", "综合评级", "最长连击", "近 365 天",
     ]) expect(archive).toContain(text);
-    expect(archive).toContain("<h3>角色映射</h3><strong>片名 · 角色名</strong><p>对应理由</p>");
+    expect(archive).toContain("<h3>角色映射</h3>");
+    expect(archive).toContain("<strong>片名 · 角色名</strong><p>对应理由</p>");
     expect(archive).not.toContain("公开贡献日历");
     expect(archive).not.toContain("本机预览仅使用公开资料");
   });
@@ -121,39 +166,39 @@ describe("海报文字和档案", () => {
     { scenario: "作品缺失", overrides: { movieWork: undefined } },
     { scenario: "角色缺失", overrides: { movieRole: undefined } },
     { scenario: "角色使用带空格的省略标记", overrides: { movieRole: " — " } },
-  ])("$scenario 时，公开日历档案省略角色块并保留判词", ({ overrides }) => {
+  ])("$scenario 时，公开日历档案省略角色块并保留深度凝视", ({ overrides }) => {
     const soul = { ...legacySoul, ...overrides } as SoulPortraitResult;
     const archive = renderToStaticMarkup(createElement(Archive, {
       profile: local, soul, metrics: local.defaultPrideKeys,
     }));
-    expect(archive).toContain(legacySoul.tagline);
     expect(archive).toContain("守望者");
     expect(archive).toContain("证据1");
     expect(archive).not.toMatch(/角色映射|片名|角色名|对应理由|<strong>[^<]* · [^<]*<\/strong>/);
-    expect(archive).toContain("<p>全文</p></section>");
+    expect(archive).toContain('<p class="gp-folio-prose">全文</p>');
   });
 
   it.each([undefined, "", " \t ", "—"])("旧判词的角色有效且理由为 %j 时，仍展示作品和角色", (roleReason) => {
     const soul = { ...legacySoul, roleReason } as SoulPortraitResult;
     const archive = renderToStaticMarkup(createElement(Archive, { profile, soul, metrics }));
-    expect(archive).toContain("<h3>角色映射</h3><strong>片名 · 角色名</strong></section>");
+    expect(archive).toContain("<h3>角色映射</h3>");
+    expect(archive).toContain("<strong>片名 · 角色名</strong></div>");
   });
 
-  it("公开日历的判词无特质且省略角色映射时，只显示判词正文和称号", () => {
+  it("公开日历的判词无特质且省略角色映射时，只显示深度凝视和称号", () => {
     const soul = { ...legacySoul, movieWork: "—", movieRole: "—", roleReason: "—", traits: [] };
     const archive = renderToStaticMarkup(createElement(Archive, {
       profile: local, soul, metrics: local.defaultPrideKeys,
     }));
-    expect(archive).toContain(legacySoul.tagline);
     expect(archive).toContain("守望者");
-    expect(archive).toContain("<p>全文</p></section>");
+    expect(archive).toContain('<p class="gp-folio-prose">全文</p>');
     expect(archive).not.toMatch(/代码特质|gp-trait|角色映射/);
   });
 
   it("公开日历显示真实总量，说明缺失明细与模型留存，不展示评分或不可用指标", () => {
     const common = { profile: local, metrics: local.defaultPrideKeys };
     const archive = renderToStaticMarkup(createElement(Archive, { ...common, soul: legacySoul }));
-    expect(archive).toContain("<h3>角色映射</h3><strong>片名 · 角色名</strong><p>对应理由</p>");
+    expect(archive).toContain("<h3>角色映射</h3>");
+    expect(archive).toContain("<strong>片名 · 角色名</strong><p>对应理由</p>");
     expect(archive).toContain("公开贡献日历");
     expect(archive).toContain("提交、PR、Issue 和代码审查（Review）");
     expect(archive).toContain("无法计算能力评分");
@@ -184,7 +229,7 @@ describe("海报文字和档案", () => {
     expect(rolling).not.toMatch(/峰值年份|gp-years|历年贡献/);
   });
 
-  it("私有统计提醒和保存按钮不依赖背景是否就绪", () => {
+  it("私有统计提醒和保存按钮不依赖背景是否就绪，并支持在统一控制台中隐藏换图按钮", () => {
     const actions = renderToStaticMarkup(
       createElement(PosterActions, {
         profile, metrics, card: { current: null }, changing: true,
@@ -194,7 +239,7 @@ describe("海报文字和档案", () => {
     expect(actions).toContain("含私有仓库统计");
     expect(actions).toContain("链接仅分享公开资料");
     expect(actions.match(/type="checkbox"/g)).toHaveLength(10);
-    for (const label of ["换背景", "选指标", "复制链接", "保存海报"])
+    for (const label of ["换背景", "选指标", "复制链接", "保存海报", "PNG · 1800×2304"])
       expect(actions).toContain(label);
 
     const portraitActions = renderToStaticMarkup(
@@ -206,9 +251,21 @@ describe("海报文字和档案", () => {
     );
     expect(portraitActions).toContain("换风景");
     expect(portraitActions).not.toContain("换背景");
+
+    const consoleActions = renderToStaticMarkup(
+      createElement(PosterActions, {
+        profile, metrics, card: { current: null }, changing: false,
+        hideWallpaperButton: true,
+        onChange: vi.fn(), onMetrics: vi.fn(),
+      })
+    );
+    expect(consoleActions).not.toContain("换背景");
+    expect(consoleActions).not.toContain("换风景");
+    expect(consoleActions).toContain("保存海报");
+    expect(consoleActions).toContain("PNG · 1800×2304");
   });
 
-  it("深度档案按当前角色与过往角色分离剧照并保留全局帧号", () => {
+  it("深度档案按当前角色与过往角色分离剧照并保留全局帧号与过往档案信息", () => {
     const archive = renderToStaticMarkup(
       createElement(Archive, {
         profile,
@@ -219,30 +276,36 @@ describe("海报文字和档案", () => {
           {
             id: "p2",
             imageUrl: "/api/ai/portrait/view/p2",
+            tagline: "在沙漠中倾听预言。",
             movieWork: "《沙丘》",
             movieRole: "保罗",
-            createdAt: 200,
+            createdAt: Date.UTC(2026, 0, 1),
           },
           {
             id: "p1",
             imageUrl: "/api/ai/portrait/view/p1",
             movieWork: "片名",
             movieRole: "角色名",
-            createdAt: 100,
+            createdAt: Date.UTC(2026, 0, 2),
           },
         ],
       })
     );
     expect(archive).toContain("gp-archive-stills");
+    expect(archive).toContain("gp-still-dossier");
     expect(archive).toContain("过往剧照");
     expect(archive).toContain("此前角色留影");
+    expect(archive).toContain("《沙丘》 · 保罗");
+    expect(archive).toContain("「在沙漠中倾听预言。」");
+    expect(archive).toContain("FRAME 02 · 当前封面");
     expect(archive).toContain("/api/ai/portrait/view/p2");
     expect(archive).toContain("/api/ai/portrait/view/p1");
     expect(archive).toContain("01");
     expect(archive).toContain("02");
-    // 同角色剧照 p1 挂在角色映射下，过往剧照 p2 落在独立“过往剧照”区块中
-    const roleSectionIdx = archive.indexOf("<h3>角色映射</h3>");
+    // 同角色剧照 p1 挂在角色映射与电影剧照下，过往剧照 p2 落在独立“过往剧照”区块中
+    const roleSectionIdx = archive.indexOf("<h3>角色映射与电影剧照</h3>");
     const historicalSectionIdx = archive.indexOf("过往剧照");
+    expect(roleSectionIdx).toBeGreaterThan(-1);
     expect(archive.indexOf('src="/api/ai/portrait/view/p1"')).toBeGreaterThan(roleSectionIdx);
     expect(archive.indexOf('src="/api/ai/portrait/view/p1"')).toBeLessThan(historicalSectionIdx);
     expect(archive.indexOf('src="/api/ai/portrait/view/p2"')).toBeGreaterThan(historicalSectionIdx);
@@ -280,8 +343,9 @@ describe("海报文字和档案", () => {
         onOpenReveal: vi.fn(),
       }),
     );
-    expect(tray).toContain("过往剧照 · 马缔光也");
-    expect(tray).not.toContain("专属剧照 · 马缔光也");
+    expect(tray).toContain("过往剧照");
+    expect(tray).toContain("马缔光也");
+    expect(tray).not.toContain("专属剧照");
 
     const modal = renderToStaticMarkup(
       createElement(PortraitRevealModal, {
@@ -302,7 +366,8 @@ describe("海报文字和档案", () => {
         onClose: vi.fn(),
       }),
     );
-    expect(modal).toContain("过往角色剧照 · ARCHIVE STILL");
+    expect(modal).toContain("过往角色剧照");
+    expect(modal).not.toContain("ARCHIVE STILL");
     expect(modal).toContain("《编舟记》 · 马缔光也");
     expect(modal).toContain("把时间留给每一词一字。");
     expect(modal).toContain("绘制于此前角色侧写，当前角色已更新为「马克·沃特尼」。");
@@ -349,11 +414,12 @@ describe("海报文字和档案", () => {
     );
     expect(revealed).toContain("显影完成 · 专属剧照");
     expect(revealed).toContain("01 / 02");
-    expect(revealed).toContain("当前海报封面 · 切回风景");
-    expect(revealed).toContain("同时设为海报头像");
-    expect(revealed).toContain("保存无字原图");
+    expect(revealed).toContain("切回风景壁纸");
+    expect(revealed).toContain("海报头像");
+    expect(revealed).toContain("原头像");
+    expect(revealed).toContain("下载原图");
 
-    // 预览与当前 soul 角色一致但非当前封面剧照 p1 时，显示普通剧照眉标与“设为海报封面”
+    // 预览与当前 soul 角色一致但非当前封面剧照 p1 时，显示中文剧照眉标与“设为海报封面”
     const previewOther = renderToStaticMarkup(
       createElement(PortraitRevealModal, {
         open: true,
@@ -373,15 +439,15 @@ describe("海报文字和档案", () => {
         onClose: vi.fn(),
       }),
     );
-    expect(previewOther).toContain("电影剧照 · CINEMA STILL");
+    expect(previewOther).toContain("电影剧照");
+    expect(previewOther).not.toContain("CINEMA STILL");
     expect(previewOther).toContain("02 / 02");
     expect(previewOther).toContain("设为海报封面");
-    expect(previewOther).not.toContain("当前海报封面");
-    expect(previewOther).toContain("同时设为海报头像");
-    expect(previewOther).not.toContain("改用 GitHub 原头像");
+    expect(previewOther).not.toContain("切回风景壁纸");
+    expect(previewOther).toContain('aria-pressed="true"');
   });
 
-  it("PortraitAction 无剧照时展示预期说明，有剧照时渲染暗房底片条并移除重复开关与下载按钮", () => {
+  it("PortraitAction 无剧照时展示穿孔映票，有剧照时渲染统一暗房视觉源控制栏", () => {
     const empty = renderToStaticMarkup(
       createElement(PortraitAction, {
         profile,
@@ -396,8 +462,9 @@ describe("海报文字和档案", () => {
         onOpenReveal: vi.fn(),
       }),
     );
-    expect(empty).toContain("gp-draw-hint");
-    expect(empty).toContain("可直接作为海报主画面并下载原图");
+    expect(empty).toContain("gp-ticket-stub");
+    expect(empty).toContain("专属电影剧照");
+    expect(empty).toContain("↻ 换图");
 
     const portraits = [
       { id: "p2", imageUrl: "/p2", movieWork: "《沙丘》", movieRole: "保罗", createdAt: 2 },
@@ -412,6 +479,8 @@ describe("海报文字和档案", () => {
         portraits,
         activePortraitId: "p1",
         backgroundMode: "portrait",
+        avatarMode: "github",
+        onSelectAvatarMode: vi.fn(),
         onPortraitsSync: vi.fn(),
         onPortraitCreated: vi.fn(),
         onSelectPortrait: vi.fn(),
@@ -419,13 +488,13 @@ describe("海报文字和档案", () => {
         onOpenReveal: vi.fn(),
       }),
     );
-    expect(coverTray).toContain("gp-portrait-tray");
-    expect(coverTray).toContain("专属剧照 · 库珀");
-    expect(coverTray).toContain("已用作海报封面 · 点缩略图切换");
-    expect(coverTray).toContain("gp-portrait-thumb-tag");
-    expect(coverTray).toContain("无字原图");
-    expect(coverTray).not.toContain("gp-portrait-switch");
-    expect(coverTray).not.toContain("下载当前剧照原图");
+    expect(coverTray).toContain("gp-film-well");
+    expect(coverTray).toContain("专属剧照");
+    expect(coverTray).toContain("库珀");
+    expect(coverTray).toContain("gp-film-tag");
+    expect(coverTray).toContain("gp-avatar-slot");
+    expect(coverTray).toContain("原图");
+    expect(coverTray).not.toContain("无字原图");
 
     const wallpaperTray = renderToStaticMarkup(
       createElement(PortraitAction, {
@@ -441,8 +510,9 @@ describe("海报文字和档案", () => {
         onOpenReveal: vi.fn(),
       }),
     );
-    expect(wallpaperTray).toContain("点击缩略图设为海报封面");
-    expect(wallpaperTray).not.toContain("gp-portrait-thumb-tag");
+    expect(wallpaperTray).toContain("风景壁纸");
+    expect(wallpaperTray).toContain("再点换一张");
+    expect(wallpaperTray).toContain(">封面<");
     expect(wallpaperTray).toContain('data-active="false"');
     expect(wallpaperTray).toContain('data-selected="true"');
   });

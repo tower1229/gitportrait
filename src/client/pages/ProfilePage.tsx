@@ -1,11 +1,28 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { Link, useParams } from "react-router-dom";
+import { LoaderCircle, RotateCw } from "lucide-react";
 import toast from "react-hot-toast";
+import horizonThumb from "../assets/horizon.webp";
 import { BrandMark } from "@/components/ui/brand-mark";
-import type { PosterAvatarMode, PosterBackgroundMode } from "@/shared/poster";
+import {
+  formatFrameNumber,
+  type PosterAvatarMode,
+  type PosterBackgroundMode,
+} from "@/shared/poster";
 import type { PrideMetricKey, ProfileView } from "@/shared/types/profile";
 import { createWallpaperPool, type Wallpaper } from "@/lib/poster/pool";
-import { afterPreviewPaint, createWallpaperQueue, watchPrefetch } from "@/lib/poster/prefetch";
+import {
+  afterPreviewPaint,
+  createWallpaperQueue,
+  watchPrefetch,
+} from "@/lib/poster/prefetch";
 import { prepareWallpaper } from "@/lib/poster/prepare";
 import {
   buildShareUrl,
@@ -23,8 +40,11 @@ import { fetchProfile, requestMessage, savePosterPreference } from "@/lib/profil
 import { initialPortraits, usePortraitStage } from "@/hooks/use-portrait-stage";
 import { ProfileSearch } from "@/components/profile/ProfileSearch";
 import { Archive } from "@/components/profile/Archive";
-import { SoulPosterCard, type PosterHandle } from "@/components/profile/SoulPosterCard";
-import { SoulReading } from "@/components/profile/SoulReading";
+import {
+  SoulPosterCard,
+  type PosterHandle,
+} from "@/components/profile/SoulPosterCard";
+import { ProfileCuratorialHeader } from "@/components/profile/ProfileCuratorialHeader";
 import { PosterActions } from "@/components/profile/PosterActions";
 import { PortraitAction } from "@/components/profile/PortraitAction";
 import { PortraitRevealModal } from "@/components/profile/PortraitRevealModal";
@@ -32,6 +52,13 @@ import { PortraitRevealModal } from "@/components/profile/PortraitRevealModal";
 const ProfileArchive = memo(Archive);
 const ProfileCard = memo(SoulPosterCard);
 const ProfilePortrait = memo(PortraitAction);
+
+const SAMPLE_PROFILES = [
+  { idx: "01", login: "torvalds" },
+  { idx: "02", login: "antfu" },
+  { idx: "03", login: "yyx990803" },
+  { idx: "04", login: "sindresorhus" },
+] as const;
 
 // Keep one draw bag for this route. When a preferred ID is known via URL, start
 // alongside GitHub; for bare links, wait for profile KV preference to avoid flicker.
@@ -42,6 +69,8 @@ function useWallpaper(
   onUserChange: () => void,
 ) {
   const queueRef = useRef<ReturnType<typeof createWallpaperQueue> | null>(null);
+  const userRequestedRef = useRef(false);
+  const onDrawFailedRef = useRef<(() => void) | null>(null);
   const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
   const [request, setRequest] = useState(0);
   const [finished, setFinished] = useState(-1);
@@ -71,8 +100,13 @@ function useWallpaper(
     const { signal } = controller;
     void queue.next(signal, request === 0).then((candidate) => {
       if (signal.aborted) return;
-      if (candidate) setWallpaper(candidate);
-      else if (request) toast.error("暂时无法更换背景，请稍后再试。");
+      if (candidate) {
+        setWallpaper(candidate);
+      } else if (request > 0 || userRequestedRef.current) {
+        toast.error("暂时无法更换背景，请稍后再试。");
+        onDrawFailedRef.current?.();
+      }
+      userRequestedRef.current = false;
       setFinished(request);
     });
     return () => controller.abort();
@@ -81,8 +115,13 @@ function useWallpaper(
   return {
     wallpaper,
     changing: !canDraw || finished !== request,
+    onDrawFailedRef,
+    markUserRequest: () => {
+      userRequestedRef.current = true;
+    },
     // Coalesce clicks while the current draw is pending, even in the same React batch.
     onChange: () => {
+      userRequestedRef.current = true;
       onUserChange();
       setRequest((n) => (n === finished ? n + 1 : n));
     },
@@ -97,13 +136,17 @@ function Stage({
   wallpaper,
   changing,
   onChange,
+  markUserRequest,
+  onDrawFailedRef,
   onRequireWallpaper,
+  onHueChange,
 }: {
   profile: ProfileView;
   initialSearch: string;
   localPref: LocalPosterPreference | null;
   userEditedRef: { current: boolean };
   onRequireWallpaper: () => void;
+  onHueChange: (hue: number) => void;
 } & ReturnType<typeof useWallpaper>) {
   const card = useRef<PosterHandle>(null);
   const cloudSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -133,8 +176,16 @@ function Stage({
     localPref,
     userEditedRef,
     wallpaper,
+    changingWallpaper: changing,
     onRequireWallpaper,
   });
+
+  useEffect(() => {
+    onDrawFailedRef.current = stage.handleWallpaperDrawFailed;
+    return () => {
+      onDrawFailedRef.current = null;
+    };
+  }, [onDrawFailedRef, stage.handleWallpaperDrawFailed]);
 
   const handleMetrics = (next: PrideMetricKey[]) => {
     userEditedRef.current = true;
@@ -142,14 +193,26 @@ function Stage({
     setMetricsVersion((n) => n + 1);
   };
 
-  const handlePosterChange = () => {
+  const handlePosterChange = useCallback(() => {
     if (stage.backgroundMode === "portrait") {
+      markUserRequest();
       stage.handleUseWallpaper();
       if (!wallpaper) onChange();
       return;
     }
     onChange();
-  };
+  }, [stage, wallpaper, onChange, markUserRequest]);
+
+  const handleSelectAvatarMode = useCallback(
+    (mode: PosterAvatarMode) => {
+      if (mode === "github") {
+        stage.handleUseGithubAvatar();
+      } else if (stage.activePortraitId) {
+        stage.handleApplyAvatar(stage.activePortraitId);
+      }
+    },
+    [stage],
+  );
 
   useEffect(() => {
     if (stage.backgroundMode === "wallpaper" && !wallpaper?.id && changing) return;
@@ -181,7 +244,8 @@ function Stage({
   // Persist user-chosen background & metrics: localStorage immediately + debounced KV for owner.
   useEffect(() => {
     if (!userEditedRef.current) return;
-    if (stage.backgroundMode === "wallpaper" && (changing || !wallpaper?.id)) return;
+    if (stage.backgroundMode === "wallpaper" && (changing || !wallpaper?.id))
+      return;
     const savedMetrics = isDefaultMetrics(metrics, profile.defaultPrideKeys)
       ? null
       : metrics;
@@ -238,47 +302,114 @@ function Stage({
     };
   }, [profile.identity.login]);
 
+  const activePortraitIdx = stage.activePortraitId
+    ? stage.portraits.findIndex((item) => item.id === stage.activePortraitId)
+    : -1;
+  const coverMetaLabel =
+    stage.backgroundMode === "portrait" && activePortraitIdx >= 0
+      ? `专属剧照 · ${formatFrameNumber(activePortraitIdx)} 封面`
+      : wallpaper?.id
+        ? `风景壁纸 · #${wallpaper.id}`
+        : "风景壁纸";
+  const pilotColor = stage.backgroundMode === "portrait" ? "#7ec4f8" : "#ffac68";
+  const isChangingWallpaper =
+    stage.backgroundMode === "wallpaper" ? changing : false;
+
   return (
     <>
-      <div className="gp-print">
-        <ProfileCard
-          ref={card}
-          wallpaper={stage.effectiveWallpaper}
-          profile={profile}
-          soul={soul}
-          metrics={metrics}
-          portrait={stage.avatarPortraitUrl}
-        />
-        <PosterActions
-          card={card}
-          wallpaperId={wallpaper?.id}
-          backgroundMode={stage.backgroundMode}
-          portraitId={stage.activePortraitId}
-          latestPortraitId={stage.portraits[0]?.id ?? null}
-          avatarMode={stage.avatarMode}
-          changing={stage.backgroundMode === "wallpaper" ? changing : false}
-          onChange={handlePosterChange}
-          profile={profile}
-          metrics={metrics}
-          onMetrics={handleMetrics}
-        />
-        {!soul && <SoulReading profile={profile} onReady={setSoul} />}
-        {!profile.meta.publicCalendar && (
-          <ProfilePortrait
+      <section className="gp-premiere-hero" aria-label="角色海报与控制台">
+        <div className="gp-premiere-left">
+          <ProfileCard
+            ref={card}
+            wallpaper={stage.effectiveWallpaper}
             profile={profile}
             soul={soul}
-            ready={!!soul}
-            portraits={stage.portraits}
-            activePortraitId={stage.activePortraitId}
-            backgroundMode={stage.backgroundMode}
-            onPortraitsSync={stage.handlePortraitsSync}
-            onPortraitCreated={stage.handlePortraitCreated}
-            onSelectPortrait={stage.handleSelectPortrait}
-            onSetBackgroundMode={stage.handleSetBackgroundMode}
-            onOpenReveal={stage.openCurrentReveal}
+            metrics={metrics}
+            portrait={stage.avatarPortraitUrl}
+            coverMetaLabel={coverMetaLabel}
+            pilotColor={pilotColor}
+            onHueChange={onHueChange}
           />
-        )}
-      </div>
+        </div>
+
+        <div className="gp-premiere-right">
+          <ProfileCuratorialHeader
+            profile={profile}
+            soul={soul}
+            onSoulReady={setSoul}
+          />
+
+          <section aria-label="暗房控制台" className="gp-console">
+            {!profile.meta.publicCalendar ? (
+              <ProfilePortrait
+                profile={profile}
+                soul={soul}
+                ready={!!soul}
+                portraits={stage.portraits}
+                activePortraitId={stage.activePortraitId}
+                backgroundMode={stage.backgroundMode}
+                avatarMode={stage.avatarMode}
+                wallpaperThumbUrl={wallpaper?.path}
+                changingWallpaper={isChangingWallpaper}
+                onSwitchOrShuffleWallpaper={handlePosterChange}
+                onSelectAvatarMode={handleSelectAvatarMode}
+                onPortraitsSync={stage.handlePortraitsSync}
+                onPortraitCreated={stage.handlePortraitCreated}
+                onSelectPortrait={stage.handleSelectPortrait}
+                onSetBackgroundMode={stage.handleSetBackgroundMode}
+                onOpenReveal={stage.openCurrentReveal}
+              />
+            ) : (
+              <div className="gp-console-visual">
+                <div className="gp-guest-row">
+                  <button
+                    type="button"
+                    className="gp-film-thumb gp-film-thumb-guest"
+                    data-active="true"
+                    aria-busy={isChangingWallpaper}
+                    title="随机切换风景背景"
+                    onClick={handlePosterChange}
+                  >
+                    <img src={wallpaper?.path || horizonThumb} alt="换背景" />
+                    <span className="gp-film-badge" aria-hidden="true">
+                      {isChangingWallpaper ? (
+                        <LoaderCircle size={10} className="gp-spin" />
+                      ) : (
+                        <RotateCw size={9} />
+                      )}
+                    </span>
+                    <em className="gp-film-tag">换图</em>
+                  </button>
+                  <div className="gp-ticket-passive">
+                    <span className="gp-visual-kicker">风景壁纸</span>
+                    <strong className="gp-visual-title">
+                      点击左侧缩略图随机切换海报背景
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div aria-hidden="true" className="gp-console-divider" />
+
+            <PosterActions
+              card={card}
+              wallpaperId={wallpaper?.id}
+              backgroundMode={stage.backgroundMode}
+              portraitId={stage.activePortraitId}
+              latestPortraitId={stage.portraits[0]?.id ?? null}
+              avatarMode={stage.avatarMode}
+              changing={isChangingWallpaper}
+              onChange={handlePosterChange}
+              hideWallpaperButton
+              profile={profile}
+              metrics={metrics}
+              onMetrics={handleMetrics}
+            />
+          </section>
+        </div>
+      </section>
+
       <ProfileArchive
         profile={profile}
         soul={soul}
@@ -287,10 +418,12 @@ function Stage({
         activePortraitId={stage.activePortraitId}
         onInspectPortrait={stage.handleInspectPortrait}
       />
+
       <PortraitRevealModal
         open={stage.revealState.open}
         isNew={stage.revealState.isNew}
         login={profile.identity.login}
+        githubAvatarUrl={profile.identity.avatarUrl}
         portraits={stage.portraits}
         previewId={stage.revealState.previewId ?? stage.activePortraitId}
         activePortraitId={stage.activePortraitId}
@@ -308,7 +441,13 @@ function Stage({
   );
 }
 
-function Profile({ login }: { login: string }) {
+function Profile({
+  login,
+  onHueChange,
+}: {
+  login: string;
+  onHueChange: (hue: number) => void;
+}) {
   const [initialSearch] = useState(() =>
     typeof window !== "undefined" ? window.location.search : "",
   );
@@ -376,6 +515,7 @@ function Profile({ login }: { login: string }) {
         localPref={localPref}
         userEditedRef={userEditedRef}
         onRequireWallpaper={handleRequireWallpaper}
+        onHueChange={onHueChange}
         {...background}
       />
     );
@@ -397,13 +537,58 @@ function Profile({ login }: { login: string }) {
 
 export default function ProfilePage() {
   const { username = "" } = useParams();
+  const [ambientHue, setAmbientHue] = useState(212);
+
   return (
-    <div className="gp-stage">
-      <Profile key={username} login={username} />
-      <section className="gp-next">
-        <h2>看看另一位开发者的海报</h2>
-        <ProfileSearch key={username} />
-      </section>
+    <div
+      className="gp-premiere-shell"
+      style={{ "--gp-ambient-hue": ambientHue } as CSSProperties}
+    >
+      {/* Darkroom Stage Ambient Layers (Center Lift + Fresnel + Adaptive Backlight + Vignette) */}
+      <div aria-hidden="true" className="gp-ambient-center" />
+      <div aria-hidden="true" className="gp-ambient-fresnel" />
+      <div aria-hidden="true" className="gp-ambient-tungsten" />
+      <div aria-hidden="true" className="gp-ambient-backlight" />
+      <div aria-hidden="true" className="gp-ambient-vignette" />
+      <div aria-hidden="true" className="gp-ambient-edges" />
+
+      {/* Organic Silver-Halide Film Grain (top-level screen blend, zero haze) */}
+      <svg aria-hidden="true" className="gp-silver-grain">
+        <filter id="gp-silver-grain-filter">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.68"
+            numOctaves="3"
+            stitchTiles="stitch"
+          />
+          <feColorMatrix type="saturate" values="0" />
+          <feComponentTransfer>
+            <feFuncR type="linear" slope="2.4" intercept="-0.72" />
+            <feFuncG type="linear" slope="2.4" intercept="-0.72" />
+            <feFuncB type="linear" slope="2.4" intercept="-0.72" />
+          </feComponentTransfer>
+        </filter>
+        <rect width="100%" height="100%" filter="url(#gp-silver-grain-filter)" />
+      </svg>
+
+      <div className="gp-stage gp-premiere-stage">
+        <Profile key={username} login={username} onHueChange={setAmbientHue} />
+        <section className="gp-next" aria-label="探索其他开发者">
+          <h2>看看另一位开发者的海报</h2>
+          <ProfileSearch key={username} />
+          <div className="gp-sample-links">
+            {SAMPLE_PROFILES.map((item) => (
+              <Link
+                key={item.login}
+                to={`/p/${item.login}`}
+                className="gp-sample-chip"
+              >
+                <span>{item.idx}</span> @{item.login}
+              </Link>
+            ))}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

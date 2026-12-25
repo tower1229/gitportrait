@@ -1,16 +1,23 @@
 import { renderPoster, type PosterInput } from "@/lib/poster";
 
+export interface PreviewMeta {
+  mode: number;
+  hue: number;
+}
+
 // Keep the last successfully painted inputs together. A pending wallpaper,
 // metric draft or portrait must never leak into a download.
 export function paintPreview(
   canvas: HTMLCanvasElement,
   input: PosterInput,
   width: 540 | 720,
-  previous: PosterInput | null
+  previous: PosterInput | null,
+  onMeta?: (meta: PreviewMeta) => void
 ): PosterInput {
   const frame = document.createElement("canvas");
+  let result: { mode: number; hue?: number } | undefined;
   try {
-    renderPoster(frame, input, width);
+    result = renderPoster(frame, input, width);
   } catch {
     // A bad photo must not block subsequent text or avatar updates.
     const reuse = previous?.picture && (
@@ -24,13 +31,17 @@ export function paintPreview(
       move: reuse ? previous.move : false,
       method: reuse ? previous.method : "original",
     };
-    renderPoster(frame, input, width);
+    result = renderPoster(frame, input, width);
   }
   const context = canvas.getContext("2d");
   if (!context) throw new Error("海报画布不可用");
   canvas.width = frame.width;
   canvas.height = frame.height;
   context.drawImage(frame, 0, 0);
+  onMeta?.({
+    mode: result?.mode ?? 1,
+    hue: typeof result?.hue === "number" ? result.hue : 212,
+  });
   return input;
 }
 

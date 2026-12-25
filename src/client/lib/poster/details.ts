@@ -108,17 +108,17 @@ function wave(c: Context, y: number, a: Exposure, weeks: number[]) {
         return;
       }
 
-      // 1. Balanced translucent glass body with restrained ambient glow
+      // 1. Balanced translucent glass body with luminous ambient glow
       c.save();
       c.shadowColor = glow;
       c.shadowBlur = 5 * scale;
       c.fillStyle = gradient(
         c,
         [
-          [0, withAlpha(a.accent, 0.3)],
-          [0.44, withAlpha(a.accent, 0.56)],
-          [0.84, withAlpha(a.accent, 0.76)],
-          [1, "rgba(255, 251, 244, 0.9)"],
+          [0, withAlpha(a.accent, 0.38)],
+          [0.44, withAlpha(a.accent, 0.66)],
+          [0.84, withAlpha(a.accent, 0.84)],
+          [1, "rgba(255, 252, 246, 0.94)"],
         ],
         0,
         -h,

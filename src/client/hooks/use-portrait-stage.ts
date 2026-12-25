@@ -42,6 +42,7 @@ export function usePortraitStage({
   localPref,
   userEditedRef,
   wallpaper,
+  changingWallpaper = false,
   onRequireWallpaper,
 }: {
   profile: ProfileView;
@@ -49,6 +50,7 @@ export function usePortraitStage({
   localPref: LocalPosterPreference | null;
   userEditedRef: { current: boolean };
   wallpaper: Wallpaper | null;
+  changingWallpaper?: boolean;
   onRequireWallpaper: () => void;
 }) {
   const portraitCacheRef = useRef<Map<string, CachedPortraitEntry>>(new Map());
@@ -145,8 +147,25 @@ export function usePortraitStage({
       }
       return null;
     }
+    // Keep the previously loaded portrait on screen while the first landscape
+    // wallpaper is still fetching/decoding to avoid a blank gradient flash.
+    if (!wallpaper && changingWallpaper && loadedPortrait) {
+      return {
+        id: loadedPortrait.id,
+        path: "",
+        move: loadedPortrait.move,
+        method: loadedPortrait.method,
+        picture: loadedPortrait.picture,
+      };
+    }
     return wallpaper;
-  }, [backgroundMode, activePortrait, loadedPortrait, wallpaper]);
+  }, [
+    backgroundMode,
+    activePortrait,
+    loadedPortrait,
+    wallpaper,
+    changingWallpaper,
+  ]);
 
   const handleSetBackgroundMode = useCallback(
     (mode: PosterBackgroundMode) => {
@@ -183,6 +202,14 @@ export function usePortraitStage({
     setBackgroundMode("wallpaper");
     setDisplayVersion((n) => n + 1);
   }, [onRequireWallpaper, userEditedRef]);
+
+  const handleWallpaperDrawFailed = useCallback(() => {
+    setBackgroundMode((prev) =>
+      prev === "wallpaper" && !wallpaper && portraits.length > 0
+        ? "portrait"
+        : prev,
+    );
+  }, [wallpaper, portraits.length]);
 
   const handleApplyAvatar = useCallback(
     (id: string) => {
@@ -269,6 +296,7 @@ export function usePortraitStage({
     handleSelectPortrait,
     handleApplyCover,
     handleUseWallpaper,
+    handleWallpaperDrawFailed,
     handleApplyAvatar,
     handleUseGithubAvatar,
     handlePortraitsSync,

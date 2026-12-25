@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, CircleUserRound, Download, Image as ImageIcon, LoaderCircle, X } from "lucide-react";
+import {
+  Check,
+  CircleUserRound,
+  Download,
+  Image as ImageIcon,
+  LoaderCircle,
+  X,
+} from "lucide-react";
 import {
   cleanRoleText,
   formatFrameNumber,
@@ -23,6 +30,7 @@ export function PortraitRevealModal({
   open,
   isNew = false,
   login,
+  githubAvatarUrl,
   portraits,
   previewId,
   activePortraitId,
@@ -39,6 +47,7 @@ export function PortraitRevealModal({
   open: boolean;
   isNew?: boolean;
   login: string;
+  githubAvatarUrl?: string;
   portraits: PortraitRecord[];
   previewId: string | null;
   activePortraitId: string | null;
@@ -55,9 +64,10 @@ export function PortraitRevealModal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [downloading, setDownloading] = useState(false);
-  const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(
-    null,
-  );
+  const [feedback, setFeedback] = useState<{
+    kind: "ok" | "error";
+    text: string;
+  } | null>(null);
 
   const activeIndex = Math.max(
     0,
@@ -96,13 +106,17 @@ export function PortraitRevealModal({
 
   const historical = isHistoricalPortrait(current, soul);
   const movieWork =
-    cleanRoleText(current.movieWork) || (historical ? "" : cleanRoleText(soul?.movieWork));
+    cleanRoleText(current.movieWork) ||
+    (historical ? "" : cleanRoleText(soul?.movieWork));
   const movieRole =
-    cleanRoleText(current.movieRole) || (historical ? "" : cleanRoleText(soul?.movieRole));
+    cleanRoleText(current.movieRole) ||
+    (historical ? "" : cleanRoleText(soul?.movieRole));
   const roleTitle =
     movieWork && movieRole
       ? `${movieWork} · ${movieRole}`
-      : movieRole || movieWork || (historical ? `@${login}` : soul?.archetypeTitle || `@${login}`);
+      : movieRole ||
+        movieWork ||
+        (historical ? `@${login}` : soul?.archetypeTitle || `@${login}`);
   const validSoulRole = cleanRoleText(soul?.movieRole);
   const portraitTagline = current.tagline?.trim() || "";
   const isThisCover =
@@ -151,8 +165,8 @@ export function PortraitRevealModal({
             {isNew
               ? "显影完成 · 专属剧照"
               : historical
-                ? "过往角色剧照 · ARCHIVE STILL"
-                : "电影剧照 · CINEMA STILL"}
+                ? "过往角色剧照"
+                : "电影剧照"}
           </span>
           <button
             type="button"
@@ -175,15 +189,23 @@ export function PortraitRevealModal({
                 src={current.imageUrl}
                 alt={`@${login} 的电影剧照 ${roleTitle}`}
               />
+              {isThisCover && (
+                <span className="gp-reveal-cover-tag">当前封面</span>
+              )}
               {portraits.length > 1 && (
                 <span className="gp-reveal-badge">
-                  {formatFrameNumber(activeIndex)} / {String(portraits.length).padStart(2, "0")}
+                  {formatFrameNumber(activeIndex)} /{" "}
+                  {String(portraits.length).padStart(2, "0")}
                 </span>
               )}
             </div>
 
             {portraits.length > 1 && (
-              <div className="gp-reveal-strip" role="listbox" aria-label="历史剧照">
+              <div
+                className="gp-reveal-strip"
+                role="listbox"
+                aria-label="历史剧照"
+              >
                 {portraits.map((item, idx) => {
                   const selected = item.id === current.id;
                   return (
@@ -193,14 +215,19 @@ export function PortraitRevealModal({
                       role="option"
                       aria-selected={selected}
                       data-active={selected ? "true" : "false"}
-                      className="gp-portrait-thumb"
+                      className="gp-film-thumb"
                       onClick={() => {
                         setFeedback(null);
                         onPreviewPortrait(item.id);
                       }}
                     >
-                      <img src={item.imageUrl} alt={`剧照 ${formatFrameNumber(idx)}`} />
-                      <span>{formatFrameNumber(idx)}</span>
+                      <img
+                        src={item.imageUrl}
+                        alt={`剧照 ${formatFrameNumber(idx)}`}
+                      />
+                      <span className="gp-film-badge">
+                        {formatFrameNumber(idx)}
+                      </span>
                     </button>
                   );
                 })}
@@ -211,9 +238,11 @@ export function PortraitRevealModal({
           <div className="gp-reveal-info">
             <p className="gp-reveal-handle">@{login}</p>
             <h2 id="gp-reveal-title">{roleTitle}</h2>
-            {!historical && soul?.archetypeTitle && soul.archetypeTitle !== roleTitle && (
-              <p className="gp-reveal-archetype">{soul.archetypeTitle}</p>
-            )}
+            {!historical &&
+              soul?.archetypeTitle &&
+              soul.archetypeTitle !== roleTitle && (
+                <p className="gp-reveal-archetype">{soul.archetypeTitle}</p>
+              )}
             {!historical && cleanRoleText(soul?.roleReason) && (
               <p className="gp-reveal-reason">{soul!.roleReason}</p>
             )}
@@ -229,14 +258,51 @@ export function PortraitRevealModal({
             )}
             {dateLabel && (
               <p className="gp-reveal-meta">
-                FRAME {formatFrameNumber(activeIndex)} · {dateLabel}
+                {formatFrameNumber(activeIndex)} · {dateLabel}
               </p>
             )}
+
+            {/* Visual Dual-Avatar Switcher */}
+            <div className="gp-reveal-avatar-bar">
+              <span>海报头像</span>
+              <div role="group" aria-label="海报头像">
+                <button
+                  type="button"
+                  className="gp-avatar-pill"
+                  data-active={!isThisAvatar ? "true" : "false"}
+                  aria-pressed={!isThisAvatar}
+                  onClick={() => {
+                    onUseGithubAvatar();
+                    showFeedback("ok", "已恢复 GitHub 原头像");
+                  }}
+                >
+                  {githubAvatarUrl ? (
+                    <img src={githubAvatarUrl} alt="" />
+                  ) : (
+                    <CircleUserRound size={15} />
+                  )}
+                  原头像
+                </button>
+                <button
+                  type="button"
+                  className="gp-avatar-pill"
+                  data-active={isThisAvatar ? "true" : "false"}
+                  aria-pressed={isThisAvatar}
+                  onClick={() => {
+                    onApplyAvatar(current.id);
+                    showFeedback("ok", "海报头像已切换为剧照");
+                  }}
+                >
+                  <img src={current.imageUrl} alt="" />
+                  剧照
+                </button>
+              </div>
+            </div>
 
             <div className="gp-reveal-actions">
               <button
                 type="button"
-                className="gp-btn-primary"
+                className="gp-brass-btn"
                 onClick={() => {
                   if (isThisCover) {
                     onUseWallpaper();
@@ -248,29 +314,12 @@ export function PortraitRevealModal({
                 }}
               >
                 {isThisCover ? <Check size={16} /> : <ImageIcon size={16} />}
-                {isThisCover ? "当前海报封面 · 切回风景" : "设为海报封面"}
+                {isThisCover ? "切回风景壁纸" : "设为海报封面"}
               </button>
 
               <button
                 type="button"
-                className="gp-btn-ghost"
-                onClick={() => {
-                  if (isThisAvatar) {
-                    onUseGithubAvatar();
-                    showFeedback("ok", "已恢复 GitHub 原头像");
-                  } else {
-                    onApplyAvatar(current.id);
-                    showFeedback("ok", "海报头像已切换为剧照");
-                  }
-                }}
-              >
-                <CircleUserRound size={16} />
-                {isThisAvatar ? "改用 GitHub 原头像" : "同时设为海报头像"}
-              </button>
-
-              <button
-                type="button"
-                className="gp-btn-ghost"
+                className="gp-key-btn"
                 disabled={downloading}
                 onClick={() => void handleDownload()}
               >
@@ -279,7 +328,7 @@ export function PortraitRevealModal({
                 ) : (
                   <Download size={16} />
                 )}
-                {downloading ? "正在保存原图…" : "保存无字原图"}
+                {downloading ? "正在下载原图…" : "下载原图"}
               </button>
             </div>
 

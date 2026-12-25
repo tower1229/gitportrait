@@ -61,7 +61,7 @@ export function renderPoster(
   canvas: HTMLCanvasElement,
   input: PosterInput,
   width: number,
-): { mode: number; after: [number, number] } {
+): { mode: number; hue: number; after: [number, number] } {
   canvas.width = width;
   canvas.height = Math.round(width * 1.28);
   const ctx = context(canvas);
@@ -98,7 +98,7 @@ export function renderPoster(
     ctx.shadowBlur = 2 * scale;
     ctx.shadowOffsetY = scale;
     ctx.drawImage(words.canvas, 0, 0, gridWidth, gridHeight);
-    return { mode, after };
+    return { mode, hue: exposure.hue, after };
   } finally {
     if (temporary) temporary.canvas.width = 0;
   }
