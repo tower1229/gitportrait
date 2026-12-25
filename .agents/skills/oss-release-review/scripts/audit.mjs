@@ -71,6 +71,21 @@ const BINARY_EXTENSIONS = new Set([
   ".db",
 ]);
 
+const SOURCE_CODE_EXTENSIONS = new Set([
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".py",
+  ".go",
+  ".rs",
+  ".java",
+  ".kt",
+  ".swift",
+]);
+
 const LOCKFILES = new Set([
   "package-lock.json",
   "pnpm-lock.yaml",
@@ -374,6 +389,86 @@ function main() {
     record("fail", "Hardcoded secret scan", "Potential leaked credentials detected", secretHits);
   } else {
     record("pass", "Hardcoded secret scan", `${trackedFiles.length} tracked files scanned, 0 hits`);
+  }
+
+  // 2b. Generic Code Health Signals (debugger, type escape hatches, oversized source files)
+  const codeHealth = profile.codeHealth || {};
+  const maxFileLines =
+    typeof codeHealth.maxFileLines === "number" && codeHealth.maxFileLines > 0
+      ? codeHealth.maxFileLines
+      : 500;
+  const codeHealthIgnore = (codeHealth.ignorePaths || []).map((p) => new RegExp(p));
+  const debuggerHits = [];
+  const typeEscapeHits = [];
+  const oversizedFiles = [];
+  let scannedSourceFiles = 0;
+
+  for (const relPath of trackedFiles) {
+    const baseName = path.basename(relPath);
+    const ext = path.extname(relPath).toLowerCase();
+    if (!SOURCE_CODE_EXTENSIONS.has(ext)) continue;
+    if (relPath.startsWith(".agents/")) continue;
+    if (/(^|\/)(__tests__|tests?|fixtures?|mocks?)\//i.test(relPath) || /\.test\.[^/]+$/i.test(baseName)) {
+      continue;
+    }
+    if (codeHealthIgnore.some((re) => re.test(relPath))) continue;
+    const absPath = path.join(rootDir, relPath);
+    if (!fs.existsSync(absPath)) continue;
+    let content;
+    try {
+      const stat = fs.statSync(absPath);
+      if (!stat.isFile()) continue;
+      content = fs.readFileSync(absPath, "utf8");
+    } catch {
+      continue;
+    }
+    scannedSourceFiles++;
+    const lines = content.split("\n");
+    if (lines.length > maxFileLines) {
+      oversizedFiles.push(`${relPath} (${lines.length} lines > ${maxFileLines})`);
+    }
+    for (let idx = 0; idx < lines.length; idx++) {
+      const line = lines[idx];
+      if (/^\s*debugger\s*;?\s*$/.test(line)) {
+        debuggerHits.push(`${relPath}:${idx + 1}`);
+      }
+      if (/@ts-ignore\b|@ts-nocheck\b|\bas\s+any\b/.test(line)) {
+        typeEscapeHits.push(`${relPath}:${idx + 1}: ${line.trim().slice(0, 100)}`);
+      }
+    }
+  }
+
+  if (debuggerHits.length > 0) {
+    record("fail", "Zero debugger statements in source", `${debuggerHits.length} hit(s)`, debuggerHits);
+  } else {
+    record("pass", "Zero debugger statements in source", `${scannedSourceFiles} source files scanned`);
+  }
+
+  if (typeEscapeHits.length > 0) {
+    record(
+      "warn",
+      "Type escape hatches (@ts-ignore / @ts-nocheck / as any)",
+      `${typeEscapeHits.length} occurrence(s) — verify necessity`,
+      typeEscapeHits
+    );
+  } else {
+    record("pass", "Type escape hatches (@ts-ignore / @ts-nocheck / as any)", "0 hits");
+  }
+
+  if (oversizedFiles.length > 0) {
+    oversizedFiles.sort((a, b) => {
+      const la = Number(/\((\d+) lines/.exec(a)?.[1] || 0);
+      const lb = Number(/\((\d+) lines/.exec(b)?.[1] || 0);
+      return lb - la;
+    });
+    record(
+      "warn",
+      `Oversized source files (> ${maxFileLines} lines)`,
+      `${oversizedFiles.length} file(s) — review cohesion & modularity`,
+      oversizedFiles
+    );
+  } else {
+    record("pass", `Oversized source files (> ${maxFileLines} lines)`, "0 files");
   }
 
   // Profile forbiddenPatterns

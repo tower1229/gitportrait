@@ -1,13 +1,13 @@
 ---
 name: oss-release-review
 description: >-
-  Conduct a benchmark open-source release-readiness review across security,
-  concurrency, frontend/performance, testing, supply chain, self-hosting, and
-  repository packaging. Use when a feature, refactor, or bug-fix task finishes
-  (before reporting done, committing, or releasing), or when the user asks to
-  review a codebase, PR, or release readiness. Do NOT use for pure Q&A,
-  brainstorming, read-only exploration, or mid-task WIP changes not ready for
-  verification.
+  Conduct a benchmark open-source release-readiness review across architecture,
+  code robustness & cleanliness, security, concurrency, frontend/performance,
+  testing, supply chain, self-hosting, and repository packaging. Use when a
+  feature, refactor, or bug-fix task finishes (before reporting done,
+  committing, or releasing), or when the user asks to review a codebase, PR,
+  or release readiness. Do NOT use for pure Q&A, brainstorming, read-only
+  exploration, or mid-task WIP changes not ready for verification.
 ---
 
 # Open-Source Release Review (`oss-release-review`)
@@ -27,7 +27,7 @@ description: >-
 | :--- | :--- | :--- | :--- |
 | **L1 · Quick Gate** | 单文件小修、纯文案、样式微调 | `node .agents/skills/oss-release-review/scripts/audit.mjs --quick` | 仅加载命中的 1 份参考清单 |
 | **L2 · Standard Gate** | 常规 Feature、重构、Bugfix、依赖调整 | `node .agents/skills/oss-release-review/scripts/audit.mjs` | 按 diff 路由加载命中的参考清单 |
-| **L3 · Full Audit** | 公开开源发布、大版本 Milestone、全仓体检、涉库迁移 | `node .agents/skills/oss-release-review/scripts/audit.mjs --with-custom` | 全 4 份参考清单 + 多维 10 分制评分卡 + 若已部署则线上冒烟 |
+| **L3 · Full Audit** | 公开开源发布、大版本 Milestone、全仓体检、涉库迁移 | `node .agents/skills/oss-release-review/scripts/audit.mjs --with-custom` | 全 5 份参考清单 + 多维 10 分制评分卡 + 若已部署则线上冒烟 |
 
 ---
 
@@ -61,10 +61,11 @@ node .agents/skills/oss-release-review/scripts/audit.mjs
 记录退出码、质量门禁结果、硬编码密钥/规则扫描、README 死链校验及构建产物快照。
 
 ### 第 3 步：按需路由加载参考清单并深审 Diff
-**严格按需读取**——仅加载与本次改动命中的 `references/*.md`（L3 全仓体检加载全部 4 份）：
+**严格按需读取**——仅加载与本次改动命中的 `references/*.md`（L3 全仓体检加载全部 5 份）：
 
 | 变更命中区域 | 必读参考清单 |
 | :--- | :--- |
+| 任何核心业务源码新增、重构、模块调整或缺陷修复 | [references/architecture-and-code-quality.md](./references/architecture-and-code-quality.md) |
 | 服务端路由、鉴权/OAuth、限流、加密、缓存/队列、数据库 Schema 与迁移 | [references/security-and-data.md](./references/security-and-data.md) |
 | 前端页面/组件、样式、渲染/Canvas/Worker、字体/图片/构建配置 | [references/frontend-and-perf.md](./references/frontend-and-perf.md) |
 | 测试文件、依赖/lockfile、CI/CD Workflow、日志/监控、线上部署 | [references/testing-and-ops.md](./references/testing-and-ops.md) |
