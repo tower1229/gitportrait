@@ -8,7 +8,6 @@ import {
 } from "react";
 import { Link, useParams } from "react-router-dom";
 import { LoaderCircle, RotateCw } from "lucide-react";
-import toast from "react-hot-toast";
 import horizonThumb from "../assets/horizon.webp";
 import { BrandMark } from "@/components/ui/brand-mark";
 import {
@@ -17,13 +16,6 @@ import {
   type PosterBackgroundMode,
 } from "@/shared/poster";
 import type { PrideMetricKey, ProfileView } from "@/shared/types/profile";
-import { createWallpaperPool, type Wallpaper } from "@/lib/poster/pool";
-import {
-  afterPreviewPaint,
-  createWallpaperQueue,
-  watchPrefetch,
-} from "@/lib/poster/prefetch";
-import { prepareWallpaper } from "@/lib/poster/prepare";
 import {
   buildShareUrl,
   isDefaultMetrics,
@@ -38,8 +30,10 @@ import {
 } from "@/lib/poster/share-state";
 import { fetchProfile, requestMessage, savePosterPreference } from "@/lib/profile";
 import { initialPortraits, usePortraitStage } from "@/hooks/use-portrait-stage";
+import { useWallpaper } from "@/hooks/use-wallpaper";
 import { ProfileSearch } from "@/components/profile/ProfileSearch";
 import { Archive } from "@/components/profile/Archive";
+import { DarkroomBackdrop } from "@/components/profile/DarkroomBackdrop";
 import {
   SoulPosterCard,
   type PosterHandle,
@@ -59,74 +53,6 @@ const SAMPLE_PROFILES = [
   { idx: "03", login: "yyx990803" },
   { idx: "04", login: "sindresorhus" },
 ] as const;
-
-// Keep one draw bag for this route. When a preferred ID is known via URL, start
-// alongside GitHub; for bare links, wait for profile KV preference to avoid flicker.
-function useWallpaper(
-  profileReady: boolean,
-  canDraw: boolean,
-  preferredId: string | undefined,
-  onUserChange: () => void,
-) {
-  const queueRef = useRef<ReturnType<typeof createWallpaperQueue> | null>(null);
-  const userRequestedRef = useRef(false);
-  const onDrawFailedRef = useRef<(() => void) | null>(null);
-  const [wallpaper, setWallpaper] = useState<Wallpaper | null>(null);
-  const [request, setRequest] = useState(0);
-  const [finished, setFinished] = useState(-1);
-
-  useEffect(() => {
-    if (canDraw && finished === request && queueRef.current) {
-      return afterPreviewPaint(queueRef.current.painted);
-    }
-  }, [canDraw, finished, request]);
-
-  useEffect(() => {
-    if (profileReady && canDraw && queueRef.current) {
-      return watchPrefetch(queueRef.current.setEnabled);
-    }
-  }, [profileReady, canDraw, finished]);
-
-  useEffect(() => {
-    if (!canDraw) return;
-    if (!queueRef.current) {
-      queueRef.current = createWallpaperQueue(
-        createWallpaperPool(preferredId),
-        prepareWallpaper,
-      );
-    }
-    const queue = queueRef.current;
-    const controller = new AbortController();
-    const { signal } = controller;
-    void queue.next(signal, request === 0).then((candidate) => {
-      if (signal.aborted) return;
-      if (candidate) {
-        setWallpaper(candidate);
-      } else if (request > 0 || userRequestedRef.current) {
-        toast.error("暂时无法更换背景，请稍后再试。");
-        onDrawFailedRef.current?.();
-      }
-      userRequestedRef.current = false;
-      setFinished(request);
-    });
-    return () => controller.abort();
-  }, [canDraw, preferredId, request]);
-
-  return {
-    wallpaper,
-    changing: !canDraw || finished !== request,
-    onDrawFailedRef,
-    markUserRequest: () => {
-      userRequestedRef.current = true;
-    },
-    // Coalesce clicks while the current draw is pending, even in the same React batch.
-    onChange: () => {
-      userRequestedRef.current = true;
-      onUserChange();
-      setRequest((n) => (n === finished ? n + 1 : n));
-    },
-  };
-}
 
 function Stage({
   profile,
@@ -399,9 +325,6 @@ function Stage({
               portraitId={stage.activePortraitId}
               latestPortraitId={stage.portraits[0]?.id ?? null}
               avatarMode={stage.avatarMode}
-              changing={isChangingWallpaper}
-              onChange={handlePosterChange}
-              hideWallpaperButton
               profile={profile}
               metrics={metrics}
               onMetrics={handleMetrics}
@@ -544,32 +467,7 @@ export default function ProfilePage() {
       className="gp-premiere-shell"
       style={{ "--gp-ambient-hue": ambientHue } as CSSProperties}
     >
-      {/* Darkroom Stage Ambient Layers (Center Lift + Fresnel + Adaptive Backlight + Vignette) */}
-      <div aria-hidden="true" className="gp-ambient-center" />
-      <div aria-hidden="true" className="gp-ambient-fresnel" />
-      <div aria-hidden="true" className="gp-ambient-tungsten" />
-      <div aria-hidden="true" className="gp-ambient-backlight" />
-      <div aria-hidden="true" className="gp-ambient-vignette" />
-      <div aria-hidden="true" className="gp-ambient-edges" />
-
-      {/* Organic Silver-Halide Film Grain (top-level screen blend, zero haze) */}
-      <svg aria-hidden="true" className="gp-silver-grain">
-        <filter id="gp-silver-grain-filter">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.68"
-            numOctaves="3"
-            stitchTiles="stitch"
-          />
-          <feColorMatrix type="saturate" values="0" />
-          <feComponentTransfer>
-            <feFuncR type="linear" slope="2.4" intercept="-0.72" />
-            <feFuncG type="linear" slope="2.4" intercept="-0.72" />
-            <feFuncB type="linear" slope="2.4" intercept="-0.72" />
-          </feComponentTransfer>
-        </filter>
-        <rect width="100%" height="100%" filter="url(#gp-silver-grain-filter)" />
-      </svg>
+      <DarkroomBackdrop />
 
       <div className="gp-stage gp-premiere-stage">
         <Profile key={username} login={username} onHueChange={setAmbientHue} />

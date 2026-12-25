@@ -1,12 +1,5 @@
 import { memo, useState, type RefObject } from "react";
-import {
-  Check,
-  Download,
-  Link2,
-  LoaderCircle,
-  Shuffle,
-  SlidersHorizontal,
-} from "lucide-react";
+import { Check, Download, Link2, SlidersHorizontal } from "lucide-react";
 import toast from "react-hot-toast";
 import type { PosterAvatarMode, PosterBackgroundMode } from "@/shared/poster";
 import type { PrideMetricKey, ProfileView } from "@/shared/types/profile";
@@ -21,9 +14,6 @@ interface ActionProps {
   portraitId?: string | null;
   latestPortraitId?: string | null;
   avatarMode?: PosterAvatarMode;
-  changing: boolean;
-  onChange: () => void;
-  hideWallpaperButton?: boolean;
   profile: ProfileView;
   metrics: PrideMetricKey[];
   onMetrics: (keys: PrideMetricKey[]) => void;
@@ -36,9 +26,6 @@ export function PosterActions({
   portraitId,
   latestPortraitId,
   avatarMode,
-  changing,
-  onChange,
-  hideWallpaperButton = false,
   profile,
   metrics,
   onMetrics,
@@ -57,9 +44,6 @@ export function PosterActions({
         portraitId={portraitId}
         latestPortraitId={latestPortraitId}
         avatarMode={avatarMode}
-        changing={changing}
-        onChange={onChange}
-        hideWallpaperButton={hideWallpaperButton}
         profile={profile}
         metrics={metrics}
         onMetrics={onMetrics}
@@ -76,9 +60,6 @@ const PosterControls = memo(function PosterControls({
   portraitId,
   latestPortraitId,
   avatarMode,
-  changing,
-  onChange,
-  hideWallpaperButton,
   profile,
   metrics,
   onMetrics,
@@ -135,27 +116,7 @@ const PosterControls = memo(function PosterControls({
 
   return (
     <div className="gp-console-actions">
-      <div
-        className="gp-console-row"
-        data-cols={hideWallpaperButton ? "2" : "3"}
-      >
-        {!hideWallpaperButton && (
-          <button
-            type="button"
-            className="gp-key-btn"
-            onClick={onChange}
-            aria-busy={changing}
-            title={backgroundMode === "portrait" ? "切换为风景壁纸" : undefined}
-          >
-            {changing ? (
-              <LoaderCircle className="gp-spin" size={15} />
-            ) : (
-              <Shuffle size={15} />
-            )}
-            {backgroundMode === "portrait" ? "换风景" : "换背景"}
-          </button>
-        )}
-
+      <div className="gp-console-row" data-cols="2">
         <button
           type="button"
           className="gp-key-btn"

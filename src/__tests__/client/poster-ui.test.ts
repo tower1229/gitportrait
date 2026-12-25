@@ -208,7 +208,7 @@ describe("海报文字和档案", () => {
     expect(archive).toContain("<b>137</b>");
     expect(archive).not.toMatch(/综合评级|gp-skills|四维能力|NaN/);
     const actions = renderToStaticMarkup(createElement(PosterActions, {
-      ...common, card: { current: null }, changing: false, onChange: vi.fn(), onMetrics: vi.fn(),
+      ...common, card: { current: null }, onMetrics: vi.fn(),
     }));
     expect(actions.match(/type="checkbox"/g)).toHaveLength(8);
     expect(actions).not.toMatch(/累计提交|拉取请求|含私有仓库统计/);
@@ -229,40 +229,23 @@ describe("海报文字和档案", () => {
     expect(rolling).not.toMatch(/峰值年份|gp-years|历年贡献/);
   });
 
-  it("私有统计提醒和保存按钮不依赖背景是否就绪，并支持在统一控制台中隐藏换图按钮", () => {
+  it("私有统计提醒、指标选择器和导出控制条在暗房控制台下完整渲染", () => {
     const actions = renderToStaticMarkup(
       createElement(PosterActions, {
-        profile, metrics, card: { current: null }, changing: true,
-        onChange: vi.fn(), onMetrics: vi.fn(),
-      })
+        profile,
+        metrics,
+        card: { current: null },
+        onMetrics: vi.fn(),
+      }),
     );
     expect(actions).toContain("含私有仓库统计");
     expect(actions).toContain("链接仅分享公开资料");
     expect(actions.match(/type="checkbox"/g)).toHaveLength(10);
-    for (const label of ["换背景", "选指标", "复制链接", "保存海报", "PNG · 1800×2304"])
+    for (const label of ["选指标", "复制链接", "保存海报", "PNG · 1800×2304"]) {
       expect(actions).toContain(label);
-
-    const portraitActions = renderToStaticMarkup(
-      createElement(PosterActions, {
-        profile, metrics, card: { current: null }, changing: false,
-        backgroundMode: "portrait",
-        onChange: vi.fn(), onMetrics: vi.fn(),
-      })
-    );
-    expect(portraitActions).toContain("换风景");
-    expect(portraitActions).not.toContain("换背景");
-
-    const consoleActions = renderToStaticMarkup(
-      createElement(PosterActions, {
-        profile, metrics, card: { current: null }, changing: false,
-        hideWallpaperButton: true,
-        onChange: vi.fn(), onMetrics: vi.fn(),
-      })
-    );
-    expect(consoleActions).not.toContain("换背景");
-    expect(consoleActions).not.toContain("换风景");
-    expect(consoleActions).toContain("保存海报");
-    expect(consoleActions).toContain("PNG · 1800×2304");
+    }
+    expect(actions).not.toContain("换背景");
+    expect(actions).not.toContain("换风景");
   });
 
   it("深度档案按当前角色与过往角色分离剧照并保留全局帧号与过往档案信息", () => {

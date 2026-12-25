@@ -1,9 +1,9 @@
 import type { ProfileCalendarWeek } from "@/shared/types/profile";
-import { width as gridWidth } from "./canvas";
+import { POSTER_GRID, width as gridWidth } from "./canvas";
 import { weeklyHeights } from "./layout";
 
-export const SPARK_BAND_TOP_GRID = 556;
-export const SPARK_BAND_HEIGHT_GRID = 88;
+export const SPARK_BAND_TOP_GRID = POSTER_GRID.sparkBand.top;
+export const SPARK_BAND_HEIGHT_GRID = POSTER_GRID.sparkBand.height;
 export const WAVE_BAR_WIDTH = 6.6;
 
 type RiseKind = "glide" | "linger" | "wisp";
@@ -170,7 +170,9 @@ export function paintSparksFrame(
   ctx.clearRect(0, 0, canvasWidth, canvasHeight);
   if (!system.pillars.length) return;
 
-  const baselineY = (low ? 632 : 608) - SPARK_BAND_TOP_GRID;
+  const baselineY =
+    (low ? POSTER_GRID.waveBaselineY.low : POSTER_GRID.waveBaselineY.normal) -
+    SPARK_BAND_TOP_GRID;
 
   ctx.save();
   ctx.scale(scale, scale);

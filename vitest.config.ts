@@ -18,6 +18,7 @@ export default defineConfig({
         "src/api/**/*.ts",
         "src/services/**/*.ts",
         "src/shared/**/*.ts",
+        "src/client/hooks/**/*.ts",
         "src/client/lib/*.ts",
         "src/client/lib/poster/**/*.ts",
       ],

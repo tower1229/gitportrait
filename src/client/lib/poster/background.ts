@@ -1,6 +1,6 @@
 import type { SoulPalette } from "@/shared/types/profile";
 import { type Exposure, W, H } from "./analyze";
-import { type Context, surface, width, height, gradient } from "./canvas";
+import { type Context, POSTER_GRID, surface, width, height, gradient } from "./canvas";
 import {
   composition,
   developPlan,
@@ -82,8 +82,11 @@ function tint(ctx: Context, color: string, stops: OpacityStops) {
 
 function glassPath(c: Context, mode: number) {
   c.beginPath();
-  if (mode === 2) c.roundRect(31, 478, 578, 326, 26);
-  if (mode === 3) c.rect(-2, 407, 644, 416);
+  if (mode === 2) {
+    const g = POSTER_GRID.mode2Glass;
+    c.roundRect(g.x, g.y, g.w, g.h, g.r);
+  }
+  if (mode === 3) c.rect(-2, POSTER_GRID.mode3GlassTopY, 644, 416);
 }
 function backdrop(ctx: Context, base: Context["canvas"], a: Exposure) {
   const { mode } = a;
@@ -167,6 +170,8 @@ function glass(ctx: Context, base: Context["canvas"], a: Exposure) {
     [0.5, 0.14],
     [1, 0.6],
   ]);
+  const glassTop =
+    mode === 2 ? POSTER_GRID.mode2Glass.y : POSTER_GRID.mode3GlassTopY;
   ctx.fillStyle = gradient(
     ctx,
     [
@@ -174,7 +179,7 @@ function glass(ctx: Context, base: Context["canvas"], a: Exposure) {
       [0.16, "#ffffff00"],
       [1, "#ffffff04"],
     ],
-    mode === 2 ? 478 : 407,
+    glassTop,
   );
   ctx.fillRect(0, 0, width, height);
   ctx.restore();
@@ -184,7 +189,8 @@ function rim(c: Context, a: Exposure) {
   if (mode === 1) return;
   c.save();
   glassPath(c, mode);
-  const edge = c.createLinearGradient(32, 478, 606, 804);
+  const g = POSTER_GRID.mode2Glass;
+  const edge = c.createLinearGradient(g.x + 1, g.y, g.x + g.w - 3, g.y + g.h);
   ["#fff7ecca", "#ffffff34", a.accent, "#ffffff38", "#fff9ebc0"].forEach(
     (color, i) => edge.addColorStop(i / 4, color),
   );
@@ -192,7 +198,7 @@ function rim(c: Context, a: Exposure) {
   c.lineWidth = 1.5;
   c.stroke();
   c.clip();
-  const y = mode === 2 ? 478 : 407;
+  const y = mode === 2 ? g.y : POSTER_GRID.mode3GlassTopY;
   for (const x of [58, 578]) {
     const flare = c.createRadialGradient(x, y, 0, x, y, 100);
     flare.addColorStop(0, a.accent);

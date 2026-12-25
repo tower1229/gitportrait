@@ -1,4 +1,4 @@
-import { type Context, width, ink, gradient, serif } from "./canvas";
+import { type Context, POSTER_GRID, width, ink, gradient, serif } from "./canvas";
 import type { Exposure } from "./analyze";
 import { paintColophon } from "./colophon";
 import type { PosterInput } from "./index";
@@ -284,12 +284,15 @@ export function details(
   ctx.stroke();
   ctx.fillStyle = "#fff4df80";
   ctx.fillRect(divider, y, dividerEnd - divider, 1);
+  const metricDiv = low
+    ? POSTER_GRID.metricDivider.low
+    : POSTER_GRID.metricDivider.normal;
   for (let i = 0; i < 3; i++) {
-    ctx.fillRect(183.5 + i * 137, low ? 665 : 656, 0.9, low ? 48 : 50);
+    ctx.fillRect(183.5 + i * 137, metricDiv.y, 0.9, metricDiv.h);
   }
   wave(
     ctx,
-    low ? 632 : 608,
+    low ? POSTER_GRID.waveBaselineY.low : POSTER_GRID.waveBaselineY.normal,
     exposure,
     weeklyHeights(input.profile.calendarWeeks),
   );

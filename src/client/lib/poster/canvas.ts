@@ -6,6 +6,28 @@ export const serif =
   '"Songti SC","Noto Serif CJK SC","Noto Serif SC",STSong,serif';
 export const roman =
   'Didot,"Bodoni 72",Baskerville,Georgia,"Times New Roman",serif';
+
+// Single source of truth for vertical poster coordinates shared by layout,
+// details, sparks overlay, legibility bands, colophon footer, and glass backdrop.
+export const POSTER_GRID = {
+  headlineCenterY: { normal: 162, low: 468 },
+  headlineBand: {
+    normal: [98, 225] as const,
+    low: [412, 524] as const,
+  },
+  identityY: { normal: 528, low: 558 },
+  waveBaselineY: { normal: 608, low: 632 },
+  sparkBand: { top: 556, height: 88 },
+  metricBaselineY: { normal: 670, low: 678 },
+  metricLabelGap: { normal: 30, low: 29 },
+  metricDivider: {
+    normal: { y: 656, h: 50 },
+    low: { y: 665, h: 48 },
+  },
+  colophonTopY: 724,
+  mode2Glass: { x: 31, y: 478, w: 578, h: 326, r: 26 },
+  mode3GlassTopY: 407,
+} as const;
 export type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 export function context(canvas: HTMLCanvasElement): Context {

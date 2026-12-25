@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { analyzeGraphQLProfile } from "@/services/github/profile-analyzer";
 import type { PosterInput } from "@/lib/poster";
 import type { Exposure } from "@/lib/poster/analyze";
@@ -235,4 +235,34 @@ describe("方案 A · 胶片典藏底栏与二维码印章", () => {
     expect(recOverflow.fillRects.filter((r) => r.fillStyle === "#0b1220")).toHaveLength(0);
     expect(recOverflow.counts().saveCount).toBe(recOverflow.counts().restoreCount);
   });
+
+  it("浏览器环境下自动从 window.location.origin 构造规范路径，预览分辨率与超长用户名均平滑适配", () => {
+    vi.stubGlobal("window", { location: { origin: "https://selfhost.example.org" } });
+    const baseInput = makePosterInput(undefined);
+    expect(resolvePosterShareUrl(baseInput)).toBe(
+      "https://selfhost.example.org/p/octocat",
+    );
+
+    // origin === "null"（如 sandboxed iframe）应安全返回 null
+    vi.stubGlobal("window", { location: { origin: "null" } });
+    expect(resolvePosterShareUrl(baseInput)).toBeNull();
+    vi.unstubAllGlobals();
+
+    // 预览分辨率（720px, scale < 2）+ 超长用户名触发 fitMono 截断 + Mode 2 跳过重复底幕渐变
+    const longInput = makePosterInput("https://selfhost.example.org/p/octocat");
+    longInput.profile.identity.login = "very-long-github-username-".repeat(5);
+    const rec = makeMockCtx(720);
+    paintColophon(rec.ctx, longInput, makeExposure(2));
+
+    expect(rec.counts().saveCount).toBe(rec.counts().restoreCount);
+    expect(rec.fillTexts[2].text).toMatch(/^EDITION \d{4} · \/p\/.+…$/);
+    const qrModules = rec.fillRects.filter((r) => r.fillStyle === "#0b1220");
+    expect(qrModules.length).toBeGreaterThan(100);
+    // Mode 2 在玻璃卡片内部不重复绘制全宽压底渐变矩形
+    expect(rec.fillRects.some((r) => r.x === 0 && r.w === 640)).toBe(false);
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });

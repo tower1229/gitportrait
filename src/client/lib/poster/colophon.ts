@@ -1,9 +1,9 @@
 import type { Exposure } from "./analyze";
-import { type Context, width, height, ink, gradient } from "./canvas";
+import { type Context, POSTER_GRID, width, height, ink, gradient } from "./canvas";
 import type { PosterInput } from "./index";
 import { encodeQr, type QrMatrix } from "./qr";
 
-const COLOPHON_TOP = 724;
+const COLOPHON_TOP = POSTER_GRID.colophonTopY;
 const SEAL_SIZE = 62;
 const SEAL_X = 532;
 const SEAL_Y = 732;

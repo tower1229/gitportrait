@@ -18,7 +18,7 @@ export function initialPortraits(profile: ProfileView): PortraitRecord[] {
   return profile.portraitImage ? [profile.portraitImage] : [];
 }
 
-function mergePortraits(
+export function mergePortraits(
   existing: PortraitRecord[],
   incoming: PortraitRecord[],
 ): PortraitRecord[] {
@@ -30,11 +30,63 @@ function mergePortraits(
   return Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
 }
 
-interface CachedPortraitEntry {
+export interface CachedPortraitEntry {
   picture: HTMLImageElement;
   move: boolean;
   method: CompositionMethod;
   plan?: Photo["plan"];
+}
+
+export function resolveEffectiveWallpaper({
+  backgroundMode,
+  activePortrait,
+  loadedPortrait,
+  wallpaper,
+  changingWallpaper,
+}: {
+  backgroundMode: PosterBackgroundMode;
+  activePortrait: PortraitRecord | null;
+  loadedPortrait: ({ id: string } & CachedPortraitEntry) | null;
+  wallpaper: Wallpaper | null;
+  changingWallpaper: boolean;
+}): Wallpaper | null {
+  if (backgroundMode === "portrait" && activePortrait) {
+    if (loadedPortrait) {
+      const isCurrent = loadedPortrait.id === activePortrait.id;
+      return {
+        id: isCurrent ? activePortrait.id : loadedPortrait.id,
+        path: isCurrent ? activePortrait.imageUrl : "",
+        move: loadedPortrait.move,
+        method: loadedPortrait.method,
+        plan: loadedPortrait.plan,
+        picture: loadedPortrait.picture,
+      };
+    }
+    return null;
+  }
+  // Keep the previously loaded portrait on screen while the first landscape
+  // wallpaper is still fetching/decoding to avoid a blank gradient flash.
+  if (!wallpaper && changingWallpaper && loadedPortrait) {
+    return {
+      id: loadedPortrait.id,
+      path: "",
+      move: loadedPortrait.move,
+      method: loadedPortrait.method,
+      plan: loadedPortrait.plan,
+      picture: loadedPortrait.picture,
+    };
+  }
+  return wallpaper;
+}
+
+export function resolveWallpaperDrawFailureMode(
+  currentMode: PosterBackgroundMode,
+  wallpaper: Wallpaper | null,
+  portraitCount: number,
+): PosterBackgroundMode {
+  return currentMode === "wallpaper" && !wallpaper && portraitCount > 0
+    ? "portrait"
+    : currentMode;
 }
 
 export function usePortraitStage({
@@ -135,41 +187,23 @@ export function usePortraitStage({
     return () => controller.abort();
   }, [backgroundMode, activePortraitId, activePortraitUrl, onRequireWallpaper]);
 
-  const effectiveWallpaper: Wallpaper | null = useMemo(() => {
-    if (backgroundMode === "portrait" && activePortrait) {
-      if (loadedPortrait) {
-        const isCurrent = loadedPortrait.id === activePortrait.id;
-        return {
-          id: isCurrent ? activePortrait.id : loadedPortrait.id,
-          path: isCurrent ? activePortrait.imageUrl : "",
-          move: loadedPortrait.move,
-          method: loadedPortrait.method,
-          plan: loadedPortrait.plan,
-          picture: loadedPortrait.picture,
-        };
-      }
-      return null;
-    }
-    // Keep the previously loaded portrait on screen while the first landscape
-    // wallpaper is still fetching/decoding to avoid a blank gradient flash.
-    if (!wallpaper && changingWallpaper && loadedPortrait) {
-      return {
-        id: loadedPortrait.id,
-        path: "",
-        move: loadedPortrait.move,
-        method: loadedPortrait.method,
-        plan: loadedPortrait.plan,
-        picture: loadedPortrait.picture,
-      };
-    }
-    return wallpaper;
-  }, [
-    backgroundMode,
-    activePortrait,
-    loadedPortrait,
-    wallpaper,
-    changingWallpaper,
-  ]);
+  const effectiveWallpaper: Wallpaper | null = useMemo(
+    () =>
+      resolveEffectiveWallpaper({
+        backgroundMode,
+        activePortrait,
+        loadedPortrait,
+        wallpaper,
+        changingWallpaper,
+      }),
+    [
+      backgroundMode,
+      activePortrait,
+      loadedPortrait,
+      wallpaper,
+      changingWallpaper,
+    ],
+  );
 
   const handleSetBackgroundMode = useCallback(
     (mode: PosterBackgroundMode) => {
@@ -209,9 +243,7 @@ export function usePortraitStage({
 
   const handleWallpaperDrawFailed = useCallback(() => {
     setBackgroundMode((prev) =>
-      prev === "wallpaper" && !wallpaper && portraits.length > 0
-        ? "portrait"
-        : prev,
+      resolveWallpaperDrawFailureMode(prev, wallpaper, portraits.length),
     );
   }, [wallpaper, portraits.length]);
 

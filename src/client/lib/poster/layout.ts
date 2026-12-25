@@ -1,6 +1,14 @@
 import type { ProfileCalendarWeek } from "@/shared/types/profile";
 import type { PosterInput } from "./index";
-import { type Context, ink, roman, serif, width, height } from "./canvas";
+import {
+  type Context,
+  POSTER_GRID,
+  ink,
+  roman,
+  serif,
+  width,
+  height,
+} from "./canvas";
 
 const segmenter =
   typeof Intl.Segmenter === "function"
@@ -224,7 +232,9 @@ export function paintWords(ctx: Context, input: PosterInput, low: boolean) {
     },
     low,
   );
-  const center = low ? 468 : 162;
+  const center = low
+    ? POSTER_GRID.headlineCenterY.low
+    : POSTER_GRID.headlineCenterY.normal;
   const lineHeight =
     title.size + (title.lines.length === 3 ? (low ? 4 : 6) : low ? 8 : 9);
   title.lines.forEach((s, i) => {
@@ -232,7 +242,7 @@ export function paintWords(ctx: Context, input: PosterInput, low: boolean) {
     label(s, 320, y, maxLine, title.size, title.size, serif, title.tracking);
   });
 
-  const y = low ? 558 : 528;
+  const y: number = low ? POSTER_GRID.identityY.low : POSTER_GRID.identityY.normal;
   font(24, serif, 0);
   const nameWidth = ctx.measureText(content.name).width;
   font(16, roman, 0);
@@ -281,9 +291,14 @@ export function paintWords(ctx: Context, input: PosterInput, low: boolean) {
   content.metrics.forEach((metric, i) => {
     if (!metric) return;
     const x = 115 + i * 137;
-    const baseline = low ? 678 : 670;
+    const baseline = low
+      ? POSTER_GRID.metricBaselineY.low
+      : POSTER_GRID.metricBaselineY.normal;
+    const gap = low
+      ? POSTER_GRID.metricLabelGap.low
+      : POSTER_GRID.metricLabelGap.normal;
     label(metric.displayValue, x, baseline, 120, 34, 21, roman);
-    label(metric.labelZh, x, baseline + (low ? 29 : 30), 120, 15, 14, serif, 4);
+    label(metric.labelZh, x, baseline + gap, 120, 15, 14, serif, 4);
   });
   return {
     initial: content.initial,

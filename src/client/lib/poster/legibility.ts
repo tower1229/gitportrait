@@ -1,5 +1,12 @@
 import { contrast, W, H } from "./analyze";
-import { type Context, surface, width, height, gradient } from "./canvas";
+import {
+  type Context,
+  POSTER_GRID,
+  surface,
+  width as gridWidth,
+  height as gridHeight,
+  gradient,
+} from "./canvas";
 
 // Positions depend only on the immutable words layer. Preserve scan order
 // and sample the new background at every one of these offsets on every draw.
@@ -25,19 +32,21 @@ export function protect(ctx: Context, text: Context["canvas"], low: boolean, gly
     return c.getImageData(0, 0, W, H).data;
   };
   const bg = thumb(ctx.canvas);
-  const bands = low
-    ? [
-        [0, 75, 4.5],
-        [412, 524, 3],
-        [528, 588, 4.5],
-        [654, 722, 4.5],
-      ]
-    : [
-        [0, 75, 4.5],
-        [98, 225, 3],
-        [498, 558, 4.5],
-        [645, 718, 4.5],
-      ];
+  const idY = low ? POSTER_GRID.identityY.low : POSTER_GRID.identityY.normal;
+  const metricY = low
+    ? POSTER_GRID.metricBaselineY.low
+    : POSTER_GRID.metricBaselineY.normal;
+  const metricEnd =
+    metricY + (low ? POSTER_GRID.metricLabelGap.low : POSTER_GRID.metricLabelGap.normal) + 18;
+  const [headFrom, headTo] = low
+    ? POSTER_GRID.headlineBand.low
+    : POSTER_GRID.headlineBand.normal;
+  const bands = [
+    [0, 75, 4.5],
+    [headFrom, headTo, 3],
+    [idY - 30, idY + 30, 4.5],
+    [metricY - 25, metricEnd, 4.5],
+  ];
 
   if (!glyphs.bands) {
     const mask = thumb(text);
@@ -72,7 +81,7 @@ export function protect(ctx: Context, text: Context["canvas"], low: boolean, gly
       to + (to - from) * 0.5 + 8,
     );
     ctx.fillStyle = fadeOut;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, 0, gridWidth, gridHeight);
   }
 }
 
@@ -88,10 +97,14 @@ export function repairBands(
   const { width: w, height: h } = canvas;
   const unit = Math.max(1, Math.round(w / 80)),
     sigma = w / 370;
-  const large = (y: number) =>
-    mode === 3
-      ? (y * 819.2) / h >= 408 && (y * 819.2) / h <= 526
-      : (y * 819.2) / h >= 90 && (y * 819.2) / h <= 240;
+  const large = (y: number) => {
+    const gy = (y * gridHeight) / h;
+    return mode === 3
+      ? gy >= POSTER_GRID.headlineBand.low[0] - 4 &&
+          gy <= POSTER_GRID.headlineBand.low[1] + 2
+      : gy >= POSTER_GRID.headlineBand.normal[0] - 8 &&
+          gy <= POSTER_GRID.headlineBand.normal[1] + 15;
+  };
   function inspect(track: boolean) {
     const min: [number, number] = [Infinity, Infinity];
     const issues = new Map<number, { x: number; y: number; r: number }>();
