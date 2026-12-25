@@ -136,7 +136,7 @@ function parseCliArgs(argv) {
 
 function runGit(rootDir, args) {
   try {
-    return execFileSync("git", args, {
+    return execFileSync("git", ["-c", "core.quotepath=false", ...args], {
       cwd: rootDir,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
@@ -505,6 +505,72 @@ function main() {
     );
   } else {
     record("pass", `Oversized source/style files (${scopeLabel})`, "0 files");
+  }
+
+  // 2c. Change Alignment: Production Code <-> Tests & Contract <-> Docs Sync
+  if (changedFilesSet.size > 0) {
+    const changedList = Array.from(changedFilesSet);
+    const isTestFile = (relPath) =>
+      /(^|\/)(__tests__|tests?|specs?)\//i.test(relPath) ||
+      /\.(test|spec)\.[^/]+$/i.test(path.basename(relPath));
+
+    const changedTests = changedList.filter(isTestFile);
+    const changedProdCode = changedList.filter((relPath) => {
+      if (relPath.startsWith(".agents/") || isTestFile(relPath)) return false;
+      if (/\.d\.ts$/i.test(relPath)) return false;
+      return SOURCE_CODE_EXTENSIONS.has(path.extname(relPath).toLowerCase());
+    });
+
+    if (changedProdCode.length > 0 && changedTests.length === 0) {
+      record(
+        "warn",
+        "Code <-> test sync",
+        `${changedProdCode.length} production source file(s) changed with 0 test file updates — verify regression coverage`,
+        changedProdCode
+      );
+    } else {
+      record(
+        "pass",
+        "Code <-> test sync",
+        `${changedProdCode.length} prod file(s), ${changedTests.length} test file(s)`
+      );
+    }
+
+    const defaultDocSyncRules = [
+      {
+        name: "Docs sync: runtime bindings / env contract",
+        when: ["(^|/)bindings\\.ts$", "(^|/)env\\.ts$"],
+        expectAny: [".env.example", "README.md"],
+        hint: "Verify .env.example and deployment docs match updated environment variables",
+      },
+    ];
+    const docSyncRules =
+      Array.isArray(profile.docSyncRules) && profile.docSyncRules.length > 0
+        ? profile.docSyncRules
+        : defaultDocSyncRules;
+
+    for (const rule of docSyncRules) {
+      const whenRegexes = (rule.when || []).map((p) => new RegExp(p));
+      const matchedSources = changedList.filter((f) => whenRegexes.some((re) => re.test(f)));
+      if (matchedSources.length === 0) continue;
+
+      const expectRegexes = (rule.expectAny || []).map((p) => {
+        if (p.startsWith("^")) return new RegExp(p);
+        const escaped = p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return p.endsWith("/") ? new RegExp(`^${escaped}`) : new RegExp(`^${escaped}$`);
+      });
+      const hasDocUpdate = changedList.some((f) => expectRegexes.some((re) => re.test(f)));
+      if (!hasDocUpdate) {
+        record(
+          "warn",
+          rule.name || "Docs sync check",
+          `${rule.hint || "Verify related docs are up to date"} (expected any of: ${(rule.expectAny || []).join(", ")})`,
+          matchedSources
+        );
+      } else {
+        record("pass", rule.name || "Docs sync check", "related doc updated");
+      }
+    }
   }
 
   // Profile forbiddenPatterns

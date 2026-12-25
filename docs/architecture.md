@@ -62,7 +62,7 @@ src/
 | `POST /api/profile/:username/portrait/generate` | 登录本人 | 触发本人 `3:4` 电影剧照生成（要求已有角色解读，受 D1 占坑锁与配额保护） |
 | `PUT /api/profile/:username/preference` | 登录本人 | 保存本人默认海报壁纸、剧照封面/头像模式与指标偏好至 KV |
 | `GET /api/ai/portrait/view/:id` | 公开 | 代理输出 R2 电影肖像图片 |
-| `POST /api/ai/portrait/admin` | `cleanup`: Bearer 管理令牌；`stats`/`health_check`: 公开状态探测 | 孤立肖像 R2 文件清理（fail-closed 管理鉴权）与清理能力状态探测（不含敏感数据） |
+| `POST /api/ai/portrait/admin` | Bearer 管理令牌 | 孤立肖像 R2 文件清理与状态探测（`cleanup` / `stats` / `health_check`，全部经 `adminBearerAuthMiddleware` fail-closed 鉴权） |
 | `GET /api/settings` / `PUT /api/settings` | 登录用户 | 读取/更新私有仓库贡献开关与 OAuth 私有访问状态，变更时失效本人档案缓存 |
 | `/api/wallpapers/admin/*` | Bearer 管理令牌 | R2 壁纸图库运维（`GET /status`、`GET/HEAD /files/:file`、`PUT /files/:file`、`PUT /manifest`、`POST /rollback`） |
 
@@ -75,7 +75,7 @@ Worker 侧同时处理非 API 路由：`/p/:username`（OG meta 注入）、`/wa
 - **生产 CORS 收紧**：`/api/*` 在生产环境仅允许 `APP_URL` 精确同源携带凭据访问，不再对生产域名放行本地 `localhost` / `127.0.0.1` origin；本地开发 origin 仅在本地运行环境（`APP_URL` 为本地地址）放行。
 - **安全响应头**：Worker 响应统一注入安全响应头（包括 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy` 以及适用的 `Content-Security-Policy` / HSTS 策略），防御点击劫持、MIME 嗅探与常见前端注入风险。
 - **D1 生图占坑锁**：本人电影肖像生成在调用上游图像模型前先在 D1 中原子占坑并校验单人已用/进行中次数，弥补 KV 最终一致性锁在并发竞争下的配额超发风险；任务失败或超时时清理/标记失败状态，成功后更新为 `done`。
-- **管理接口 Fail-Closed**：`/api/wallpapers/admin/*` 及 `/api/ai/portrait/admin` 的 `cleanup` 动作统一校验 `Authorization: Bearer <REFRESH_CACHE_TOKEN>`（恒定时间比对），遵循 **fail-closed** 原则——当 `REFRESH_CACHE_TOKEN` 未配置时直接拒绝请求（`503`），绝不放行。`/api/ai/portrait/admin` 的 `stats` / `health_check` 仅返回 R2 是否可用与默认清理参数，不暴露任何用户或内部数据。
+- **管理接口 Fail-Closed**：`/api/wallpapers/admin/*` 与 `/api/ai/portrait/admin` 的全部动作统一通过 `adminBearerAuthMiddleware` 校验 `Authorization: Bearer <REFRESH_CACHE_TOKEN>`（恒定时间比对），遵循 **fail-closed** 原则——当 `REFRESH_CACHE_TOKEN` 未配置时直接拒绝请求（`503`），绝不放行。
 - **用户态隔离**：`/api/settings`、`/api/profile/:username/preference` 与 `/api/profile/:username/portrait/generate` 均通过 Better Auth 会话验证身份，涉及本人操作时严格校验会话用户名与目标路径一致。
 
 ## AI 模型回退与配额熔断

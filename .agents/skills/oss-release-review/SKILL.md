@@ -54,7 +54,7 @@ description: >-
 - 若存在 `AGENTS.md` 或 [profile.json](./profile.json)，读取其中声明的项目专属红线。
 
 ### 第 2 步：运行自动化巡检引擎
-按第 1 节确定的深度执行只读巡检脚本（支持 `--base <ref>`、`--quick`、`--with-custom`、`--json`）：
+按第 1 节确定的深度执行只读巡检脚本（支持 `--base <ref>`、`--quick`、`--with-custom`、`--all-files`、`--verbose`、`--json`；若改动已提交至本地 commit，务必传 `--base HEAD~1` 或 `--base main` 以启用变更同步检测）：
 
 ```bash
 node .agents/skills/oss-release-review/scripts/audit.mjs
@@ -63,15 +63,15 @@ node .agents/skills/oss-release-review/scripts/audit.mjs
 记录退出码、质量门禁结果、硬编码密钥/规则扫描、README 死链校验及构建产物快照。
 
 ### 第 3 步：按需路由加载参考清单并深审 Diff
-**严格按需读取**——仅加载与本次改动命中的 `references/*.md`（L3 全仓体检加载全部 5 份）：
+**严格按需读取**——仅加载与本次改动命中的 `references/*.md`（L3 全仓体检加载全部 5 份）；同时**必须做实现 ↔ 文档 / 测试双同步核查**（避免改了一堆功能却遗漏关联文档或关联测试）：
 
 | 变更命中区域 | 必读参考清单 |
 | :--- | :--- |
 | 任何核心业务源码新增、重构、模块调整或缺陷修复 | [references/architecture-and-code-quality.md](./references/architecture-and-code-quality.md) |
 | 服务端路由、鉴权/OAuth、限流、加密、缓存/队列、数据库 Schema 与迁移 | [references/security-and-data.md](./references/security-and-data.md) |
 | 前端页面/组件、样式、渲染/Canvas/Worker、字体/图片/构建配置 | [references/frontend-and-perf.md](./references/frontend-and-perf.md) |
-| 测试文件、依赖/lockfile、CI/CD Workflow、日志/监控、线上部署 | [references/testing-and-ops.md](./references/testing-and-ops.md) |
-| `README*`、`docs/`、开源治理文件、配置模板、CLI/脚本、仓库元数据 | [references/oss-packaging.md](./references/oss-packaging.md) |
+| 测试文件、依赖/lockfile、CI/CD Workflow、日志/监控、线上部署、或源码变动未同步测试 | [references/testing-and-ops.md](./references/testing-and-ops.md) |
+| `README*`、`docs/`、开源治理文件、配置模板、CLI/脚本、仓库元数据、或契约变动未同步文档 | [references/oss-packaging.md](./references/oss-packaging.md) |
 
 ### 第 4 步：分级判定（P0 / P1 / P2）与闭环处理
 - **P0（发布阻断）**：安全漏洞、越权/过度索权、并发击穿、真实逻辑 Bug、生产兼容破坏、泄露凭据、门禁失败。

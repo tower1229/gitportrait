@@ -79,6 +79,70 @@
     "dist/client/fonts",
     "dist/worker"
   ],
+  "docSyncRules": [
+    {
+      "name": "Docs sync: API routes, auth & core services",
+      "when": [
+        "^src/(api/routes|auth|worker)/",
+        "^src/services/(soul|portrait|seo|anti-abuse)/"
+      ],
+      "expectAny": [
+        "docs/architecture.md",
+        "README.md",
+        "README.en.md"
+      ],
+      "hint": "Verify route table, auth boundaries, and data-flow descriptions in docs/architecture.md match latest implementation"
+    },
+    {
+      "name": "Docs sync: environment bindings",
+      "when": [
+        "^src/shared/types/bindings\\.ts$"
+      ],
+      "expectAny": [
+        ".env.example",
+        "wrangler.example.jsonc",
+        "README.md",
+        "README.en.md"
+      ],
+      "hint": "Verify .env.example, wrangler.example.jsonc, and README env var docs stay aligned with Bindings"
+    },
+    {
+      "name": "Docs sync: D1 schema & migrations",
+      "when": [
+        "^src/services/db/schema\\.ts$",
+        "^drizzle/migrations/"
+      ],
+      "expectAny": [
+        "drizzle/bootstrap.sql",
+        "docs/architecture.md"
+      ],
+      "hint": "Verify drizzle/bootstrap.sql and architecture docs reflect schema changes"
+    },
+    {
+      "name": "Docs sync: CLI scripts",
+      "when": [
+        "^scripts/(portrait|wallpapers)/"
+      ],
+      "expectAny": [
+        "README.md",
+        "README.en.md",
+        "docs/wallpapers.md"
+      ],
+      "hint": "Verify README command tables and ops docs include new or modified scripts"
+    },
+    {
+      "name": "Docs sync: visible UI & visual previews",
+      "when": [
+        "^src/client/(pages|components/profile)/"
+      ],
+      "expectAny": [
+        "docs/assets/",
+        "README.md",
+        "README.en.md"
+      ],
+      "hint": "Evaluate whether docs/assets/ preview screenshots or README UI descriptions need updating"
+    }
+  ],
   "customChecks": [
     {
       "name": "d1-migration-smoke",
