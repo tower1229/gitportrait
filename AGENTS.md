@@ -4,9 +4,18 @@
 
 ## 1. 收尾强制门禁
 
-- 每次功能开发、重构、依赖调整或缺陷修复完成，在向用户汇报“已完成”、提交或发布前，**必须激活 [oss-release-review](.agents/skills/oss-release-review/SKILL.md)**，以 `gate-and-fix` 模式按改动规模选择对应深度（`L1` / `L2` / `L3`）执行审查。
-- 当用户主动要求评审代码、PR 或仓库质量时，以 `audit-only` 只读模式执行同一 Skill。
-- 本项目的静态约束、保护路径与 D1 迁移冒烟测试统一声明于 [.agents/skills/oss-release-review/profile.json](.agents/skills/oss-release-review/profile.json)，不要在多处重复维护。
+- 每次功能开发、重构、依赖调整或缺陷修复完成，在向用户汇报“已完成”、提交或发布前，**必须启用全局 Skill `$oss-release-review`**，以 `gate-and-fix` 模式验收。阅读实际 diff 与上下文，核对实现、测试和文档。本次改动引入的 P0 必须修复、补回归并复验，仍有阻断项时不得交付。
+- 用户主动要求评审代码、PR 或仓库质量时，以 `audit-only` 模式只读审查。对已提交的改动传入 `--base <ref>`，使用真实比较基准。只读结果不能代替收尾门禁。
+- 项目规则、保护路径、质量门禁和 D1 本地迁移冒烟测试统一维护在 [.agents/oss-release-review.json](.agents/oss-release-review.json)。从仓库根目录显式传入该配置。全局 Skill 或配置缺失、必需检查未执行时，先恢复并复验，不得按通用默认值判定通过。
+
+常规改动使用 L2，按实际加载的全局 Skill 目录定位脚本。以下命令适用于默认共享安装位置。
+
+```sh
+node "$HOME/.agents/skills/oss-release-review/scripts/audit.mjs" --mode gate-and-fix --profile .agents/oss-release-review.json
+```
+
+- L1 仅限局部小修、单测、文案或样式微调，追加 `--quick`，保留类型检查、零警告 lint 和全量测试。
+- L2 还须通过生产构建。L3 用于公开发布、大版本、全仓体检、Schema 或迁移变更，追加 `--all-files --with-custom`，在全新隔离的本地 D1 库重放全部迁移。只读评审按需使用 `--all-files`，不得执行自定义命令。
 
 ## 2. 本项目不可突破红线
 
