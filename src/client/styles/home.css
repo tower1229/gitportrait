@@ -472,3 +472,60 @@
 }
 .gp-home-page .gp-field[aria-busy=true] { border-color: #ffc28c99; }
 .gp-home-page .gp-field input[readonly] { caret-color: transparent; cursor: progress; }
+
+/* A perforated ticket for the winter programme, sharing the search field's measure. */
+.gp-annual-entry {
+  width: min(100%, 574px); margin-top: 20px; container-type: inline-size;
+  filter: drop-shadow(0 8px 14px #08060842);
+}
+.gp-annual-entry>:is(a,button) {
+  --stub: clamp(78px,25cqw,130px);
+  display: grid; align-items: stretch; grid-template-columns: 27% minmax(0,1fr) var(--stub);
+  width: 100%; min-height: clamp(72px,16cqw,86px); text-align: left; gap: 0; border-radius: 6px;
+  background: linear-gradient(100deg,#462027,#5c2925 48%,#8b4129); color: #ffe8c5;
+  box-shadow: inset 0 0 0 1px #ffc28d99; isolation: isolate; position: relative;
+  mask: radial-gradient(circle at calc(100% - var(--stub)) 0,transparent 5px,#000 5.8px),
+        radial-gradient(circle at calc(100% - var(--stub)) 100%,transparent 5px,#000 5.8px);
+  mask-composite: intersect;
+}
+.gp-annual-entry:focus-within { outline: 2px solid var(--gp-focus); outline-offset: 4px; border-radius: 6px; }
+.gp-annual-entry>:is(a,button):before {
+  content: ""; position: absolute; inset: 1px var(--stub) 1px 1px; z-index: -1; border-radius: 5px 0 0 5px;
+  background: repeating-radial-gradient(circle at 103% 120%,transparent 0 6px,#ffc87e17 6.5px 7px),
+    linear-gradient(115deg,transparent 34%,#ffdb9b1c 47%,transparent 62%) 110% 0/250% 100% no-repeat;
+  transition: background-position .75s cubic-bezier(.2,.65,.3,1);
+}
+.gp-pass-year, .gp-pass-title, .gp-pass-stub { display: flex; justify-content: center; }
+.gp-pass-year {
+  flex-direction: column; align-items: center; align-self: center; gap: 7px;
+  color: #ffcf97; font: italic clamp(25px,7.9cqw,41px)/1 Georgia,serif; letter-spacing: -.02em;
+  border-right: 1px solid #f9d5ae54;
+}
+.gp-pass-year i {
+  width: 2.1em; height: 7px; opacity: .8;
+  background: repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px,currentColor 4px 5px,
+    transparent 5px 6px,currentColor 6px 9px,transparent 9px 11px,currentColor 11px 12px,transparent 12px 15px);
+}
+.gp-pass-title { flex-direction: column; gap: 3px; padding-inline: 5cqw 2cqw; }
+.gp-pass-title strong { font: 600 clamp(19px,5.4cqw,26px)/1.32 var(--gp-serif); letter-spacing: .12em; }
+.gp-pass-title small {
+  font-size: clamp(11px,3.14cqw,13px); color: #f3c9ad; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.gp-pass-stub {
+  gap: 8px; align-items: center; color: #442012; font-weight: 600; border-left: 1px dashed #623622b8;
+  background: linear-gradient(110deg,#ffe4b7,#ffc381); border-radius: 0 6px 6px 0;
+}
+.gp-pass-stub svg { transition: transform .3s; }
+.gp-annual-entry :is(a,button):is(:hover,:focus-visible):before { background-position: 0 0,0 0; }
+.gp-annual-entry :is(a,button):is(:hover,:focus-visible) svg { transform: translate(2px,-2px); }
+.gp-annual-entry [aria-pressed=true] .gp-pass-stub {
+  background: #32172273; border-color: #ffcb957d; color: #ffe1be; font-weight: 400;
+}
+@container (max-width: 413px) {
+  .gp-pass-title { padding-left: 3.8cqw; }
+  .gp-pass-stub { flex-direction: column-reverse; gap: 4px; font-size: 12px; }
+}
+@media (min-width: 1550px) { .gp-annual-entry { width: min(100%,645px); } }
+@media (max-width: 860px) { .gp-annual-entry { max-width: 550px; } }
+@media (min-width: 621px) and (max-width: 740px) { .gp-annual-entry { max-width: 460px; } }
+@media (max-width: 620px) { .gp-annual-entry { margin-top: 16px; } }

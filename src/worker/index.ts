@@ -4,7 +4,10 @@ import { api } from "../api/routes";
 import { logError, logInfo, resolveRequestId } from "../api/utils/logger";
 import { resolveAllowedCorsOrigin } from "../api/utils/origins";
 import { cleanupOrphanedPortraitImages } from "../services/portrait/portrait-image-cleanup";
+import { cleanupRetiredEditions } from "../services/annual/archive";
+import { clearExpiredAnnualQueries } from "../services/anti-abuse/guardrails";
 import { handleProfileOgPage } from "../services/seo/profile-og";
+import { annualPage } from "./annual-page";
 import {
   handleWallpaperFile,
   handleWallpaperManifest,
@@ -99,6 +102,8 @@ app.use(
 
 app.route("/api", api);
 app.get("/p/:username", handleProfileOgPage);
+app.get("/year/:year/:target", annualPage);
+app.get("/year/:year/:target/", annualPage);
 app.get("/wallpapers.json", handleWallpaperManifest);
 app.get("/static/wall/:file", handleWallpaperFile);
 
@@ -138,7 +143,18 @@ export default {
       } catch (error) {
         logError("cron.expired_locks.failed", { error });
       }
+      try {
+        await clearExpiredAnnualQueries(env.DB);
+      } catch {
+        logError("cron.annual_queries.failed");
+      }
       if (env.R2) {
+        try {
+          const deleted = await cleanupRetiredEditions(env.R2);
+          logInfo("cron.annual_cleanup.completed", { deleted });
+        } catch {
+          logError("cron.annual_cleanup.failed");
+        }
         logInfo("cron.portrait_cleanup.started", { cron: cronPattern || "manual" });
         try {
           const cursorKey = "cron:portrait-cleanup:cursor";

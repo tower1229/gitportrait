@@ -7,10 +7,11 @@ src/
 ├── worker/          # Cloudflare Worker 入口、安全响应头、R2 壁纸代理与定时清理任务
 ├── api/
 │   ├── middleware/  # Better Auth 会话鉴权中间件
-│   ├── routes/      # /health、/auth、/profile、/ai/portrait、/settings、/wallpapers
+│   ├── routes/      # /health、/auth、/profile、/year、/ai/portrait、/settings、/wallpapers
 │   └── utils/       # 统一 HTTP 响应、脱敏错误处理、入参校验、CORS 源校验与结构化日志
 ├── auth/            # Better Auth GitHub OAuth 配置（最小权限 + 增量授权 + Token 静态加密）
 ├── services/
+│   ├── annual/      # 只读重放、R2 年度快照与 KV 短期索引
 │   ├── anti-abuse/  # IP 限流、全站 UTC 日配额、Turnstile 与账号资格校验
 │   ├── db/          # Drizzle D1 表结构（8 张核心活跃表）
 │   ├── github/      # GraphQL 数据抓取、指标分析、评分、Token 加密与私有库访问
@@ -19,11 +20,15 @@ src/
 │   ├── soul/        # 角色解读服务（OpenAI gpt-6.2-sol 主用 + DeepSeek Flash 回退，SSE 流式输出）
 │   └── wallpapers/  # R2 manifest/文件校验读写与 KV 默认海报偏好
 ├── shared/
+│   ├── annual*.ts   # 年度数据格式、入口日历、自动策展与封面映射
 │   ├── constants/   # 评分与维度权重常量
 │   ├── poster.ts    # 前后端共享的构图方法、manifest 与偏好校验单一事实源
 │   ├── types/       # 精简后的共享类型（profile、bindings、api）
 │   └── utils/       # 紧凑数字格式化与肖像 URL 工具
-└── client/          # React 19 + Vite 8 手写暗房 CSS SPA（纯中文 UI、双栏首映礼控制台与 Poster Canvas 渲染引擎）
+└── client/          # React 19 + Vite 8，主站 SPA 与独立年度回顾页，手写暗房 CSS
+    ├── annual.tsx      # year.html 入口，区分首次生成和只读回看
+    ├── components/annual/ # 手机滚动场景、票根和海报预览
+    ├── lib/annual/     # 逐日数据、光柱、主题文案、滚动进度与长图合成
     ├── hooks/          # 认证、设置、剧照定位订阅、封面切换、海报偏好与壁纸队列
     ├── lib/portrait/   # 剧照接口、原图解码、定位任务与 Face Landmarker Worker
     └── lib/poster/     # 曝光分析、取景评分与标题联排、文字对比度修复、光柱粒子、典藏底栏与 QR 编码
@@ -67,6 +72,27 @@ src/
    - 用户主动修改偏好后立即写入 `localStorage`。仅登录本人将最近一次选择在 1.2 秒后或离开页面时写入 `PUT /api/profile/:username/preference`（KV `poster_pref:<login>`，支持 `wallpaperId`、`metrics`、`backgroundMode`、`portraitId`、`avatarMode`）。
    - 服务端 `/p/:username` 通过 `HTMLRewriter` 注入 OG 元信息，与前端首屏策略保持一致：显式 `?bg=portrait` 或（无显式 `?w=` 且存在公开剧照、KV 未显式设为 `"wallpaper"`）时优先使用对应剧照，其余情况按锁定壁纸 → 剧照 → GitHub 头像回退。
 
+## 年度回顾
+
+**入口与回看**　`annualEntryYear` 按北京时间决定首页放映券、用户菜单和个人档案的入口。12 月显示当年，1 月显示上一年，其他时间隐藏。分享页和两个 API 按 `annualSeasonYear` 统一限制为当季，从 12 月 1 日零点至次年 12 月 1 日零点前。入口隐藏期间仍能用当季链接生成或回看，过季返回 410，尚未开放的当年回顾返回 404。页面跨日、恢复可见或从浏览器历史恢复时重新判断。
+
+1. 打开 `/year/:year/@:login`，浏览器通过 POST 请求生成公开快照。使用 `@` 区分用户名和快照编号。截止日取 UTC 今天和该年最后一天中较早者。接口不采用调用方提交的统计值。
+2. KV 索引按小写账号、截止日和是否完整年度区分，当年缓存 6 小时，完整年缓存 24 小时。未命中时用同一个键申请 D1 的 30 秒生成锁，拿到锁后再次查缓存。并发请求限时等待同一份结果，只有实际查询 GitHub 的请求占用限额。
+3. `reserveAnnualQuery` 以公开档案的 KV 小时计数为下限，在 D1 的 `ai_daily_usage` 中按 UTC 小时和 IP 摘要原子预占。每个 IP 每小时最多发起 30 次年度采集。成功后同步 KV，共享档案计数仍受 KV 一致性限制。D1 无法预占时停止采集。每日任务清理过期的 `annual_hour:` 计数。
+4. 并行读取 GitHub 匿名可见的贡献日历及 GraphQL 公开统计。日历请求不带凭据，按单元格 ID 匹配提示文本，缺失日期或格式改变会终止生成。GraphQL 使用 `GITHUB_TOKENS` 获取注册日、当前名下当年新建的非复刻公开仓库数和按星数选出的至多三个仓库。评审数按他人发起的公开 PR 去重，归入 **PR 创建日期**，无法推断评审动作发生日期。仅协作主题额外批量查询各月，分月和总数不符时只展示总数。
+5. `services/annual/archive.ts` 将快照 JSON 的 SHA-256 前 128 位编码为 32 个十六进制字符。R2 在 `annual/v1/<year>/<id>.json` 条件写入，相同内容复用对象。确保存档成功后，校验锁令牌和有效期，将锁更新为 120 秒的结果指针，在 KV 传播期间供其他请求读取。当季旧链接继续读取原对象。
+6. 浏览器把地址替换为 `/year/:year/:id`。手动选日后，地址栏、二维码和复制链接同步使用 `#day=1` 至 `#day=366` 指定票根日期。Worker 直接读取 R2，验证编号、年份及数据格式，在 HTML 中注入转义过的快照，只预加载所选封面。Vite 开发服务器通过本机只读 API 取得同一份数据。快照缺失返回 404，暂时不可用返回 503 和 `Retry-After`，错误页均禁止缓存。浏览器可通过只读 GET 重试，不按账号重新生成。成功响应的缓存期最晚在换季时结束。
+
+**自动策展**　`shared/annual-theme.ts` 统一决定补充查询、封面、分享摘要和客户端主题。[年度策展规则](annual-curation.md)说明每类回顾想让谁被看见、何时选用、票根记哪一天。数据密度不足时略过全年光柱，没有入选仓库时略过作品选映。封面和作品共用五张内置 WebP。
+
+**夜间样本**　仅在生成连续贡献主题时，用一次额外查询取最近推送的至多三个自有公开非复刻仓库，每个默认分支最多取 60 次本人提交。查询最长 1.5 秒，与主查询共享 15 秒总预算。查询时间范围覆盖 UTC 偏移 ±14 小时，按 Git 作者本地时间以早上 5 点划分样本日。22 点到次日 5 点前的提交算同一晚。校验仓库和作者，按提交编号去重，只保存可选的 `nightSample` 聚合值。没有可靠样本时省略夜间特写。
+
+**分享预览**　`shared/annual-meta.ts` 生成标题、摘要、Open Graph 和 Twitter Card 字段。归档地址的首份 HTML 就包含这些字段和不带查询串、选日片段的 canonical 地址。直接创建后由前端同步更新。构建时从内置封面导出五张 `1200 × 630` JPEG 到 `/annual-covers/`，只在分享平台请求时传输，无需按用户生成图片。跨设备扫码和抓取预览需要能公开访问的部署地址。
+
+**移动端**　年度页独立构建。原生纵向滚动驱动粘性场景，按帧合并滚动事件，尺寸变化时重新测量，系统减少动效设置会停用视差与翻转过渡。横向选日、翻票均为可选操作。海报合成和二维码模块仅在打开片尾预览时加载。浏览器导出 `1170 × 2532` PNG，关闭预览时释放临时地址。
+
+**部署与保留**　同时部署 `dist/client` 内的 `year.html`、带指纹的静态资源和 Worker。深链须经 Worker 处理，勿将 `/year/*` 改写为主站首页。复用现有 D1、R2 和 KV 绑定，无需迁移。保留当季分享域名和快照，避免桶的生命周期规则提前删除。当季结束后，页面与 API 立即停止提供旧记录。现有 UTC 零点每日任务只删除 `annual/v1/<过季年份>/<32 位小写十六进制编号>.json`，每次最多处理 10 页、每页 1000 个对象，余下的留待后续批次。已下载的 PNG 由用户保留。
+
 ## 剧照定位模型与静态资源
 
 - [Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Web) 使用随项目分发的 [Google 原始模型包](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task)（float16，版本 1）。文件位于 `src/client/assets/face_landmarker.task`，SHA-256 为 `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff`。升级时同步核对模型来源和完整性测试。
@@ -80,6 +106,8 @@ src/
 | `GET /api/health` | 公开 | 服务健康检查，返回 `{ status: "ok", timestamp }` |
 | `GET/POST /api/auth/*` | Better Auth | GitHub OAuth 登录、增量授权回调、会话查询与登出 |
 | `GET /api/profile/:username` | 公开（本人会话可选） | L1 GitHub 档案数据、缓存角色解读、`portraits` 历史剧照列表、日配额状态与海报偏好 |
+| `POST /api/year/:year/:login` | 公开，限流 | 使用 JSON 请求生成或复用年度快照，返回 `{ id, snapshot }` |
+| `GET /api/year/:year/:id` | 公开，只读 | 校验并返回对应年份和编号的快照，无需登录、GitHub、KV 或 D1 |
 | `POST /api/profile/:username/github-token` | 登录本人 | 串行加密或刷新 GitHub 令牌，仅返回是否需要重读档案 |
 | `POST /api/profile/:username/soul/stream` | 公开（防刷保护） | L2 角色解读 SSE 流式生成（7d KV 缓存） |
 | `GET /api/profile/:username/portrait/status` | 公开（本人会话可选） | 查询本人电影肖像绘制资格、配额状态与已完成历史剧照列表 |
@@ -92,7 +120,7 @@ src/
 | `GET /api/settings` / `PUT /api/settings` | 登录用户 | 读取/更新私有仓库贡献开关与 OAuth 私有访问状态，变更时失效本人档案缓存 |
 | `/api/wallpapers/admin/*` | Bearer 管理令牌 | R2 壁纸图库运维（`GET /status`、`GET/HEAD /files/:file`、`PUT /files/:file`、`PUT /manifest`、`POST /rollback`） |
 
-Worker 侧同时处理非 API 路由：`/p/:username`（OG meta 注入）、`/wallpapers.json` 与 `/static/wall/:file`（R2 优先代理）以及静态资源与 SPA 回退。
+Worker 同时处理 `/p/:username` 的 OG 信息、`/year/:year/:target` 年度回顾、`/wallpapers.json` 与 `/static/wall/:file` 的 R2 代理，以及静态资源与 SPA 回退。
 
 ## 鉴权与安全边界
 

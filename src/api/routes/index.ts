@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Bindings } from "@/shared/types/bindings";
 
 import { auth } from "./auth";
+import { annualRoutes } from "./annual";
 import { portrait } from "./portrait";
 import { profileRoutes } from "./profile";
 import { settings } from "./settings";
@@ -14,6 +15,7 @@ api.get("/health", (c) => {
 });
 
 api.route("/auth", auth);
+api.route("/year", annualRoutes);
 api.route("/profile", profileRoutes);
 api.route("/ai/portrait", portrait);
 api.route("/settings", settings);

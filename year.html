@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#080f18" />
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="把这一年的 GitHub 公开足迹，收进一卷可以滑动的胶片。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GitPortrait" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:title" content="年度回顾 · GitPortrait" />
+    <meta property="og:description" content="向上滑动，放映这一年的 GitHub 公开足迹。" />
+    <meta property="og:url" content="" />
+    <meta property="og:image" content="/annual-covers/horizon.jpg" />
+    <meta property="og:image:alt" content="GitPortrait 年度回顾" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="年度回顾 · GitPortrait" />
+    <meta name="twitter:description" content="向上滑动，放映这一年的 GitHub 公开足迹。" />
+    <meta name="twitter:image" content="/annual-covers/horizon.jpg" />
+    <meta name="twitter:image:alt" content="GitPortrait 年度回顾" />
+    <link rel="canonical" />
+    <link rel="icon" type="image/svg+xml" href="/favicon/favicon.svg" />
+    <!-- Vite fingerprints these URLs. The Worker enables just the archived film's cover. -->
+    <link rel="preload" as="image" media="not all" data-cover="horizon" href="/src/client/assets/horizon.webp" />
+    <link rel="preload" as="image" media="not all" data-cover="skyline" href="/src/client/assets/skyline.webp" />
+    <link rel="preload" as="image" media="not all" data-cover="signal" href="/src/client/assets/signal.webp" />
+    <link rel="preload" as="image" media="not all" data-cover="temple" href="/src/client/assets/temple.webp" />
+    <link rel="preload" as="image" media="not all" data-cover="alpine" href="/src/client/assets/alpine.webp" />
+    <title>年度回顾 · GitPortrait</title>
+    <style>
+      html,body{margin:0;background:#080f18;color:#fdf4e6}
+      #root>p{margin:0;display:grid;place-content:center;gap:1rem;min-height:100svh;text-align:center}
+      #root>p a{color:#ffcf92;visibility:hidden;animation:retry 0s 12s forwards}
+      @keyframes retry{to{visibility:visible}}
+    </style>
+  </head>
+  <body>
+    <div id="annual-data" hidden></div>
+    <div id="root"><p role="status">正在装入年度胶片…<a href="">重新加载</a></p></div>
+    <script type="module" src="/src/client/annual.tsx"></script>
+  </body>
+</html>

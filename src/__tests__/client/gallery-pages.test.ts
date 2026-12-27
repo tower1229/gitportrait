@@ -96,7 +96,21 @@ describe("入口与个人海报", () => {
     expect(home).toContain('value="sample"');
     expect(home).toContain('aria-label="生成我的海报"');
     expect(home).toContain('aria-label="账户 @sample"');
+    expect(home).toMatch(/class="gp-avatar-ring"><svg[^>]*>.*?<circle[^>]*pathLength="100"/);
     expect(page(h(Home), "/?welcome=1", true)).not.toContain('value="sample"');
+  });
+  it("首页入口在一月指向上一年，二月仅保留日常海报搜索", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-01-18T12:00:00Z"));
+      expect(page(h(Home))).toContain("2025 年度回顾");
+      vi.setSystemTime(new Date("2026-02-01T00:00:00Z"));
+      const html = page(h(Home));
+      expect(html).not.toContain("年度回顾");
+      expect(html).toContain('aria-label="生成海报"');
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("旧账户在没有本地记录的新设备上保持普通首页", () => {
     auth.mockReturnValue({ user });
@@ -171,6 +185,24 @@ describe("账户菜单", () => {
         card: { login: "sample", title: "守望者", cover: "/one.webp", weeks: [0, 3] },
       }),
     );
+  it("登录用户的年度入口与灵魂卡并列，跨年后仍指向同一年度，二月退场", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      auth.mockReturnValue({ user });
+      for (const now of ["2025-11-30T16:00:00Z", "2026-01-31T15:59:59Z"]) {
+        vi.setSystemTime(new Date(now));
+        const account = menu();
+        expect(account).toMatch(/查看我的灵魂卡.*我的 2025 年度回顾/);
+        for (const html of [account, page(h(Home))]) expect(html).toContain('href="/year/2025/@sample"');
+      }
+      vi.setSystemTime(new Date("2026-01-31T16:00:00Z"));
+      const html = menu();
+      expect(html).toContain("查看我的灵魂卡");
+      expect(html).not.toContain("/year/");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("灵魂卡、私有统计、退出和重新授权入口同处一个对话框", () => {
     settings.mockReturnValue({
       settings: { includePrivateRepos: true, privateAccessStatus: "needs_reauth" },
@@ -221,6 +253,9 @@ describe("说明与错误恢复", () => {
     expect(html.match(/<h3>[1-6]\. /g)).toHaveLength(12);
     expect(html).toContain("此步骤不上传人脸关键点");
     expect(html).toContain("私有仓库统计仅在您登录本人账户时可见");
+    expect(html).toContain("限时入口关闭后，链接仍可访问至次年 11 月 30 日");
+    expect(html).toContain("过季快照由每日任务分批删除");
+    expect(html).toContain("年度回顾不使用您授予本站的私有仓库权限");
     expect(html).toContain('href="' + REPO_URL + '/issues"');
     expect(html).toContain("回到页首");
   });

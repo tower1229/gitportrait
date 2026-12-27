@@ -24,6 +24,8 @@ export default defineConfig({
         "src/client/lib/*.ts",
         "src/client/lib/poster/**/*.ts",
         "src/client/lib/sky/**/*.ts",
+        "src/client/lib/annual/**/*.ts",
+        "src/client/annual.tsx",
         "src/client/components/**/*.{ts,tsx}",
         "src/client/pages/**/*.tsx",
       ],

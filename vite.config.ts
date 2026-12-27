@@ -4,8 +4,10 @@ import build from "@hono/vite-build/cloudflare-workers";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { localWallpaperPlugin, releaseWallpaperPlugin } from "./scripts/wallpapers/vite.ts";
+import { annualPagePlugin } from "./scripts/brand/annual-covers.ts";
 
 const rootDir = import.meta.dirname;
+const localApi = "http://127.0.0.1:8797";
 
 const sharedAlias = [
   { find: "@/lib", replacement: path.resolve(rootDir, "./src/client/lib") },
@@ -38,6 +40,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
+      annualPagePlugin(localApi),
       localWallpaperPlugin(),
       releaseWallpaperPlugin(),
       {
@@ -69,6 +72,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: {
           main: path.resolve(rootDir, "index.html"),
+          year: path.resolve(rootDir, "year.html"),
         },
       },
     },
@@ -92,7 +96,7 @@ export default defineConfig(({ mode }) => {
       },
       proxy: {
         "/api": {
-          target: "http://127.0.0.1:8797",
+          target: localApi,
           changeOrigin: true,
         },
       },

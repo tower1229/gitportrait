@@ -5,6 +5,7 @@ import { BrandMark } from "@/components/ui/brand-mark";
 import { ProfileSearch } from "@/components/profile/ProfileSearch";
 import { featured } from "@/components/profile/featured";
 import { useAuth } from "@/hooks/use-auth";
+import { useAnnualYear } from "@/hooks/use-annual-year";
 import { hasOwnerPoster } from "@/lib/poster/share-state";
 import { mountSky, type SkyStage } from "@/lib/sky/stage";
 import type { GalleryContext } from "@/components/layout/gallery";
@@ -37,6 +38,7 @@ const accents = {
 
 export default function Home() {
   const { user } = useAuth();
+  const annualYear = useAnnualYear();
   const { state, key, search } = useLocation();
   const { paused, setPaused, card } = useOutletContext<GalleryContext>();
   const page = useRef<HTMLDivElement>(null);
@@ -140,7 +142,13 @@ export default function Home() {
               </p>
             </>
           )}
-          <ProfileSearch initialLogin={debut} sky={sky} onSealing={() => setSealing(true)} />
+          <ProfileSearch
+            initialLogin={debut}
+            sky={sky}
+            annualYear={annualYear}
+            annualOwner={owner}
+            onSealing={() => setSealing(true)}
+          />
         </section>
         <section aria-label="精选开发者">
           <div className="gp-featured-sub">

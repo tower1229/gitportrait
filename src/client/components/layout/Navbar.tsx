@@ -64,6 +64,9 @@ export function Navbar({ card }: { card?: OwnerCard }) {
               onClick={() => setOpen(true)}
             >
               <span className="gp-avatar-ring">
+                <svg viewBox="0 0 40 40" fill="none" aria-hidden>
+                  <circle cx="20" cy="20" r="19.4" pathLength="100" strokeWidth="1.2" strokeLinecap="round" />
+                </svg>
                 <Avatar user={user} />
               </span>
               <ChevronDown size={15} className="gp-menu-chevron" />

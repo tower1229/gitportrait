@@ -1,0 +1,55 @@
+.gp-film-projects .gp-film-stage { --time: 0; --position: 0; }
+.gp-film-projects h2 { font-size: 6.65cqw; }
+.gp-film-works {
+  position: absolute; inset: 24.5% var(--edge) 31.5%; display: flex; flex-direction: column;
+  padding-block: 1cqw; background: #060a11; box-shadow: 0 10px 32px #0005;
+  transform: translateY(calc(-5cqw * var(--shift)));
+}
+.gp-film-works>div { position: relative; flex: 1; overflow: hidden; }
+.gp-film-works article {
+  --t: clamp(0, var(--time) - var(--i), 1);
+  position: absolute; inset: 0; overflow: hidden; isolation: isolate;
+  transform: translate3d(0,calc((var(--i) - var(--position)) * 100%),0);
+}
+.gp-film-works img {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2;
+  transform: translateX(calc(-4% + var(--t) * 7%)) scale(calc(1.15 + .08 * var(--t)));
+}
+.gp-film-works article:after {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(#05070e88,transparent 26%,#05070e17 43%,#04080fe8);
+}
+.gp-film-works article>div {
+  display: flex; justify-content: space-between; align-items: center; margin: 5.6cqw;
+  font: 3.1cqw var(--film-mono); letter-spacing: .04em;
+}
+.gp-film-works article em { font: italic 6.4cqw Georgia; }
+.gp-film-works article header {
+  position: absolute; inset: auto 5.4cqw 9%; transform: translateY(calc(4cqw * (1 - var(--t))));
+  text-shadow: 0 2px 14px #04080f;
+}
+.gp-film-works header span {
+  display: flex; align-items: center; gap: 6px; font: 3.3cqw var(--film-mono); color: #fff1cd;
+}
+.gp-film-works header span:before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.gp-film-works h3 {
+  margin-top: 2cqw; font: 600 7.7cqw/1.25 Georgia; color: #fffcef; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.gp-film-project-note {
+  position: absolute; inset: 72% var(--edge) 9%; transform: translateY(calc(7cqw * var(--shift)));
+}
+.gp-film-project-note>div { display: flex; align-items: center; justify-content: space-between; }
+.gp-film-project-note strong { font: 600 4.6cqw var(--film-serif); }
+.gp-film-project-note a { color: var(--accent); font-size: 3.45cqw; }
+.gp-film-project-note a span { font-size: 4.7cqw; }
+.gp-film-project-note p { margin-top: 2cqw; font: 4.1cqw/1.7 var(--film-serif); color: #dae2e4; }
+.gp-film-reel { position: absolute; inset: auto 0 0; gap: 6px; }
+.gp-film-reel i { flex: 1; height: 3px; background: #e5f5fd26; }
+.gp-film-reel i:before {
+  content: ""; display: block; background: var(--accent); height: 100%; transform-origin: left;
+  transform: scaleX(clamp(0, var(--time) - var(--i), 1));
+}
+@media (prefers-reduced-motion: reduce) {
+  .gp-film-works article img, .gp-film-works article header { transform: none; }
+}

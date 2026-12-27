@@ -13,11 +13,14 @@ import toast, { resolveValue, useToasterStore } from "react-hot-toast";
 import { githubAuthorizePrivateRepos } from "@/lib/github-login";
 import { useAuth, type ExtendedUser } from "@/hooks/use-auth";
 import { useSettings } from "@/hooks/use-settings";
+import { useAnnualYear } from "@/hooks/use-annual-year";
+import { annualPath } from "@/shared/annual";
 import { Dialog } from "@/components/ui/Dialog";
 import { GitHubIcon } from "@/components/ui/github-icon";
 import { Waveform } from "@/components/ui/Waveform";
 import { REPO_URL, type OwnerCard } from "./gallery";
 import fallback from "../../assets/alpine.webp";
+import horizon from "../../assets/horizon.webp";
 
 export function Avatar({ user }: { user: ExtendedUser }) {
   const [broken, setBroken] = useState(false);
@@ -177,6 +180,7 @@ export function AccountMenu({
   onClose: () => void;
 }) {
   const { signOut } = useAuth();
+  const annualYear = useAnnualYear();
   const [leaving, setLeaving] = useState(false);
   async function logout() {
     setLeaving(true);
@@ -232,6 +236,18 @@ export function AccountMenu({
             </span>
             <ArrowRight className="gp-account-arrow" size={20} />
           </Link>
+          {annualYear && (
+            <a className="gp-link-entry gp-account-annual" href={annualPath(annualYear, "@" + user.username)}>
+              <span className="gp-mini-print">
+                <img src={horizon} alt="" />
+              </span>
+              <span>
+                <span>限时入口&emsp;·&emsp;至 1 月 31 日</span>
+                <strong>我的 {annualYear} 年度回顾</strong>
+              </span>
+              <ArrowRight className="gp-account-arrow" size={20} />
+            </a>
+          )}
           <Privacy locked={leaving} />
           <div className="gp-account-btm">
             <button disabled={leaving} onClick={logout}>

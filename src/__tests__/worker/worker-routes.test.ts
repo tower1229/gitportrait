@@ -44,7 +44,7 @@ describe("Worker routes, CORS, security headers, wallpapers proxy, and scheduled
     return {
       DB: { prepare: () => ({ bind: () => ({ run: vi.fn() }) }) } as unknown as D1Database,
       KV: { get: vi.fn().mockResolvedValue(null), put: vi.fn(), delete: vi.fn() } as unknown as KVNamespace,
-      R2: { get: mockR2Get } as unknown as R2Bucket,
+      R2: { get: mockR2Get, list: vi.fn().mockResolvedValue({ delimitedPrefixes: [] }) } as unknown as R2Bucket,
       ASSETS: { fetch: mockAssetsFetch } as unknown as Fetcher,
       APP_URL: "https://gitportrait.example.com",
       ...overrides,
@@ -343,6 +343,7 @@ describe("Worker routes, CORS, security headers, wallpapers proxy, and scheduled
       );
 
       expect(mockCleanupOrphanedPortraitImages).toHaveBeenCalledTimes(1);
+      expect(env.R2.list).toHaveBeenCalledWith({ prefix: "annual/v1/", delimiter: "/" });
       expect(mockCleanupOrphanedPortraitImages).toHaveBeenCalledWith(
         env.DB,
         env.R2,

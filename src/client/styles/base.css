@@ -131,12 +131,21 @@ html:has(dialog:modal) { overflow: hidden; }
 }
 .gp-site-nav .gp-wordmark:hover .gp-lamp-bezel { transform: rotate(45deg); }
 .gp-avatar-ring {
-  display: flex; padding: 3px; border-radius: 50%;
-  background: linear-gradient(#0b1219, #0b1219) padding-box, conic-gradient(from -22deg, #f3c693 0deg 86deg, transparent 86deg 101deg, #93765699 101deg 260deg, transparent 260deg 275deg, #f3c693 275deg) border-box;
-  border: 1px solid transparent; transition: box-shadow .22s;
+  position: relative; display: flex; padding: 4px; border-radius: 50%; background: #0b1219;
+  box-shadow: inset 0 0 0 1px #93765699; transition: box-shadow .4s;
 }
-.gp-opener[aria-expanded="true"] .gp-avatar-ring, .gp-opener:hover .gp-avatar-ring {
-  box-shadow: 0 0 0 1px #ffe1b671, 0 0 18px #ff9f533a;
+.gp-avatar-ring>svg {
+  position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-196deg); pointer-events: none;
+}
+.gp-avatar-ring circle {
+  stroke: #f3c693; stroke-dasharray: 100 100; stroke-dashoffset: 51;
+  transition: stroke-dashoffset .58s cubic-bezier(.25,.68,.26,1), stroke .32s;
+}
+.gp-opener:is([aria-expanded=true], :hover, :focus-visible) .gp-avatar-ring {
+  box-shadow: inset 0 0 0 1px #93765699, 0 0 18px #ff9f533a;
+}
+.gp-opener:is([aria-expanded=true], :hover, :focus-visible) .gp-avatar-ring circle {
+  stroke-dashoffset: 0; stroke: #ffdbab;
 }
 .gp-foot {
   display: flex; align-items: center; justify-content: space-between; min-height: 78px; gap: 18px;

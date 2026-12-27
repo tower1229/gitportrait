@@ -71,8 +71,8 @@ async function readCounter(
     const val = await kv.get(key);
     const n = val ? Number.parseInt(val, 10) : 0;
     return Number.isFinite(n) && n > 0 ? n : 0;
-  } catch (error) {
-    logWarn("guardrails.kv_read_failed", { key, error });
+  } catch {
+    logWarn("guardrails.kv_read_failed");
     return 0;
   }
 }
@@ -85,8 +85,8 @@ async function writeCounter(
 ): Promise<void> {
   try {
     await kv.put(key, String(Math.max(0, value)), { expirationTtl: ttlSeconds });
-  } catch (error) {
-    logWarn("guardrails.kv_write_failed", { key, ttlSeconds, error });
+  } catch {
+    logWarn("guardrails.kv_write_failed", { ttlSeconds });
   }
 }
 
@@ -107,6 +107,35 @@ export interface RateLimitCheckResult {
   reason?: string;
   code?: string;
   retryAfterSeconds?: number;
+}
+
+const ANNUAL_HOUR_PREFIX = "annual_hour:";
+
+/** The shared profile counter is a floor. A conditional D1 write decides the last annual slot. */
+export async function reserveAnnualQuery(env: Pick<Bindings, "DB" | "KV">, ip: string) {
+  const hour = getUtcHourKey();
+  const key = `rl:profile:h:${hour}:${ip}`;
+  const observed = await readCounter(env.KV, key);
+  if (observed >= IP_LIMITS.profileHourly) return false;
+
+  // Do not store the address in D1 or reuse a fingerprint across hours.
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  const fingerprint = Array.from(new Uint8Array(digest, 0, 16), byte => byte.toString(16).padStart(2, "0")).join("");
+  const bucket = ANNUAL_HOUR_PREFIX + hour + ":" + fingerprint;
+  const row = await env.DB.prepare(`
+    INSERT INTO ai_daily_usage (bucket, used) VALUES (?, ?)
+    ON CONFLICT(bucket) DO UPDATE SET used = max(used + 1, excluded.used)
+    WHERE used < ?
+    RETURNING used
+  `).bind(bucket, observed + 1, IP_LIMITS.profileHourly).first<{ used: number }>();
+  if (!row) return false;
+  await writeCounter(env.KV, key, row.used, 3600);
+  return true;
+}
+
+export async function clearExpiredAnnualQueries(db: D1Database) {
+  return db.prepare("DELETE FROM ai_daily_usage WHERE bucket >= ? AND bucket < ?")
+    .bind(ANNUAL_HOUR_PREFIX, ANNUAL_HOUR_PREFIX + getUtcHourKey()).run();
 }
 
 export async function checkAndConsumeIpRateLimit(

@@ -86,6 +86,7 @@ describe("guardrails KV error logging", () => {
     const events = warnSpy.mock.calls.map(([line]) => JSON.parse(String(line)).event);
     expect(events).toContain("guardrails.kv_read_failed");
     expect(events).toContain("guardrails.kv_write_failed");
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(ip);
     warnSpy.mockRestore();
   });
 });

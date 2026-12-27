@@ -1,0 +1,40 @@
+.gp-film-evening .gp-film-stage { --night: 0; --rise: 1; --zoom: 0; }
+.gp-film-evening-photo {
+  position: absolute; inset: 24% 0 30%; overflow: hidden;
+  mask-image: linear-gradient(transparent,#000 19% 76%,transparent);
+}
+.gp-film-evening-photo img {
+  width: 100%; height: 100%; object-position: 82% 72%; opacity: .76;
+  transform: scale(calc(1 + var(--zoom) * .11));
+}
+.gp-film-evening-photo:after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(#071123 0%,#0c18357d 50%,transparent 87%);
+  opacity: var(--night);
+}
+.gp-film-saturdays { opacity: clamp(0,calc(1 - var(--night) * 2),1); }
+.gp-film-nights { opacity: clamp(0,calc(var(--night) * 2 - 1),1); }
+.gp-film-evening .gp-film-summary { top: 71%; }
+.gp-film-evening .gp-film-summary span { line-height: 1.6; margin-top: 2.8cqw; }
+.gp-film-lights, .gp-film-stars {
+  position: absolute; inset: 27% var(--edge) 50%;
+  transform: translateY(calc(7cqw * var(--shift)));
+}
+.gp-film-lights {
+  display: grid; grid-template-columns: repeat(8,1fr); align-content: center; gap: 2.8cqw 0;
+  clip-path: inset(0 0 calc((1 - var(--rise)) * 100%) 0);
+}
+.gp-film-lights span { display: flex; justify-content: center; gap: 1.2cqw; }
+.gp-film-lights i {
+  display: block; width: 1.7cqw; height: 2.2cqw; border-radius: .3cqw; background: #dce9f632;
+}
+.gp-film-lights [data-lit=true] { background: #ffdfab; box-shadow: 0 0 2.5cqw #ffb76dbe; }
+.gp-film-stars i {
+  position: absolute; width: 1.36cqw; height: 1.36cqw; border-radius: 50%; background: #fff9df;
+  box-shadow: 0 0 .7cqw #fff,0 0 3.4cqw 1cqw #9cd7ff8c;
+  transform: translateY(calc((1 - var(--zoom)) * var(--depth) * 1cqw)) scale(calc(.65 + var(--depth) * .07));
+}
+.gp-film-stars i:after {
+  content: ""; position: absolute; inset: -1.65cqw .55cqw;
+  background: linear-gradient(transparent,#fffde7,transparent);
+}

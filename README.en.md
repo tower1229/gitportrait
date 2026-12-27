@@ -67,13 +67,21 @@ GitHub contribution graphs are useful, but dry to share. GitPortrait pulls a use
   <sub>Scroll down the same page for the character reading, film stills, coding traits, scores, languages, contribution history and projects. The example uses sample data.</sub>
 </p>
 
+## Year in review
+
+From December 1 through January 31 (UTC+8), a ticket on the home page, the account menu and profile pages link to a mobile year in review. January shows the previous year. The film follows your public GitHub activity, from long streaks and weekends to projects and the pull requests you reviewed. When available, a sample of public commits shows evenings with activity. Scroll through the highlights and swipe across the timeline to stamp a date on the closing ticket.
+
+At the end, save the `1170 × 2532` PNG or copy the link. Each archived page includes a title, summary and social preview image. The QR code works through November 30 of the following year. At midnight on December 1 (UTC+8), the next season opens and the previous one retires. Five shared illustrations cover all themes. This feature needs no sign-in, private repository access or image generation.
+
+When self-hosting, keep the share domain, the `/year/` route and the current season’s R2 snapshots available throughout the season. The daily job removes retired snapshots in batches. Expiration of the short-lived KV index does not break active links.
+
 ## Stack
 
 No Tailwind and no component library. Everything runs on Cloudflare Workers with static assets, KV, D1, and R2 in one place:
 
 | Layer | Implementation |
 | --- | --- |
-| Runtime & storage | Cloudflare Workers, KV (profile/reading/preference cache), D1 (users, portraits, generation locks and daily usage), R2 (portraits & wallpaper gallery) |
+| Runtime & storage | Cloudflare Workers, KV (profile, reading, preference cache and annual index), D1 (users, portraits, generation locks and daily usage), R2 (annual editions, portraits and wallpaper gallery) |
 | Server & auth | Hono + Better Auth (minimal GitHub OAuth scopes, incremental `repo` opt-in, AES-GCM token encryption) |
 | Client & canvas | React 19 + Vite 8 + native Canvas 2D, Simplified Chinese UI |
 | AI fallback chain | Character reading: OpenAI `gpt-6.2-sol` (`reasoning_effort: low`), falling back to DeepSeek Flash (`thinking: disabled`). Portraits: Gemini → OpenRouter → AI Gateway, with global UTC daily caps and per-user limits |
@@ -190,6 +198,7 @@ cp .env.example .dev.vars
 
 Fill in only what you need in `.dev.vars`:
 - Public profiles and posters only: `GITHUB_TOKENS`
+- The year in review uses the existing D1, KV and R2 bindings. Open `/year/<year>/@octocat` locally to test the current season and its share link. Use the current year in December (UTC+8) and the previous year from January through November.
 - Character reading: add `OPENAI_API_KEY` and/or `DEEPSEEK_API_KEY`
 - Sign-in, the private repo toggle, and cloud defaults require `GITHUB_ID`, `GITHUB_SECRET`, `BETTER_AUTH_SECRET`, and `APP_URL=http://localhost:3000`.
 - To draw a still with Gemini, also set `GEMINI_API_KEY`, sign in to your own account, and finish the character reading.

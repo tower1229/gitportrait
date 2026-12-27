@@ -1,5 +1,6 @@
 import { useId, useState, useRef, type RefObject } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CornerUpLeft } from "lucide-react";
+import { annualPath } from "@/shared/annual";
 import { GitHubIcon } from "@/components/ui/github-icon";
 import { useNavigate } from "react-router-dom";
 import { parseProfileLogin } from "@/lib/profile-login";
@@ -9,10 +10,42 @@ interface Props {
   initialLogin?: string;
   sky?: RefObject<SkyStage | undefined>;
   onSealing?: () => void;
+  annualYear?: number | null;
+  annualOwner?: string;
 }
 
-export function ProfileSearch({ initialLogin = "", sky, onSealing }: Props) {
+function AnnualPass({ year, target, active, onToggle }: {
+  year: number;
+  target: string;
+  active: boolean;
+  onToggle: () => void;
+}) {
+  const action = active ? "切回海报" : "开始放映";
+  const subtitle = target ? "特别放映 · @" + target : active ? "在上方输入 GitHub 用户名" : "限时入口 · 至 1 月 31 日";
+  const label = `${year} 年度回顾 · ${active ? action : target ? "放映 @" + target : "输入 GitHub 用户名"}`;
+  const ticket = (
+    <>
+      <span className="gp-pass-year">{year}<i aria-hidden /></span>
+      <span className="gp-pass-title">
+        <strong>年度回顾</strong>
+        <small>{subtitle}</small>
+      </span>
+      <span className="gp-pass-stub">
+        {action}{active ? <CornerUpLeft size={16} aria-hidden /> : <ArrowUpRight size={18} aria-hidden />}
+      </span>
+    </>
+  );
+  return target && !active ? (
+    <a aria-label={label} href={annualPath(year, "@" + target)}>{ticket}</a>
+  ) : (
+    <button type="button" aria-label={label} aria-pressed={active} onClick={onToggle}>{ticket}</button>
+  );
+}
+
+export function ProfileSearch({ initialLogin = "", sky, onSealing, annualYear, annualOwner }: Props) {
   const navigate = useNavigate();
+  const [selectedYear, setSelectedYear] = useState<number>();
+  const annual = annualYear && selectedYear === annualYear;
   const [invalid, setInvalid] = useState(false);
   const [input, setInput] = useState<string | null>(null);
   const [sealing, setSealing] = useState(false);
@@ -20,9 +53,9 @@ export function ProfileSearch({ initialLogin = "", sky, onSealing }: Props) {
   const composing = useRef(false);
   const id = useId();
   const value = input ?? initialLogin;
-  const mine =
-    initialLogin && parseProfileLogin(value).toLowerCase() === initialLogin.toLowerCase();
-  const label = mine ? "生成我的海报" : "生成海报";
+  const annualLogin = parseProfileLogin(value);
+  const mine = initialLogin && annualLogin.toLowerCase() === initialLogin.toLowerCase();
+  const label = annual ? "放映回顾" : mine ? "生成我的海报" : "生成海报";
 
   return (
     <div className="gp-form-wrap">
@@ -39,6 +72,10 @@ export function ProfileSearch({ initialLogin = "", sky, onSealing }: Props) {
           if (!login) {
             setInvalid(true);
             field.focus();
+            return;
+          }
+          if (annual && annualYear) {
+            window.location.assign(annualPath(annualYear, "@" + login));
             return;
           }
           const open = () => navigate("/p/" + login);
@@ -66,7 +103,7 @@ export function ProfileSearch({ initialLogin = "", sky, onSealing }: Props) {
           autoCapitalize="none"
           spellCheck="false"
           enterKeyHint="go"
-          placeholder="GitHub 用户名或主页链接"
+          placeholder={annual ? `${annualYear} 年度回顾 · GitHub 用户名` : "GitHub 用户名或主页链接"}
           readOnly={sealing}
           aria-invalid={invalid}
           aria-describedby={invalid ? id + "-error" : undefined}
@@ -119,6 +156,18 @@ export function ProfileSearch({ initialLogin = "", sky, onSealing }: Props) {
         <p id={id + "-error"} role="alert">
           请输入有效的 GitHub 用户名或个人主页链接。
         </p>
+      )}
+      {annualYear && (
+        <div className="gp-annual-entry" inert={sealing}>
+          <AnnualPass year={annualYear} target={value.trim() ? annualLogin : annualOwner ?? ""}
+            active={Boolean(annual)}
+            onToggle={() => {
+              setSelectedYear(annual ? undefined : annualYear);
+              setInvalid(false);
+              document.getElementById(id)?.focus();
+            }}
+          />
+        </div>
       )}
     </div>
   );

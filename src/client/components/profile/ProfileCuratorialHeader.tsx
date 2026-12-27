@@ -1,4 +1,6 @@
-import { Film } from "lucide-react";
+import { ArrowUpRight, Film } from "lucide-react";
+import { useAnnualYear } from "@/hooks/use-annual-year";
+import { annualPath } from "@/shared/annual";
 import { cleanRoleText, hasRoleText } from "@/shared/poster";
 import type { ProfileView, SoulPortraitResult } from "@/shared/types/profile";
 import { stripOuterQuotes, workTitle } from "./portrait-text";
@@ -16,6 +18,7 @@ export function ProfileCuratorialHeader({
   onSoulReady: (result: SoulPortraitResult) => void;
 }) {
   const { identity, scores, stats } = profile;
+  const year = useAnnualYear();
   const archetypeTitle = soul?.archetypeTitle?.trim() || stats.influenceArchetypeZh;
   const tagline = soul?.tagline ? stripOuterQuotes(soul.tagline) : "";
   const hasRole = Boolean(soul && hasRoleText(soul.movieWork) && hasRoleText(soul.movieRole));
@@ -33,6 +36,11 @@ export function ProfileCuratorialHeader({
         <div className="gp-folio">
           <i aria-hidden />
           <span>个人角色档案</span>
+          {year && (
+            <a href={annualPath(year, "@" + identity.login)} className="gp-annual-link">
+              <Film size={15} aria-hidden /> {year} 年度回顾 <ArrowUpRight size={14} aria-hidden />
+            </a>
+          )}
         </div>
         <div className="gp-role-title">
           <h1>{archetypeTitle || "开源开发者"}</h1>

@@ -1,4 +1,14 @@
 .gp-form-wrap { width: 100%; position: relative; margin-top: 33px; }
+.gp-folio .gp-annual-link {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px;
+  margin: -11px 0 -11px auto; font-size: 13px; letter-spacing: .04em; color: #ffcb93; white-space: nowrap;
+}
+.gp-folio .gp-annual-link:hover { color: #fff2d6; }
+.gp-home-lead .gp-form-wrap:has(.gp-annual-entry) [role=alert] { position: static; margin-top: 10px; }
+@media (max-width: 370px) {
+  .gp-folio:has(.gp-annual-link)>i { display: none; }
+  .gp-folio .gp-annual-link { gap: 4px; font-size: 12px; }
+}
 .gp-form-wrap [role=alert] {
   position: absolute; top: calc(100% + 10px); color: #ffcaab; font-size: 13px;
   text-shadow: 0 1px 5px #000;

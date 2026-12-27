@@ -1,0 +1,32 @@
+.gp-film-state {
+  width: min(100%, 24rem); padding: 27svh 1.5rem 0; margin: auto; text-align: center; color: #fff2df;
+}
+.gp-film-state svg { margin: 0 auto 1.5rem; }
+.gp-film-state h1 { font: 600 1.8rem var(--film-serif); letter-spacing: .12em; }
+.gp-film-state p { margin: 1.5rem auto; color: #c4d2dc; }
+.gp-film-state :is(button,a) { color: #ffbd82; margin: 0 .7rem; }
+.gp-film-state button { border-bottom: 1px solid; }
+body:has(.gp-film-popup[open]) { overflow: hidden; }
+.gp-film-popup {
+  margin: auto; width: min(100%, 440px); max-width: 100%; max-height: 100%;
+  background: #0a101a; color: #fff5e4; overscroll-behavior: contain; border-radius: 10px;
+  box-shadow: 0 24px 65px #0005;
+}
+.gp-film-popup::backdrop { background: #030811d9; }
+.gp-film-popup>div {
+  padding: max(6px, env(safe-area-inset-top)) 5% max(16px, env(safe-area-inset-bottom));
+}
+.gp-film-popup header, .gp-film-popup>div>div {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px;
+}
+.gp-film-popup header { margin-bottom: 6px; font: 600 19px var(--film-serif); }
+.gp-film-popup header button { font: 28px system-ui; width: 44px; margin-right: -10px; }
+.gp-film-popup img {
+  margin: 0 auto 10px; max-height: calc(100vh - 180px); max-height: max(340px, 100svh - 215px);
+  object-fit: contain; -webkit-touch-callout: default;
+}
+.gp-film-popup p { text-align: center; padding: 15vh 0; }
+.gp-film-popup>div>div :is(a,button) { flex: 1; color: #ffcf92; font-size: 14px; }
+.gp-film-popup>div>div a { border-radius: 4px; color: #301d0d; background: #ffcf92; }
+.gp-film-popup small { display: block; margin-top: 8px; text-align: center; color: #becad6; }
+.gp-film-popup input { background: #1e2938; width: 100%; padding: 8px; margin-top: 14px; font-size: 16px; }

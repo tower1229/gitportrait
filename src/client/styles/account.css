@@ -126,6 +126,9 @@
 .gp-link-entry:hover:before { background: rgba(202, 222, 255, .045); }
 .gp-link-entry:hover .gp-account-arrow { transform: translateX(3px); color: var(--gp-gold); }
 .gp-link-entry:hover .gp-mini-print { transform: translateY(-2px); }
+.gp-account-annual .gp-mini-print { padding-bottom: 7px; background: #ffe7c4; border-color: #ffe7c4; transform: rotate(-4deg); }
+.gp-account-annual .gp-mini-print img { object-position: 89% center; aspect-ratio: 5/6; }
+.gp-account-annual strong { color: #ffcf9c; }
 .gp-account-btm {
   display: flex; justify-content: space-between; align-items: center; gap: 18px;
   border-top: 1px solid var(--gp-rule); min-height: 62px;
