@@ -4,6 +4,7 @@
   <p>输入 GitHub 用户名，把提交记录和代表作做成一张 1:1.28 的电影角色海报。</p>
   <p>
     <a href="https://gitportrait.refined-x.workers.dev">在线试用</a> ·
+    <a href="#海报算法与性能优化">算法与性能</a> ·
     <a href="#自己部署一份">自己部署一份</a> ·
     <a href="docs/architecture.md">架构说明</a> ·
     <a href="README.en.md">English</a>
@@ -74,6 +75,31 @@ GitHub 的贡献绿格子看久了有点干巴。GitPortrait 把一个账号的�
 片尾点「生成年度海报」，可预览带二维码的 `1170 × 2532` PNG，点「保存图片」或长按保存，也能复制带标题、摘要和封面预览的分享链接。入口关闭后，旧二维码仍可用到次年 11 月 30 日。北京时间 12 月 1 日零点，新一季上线，上一季回顾下线。页面复用五张内置插画，无需登录、私有仓库权限或生图服务。
 
 自部署时请保留当季分享域名、`/year/` 路由和 R2 中的当季快照。项目的每日任务会分批清理过季快照，KV 索引过期不影响当季链接。详见[年度回顾数据流](docs/architecture.md#年度回顾)。
+
+## 海报算法与性能优化
+
+| 算法 | 海报中的用途 |
+| --- | --- |
+| [多尺度亮度梯度](src/client/lib/poster/compose.ts#L26) | 在缩略图上以 1、4、10 px 三种步长提取轮廓，给候选裁剪窗口打分 |
+| [人脸约束排版](src/client/lib/poster/portrait-layout.ts#L124) | 根据人脸框、发顶留白和标题尺寸选择取景与分栏位置 |
+| [环形色相直方图](src/client/lib/poster/analyze.ts#L59) | 按色度加权，从 36 个色相区间中提取主色，生成背景色和强调色 |
+| [亮度分位数与边缘密度](src/client/lib/poster/analyze.ts#L105) | 根据标题区亮度的第 95 百分位数和边缘像素占比调整遮罩不透明度 |
+| [降采样与边缘扩展](src/client/lib/poster/background.ts#L22) | 复制边缘像素，抑制背景模糊产生的黑边 |
+| [字素簇分割与断行评分](src/client/lib/poster/layout.ts#L87) | 按实测字宽平衡标题各行长度，遵循中文标点避头尾规则 |
+| [字形蒙版与相对亮度](src/client/lib/poster/legibility.ts#L90) | 逐像素检查笔画下的背景对比度，用羽化蒙版局部压暗高光 |
+| [二维码编码](src/client/lib/poster/qr.ts#L326) | 用 [Reed–Solomon](src/client/lib/poster/qr.ts#L79) 生成纠错码，从 8 种掩码中选取罚分最低的一种 |
+
+| 性能优化 | 实现 |
+| --- | --- |
+| [字体子集化](public/fonts/)与 [WOFF2 压缩](src/client/styles/global.css#L1) | Inter 每个字重的字形数 2,926 → 1,754，四个字体文件合计 1.31 MiB → 213 KiB |
+| [分辨率分级](src/client/components/profile/poster-frame.ts#L20) | 用 [320 × 410 缩略图](src/client/lib/poster/analyze.ts#L2)分析配色与明暗，预览宽 540 或 720 px，导出时重绘为 1800 × 2304 |
+| [模型按需加载](src/client/lib/portrait/location.ts#L106) | 仅本人生成或补检剧照时加载 MediaPipe，访客复用已保存的人脸框 |
+| [离屏渲染](src/client/lib/poster/preview.worker.ts#L17) | 在 Web Worker 中用 OffscreenCanvas 合成壁纸预览背景，通过 ImageBitmap 传回主线程 |
+| [WeakMap 分层缓存](src/client/lib/poster/index.ts#L43) | 按图片缓存[背景层](src/client/lib/poster/background.ts#L286)，按档案缓存预览文字层和字形蒙版 |
+| [分块像素处理](src/client/lib/poster/legibility.ts#L111) | 按 96 行一组扫描字形，仅在低对比度区域的包围盒内分配模糊缓冲区 |
+| [壁纸预取](src/client/lib/poster/prefetch.ts#L29) | 只预取下一张，页面隐藏、离线、2G 或省流量模式下暂停 |
+
+代码详解 · [人像构图](docs/canvas-rendering.md#三为了让标题好看把人往下挪一点行吗) · [文字对比度](docs/canvas-rendering.md#四灯光正好穿过一笔字怎么办)
 
 ## 技术栈与结构
 

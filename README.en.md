@@ -4,6 +4,7 @@
   <p>Turn any GitHub profile and its contribution history into a 1:1.28 movie-style character poster.</p>
   <p>
     <a href="https://gitportrait.refined-x.workers.dev">Live demo</a> ·
+    <a href="#poster-algorithms-and-performance">Algorithms and performance</a> ·
     <a href="#self-hosting">Self-hosting</a> ·
     <a href="docs/architecture.md">Architecture</a> ·
     <a href="README.md">简体中文</a>
@@ -74,6 +75,31 @@ From December 1 through January 31 (UTC+8), a ticket on the home page, the accou
 At the end, tap “生成年度海报” to preview the `1170 × 2532` PNG with a QR code. Tap “保存图片” or long-press the image to save it. You can also copy the link. Each archived page includes a title, summary and social preview image. The QR code works through November 30 of the following year. At midnight on December 1 (UTC+8), the next season opens and the previous one retires. Five shared illustrations cover all themes. This feature needs no sign-in, private repository access or image generation.
 
 When self-hosting, keep the share domain, the `/year/` route and the current season’s R2 snapshots available throughout the season. The daily job removes retired snapshots in batches. Expiration of the short-lived KV index does not break active links.
+
+## Poster algorithms and performance
+
+| Algorithm | Use in the poster |
+| --- | --- |
+| [Multiscale brightness gradients](src/client/lib/poster/compose.ts#L26) | Score candidate crops using contours sampled at 1, 4 and 10 px on a thumbnail |
+| [Face-aware layout](src/client/lib/poster/portrait-layout.ts#L124) | Choose the crop and split position from face bounds, headroom and headline dimensions |
+| [Circular hue histogram](src/client/lib/poster/analyze.ts#L59) | Weight 36 hue bins by chroma and derive background and accent colors from the dominant hue |
+| [Brightness percentiles and edge density](src/client/lib/poster/analyze.ts#L105) | Set overlay opacity from the 95th percentile of brightness and the fraction of edge pixels behind the headline |
+| [Downsampling and edge padding](src/client/lib/poster/background.ts#L22) | Replicate edge pixels to prevent dark halos when blurring the background |
+| [Grapheme segmentation and line breaking](src/client/lib/poster/layout.ts#L87) | Balance headline lines by measured width and enforce Chinese punctuation rules at line breaks |
+| [Glyph masks and relative luminance](src/client/lib/poster/legibility.ts#L90) | Check contrast beneath individual stroke pixels and dim highlights with a feathered mask |
+| [QR encoding](src/client/lib/poster/qr.ts#L326) | Generate [Reed–Solomon](src/client/lib/poster/qr.ts#L79) error correction codewords and choose the lowest-penalty mask out of eight |
+
+| Performance optimization | Implementation |
+| --- | --- |
+| [Font subsetting](public/fonts/) and [WOFF2 compression](src/client/styles/global.css#L1) | 2,926 → 1,754 glyphs per Inter weight · 1.31 MiB → 213 KiB across all four files |
+| [Resolution scaling](src/client/components/profile/poster-frame.ts#L20) | Analyze color and brightness at [320 × 410](src/client/lib/poster/analyze.ts#L2), preview at 540 or 720 px wide and redraw at 1800 × 2304 for export |
+| [On-demand model loading](src/client/lib/portrait/location.ts#L106) | Load MediaPipe only when the owner generates a portrait or retries detection. Visitors reuse saved face bounds |
+| [Offscreen rendering](src/client/lib/poster/preview.worker.ts#L17) | Composite wallpaper backgrounds on an OffscreenCanvas in a Web Worker and transfer the ImageBitmap to the main thread |
+| [WeakMap layer caches](src/client/lib/poster/index.ts#L43) | Cache [backgrounds](src/client/lib/poster/background.ts#L286) by image and preview text layers and glyph masks by profile |
+| [Strip processing](src/client/lib/poster/legibility.ts#L111) | Scan glyphs in 96-row strips and allocate blur buffers only inside the bounding box of low-contrast areas |
+| [Wallpaper prefetching](src/client/lib/poster/prefetch.ts#L29) | Prefetch one image ahead. Pause in hidden tabs, offline, on 2G or when data saver is on |
+
+Code walkthroughs in Chinese · [Portrait framing](docs/canvas-rendering.md#三为了让标题好看把人往下挪一点行吗) · [Text contrast](docs/canvas-rendering.md#四灯光正好穿过一笔字怎么办)
 
 ## Stack
 
