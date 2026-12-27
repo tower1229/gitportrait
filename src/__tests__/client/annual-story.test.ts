@@ -57,6 +57,9 @@ describe("data-driven programming of an annual film", () => {
     expect(html).toContain(title);
     expect(html).toContain('fetchPriority="high"');
     expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>.*?生成年度海报<\/button>/);
+    expect(html).toContain(`href="/p/${data.login}">查看个人档案`);
+    expect(html).toContain(`截至 ${data.year}.${story.calendar.cutoff.date}`);
     expect(html).not.toMatch(/NaN|undefined|Infinity|\/api\/ai|user-token/);
     expect(html.includes("这一年的刻度")).toBe(story.showTime);
     for (let i = 0; i <= 100; i++) {

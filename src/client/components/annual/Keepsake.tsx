@@ -118,19 +118,25 @@ export function Keepsake({ story, picked, onPoster }: Props) {
           <article aria-hidden={!reverse} className="gp-film-record"><RecordSide story={story} /></article>
         </div>
       </div>
-      <p className="gp-film-tip" style={{ opacity: manual ? 1 : undefined }}>
-        ‹&emsp;左右轻扫，{reverse ? "翻回正面" : "重看明细"}&emsp;›
-      </p>
       <footer className="gp-film-actions">
-        <div>
-          <button type="button" onClick={onPoster} aria-haspopup="dialog">
-            <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6">
-              <path d="M3 4h18v16H3zM4 17l5-6 4 4 3-3 5 5M15 9h.2" />
-            </svg>保存二维码海报
-          </button>
-          <a href={`/p/${snapshot.login}`}>查看个人档案 <span aria-hidden>→</span></a>
-        </div>
-        <small>GitHub 公开数据&emsp;·&emsp;截至 {snapshot.year}.{calendar.cutoff.date}</small>
+        <p className="gp-film-tip" style={{ opacity: manual ? 1 : undefined }}>
+          左右轻扫票根，{reverse ? "翻回正面" : "查看明细"}
+        </p>
+        <button type="button" onClick={onPoster} aria-haspopup="dialog">
+          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor"
+            strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
+            <rect x="4" y="2.5" width="16" height="19" rx="2" />
+            <path d="M4 15l5-5 4 4 2.5-2.5L20 16M8 18h8" />
+            <circle cx="14.5" cy="7.5" r="1" />
+          </svg>生成年度海报
+        </button>
+        <a href={`/p/${snapshot.login}`}>查看个人档案
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor"
+            strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m14 5 7 7-7 7M3 12h18" />
+          </svg>
+        </a>
+        <small>GitHub 公开数据&ensp;·&ensp;截至 {snapshot.year}.{calendar.cutoff.date}</small>
       </footer>
     </Scene>
   );
