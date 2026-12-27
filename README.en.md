@@ -89,6 +89,15 @@ When self-hosting, keep the share domain, the `/year/` route and the current sea
 | [Glyph masks and relative luminance](src/client/lib/poster/legibility.ts#L90) | Check contrast beneath individual stroke pixels and dim highlights with a feathered mask |
 | [QR encoding](src/client/lib/poster/qr.ts#L326) | Generate [Reed–Solomon](src/client/lib/poster/qr.ts#L79) error correction codewords and choose the lowest-penalty mask out of eight |
 
+| Automated gallery checks | Selection rules for automatic updates |
+| --- | --- |
+| [Difference hashing (dHash)](scripts/wallpapers/process-image.ts#L71) | Compare horizontally adjacent pixels in a 9 × 8 grayscale thumbnail to generate a 64-bit fingerprint |
+| [Hamming distance](scripts/wallpapers/process-image.ts#L86) | Skip near duplicates that differ by [5 bits or fewer](scripts/wallpapers/refill-candidates.ts#L190) from any image already selected in the same batch |
+| [Multiscale saliency analysis](scripts/wallpapers/process-image.ts#L147) | Reuse the poster renderer’s framing algorithm to select a candidate crop from subject contours |
+| [Edge density and contrast](src/client/lib/poster/analyze.ts#L105) | Estimate the required background blur from edge density and the fraction of low-contrast pixels behind the headline |
+| [Layout comparison](scripts/wallpapers/process-image.ts#L170) | Compare the original crop with a shifted or split layout. Reject images that [still require blur above 0.72 in split mode](scripts/wallpapers/refill-candidates.ts#L193) |
+| [Gemini aesthetic scoring](scripts/wallpapers/refill-candidates.ts#L110) (optional) | Rate composition, visual clutter and space for the headline on a 100-point scale. The [default minimum is 72](scripts/wallpapers/auto-refill.ts#L87) |
+
 | Performance optimization | Implementation |
 | --- | --- |
 | [Font subsetting](public/fonts/) and [WOFF2 compression](src/client/styles/global.css#L1) | 2,926 → 1,754 glyphs per Inter weight · 1.31 MiB → 213 KiB across all four files |

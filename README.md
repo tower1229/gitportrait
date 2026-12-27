@@ -89,6 +89,15 @@ GitHub 的贡献绿格子看久了有点干巴。GitPortrait 把一个账号的�
 | [字形蒙版与相对亮度](src/client/lib/poster/legibility.ts#L90) | 逐像素检查笔画下的背景对比度，用羽化蒙版局部压暗高光 |
 | [二维码编码](src/client/lib/poster/qr.ts#L326) | 用 [Reed–Solomon](src/client/lib/poster/qr.ts#L79) 生成纠错码，从 8 种掩码中选取罚分最低的一种 |
 
+| 图库自动质检 | 自动上新时的筛选规则 |
+| --- | --- |
+| [差值哈希（dHash）](scripts/wallpapers/process-image.ts#L71) | 将图片缩为 9 × 8 灰度图，比较水平相邻像素的亮度，生成 64 位指纹 |
+| [汉明距离](scripts/wallpapers/process-image.ts#L86) | 若指纹与同批已入选图片的指纹[相差不超过 5 位](scripts/wallpapers/refill-candidates.ts#L190)，则跳过该图 |
+| [多尺度显著性分析](scripts/wallpapers/process-image.ts#L147) | 复用海报渲染器的取景算法，根据主体轮廓选择候选裁剪窗口 |
+| [边缘密度与对比度](src/client/lib/poster/analyze.ts#L105) | 根据标题区的边缘密度和对比度不足的像素占比，估算所需的背景模糊强度 |
+| [多方案构图评估](scripts/wallpapers/process-image.ts#L170) | 比较原图与偏移或分栏方案，若分栏后[所需模糊强度仍高于 0.72](scripts/wallpapers/refill-candidates.ts#L193)，则淘汰该图 |
+| [Gemini 审美评分](scripts/wallpapers/refill-candidates.ts#L110)（可选） | 按构图、画面整洁度和标题留白评分，满分 100，[默认最低分为 72](scripts/wallpapers/auto-refill.ts#L87) |
+
 | 性能优化 | 实现 |
 | --- | --- |
 | [字体子集化](public/fonts/)与 [WOFF2 压缩](src/client/styles/global.css#L1) | Inter 每个字重的字形数 2,926 → 1,754，四个字体文件合计 1.31 MiB → 213 KiB |
