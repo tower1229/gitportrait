@@ -6,7 +6,10 @@ import { composition, drawPhoto } from "@/lib/poster/compose";
 
 vi.mock("@/lib/poster/background", () => ({ cachePreview: vi.fn() }));
 
-vi.mock("@/lib/poster/canvas", () => ({ surface: (width: number, height: number) => ({ canvas: { width, height } }) }));
+vi.mock("@/lib/poster/canvas", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/poster/canvas")>(),
+  surface: (width: number, height: number) => ({ canvas: { width, height } }),
+}));
 vi.mock("@/lib/poster/compose", () => ({
   composition: vi.fn(), drawPhoto: vi.fn(), reframe: () => ({ mode: 3 }),
   scanPhoto: () => ({ pixels: new Uint8ClampedArray(4), plan: null, split: true }),
@@ -48,7 +51,7 @@ describe("下一张照片的后台构图", () => {
     const worker = PreviewWorker.current;
     const [[request, [bitmap]]] = worker.postMessage.mock.calls;
     expect(request).toEqual({ id: expect.any(Number), picture: bitmap, exposure: { mode: 3 } });
-    expect(createImageBitmap).toHaveBeenCalledOnce();
+    expect(createImageBitmap).toHaveBeenCalledExactlyOnceWith({ width: 540, height: 691 });
     const layer = { close: vi.fn() };
     const exposure = { mode: 3 };
     worker.onmessage!({ data: { id: request.id, layer, exposure } });

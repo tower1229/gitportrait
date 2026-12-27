@@ -121,7 +121,7 @@ function balancedPair(
 }
 
 const maxLine = 542;
-const minSize = 32;
+export const minHeadlineSize = 32;
 
 // Only search the narrow set of first/last lines that can fit at the floor.
 // Measuring each outside line once avoids repeated work for the middle row.
@@ -169,7 +169,7 @@ function excerpt(text: string, measure: (s: string) => number) {
 
 export function headline(text: string, advance: Measure, low: boolean) {
   let tracking = /[\u3400-\u9fff]/.test(text) ? 2 : 0;
-  const measure = (s: string, size = minSize) => advance(s, size, tracking);
+  const measure = (s: string, size = minHeadlineSize) => advance(s, size, tracking);
   let size = low ? 46 : 56;
   const short = (s: string) => {
     if (measure(s, size) <= maxLine) return [s];
@@ -188,10 +188,30 @@ export function headline(text: string, advance: Measure, low: boolean) {
       ];
     }
   }
-  if (lines.length === 3) size = low ? 32 : 36;
-  while (size > minSize && lines.some((s) => measure(s, size) > maxLine))
+  if (lines.length === 3) size = low ? minHeadlineSize : 36;
+  while (size > minHeadlineSize && lines.some((s) => measure(s, size) > maxLine))
     size--;
   return { size, tracking, lines };
+}
+
+export function measureHeadline(ctx: Context, text: string, low: boolean) {
+  return headline(text, (s, size, tracking) => {
+    ctx.font = "bold " + size + "px " + serif;
+    ctx.letterSpacing = tracking + "px";
+    return ctx.measureText(s).width;
+  }, low);
+}
+
+export function headlineGap(lines: number, mode: keyof typeof POSTER_GRID.headlineGap) {
+  const gap = POSTER_GRID.headlineGap[mode];
+  return lines === 3 ? gap.dense : gap.regular;
+}
+
+export interface HeadlineLayout {
+  title: ReturnType<typeof headline>;
+  centerY: number;
+  lineHeight: number;
+  splitTop?: number;
 }
 
 export function paintWords(ctx: Context, input: PosterInput, low: boolean) {
@@ -223,20 +243,15 @@ export function paintWords(ctx: Context, input: PosterInput, low: boolean) {
     ctx.fillText(fitted, x + tracking / 2, y);
     ctx.restore();
   }
-  label("GITPORTRAIT", 320, 62, 360, 14, 14, roman, 9);
-  const title = headline(
-    content.title,
-    (s, size, tracking) => {
-      font(size, serif, tracking);
-      return ctx.measureText(s).width;
-    },
-    low,
-  );
-  const center = low
+  const { wordmark } = POSTER_GRID;
+  label("GITPORTRAIT", 320, wordmark.y, 360, wordmark.size, wordmark.size, roman, 9);
+  const placed = input.headline;
+  const title = placed?.title ?? measureHeadline(ctx, content.title, low);
+  const center = placed?.centerY ?? (low
     ? POSTER_GRID.headlineCenterY.low
-    : POSTER_GRID.headlineCenterY.normal;
-  const lineHeight =
-    title.size + (title.lines.length === 3 ? (low ? 4 : 6) : low ? 8 : 9);
+    : POSTER_GRID.headlineCenterY.normal);
+  const lineHeight = placed?.lineHeight ??
+    (title.size + headlineGap(title.lines.length, low ? "low" : "normal"));
   title.lines.forEach((s, i) => {
     const y = center + (i - (title.lines.length - 1) / 2) * lineHeight;
     label(s, 320, y, maxLine, title.size, title.size, serif, title.tracking);

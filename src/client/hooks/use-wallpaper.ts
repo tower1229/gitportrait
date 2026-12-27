@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { createWallpaperPool, type Wallpaper } from "@/lib/poster/pool";
 import {
@@ -14,7 +14,6 @@ export function useWallpaper(
   profileReady: boolean,
   canDraw: boolean,
   preferredId: string | undefined,
-  onUserChange: () => void,
 ) {
   const queueRef = useRef<ReturnType<typeof createWallpaperQueue> | null>(null);
   const userRequestedRef = useRef(false);
@@ -60,18 +59,11 @@ export function useWallpaper(
     return () => controller.abort();
   }, [canDraw, preferredId, request]);
 
-  return {
-    wallpaper,
-    changing: !canDraw || finished !== request,
-    onDrawFailedRef,
-    markUserRequest: () => {
-      userRequestedRef.current = true;
-    },
-    // Coalesce clicks while the current draw is pending, even in the same React batch.
-    onChange: () => {
-      userRequestedRef.current = true;
-      onUserChange();
-      setRequest((n) => (n === finished ? n + 1 : n));
-    },
-  };
+  // Coalesce clicks during a pending draw, including the first landscape.
+  const onChange = useCallback(() => {
+    userRequestedRef.current = true;
+    setRequest(n => n === finished ? n + 1 : n);
+  }, [finished]);
+
+  return { wallpaper, changing: !canDraw || finished !== request, onDrawFailedRef, onChange };
 }

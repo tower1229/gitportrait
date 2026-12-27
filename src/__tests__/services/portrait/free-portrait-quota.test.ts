@@ -1,3 +1,4 @@
+import { createTestD1 } from "@/__tests__/helpers/sqlite-d1";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getFreePortraitQuotaStatus } from "@/services/portrait/free-portrait-service";
 import type { Bindings } from "@/shared/types/bindings";
@@ -21,7 +22,7 @@ function check(session: typeof owner | null, used = 0, daily = 0) {
   // Public portrait lookup returns no user, then the owner usage query returns a count.
   getRow.mockResolvedValueOnce(null).mockResolvedValueOnce({ count: used });
   const env = {
-    DB: {},
+    DB: createTestD1().binding,
     KV: { get: vi.fn().mockResolvedValue(String(daily)) },
   } as unknown as Bindings;
   return getFreePortraitQuotaStatus(env, profile, session);

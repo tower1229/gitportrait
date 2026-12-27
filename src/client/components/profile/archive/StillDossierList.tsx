@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Download, Expand } from "lucide-react";
+import { ArrowUpRight, Download, Expand } from "lucide-react";
 import toast from "react-hot-toast";
 import { cleanRoleText } from "@/shared/poster";
 import type { PortraitRecord } from "@/shared/types/profile";
+import { formatPortraitDate, stripOuterQuotes, workTitle, type RoleProject } from "../portrait-text";
 import { downloadPortraitImage } from "../poster-frame";
 
 export interface NumberedPortrait {
@@ -10,50 +11,47 @@ export interface NumberedPortrait {
   frameNumber: string;
 }
 
-function formatStillDate(timestamp: number): string {
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return "";
-  try {
-    return new Date(timestamp).toISOString().slice(0, 10);
-  } catch {
-    return "";
-  }
-}
-
-function stripStillQuotes(raw: string): string {
-  return raw
-    .trim()
-    .replace(/^[“”"「『]+/, "")
-    .replace(/[“”"」』]+$/, "")
-    .trim();
-}
-
-export function StillDossierList({
-  login,
-  items,
-  activePortraitId,
-  compact = false,
-  kickerLabel = "过往角色留影",
-  roleOverride,
-  onInspectPortrait,
-}: {
+interface Props {
   login: string;
   items: NumberedPortrait[];
   activePortraitId?: string | null;
-  compact?: boolean;
   kickerLabel?: string;
-  roleOverride?: { work: string; role: string; reason: string } | null;
+  roleOverride?: {
+    work: string;
+    role: string;
+    reason: string;
+    project?: RoleProject;
+  } | null;
   onInspectPortrait?: (portrait: PortraitRecord) => void;
-}) {
+}
+
+export function StillDossierList(props: Props) {
+  // Current stills share one caption. Earlier roles keep their own copy and date.
+  if (props.roleOverride) return <Dossier {...props} />;
+  return (
+    <>
+      {props.items.map((item) => (
+        <Dossier key={item.portrait.id} {...props} items={[item]} />
+      ))}
+    </>
+  );
+}
+
+function Dossier({
+  login,
+  items,
+  activePortraitId,
+  kickerLabel = "当前角色映射",
+  roleOverride,
+  onInspectPortrait,
+}: Props) {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   async function handleDownload(portrait: PortraitRecord, frame: string) {
     if (downloadingId) return;
     setDownloadingId(portrait.id);
     try {
-      await downloadPortraitImage(
-        portrait.imageUrl,
-        `gitportrait-still-${login}-${frame}`,
-      );
+      await downloadPortraitImage(portrait.imageUrl, `gitportrait-still-${login}-${frame}`);
       toast.success("原图已开始下载");
     } catch {
       toast.error("原图下载失败，请稍后重试。");
@@ -62,230 +60,109 @@ export function StillDossierList({
     }
   }
 
-  if (roleOverride && items.length > 1) {
-    const activeItem =
-      items.find(({ portrait }) => portrait.id === activePortraitId) ?? null;
-    const primaryItem = activeItem ?? items[0];
-    const latestTimestamp = items.reduce(
-      (max, { portrait }) => Math.max(max, portrait.createdAt || 0),
-      0,
-    );
-    const dateLabel = formatStillDate(latestTimestamp);
-    const heading = `${roleOverride.work} · ${roleOverride.role}`;
-    const firstFrame = items[0]?.frameNumber ?? "01";
-    const lastFrame = items[items.length - 1]?.frameNumber ?? firstFrame;
-    const specLabel = activeItem
-      ? `FRAME ${activeItem.frameNumber} · 当前封面`
-      : `FRAME ${firstFrame}–${lastFrame} · 3:4 剧照`;
-
-    return (
-      <div
-        className="gp-archive-stills"
-        data-count="multi"
-        data-grouped="true"
-        data-compact={compact ? "true" : "false"}
-      >
-        <div
-          className="gp-still-dossier gp-still-dossier-multi"
-          data-active={activeItem ? "true" : "false"}
-        >
-          <div className="gp-still-strip">
-            {items.map(({ portrait: item, frameNumber: frame }) => {
-              const isActive = item.id === activePortraitId;
-              const altLabel =
-                cleanRoleText(item.movieRole) ||
-                cleanRoleText(item.movieWork) ||
-                roleOverride.role ||
-                `剧照 ${frame}`;
-
-              return (
-                <figure
-                  key={item.id}
-                  className="gp-archive-still gp-archive-still-tile"
-                  data-active={isActive ? "true" : "false"}
-                >
-                  <button
-                    type="button"
-                    className="gp-archive-still-view"
-                    onClick={() => onInspectPortrait?.(item)}
-                    aria-label={`放大查看剧照 ${frame}`}
-                  >
-                    <img
-                      src={item.imageUrl}
-                      alt={`@${login} 的电影剧照 ${altLabel}`}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <span className="gp-archive-still-frame">{frame}</span>
-                    <span className="gp-archive-still-zoom" aria-hidden="true">
-                      <Expand size={11} />
-                    </span>
-                  </button>
-                  <figcaption className="gp-archive-still-bar">
-                    <span
-                      className="gp-archive-still-state"
-                      data-active={isActive ? "true" : "false"}
-                    >
-                      {isActive ? "封面" : "剧照"}
-                    </span>
-                    <button
-                      type="button"
-                      className="gp-still-mini-btn"
-                      disabled={downloadingId === item.id}
-                      onClick={() => void handleDownload(item, frame)}
-                      aria-label={`下载剧照 ${frame} 原图`}
-                      title="下载原图"
-                    >
-                      <Download size={10} />
-                      原图
-                    </button>
-                  </figcaption>
-                </figure>
-              );
-            })}
-          </div>
-
-          <div className="gp-still-dossier-body">
-            <div className="gp-still-dossier-top">
-              <div className="gp-still-dossier-kicker">
-                <span>当前角色映射 · {items.length} 张剧照</span>
-                {dateLabel && <em>{dateLabel}</em>}
-              </div>
-              <div className="gp-folio-role-text">
-                <strong>{heading}</strong>
-                {roleOverride.reason && <p>{roleOverride.reason}</p>}
-              </div>
-            </div>
-
-            <div className="gp-still-dossier-foot">
-              <span
-                className="gp-still-dossier-spec"
-                data-active={activeItem ? "true" : "false"}
-              >
-                {specLabel}
-              </span>
-              <div className="gp-still-dossier-actions">
-                <button
-                  type="button"
-                  className="gp-still-action-btn"
-                  onClick={() => onInspectPortrait?.(primaryItem.portrait)}
-                  aria-label={`查看剧照 ${primaryItem.frameNumber} 大图`}
-                >
-                  <Expand size={12} />
-                  查看
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+  const active = items.find(({ portrait }) => portrait.id === activePortraitId);
+  const primary = active ?? items[0];
+  const work = workTitle(roleOverride?.work ?? primary?.portrait.movieWork);
+  const role = cleanRoleText(roleOverride?.role ?? primary?.portrait.movieRole);
+  const tagline = primary?.portrait.tagline;
+  const project = roleOverride?.project;
+  const date = formatPortraitDate(Math.max(0, ...items.map(({ portrait }) => portrait.createdAt)));
+  const multiple = items.length > 1;
+  const range =
+    multiple && !active
+      ? `${items[0].frameNumber}–${items[items.length - 1].frameNumber}`
+      : primary?.frameNumber;
   return (
-    <div
-      className="gp-archive-stills"
-      data-count={items.length > 1 ? "multi" : "single"}
-      data-grouped="false"
-      data-compact={compact ? "true" : "false"}
-    >
-      {items.map(({ portrait: item, frameNumber: frame }) => {
-        const isActive = item.id === activePortraitId;
-        const itemWork = cleanRoleText(item.movieWork);
-        const itemRole = cleanRoleText(item.movieRole);
-        const heading = roleOverride
-          ? `${roleOverride.work} · ${roleOverride.role}`
-          : itemWork && itemRole
-            ? `${itemWork} · ${itemRole}`
-            : itemRole || itemWork || `剧照 ${frame}`;
-        const altLabel =
-          itemRole || itemWork || roleOverride?.role || `剧照 ${frame}`;
-        const bodyText = roleOverride
-          ? roleOverride.reason
-          : item.tagline
-            ? `「${stripStillQuotes(item.tagline)}」`
-            : "绘制于此前角色侧写留影";
-        const dateLabel = formatStillDate(item.createdAt);
-
-        return (
-          <div
-            key={item.id}
-            className={
-              compact
-                ? "gp-still-dossier gp-still-dossier-compact"
-                : "gp-still-dossier"
-            }
-            data-active={isActive ? "true" : "false"}
-          >
-            <figure
-              className="gp-archive-still"
-              data-active={isActive ? "true" : "false"}
-            >
-              <button
-                type="button"
-                className="gp-archive-still-view"
-                onClick={() => onInspectPortrait?.(item)}
-                aria-label={`放大查看剧照 ${frame}`}
-              >
-                <img
-                  src={item.imageUrl}
-                  alt={`@${login} 的电影剧照 ${altLabel}`}
-                  loading="lazy"
-                  decoding="async"
-                />
-                <span className="gp-archive-still-frame">{frame}</span>
-                <span className="gp-archive-still-zoom" aria-hidden="true">
-                  <Expand size={12} />
-                </span>
-              </button>
-            </figure>
-
-            <div className="gp-still-dossier-body">
-              <div className="gp-still-dossier-top">
-                <div className="gp-still-dossier-kicker">
-                  <span>{roleOverride ? "当前角色映射" : kickerLabel}</span>
-                  {dateLabel && <em>{dateLabel}</em>}
-                </div>
-                <div className="gp-folio-role-text">
-                  <strong>{heading}</strong>
-                  {bodyText && <p>{bodyText}</p>}
-                </div>
-              </div>
-
-              <div className="gp-still-dossier-foot">
-                <span
-                  className="gp-still-dossier-spec"
-                  data-active={isActive ? "true" : "false"}
+    <div className="gp-arc-role">
+      {primary && (
+        <div className="gp-arc-strip" data-pair={multiple}>
+          {items.map(({ portrait, frameNumber: frame }) => {
+            const isCover = portrait.id === activePortraitId;
+            return (
+              <figure key={portrait.id} className="gp-arc-film" data-cover={isCover}>
+                <button
+                  className="gp-arc-image"
+                  onClick={() => onInspectPortrait?.(portrait)}
+                  aria-label={`放大查看剧照 ${frame}`}
+                  aria-haspopup="dialog"
                 >
-                  {isActive ? `FRAME ${frame} · 当前封面` : `FRAME ${frame} · 3:4 剧照`}
-                </span>
-                <div className="gp-still-dossier-actions">
+                  <img
+                    loading="lazy"
+                    src={portrait.imageUrl}
+                    alt={`@${login} 的电影剧照 ${role || work || frame}`}
+                  />
+                  <span className="gp-arc-frame-no">{frame}</span>
+                  <span className="gp-arc-magnify" aria-hidden>
+                    <Expand size={14} />
+                  </span>
+                </button>
+                <figcaption>
+                  <span>{isCover ? "封面" : "剧照"}</span>
                   <button
-                    type="button"
-                    className="gp-still-action-btn"
-                    onClick={() => onInspectPortrait?.(item)}
-                    aria-label={`查看剧照 ${frame} 大图`}
-                  >
-                    <Expand size={12} />
-                    查看
-                  </button>
-                  <button
-                    type="button"
-                    className="gp-still-action-btn gp-still-action-gold"
-                    disabled={downloadingId === item.id}
-                    onClick={() => void handleDownload(item, frame)}
-                    aria-label={`下载剧照 ${frame} 原图`}
+                    className="gp-arc-command"
                     title="下载原图"
+                    aria-label={`下载剧照 ${frame} 原图`}
+                    disabled={!!downloadingId}
+                    aria-busy={downloadingId === portrait.id}
+                    onClick={() => void handleDownload(portrait, frame)}
                   >
-                    <Download size={12} />
-                    原图
+                    <Download size={13} aria-hidden />
+                    {downloadingId === portrait.id ? "下载中" : "原图"}
                   </button>
-                </div>
-              </div>
-            </div>
+                </figcaption>
+              </figure>
+            );
+          })}
+        </div>
+      )}
+      <div className="gp-arc-storyline">
+        <div className="gp-arc-kicker">
+          <span>
+            {kickerLabel}
+            {multiple && ` · ${items.length} 张剧照`}
+          </span>
+          {date && <time dateTime={date}>{date}</time>}
+        </div>
+        <h4>
+          {work && <span>{work}</span>}
+          {work && role && <span className="gp-arc-sep"> · </span>}
+          {role && <span className="gp-arc-person">{role}</span>}
+          {!role && !work && `剧照 ${range}`}
+        </h4>
+        {project ? (
+          <div className="gp-arc-example">
+            <a href={project.url} target="_blank" rel="noopener noreferrer">
+              <span>{project.label}</span>
+              <b>{project.name}<ArrowUpRight size={14} aria-hidden /></b>
+            </a>
+            <p>{project.caption}</p>
           </div>
-        );
-      })}
+        ) : roleOverride ? (
+          roleOverride.reason && (
+            <details className="gp-arc-reason">
+              <summary>选角理由</summary>
+              <p>{roleOverride.reason}</p>
+            </details>
+          )
+        ) : (
+          <p>{tagline ? `「${stripOuterQuotes(tagline)}」` : "绘制于此前角色侧写留影"}</p>
+        )}
+        {primary && (
+          <div className="gp-arc-state">
+            <span>
+              第 {range} 帧 · {active ? "当前封面" : "3:4 剧照"}
+            </span>
+            <button
+              onClick={() => onInspectPortrait?.(primary.portrait)}
+              aria-label={`查看剧照 ${primary.frameNumber} 大图`}
+              aria-haspopup="dialog"
+            >
+              <Expand size={13} aria-hidden />
+              查看
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

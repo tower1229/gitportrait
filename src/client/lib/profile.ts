@@ -65,11 +65,24 @@ export async function fetchProfile(
   login: string,
   signal: AbortSignal
 ): Promise<ProfileView> {
-  const response = await request(
-    `/api/profile/${encodeURIComponent(login)}?locale=zh`,
-    { signal, credentials: "include" }
-  );
-  return response.json();
+  const path = `/api/profile/${encodeURIComponent(login)}`;
+  const read = () => request(path + "?locale=zh", { signal, credentials: "include" });
+  const response = await read();
+  const profile = await response.json() as ProfileView;
+  if (profile.isOwner && response.headers.get("x-github-token-maintenance") === "required") {
+    try {
+      const maintenance = await request(path + "/github-token", {
+        method: "POST", signal, credentials: "include",
+        headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      const { reload } = await maintenance.json() as { reload: boolean };
+      if (reload && !profile.meta.includesPrivate) return await (await read()).json();
+    } catch (error) {
+      // A usable public snapshot should survive a temporary refresh failure.
+      if (signal.aborted) throw error;
+    }
+  }
+  return profile;
 }
 
 export async function savePosterPreference(

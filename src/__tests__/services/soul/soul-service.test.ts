@@ -5,13 +5,10 @@ import {
 } from "@/services/soul/role-card";
 import {
   generateSoulPortraitStream,
-  getCachedSoulPortrait,
-  getSoulCacheKey,
-  getSoulLockKey,
-  getSoulProviderCooldownKey,
   normalizeSoulResponse,
-  type SoulStreamEvent,
 } from "@/services/soul/soul-service";
+import { getCachedSoulPortrait, getSoulCacheKey } from "@/services/soul/soul-cache";
+import { getSoulProviderCooldownKey, type SoulStreamEvent } from "@/services/soul/soul-provider";
 import type { ProfileDataResponse } from "@/shared/types/profile";
 
 const username = "OctoCat";
@@ -47,7 +44,6 @@ afterEach(() => {
 describe("中文灵魂卡缓存", () => {
   it.each([undefined, "zh", "en"])("忽略旧版语言参数 %s，统一使用 v8 中文键", (locale) => {
     expect(getSoulCacheKey(username, locale)).toBe("soul_v8:zh:octocat");
-    expect(getSoulLockKey(username, locale)).toBe("soul_lock_v8:zh:octocat");
   });
 
   it("未命中时不回读或删除旧缓存，也不返回误存的英文结果", async () => {
@@ -104,6 +100,11 @@ describe("normalizeSoulResponse", () => {
 
   it("rejects non-JSON text", () => {
     expect(() => parse("no JSON returned")).toThrow("did not return valid JSON");
+  });
+
+  it("拒绝把结构化角色名强转成 [object Object] 传给绘图模型", () => {
+    expect(() => parse(JSON.stringify({ ...soul, movieRole: { name: "守塔人" } })))
+      .toThrow("missing required narrative fields");
   });
 
   it("strips refs, normalizes missing trailing period, and rejects leaks or invalid refs", () => {
@@ -224,23 +225,26 @@ describe("generateSoulPortraitStream", () => {
     });
   });
 
-  it("发送 role-card-v2.1 提示词与关闭思考的 Flash 参数", async () => {
+  it("同一次 Flash 调用要求中文角色卡与对应版本的剧照资料", async () => {
     fetchMock.mockResolvedValueOnce(new Response(event({ content: JSON.stringify({ ...soul, refs: ["E1"] }) })));
     const result = await generateSoulPortraitStream(env, profile, "en", vi.fn());
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(body.thinking).toEqual({ type: "disabled" });
     expect(body.response_format).toEqual({ type: "json_object" });
     expect(body.temperature).toBe(0.45);
-    expect(body.max_tokens).toBe(1024);
+    expect(body.max_tokens).toBe(1536);
     expect(body.reasoning_effort).toBeUndefined();
     expect(body.messages).toHaveLength(2);
     expect(body.messages[0]).toEqual({ role: "system", content: SOUL_ROLE_CARD_SYSTEM_PROMPT });
+    expect(body.messages[0].content).toContain('"visualProfile"');
+    expect(body.messages[0].content).toContain('"originalCharacterName"');
+    expect(body.messages[0].content).toContain('"actorName"');
     expect(body.messages[1].content).toContain("[light-house]");
     expect(body.messages[1].content).not.toContain(username.toLowerCase());
     expect(result.locale).toBe("zh");
   });
 
-  it("reassembles fragmented UTF-8 SSE data, caches only the finished result and unlocks", async () => {
+  it("reassembles fragmented UTF-8 SSE data, caches only the finished result without managing the lock", async () => {
     const json = JSON.stringify({ ...soul, refs: ["E1"] });
     const bytes = new TextEncoder().encode(
       event({ reasoning_content: "ignored" }) +
@@ -269,22 +273,21 @@ describe("generateSoulPortraitStream", () => {
       { type: "done", result },
     ]);
     expect(result).toMatchObject(soul);
-    expect(kv.put).toHaveBeenCalledWith("soul_lock_v8:zh:octocat", "1", { expirationTtl: 75 });
+    expect(kv.put).toHaveBeenCalledOnce();
     expect(kv.put).toHaveBeenCalledWith("soul_v8:zh:octocat", JSON.stringify(result), {
       expirationTtl: 604800,
     });
-    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
+    expect(kv.delete).not.toHaveBeenCalled();
   });
 
-  it("releases the lock without caching an incomplete narrative", async () => {
+  it("never caches an incomplete narrative or touches the lock", async () => {
     fetchMock.mockResolvedValueOnce(new Response(event({ content: "{}" })));
 
     await expect(generateSoulPortraitStream(env, profile, "zh", vi.fn())).rejects.toThrow(
       "missing required narrative fields"
     );
-    expect(kv.put).toHaveBeenCalledTimes(1);
-    expect(kv.put).toHaveBeenCalledWith("soul_lock_v8:zh:octocat", "1", expect.anything());
-    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
+    expect(kv.put).not.toHaveBeenCalled();
+    expect(kv.delete).not.toHaveBeenCalled();
   });
 
   it("flushes and parses the final SSE frame even when it lacks a trailing newline", async () => {
@@ -311,7 +314,7 @@ describe("generateSoulPortraitStream", () => {
     expect(kv.put).toHaveBeenCalledWith("soul_v8:zh:octocat", JSON.stringify(result), {
       expirationTtl: 604800,
     });
-    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
+    expect(kv.delete).not.toHaveBeenCalled();
   });
 
   it("配置 OPENAI_API_KEY 时优先调用 gpt-6.2-sol（reasoning_effort=low）", async () => {
@@ -333,7 +336,7 @@ describe("generateSoulPortraitStream", () => {
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(body.model).toBe("gpt-6.2-sol");
     expect(body.reasoning_effort).toBe("low");
-    expect(body.max_completion_tokens).toBe(1536);
+    expect(body.max_completion_tokens).toBe(2048);
     expect(body.response_format).toEqual({ type: "json_object" });
     expect(body.temperature).toBeUndefined();
     expect(body.thinking).toBeUndefined();
@@ -373,12 +376,12 @@ describe("generateSoulPortraitStream", () => {
       expect(fallbackBody.thinking).toEqual({ type: "disabled" });
       expect(result.model).toBe("deepseek-flash");
       expect(events.at(-1)).toEqual({ type: "done", result });
-      expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
+      expect(kv.delete).not.toHaveBeenCalled();
       expect(warnSpy).toHaveBeenCalledTimes(1);
     }
   );
 
-  it("OpenAI 限额报错且未配置 DeepSeek Key 时抛出错误并释放锁", async () => {
+  it("OpenAI 限额报错且未配置 DeepSeek Key 时抛出错误且不写缓存", async () => {
     const openaiOnlyEnv = {
       OPENAI_API_KEY: "test-openai-key",
       KV: kv as unknown as KVNamespace,
@@ -391,8 +394,8 @@ describe("generateSoulPortraitStream", () => {
       generateSoulPortraitStream(openaiOnlyEnv, profile, "zh", vi.fn())
     ).rejects.toThrow("OpenAI API error 429");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(kv.put).toHaveBeenCalledTimes(1);
-    expect(kv.delete).toHaveBeenCalledWith("soul_lock_v8:zh:octocat");
+    expect(kv.put).not.toHaveBeenCalled();
+    expect(kv.delete).not.toHaveBeenCalled();
   });
 
   it("未配置任何 AI Key 时直接拒绝", async () => {

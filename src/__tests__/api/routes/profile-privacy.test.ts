@@ -1,3 +1,5 @@
+import { createTestD1 } from "@/__tests__/helpers/sqlite-d1";
+import { getDailyGlobalCapStatus, reserveDailyCap } from "@/services/anti-abuse/daily-cap";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { profileRoutes } from "@/api/routes/profile";
 import worker from "@/worker";
@@ -7,7 +9,6 @@ const getSession = vi.fn();
 const tokenContext = vi.fn();
 const draw = vi.fn();
 const quota = vi.fn();
-const latestPortrait = vi.fn();
 const listPortraits = vi.fn();
 vi.mock("@/auth", () => ({
   createAuth: () => ({ api: { getSession } }),
@@ -18,7 +19,6 @@ vi.mock("@/services/github/user-github-token", () => ({
 vi.mock("@/services/portrait/free-portrait-service", () => ({
   generateFreeOwnerPortrait: (...args: unknown[]) => draw(...args),
   getFreePortraitQuotaStatus: (...args: unknown[]) => quota(...args),
-  getPublicLatestPortraitByUsername: (...args: unknown[]) => latestPortrait(...args),
   getPublicPortraitsByUsername: (...args: unknown[]) => listPortraits(...args),
 }));
 
@@ -56,13 +56,18 @@ const soul = {
   locale: "zh", tagline: "公开判词。", movieWork: "《夜航》", movieRole: "守塔人", gazeParagraph: "公开描述",
 };
 
+async function soulLock() {
+  return env.DB.prepare("SELECT token FROM ai_generation_locks WHERE resource = ?")
+    .bind("soul:octocat").first();
+}
+
 beforeEach(() => {
+  env.DB = createTestD1().binding;
   vi.stubGlobal("fetch", outbound.mockReset().mockRejectedValue(new Error("Unexpected fetch")));
   getSession.mockResolvedValue({ user: owner });
   tokenContext.mockResolvedValue({
     accessToken: "owner-token", includePrivateRepos: true, privateAccessStatus: "active",
   });
-  latestPortrait.mockResolvedValue(null);
   listPortraits.mockResolvedValue([]);
   records.clear();
   records.set("profile_v5:priv:owner:octocat", JSON.stringify(privateProfile));
@@ -106,10 +111,14 @@ describe("公开资料与本人私有贡献隔离", () => {
     tokenContext.mockClear();
     kv.get.mockClear();
 
-    const delta = { content: JSON.stringify(soul) };
+    const visualProfile = { medium: "literature", scene: "A distant lighthouse" };
+    const delta = { content: JSON.stringify({ ...soul, visualProfile }) };
     outbound.mockResolvedValueOnce(new Response("data: " + JSON.stringify({ choices: [{ delta }] }) + "\n\n"));
     const stream = await profileRoutes.request("/OctoCat/soul/stream", post, env);
-    expect(await stream.text()).toContain('"type":"done"');
+    const liveBody = await stream.text();
+    expect(liveBody).toContain('"type":"done"');
+    expect(liveBody).not.toContain("visualProfile");
+    expect(JSON.parse(records.get("soul_v8:zh:octocat")!)).toMatchObject({ visualProfile });
     expect(getSession).not.toHaveBeenCalled();
     expect(tokenContext).not.toHaveBeenCalled();
     expect(kv.get).not.toHaveBeenCalledWith("profile_v5:priv:owner:octocat");
@@ -123,22 +132,85 @@ describe("公开资料与本人私有贡献隔离", () => {
 
     getSession.mockResolvedValue(null);
     const guest = await profileRoutes.request("/octocat", {}, env);
-    expect(await guest.json()).toMatchObject({ ...profile, cachedSoul: { ...soul, cached: true } });
+    const publicProfile = await guest.json();
+    expect(publicProfile).toMatchObject({ ...profile, cachedSoul: { ...soul, cached: true } });
+    expect(publicProfile).not.toHaveProperty("cachedSoul.visualProfile");
     const repeat = await profileRoutes.request("/octocat/soul/stream", { method: "POST" }, env);
-    expect(await repeat.text()).toContain("公开判词");
+    const cachedBody = await repeat.text();
+    expect(cachedBody).toContain("公开判词");
+    expect(cachedBody).not.toContain("visualProfile");
     expect(outbound).toHaveBeenCalledOnce();
-    expect(kv.put.mock.calls.filter(([key]) => key.startsWith("daily_cap:soul:"))).toHaveLength(1);
+    expect((await getDailyGlobalCapStatus(env, "soul")).used).toBe(1);
+    expect(await soulLock()).toBeNull();
+    expect(kv.put.mock.calls.some(([key]) => key.startsWith("soul_lock"))).toBe(false);
+  });
+
+  it("获取锁后复查角色缓存，跳过排队期间已完成的解读", async () => {
+    records.set("soul_v8:zh:octocat", JSON.stringify({ ...soul, visualProfile: { scene: "hidden" } }));
+    kv.get.mockResolvedValueOnce(null);
+    const response = await profileRoutes.request("/OctoCat/soul/stream", post, env);
+    expect(await response.text()).toContain('"cached":true');
+    expect(outbound).not.toHaveBeenCalled();
+    expect((await getDailyGlobalCapStatus(env, "soul")).used).toBe(0);
+    expect(await soulLock()).toBeNull();
+  });
+
+  it("其他节点暂时读不到刚写入的角色卡也不会重复扣费", async () => {
+    const delta = { content: JSON.stringify(soul) };
+    outbound.mockResolvedValueOnce(new Response("data: " + JSON.stringify({ choices: [{ delta }] }) + "\n\n"));
+    const first = await profileRoutes.request("/OctoCat/soul/stream", post, env);
+    expect(await first.text()).toContain('"type":"done"');
+    records.delete("soul_v8:zh:octocat");
+    const retry = await profileRoutes.request("/OctoCat/soul/stream", post, env);
+    expect(retry.status).toBe(409);
+    expect(outbound).toHaveBeenCalledOnce();
+    expect((await getDailyGlobalCapStatus(env, "soul")).used).toBe(1);
+  });
+
+  it.each(["missing-table", "broken-legacy", "offline-kv"])("额度不可用时保留公开档案并拒绝付费请求 %s", async fault => {
+    getSession.mockResolvedValue(null);
+    if (fault === "missing-table") {
+      const { db, binding } = createTestD1();
+      db.exec("DROP TABLE ai_daily_usage");
+      env.DB = binding;
+    } else {
+      kv.get.mockImplementation(async key => {
+        if (key.startsWith("daily_cap:")) {
+          if (fault === "offline-kv") throw new Error("offline");
+          return "bad";
+        }
+        return records.get(key) ?? null;
+      });
+    }
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await profileRoutes.request("/octocat", {}, env);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        ...profile, runtimeConfig: { soulDailyExhausted: true, portraitDailyExhausted: true },
+      });
+      expect((await profileRoutes.request("/octocat/soul/stream", post, env)).status).toBe(503);
+      expect(outbound).not.toHaveBeenCalled();
+    } finally {
+      kv.get.mockImplementation(async key => records.get(key) ?? null);
+      warn.mockRestore();
+      log.mockRestore();
+    }
   });
 
   it("公开快照缺失时不以历史或本人快照替代，也不扣模型额度", async () => {
     records.delete("profile_v5:pub:octocat");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await profileRoutes.request("/OctoCat/soul/stream", post, { ...env, GITHUB_TOKENS: "" });
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
     expect(res.status).toBe(503);
     expect(kv.get).not.toHaveBeenCalledWith("profile_v4:pub:octocat");
     expect(kv.get).not.toHaveBeenCalledWith("profile_v5:priv:owner:octocat");
     expect(kv.get).not.toHaveBeenCalledWith("profile_v4:priv:octocat");
-    expect(kv.put.mock.calls.some(([key]) => key.startsWith("daily_cap:"))).toBe(false);
-    expect(records.has("soul_lock_v8:zh:octocat")).toBe(false);
+    expect((await getDailyGlobalCapStatus(env, "soul")).used).toBe(0);
+    expect(await soulLock()).toBeNull();
     expect(outbound).not.toHaveBeenCalled();
   });
 
@@ -152,7 +224,7 @@ describe("公开资料与本人私有贡献隔离", () => {
     const firstPromise = profileRoutes.request("/OctoCat/soul/stream", post, env);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(records.get("soul_lock_v8:zh:octocat")).toBe("1");
+    expect(await soulLock()).toMatchObject({ token: expect.any(String) });
     const concurrent = await profileRoutes.request("/OctoCat/soul/stream", post, env);
     expect(concurrent.status).toBe(409);
     expect(await concurrent.json()).toMatchObject({ code: "SOUL_IN_PROGRESS" });
@@ -160,7 +232,22 @@ describe("公开资料与本人私有贡献隔离", () => {
     resolveFetch(Response.json({ errors: [{ type: "NOT_FOUND" }] }));
     const first = await firstPromise;
     expect(first.status).toBe(404);
-    expect(records.has("soul_lock_v8:zh:octocat")).toBe(false);
+    expect(await soulLock()).toBeNull();
+  });
+
+  it("拉取 GitHub 期间最后一个名额被抢占，返回 429 且不调用模型、不退别人的额度", async () => {
+    records.delete("profile_v5:pub:octocat");
+    const limited = { ...env, DAILY_AI_TEXT_LIMIT: "1" };
+    outbound.mockImplementationOnce(async () => {
+      await reserveDailyCap(limited, "soul");
+      return Response.json({ data: { user: githubUser } });
+    });
+    const res = await profileRoutes.request("/OctoCat/soul/stream", post, limited);
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: "DAILY_CAP_EXHAUSTED" });
+    expect(outbound).toHaveBeenCalledOnce();
+    expect(await soulLock()).toBeNull();
+    expect((await getDailyGlobalCapStatus(limited, "soul")).used).toBe(1);
   });
 
   it("私有档案缓存按 userId 隔离，不读取其他用户的私有缓存", async () => {
@@ -183,8 +270,8 @@ describe("公开资料与本人私有贡献隔离", () => {
     const res = await profileRoutes.request("/OctoCat/soul/stream", post, env);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('"type":"error"');
-    const dailyKey = `daily_cap:soul:${new Date().toISOString().slice(0, 10)}`;
-    expect(records.get(dailyKey)).toBe("0");
+    expect((await getDailyGlobalCapStatus(env, "soul")).used).toBe(0);
+    expect(await soulLock()).toBeNull();
     errorSpy.mockRestore();
   });
 
@@ -270,11 +357,23 @@ describe("公开资料与本人私有贡献隔离", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
 
-  it("GET /:username 返回多张历史肖像并在 portraitImage 中保留 id", async () => {
+  it("获取剧照补检提示的用户 ID 仅来自当前本人的会话", async () => {
+    for (const user of [owner, { id: "other", username: "other" }, null]) {
+      getSession.mockResolvedValueOnce(user ? { user } : null);
+      const res = await profileRoutes.request("/OctoCat?ownerId=owner", {}, env);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(listPortraits).toHaveBeenLastCalledWith(env.DB, "OctoCat", { ownerId: user === owner ? owner.id : undefined });
+    }
+  });
+
+  it("GET /:username 的公开剧照列表和当前封面均携带已存坐标", async () => {
+    const faceRegions = [{ left: 0.2, top: 0.32, right: 0.6, bottom: 0.55 }];
     listPortraits.mockResolvedValueOnce([
       {
         id: "p2",
         imageUrl: "/api/ai/portrait/view/p2",
+        faceRegions,
         movieWork: "《沙丘》",
         movieRole: "保罗",
         createdAt: 200,
@@ -291,9 +390,9 @@ describe("公开资料与本人私有贡献隔离", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toMatchObject({
-      portraitImage: { id: "p2", imageUrl: "/api/ai/portrait/view/p2" },
+      portraitImage: { id: "p2", imageUrl: "/api/ai/portrait/view/p2", faceRegions },
       portraits: [
-        { id: "p2", imageUrl: "/api/ai/portrait/view/p2" },
+        { id: "p2", imageUrl: "/api/ai/portrait/view/p2", faceRegions },
         { id: "p1", imageUrl: "/api/ai/portrait/view/p1" },
       ],
     });
@@ -320,7 +419,7 @@ describe("Worker 公开分享摘要", () => {
       ]);
     } else {
       expect(kv.get).not.toHaveBeenCalled();
-      expect(latestPortrait).not.toHaveBeenCalled();
+      expect(listPortraits).not.toHaveBeenCalled();
     }
     expect(outbound).not.toHaveBeenCalled();
     return html;
@@ -410,7 +509,7 @@ describe("Worker 公开分享摘要", () => {
     "bad%3Cscript%3E",
   ])("非法用户名 %s 跳过存储查询且返回安全默认 OG", async (badUser) => {
     kv.get.mockClear();
-    latestPortrait.mockClear();
+    listPortraits.mockClear();
     const html = await shareMeta(`/p/${badUser}`, false);
     expect(html).toContain('content="代码灵魂海报 · GitPortrait"');
     expect(html).toContain('href="https://example.test/"');

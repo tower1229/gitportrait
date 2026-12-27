@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  buildDailyCapResetSql,
   buildResetSql,
   buildUsageSummarySql,
   buildUserLookupSql,
@@ -109,7 +110,7 @@ describe("scripts/portrait/reset-quota", () => {
       });
     });
 
-    it("extracts D1 and KV metadata from a JSONC config file", () => {
+    it("extracts D1 metadata from a JSONC config file", () => {
       const tempDir = mkdtempSync(join(tmpdir(), "gp-reset-quota-test-"));
       try {
         const configPath = join(tempDir, "wrangler.test.jsonc");
@@ -143,24 +144,20 @@ describe("scripts/portrait/reset-quota", () => {
         const resources = readWranglerResources(configPath);
         expect(resources).toEqual({
           databaseName: "test-portrait-db",
-          kvBinding: "PORTRAIT_KV",
-          kvNamespaceId: "00000000000000000000000000000000",
         });
       } finally {
         rmSync(tempDir, { recursive: true, force: true });
       }
     });
 
-    it("falls back to default D1 and KV metadata when config file is missing", () => {
+    it("falls back to default D1 metadata when config file is missing", () => {
       const tempDir = mkdtempSync(join(tmpdir(), "gp-reset-quota-missing-"));
       try {
         const missingPath = join(tempDir, "missing-wrangler.jsonc");
         const resources = readWranglerResources(missingPath);
         expect(resources).toEqual({
           databaseName: "github-card-db",
-          kvBinding: "KV",
         });
-        expect(resources.kvNamespaceId).toBeUndefined();
       } finally {
         rmSync(tempDir, { recursive: true, force: true });
       }
@@ -168,6 +165,13 @@ describe("scripts/portrait/reset-quota", () => {
   });
 
   describe("SQL builders", () => {
+    it("targets only the current UTC portrait bucket and invalidates earlier refunds", () => {
+      const sql = buildDailyCapResetSql(Date.parse("2026-03-20T02:30:00+08:00"));
+      expect(sql).toContain("'daily_cap:portrait:2026-03-19'");
+      expect(sql).toContain("SET used = 0, epoch = epoch + 1");
+      expect(sql).not.toContain("soul");
+    });
+
     it("builds archive SQL for single user and all users", () => {
       const single = buildResetSql(
         { all: false, username: "tower1229" },

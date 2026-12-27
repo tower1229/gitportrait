@@ -6,6 +6,8 @@ const rootDir = import.meta.dirname;
 export default defineConfig({
   test: {
     globals: true,
+    // Node 22.12 still gates the built-in SQLite module behind this flag.
+    execArgv: process.versions.node.startsWith("22.12.") ? ["--experimental-sqlite"] : [],
     environment: "node",
     include: ["src/__tests__/**/*.test.ts"],
     exclude: ["node_modules", "dist"],
@@ -21,6 +23,9 @@ export default defineConfig({
         "src/client/hooks/**/*.ts",
         "src/client/lib/*.ts",
         "src/client/lib/poster/**/*.ts",
+        "src/client/lib/sky/**/*.ts",
+        "src/client/components/**/*.{ts,tsx}",
+        "src/client/pages/**/*.tsx",
       ],
       exclude: ["**/*.d.ts", "**/types.ts"],
     },

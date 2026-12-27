@@ -6,7 +6,7 @@ import {
   normalizeGitHubUsername,
 } from "@/services/github/graphql-profile-fetcher";
 import { getPublicPortraitsByUsername } from "@/services/portrait/free-portrait-service";
-import { getCachedSoulPortrait } from "@/services/soul/soul-service";
+import { getCachedSoulPortrait } from "@/services/soul/soul-cache";
 import { getPosterPreference } from "@/services/wallpapers/poster-preference";
 import {
   findManifestWallpaperById,

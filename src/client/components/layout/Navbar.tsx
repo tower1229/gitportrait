@@ -1,165 +1,93 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowUpRight, LogOut, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Search } from "lucide-react";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { GitHubIcon } from "@/components/ui/github-icon";
-import toast from "react-hot-toast";
-import {
-  githubAuthorizePrivateRepos,
-  githubLogin,
-} from "@/lib/github-login";
+import { githubLogin } from "@/lib/github-login";
 import { useAuth } from "@/hooks/use-auth";
-import { useSettings } from "@/hooks/use-settings";
+import { REPO_URL, type OwnerCard } from "./gallery";
+import { AccountMenu, Avatar } from "./AccountMenu";
 
-const REPO_URL = "https://github.com/tower1229/gitportrait";
-
-export function Navbar() {
+export function Navbar({ card }: { card?: OwnerCard }) {
   const { pathname } = useLocation();
-  const { user, isLoading, signOut } = useAuth();
-  const { settings, updateSettings, isSaving, error, refresh } = useSettings();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [confirming, setConfirming] = useState(false);
-  const needsAuth = settings?.privateAccessStatus === "needs_reauth";
-
-  async function changePrivate(includePrivateRepos: boolean) {
-    const saved = await updateSettings({ includePrivateRepos });
-    if (!saved) return;
-    setConfirming(false);
-    if (includePrivateRepos && saved.privateAccessStatus === "needs_reauth") {
-      await githubAuthorizePrivateRepos(pathname);
-      return;
-    }
-    window.location.reload();
-  }
-
-  async function logout() {
-    try {
-      const result = await signOut();
-      if (result.error) throw result.error;
-      // Discard owner-only data even when staying on the same route.
-      window.location.reload();
-    } catch {
-      toast.error("退出失败，请重试。");
-    }
-  }
-
+  const { user, isLoading } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [signing, setSigning] = useState(false);
+  const busy = signing || isLoading;
   return (
-    <nav className="gp-nav">
-      <Link to="/" className="gp-brand">
-        <BrandMark size={30} />
-        <span>GitPortrait</span>
+    <nav className="gp-site-nav" aria-label="主导航">
+      <Link
+        className="gp-wordmark"
+        to="/"
+        aria-label="GitPortrait 首页"
+        onClick={() => {
+          if (pathname === "/") window.scrollTo(0, 0);
+        }}
+      >
+        <span>
+          <BrandMark size={38} />
+          <span className="gp-logotype">GitPortrait</span>
+        </span>
+        <span className="gp-cn">代码肖像馆</span>
       </Link>
-      <div className="gp-nav-actions">
+      <div className="gp-menu-tools">
+        <Link
+          className="gp-nav-search"
+          aria-label="搜索开发者"
+          title="搜索开发者"
+          to="/"
+          state={{ focusSearch: true }}
+        >
+          <Search size={19} />
+        </Link>
         <a
           href={REPO_URL}
+          className="gp-repo-head"
           target="_blank"
           rel="noopener noreferrer"
-          className="gp-repo"
-          aria-label="GitHub 开源仓库"
-          title="GitHub 开源仓库"
+          aria-label="GitPortrait 的 GitHub 仓库"
         >
-          <GitHubIcon size={18} />
+          <GitHubIcon size={19} strokeWidth={1.65} />
+          <span className="gp-repo-text">
+            GitHub <ArrowUpRight size={14} />
+          </span>
         </a>
+        <span className="gp-menu-divider" aria-hidden />
         {user ? (
           <>
             <button
-              className="gp-avatar"
-              aria-label="账户"
+              type="button"
+              className="gp-opener"
               aria-haspopup="dialog"
-              onClick={() => dialog.current?.showModal()}
+              aria-label={"账户 @" + user.username}
+              aria-expanded={open}
+              onClick={() => setOpen(true)}
             >
-              {user.avatarUrl || user.image ? (
-                <img src={user.avatarUrl || user.image!} alt="" />
-              ) : (
-                <GitHubIcon size={20} />
-              )}
+              <span className="gp-avatar-ring">
+                <Avatar user={user} />
+              </span>
+              <ChevronDown size={15} className="gp-menu-chevron" />
             </button>
-            <dialog
-              ref={dialog}
-              aria-label="账户"
-              className="gp-drawer"
-              onClose={() => setConfirming(false)}
-              onClick={(event) => {
-                if (event.target === dialog.current) dialog.current.close();
-              }}
-            >
-              <div>
-                <header>
-                  <strong>@{user.username}</strong>
-                  <button
-                    onClick={() => dialog.current?.close()}
-                    aria-label="关闭"
-                  >
-                    <X size={19} />
-                  </button>
-                </header>
-                <Link
-                  to={`/p/${user.username}`}
-                  onClick={() => dialog.current?.close()}
-                >
-                  查看我的灵魂卡
-                  <ArrowUpRight size={17} />
-                </Link>
-                <label>
-                  包含私有仓库统计
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings?.includePrivateRepos ?? false}
-                    disabled={!settings || isSaving}
-                    onChange={(event) => {
-                      if (event.target.checked) setConfirming(true);
-                      else void changePrivate(false);
-                    }}
-                  />
-                </label>
-                {error && <button onClick={refresh}>重新加载设置</button>}
-                {confirming && (
-                  <section>
-                    <p>
-                      授权 GitHub 的 repo 权限后，个人海报和导出的图片将包含私有仓库统计。
-                    </p>
-                    <button
-                      disabled={isSaving}
-                      onClick={() => changePrivate(true)}
-                    >
-                      继续授权
-                    </button>
-                    <button
-                      disabled={isSaving}
-                      onClick={() => setConfirming(false)}
-                    >
-                      取消
-                    </button>
-                  </section>
-                )}
-                {needsAuth && settings?.includePrivateRepos && (
-                  <section>
-                    <p>
-                      开启私有仓库访问需要 repo OAuth 权限。请重新授权 GitHub 后继续。
-                    </p>
-                    <button
-                      onClick={() => githubAuthorizePrivateRepos(pathname)}
-                    >
-                      重新授权 GitHub
-                    </button>
-                  </section>
-                )}
-                <button onClick={logout}>
-                  退出登录
-                  <LogOut size={16} />
-                </button>
-              </div>
-            </dialog>
+            {open && (
+              <AccountMenu key={user.id} user={user} card={card} onClose={() => setOpen(false)} />
+            )}
           </>
         ) : (
           <button
-            className="gp-login"
-            disabled={isLoading}
-            onClick={() => githubLogin(pathname)}
+            type="button"
+            className="gp-sign-in"
+            disabled={busy}
+            onClick={async () => {
+              setSigning(true);
+              try {
+                await githubLogin(pathname);
+              } finally {
+                setSigning(false);
+              }
+            }}
           >
-            <GitHubIcon size={17} />
-            登录
+            <GitHubIcon size={16} strokeWidth={1.65} />
+            {busy ? "登录中" : "登录"}
           </button>
         )}
       </div>

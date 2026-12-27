@@ -16,51 +16,39 @@ export function ProjectsColumn({
   accentIndex?: boolean;
 }) {
   return (
-    <section className="gp-folio-cell gp-folio-projects-col">
-      <div className="gp-folio-head">
+    <section>
+      <div className="gp-arc-title">
+        {accentIndex && <span>{meta}</span>}
         <h3>{title}</h3>
-        <span className={accentIndex ? "gp-folio-num" : "gp-folio-sub"}>
-          {meta}
-        </span>
+        {!accentIndex && <span className="gp-arc-side">{meta}</span>}
       </div>
       {!repos.length ? (
-        <p className="gp-folio-empty">暂无记录</p>
+        <p className="gp-arc-empty">暂无记录</p>
       ) : (
-        <div className="gp-folio-repo-list">
+        <div className="gp-arc-projlist" data-highlight={accentIndex}>
           {repos.map((repo, idx) => (
             <a
               key={repo.url}
               href={repo.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="gp-project-row"
+              className="gp-arc-proj"
             >
-              <span
-                className="gp-project-idx"
-                data-accent={accentIndex ? "true" : "false"}
-              >
-                {formatFrameNumber(idx)}
-              </span>
-              <div className="gp-project-body">
-                <div className="gp-project-top">
+              <span aria-hidden>{formatFrameNumber(idx)}</span>
+              <div className="gp-arc-projbody">
+                <div className="gp-arc-projhead">
                   <strong>{repo.name}</strong>
-                  <span
-                    className="gp-project-stars"
-                    data-accent={accentIndex ? "true" : "false"}
-                  >
-                    <Star size={11} />
+                  <span className="gp-arc-stars">
+                    <span className="gp-skip">星标</span>
+                    <Star size={12} aria-hidden />
                     {repo.stars.toLocaleString("zh-CN")}
                     <ArrowUpRight size={13} />
                   </span>
                 </div>
-                {repo.description && (
-                  <p className="gp-project-desc" title={repo.description}>
-                    {repo.description}
-                  </p>
-                )}
-                <div className="gp-project-meta">
+                {repo.description && <p title={repo.description}>{repo.description}</p>}
+                <div className="gp-arc-projmeta">
                   {repo.language && (
-                    <span className="gp-project-lang">
+                    <span className="gp-arc-lang">
                       <i
                         aria-hidden="true"
                         style={{

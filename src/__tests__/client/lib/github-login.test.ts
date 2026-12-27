@@ -46,6 +46,14 @@ describe("githubLogin", () => {
     expect(toastErrorMock).not.toHaveBeenCalled();
   });
 
+  it("reserves the homepage welcome for registrations without changing normal sign-in", async () => {
+    signInSocialMock.mockResolvedValue({ error: null });
+    await githubLogin("/");
+    expect(signInSocialMock).toHaveBeenCalledWith({
+      provider: "github", callbackURL: "/", newUserCallbackURL: "/?welcome=1",
+    });
+  });
+
   it("shows login failure toast when signIn.social returns an error payload", async () => {
     signInSocialMock.mockResolvedValue({
       data: null,
@@ -70,7 +78,7 @@ describe("githubLogin", () => {
 
 describe("githubAuthorizePrivateRepos", () => {
   it("calls linkSocial with github provider, repo scope and callbackURL", async () => {
-    linkSocialMock.mockResolvedValue({ data: { url: "https://github.com/..." }, error: null });
+    linkSocialMock.mockResolvedValue({ data: { url: "https://github.com/...", redirect: true }, error: null });
 
     await githubAuthorizePrivateRepos("/u/octocat?refresh=1");
 
@@ -82,6 +90,22 @@ describe("githubAuthorizePrivateRepos", () => {
     });
     expect(signInSocialMock).not.toHaveBeenCalled();
     expect(toastErrorMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ status: 403, code: "INVALID_ORIGIN" }, "当前访问地址不支持 GitHub 授权"],
+    [{ status: 401, code: "UNAUTHORIZED" }, "登录已失效"],
+  ] as const)("explains how to recover from %o", async (error, message) => {
+    linkSocialMock.mockResolvedValue({ data: null, error });
+    await githubAuthorizePrivateRepos("/");
+    expect(toastErrorMock).toHaveBeenCalledWith(expect.stringContaining(message));
+    expect(signInSocialMock).not.toHaveBeenCalled();
+  });
+
+  it("reports a missing redirect instead of leaving the user waiting", async () => {
+    linkSocialMock.mockResolvedValue({ data: { redirect: false, url: "" }, error: null });
+    await githubAuthorizePrivateRepos("/");
+    expect(toastErrorMock).toHaveBeenCalledWith("GitHub 授权失败，请重试。");
   });
 
   it("shows authorization failure toast when linkSocial returns an error payload", async () => {

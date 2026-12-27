@@ -1,4 +1,5 @@
 import type { PosterAvatarMode, PosterBackgroundMode } from "../poster";
+import type { FaceRegion } from "../portrait-faces";
 
 /**
  * Shared types for Lean GitPortrait v4
@@ -77,10 +78,20 @@ export interface ProfileCalendarWeek {
 export interface PortraitRecord {
   id: string;
   imageUrl: string;
+  faceRegions?: FaceRegion[];
+  /** Only returned to the owner on profile load, never an authorization grant. */
+  faceRetryPending?: true;
   tagline?: string | null;
   movieWork: string | null;
   movieRole: string | null;
   createdAt: number;
+}
+
+export interface PortraitGenerationResult extends PortraitRecord {
+  tagline: string;
+  movieWork: string;
+  movieRole: string;
+  quota: FreePortraitQuotaStatus;
 }
 
 export interface PosterPreference {

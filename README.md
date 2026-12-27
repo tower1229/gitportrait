@@ -49,20 +49,20 @@
 GitHub 的贡献绿格子看久了有点干巴。GitPortrait 把一个账号的公开提交记录重新排版，生成一张能直接存下来发朋友圈、X 或放进个人主页的海报：
 
 1. **拉取公开档案**：用 2 次 GitHub GraphQL 请求拿到历年贡献、近 365 天活跃分布、语言占比、代表作、最长连击、单日峰值和四维评分，结果在 Cloudflare KV 缓存 24 小时。
-2. **写一段角色侧写**：结合仓库内容、常用语言和提交习惯，从电影或文学作品里找一个性格相近的角色，并列出三条能对着仓库验证的依据。走 SSE 流式输出，结果缓存 7 天。
-3. **合成 1:1.28 高清海报**：全部在浏览器原生 Canvas 2D 里完成，导出 `1800 × 2304` PNG。每次换背景或使用剧照封面时会自动计算画面亮度和双版式构图评分，调整文字对比度与位置（人物主体靠上时自动避让或切分栏上提防遮挡）；底部配有带微光粒子的毛玻璃光柱日历、自选 4 项指标，以及胶片典藏底栏与暖象牙二维码印章（零第三方依赖内置 ISO/IEC 18004 编码，导出按整数像素锐利对齐，码内直接编码与「复制链接」一致的完整参数 `?w=<id>&m=...` 或 `?bg=portrait&p=<id>&av=portrait`，扫码即可所见即所得还原相同画面与指标）。
+2. **角色侧写**结合仓库内容、常用语言和提交习惯，从电影或文学作品里找一个性格相近的角色，并列出能对照仓库验证的依据。侧写通过 SSE 返回，缓存 7 天。绘制电影剧照时，模型会参考原片版本、角色造型和同一场戏的服装、动作与布景。GitHub 头像不会发给绘图模型。
+3. **合成 1:1.28 高清海报**。浏览器用 Canvas 2D 排版，导出 `1800 × 2304` PNG。生成新剧照后，本人的浏览器从本站加载 MediaPipe Face Landmarker，将人脸框坐标存入 D1。如果保存前关闭或刷新页面，本人下次登录查看海报时会自动补检一次。访客查看和导出时无需下载模型。海报根据坐标和标题行数调整构图、字号和分栏位置，没有坐标时按画面亮度和纹理排版。海报包含贡献光柱、4 项自选指标和二维码。扫码和复制链接都能还原背景、头像模式和指标选择。
 4. **登录后多几项本人功能**：GitHub OAuth 默认只申请 `read:user` 和 `user:email`，用来确认身份、把默认海报偏好同步到 KV、以及免费绘制 `3:4` 本人电影剧照（账号满 7 天且有活动记录）。剧照可直接用作海报主画面（支持多张历史剧照切换、无字原图预览下载，并在深度档案中按当前/过往角色分栏留存），左下角头像默认保留清晰的 GitHub 原头像，也可按需切换。想把私有仓库贡献也算进去的话，在设置页手动开启增量授权（`repo`）即可，随时可关；OAuth Token 在写入 D1 前会先用 AES-GCM 静态加密。
 
 <p align="center">
-  <img src="docs/assets/preview-premiere.jpg" alt="GitPortrait 暗房首映礼分享页：双层卡纸海报与暗房控制台" width="100%" />
+  <img src="docs/assets/preview-premiere.jpg" alt="GitPortrait 角色海报、人物侧写和导出操作" width="100%" />
   <br />
-  <sub>个人分享页：双层卡纸装裱海报、柱内微光粒子、剧照/壁纸胶片控制台与策展级角色头。</sub>
+  <sub>使用示例数据的海报页。点「调整海报」切换画面、头像和四项指标。<a href="docs/assets/preview-home.jpg">查看首页实拍</a></sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/preview-archive.jpg" alt="GitPortrait 深度档案：01-07 暗房细线档案册与剧照留影" width="84%" />
+  <img src="docs/assets/preview-archive.jpg" alt="GitPortrait 深度档案中的电影剧照、能力评分、贡献日历与项目" width="84%" />
   <br />
-  <sub>深度档案（01 — 07）：深度凝视、角色映射与剧照档案卡、仓库证据、四维评分、语言分布与 52 周显影热力图。</sub>
+  <sub>在同一页继续往下读，可以查看角色与剧照、代码特质、四维评分、语言分布、历年贡献和代表作。图中为示例数据。</sub>
 </p>
 
 ## 技术栈与结构
@@ -71,7 +71,7 @@ GitHub 的贡献绿格子看久了有点干巴。GitPortrait 把一个账号的�
 
 | 层级 | 选型与实现 |
 | --- | --- |
-| 运行时与存储 | Cloudflare Workers、KV（档案/文案/偏好缓存）、D1（用户与肖像记录）、R2（肖像与壁纸图库） |
+| 运行时与存储 | Cloudflare Workers、KV（档案/文案/偏好缓存）、D1（用户、剧照、生成锁与日额度）、R2（肖像与壁纸图库） |
 | 服务端与鉴权 | Hono + Better Auth（GitHub OAuth 最小权限 + 增量授权 `repo` + Token AES-GCM 加密） |
 | 前端与渲染 | React 19 + Vite 8 + 原生 Canvas 2D，纯中文界面 |
 | AI 链路 | 角色解读主用 OpenAI `gpt-6.2-sol`（`reasoning_effort: low`），限额或异常时自动切到 DeepSeek Flash（`thinking: disabled`）；肖像生图按 Gemini → OpenRouter → AI Gateway 依次回退，带全站日配额和单人上限 |
@@ -107,13 +107,43 @@ npx wrangler r2 bucket create gitportrait-images-preview
 
 ### 2. 初始化 D1 表结构
 
-新部署直接跑幂等的 6 表基线脚本 `drizzle/bootstrap.sql`：
+新部署直接跑幂等的 8 表基线脚本 `drizzle/bootstrap.sql`：
 
 ```bash
 npx wrangler d1 execute github-card-db --remote --file=drizzle/bootstrap.sql
 ```
 
-> 默认 D1 库名是 `github-card-db`（与 `wrangler.example.jsonc` 和 `package.json` 的 `db:push*` 一致）；如果你想换别的名字，记得同步改 `database_name` 和 `db:push*` 脚本。从旧版本升级，或需要保留完整历史迁移记录时，用 `npm run db:push-remote`。请不要修改 `drizzle/migrations/` 里的历史文件。
+如果改了库名，请同步更新 `database_name`、`package.json` 的 `db:push*` 脚本和下面命令中的 `github-card-db`。
+
+<details>
+<summary>已有数据库升级剧照定位和 AI 额度管理</summary>
+
+先升级数据库，再部署 Worker。按原来的建库方式选一条路径。
+
+- **一直用 Wrangler 迁移且有完整迁移记录**（`d1_migrations`）的库，运行 `npm run db:push-remote`。本地用 `npm run db:push`。不要手动重复执行单个迁移。
+- **用上一版六表基线 `bootstrap.sql` 建的库**没有记录历史迁移。重跑基线不会给已有表加列，全量迁移又会重复建表。先检查剧照表。
+
+```bash
+npx wrangler d1 execute github-card-db --remote --command "PRAGMA table_info(ai_portraits)"
+```
+
+仅当旧基线的 `ai_portraits` 表存在且缺少 `face_regions` 时，执行一次下方迁移。已有这一列就跳过。本地验证时把两条命令的 `--remote` 换成 `--local`。
+
+```bash
+npx wrangler d1 execute github-card-db --remote --file=drizzle/migrations/0053_add_portrait_face_regions.sql
+```
+
+再次检查列名，确认 `face_regions` 已存在。旧剧照会保留，坐标默认为 `NULL`。请勿修改或重编号历史迁移。
+
+使用六表基线的库还需执行以下命令，创建日额度和生成锁两张表。已经通过 Wrangler 迁移升级的库请跳过。
+
+```bash
+npx wrangler d1 execute github-card-db --remote --file=drizzle/migrations/0054_ai_usage.sql
+```
+
+切换前先让旧版生成请求结束，避免两版同时扣费。升级当天首次预占会读取原 KV 计数。此后以 D1 为准，按 UTC 自然日恢复。运维脚本 `portrait:reset-quota` 的 `--reset-daily-cap` 会同时重置全站当天的绘图用量，建议先加 `--dry-run` 预览。
+
+</details>
 
 ### 3. 配置 GitHub OAuth 和 Secret
 
@@ -159,7 +189,8 @@ cp .env.example .dev.vars
 按需要往 `.dev.vars` 填变量就行，不用全配：
 - 只看公开档案和海报：填 `GITHUB_TOKENS`
 - 开角色解读：加 `OPENAI_API_KEY` 和/或 `DEEPSEEK_API_KEY`
-- 开登录、私有库开关、云端偏好和本人肖像：加 `GITHUB_ID`、`GITHUB_SECRET`、`BETTER_AUTH_SECRET`，并设 `APP_URL=http://localhost:3000`
+- 登录、私有库开关及云端偏好需要 `GITHUB_ID`、`GITHUB_SECRET`、`BETTER_AUTH_SECRET` 和 `APP_URL=http://localhost:3000`
+- 用 Gemini 绘制剧照还需配置 `GEMINI_API_KEY`，登录本人账号并完成角色解读
 
 建好本地 D1 表后启动：
 
@@ -187,6 +218,8 @@ CI（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）会在 `main` 推�
 
 <details>
 <summary>壁纸图库运维</summary>
+
+请先升级 Worker，再更新壁纸发布脚本。替换已有清单需要匹配当前 ETag，遇到 `409` 请重新读取清单并计算变更。
 
 壁纸脚本从 `--app-url`、`WALLPAPERS_APP_URL` / `APP_URL` 环境变量或 `.dev.vars` 读取目标域名，没有硬编码上游地址：
 

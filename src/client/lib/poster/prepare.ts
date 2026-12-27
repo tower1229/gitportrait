@@ -2,7 +2,7 @@ import type { Wallpaper } from "./pool";
 import type { PreviewRequest, PreviewResult } from "./preview.worker";
 import { composition, drawPhoto, reframe, scanPhoto } from "./compose";
 import { needsSplit } from "./analyze";
-import { type Context, surface } from "./canvas";
+import { type Context, posterRatio, surface } from "./canvas";
 import { cachePreview } from "./background";
 
 let worker: Worker | undefined;
@@ -74,7 +74,7 @@ export function prepareWallpaper(wallpaper: Wallpaper, signal: AbortSignal): Pro
       const source = move
         ? { exposure: reframe(picture, composition(picture, true), method) }
         : { scan: scanPhoto(picture, null, method) };
-      const plate = surface(pixels, Math.round(pixels * 1.28));
+      const plate = surface(pixels, Math.round(pixels * posterRatio));
       base = plate.canvas;
       if (source.scan) {
         const { plan, split, pixels } = source.scan;

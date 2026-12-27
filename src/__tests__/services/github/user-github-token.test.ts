@@ -31,6 +31,7 @@ vi.mock("drizzle-orm/d1", () => ({
 import {
   evaluatePrivateAccess,
   getUserGitHubTokenContext,
+  maintainGitHubTokens,
   hasRepoScope,
   parseOAuthScopes,
 } from "@/services/github/user-github-token";
@@ -52,7 +53,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockGetAccount.mockResolvedValue(null);
   mockGetSettings.mockResolvedValue(null);
-  mockUpdateWhere.mockResolvedValue(undefined);
+  mockUpdateWhere.mockImplementation(async () => {
+    const previous = await mockGetAccount();
+    mockGetAccount.mockResolvedValue({ ...previous, ...mockUpdateSet.mock.calls.at(-1)?.[0] });
+  });
   vi.stubGlobal("fetch", fetchMock.mockReset());
 });
 
@@ -88,9 +92,10 @@ describe("evaluatePrivateAccess", () => {
 
 describe("getUserGitHubTokenContext", () => {
   it("returns null when no GitHub account row exists", async () => {
-    mockGetAccount.mockResolvedValueOnce(null);
-    mockGetSettings.mockResolvedValueOnce({ includePrivateRepos: true });
+    mockGetAccount.mockResolvedValue(null);
+    mockGetSettings.mockResolvedValue({ includePrivateRepos: true });
 
+    await maintainGitHubTokens({} as D1Database, baseEnv, "user-1");
     const result = await getUserGitHubTokenContext(
       {} as D1Database,
       baseEnv,
@@ -103,15 +108,16 @@ describe("getUserGitHubTokenContext", () => {
   });
 
   it("lazy-encrypts plaintext access and refresh tokens back into D1", async () => {
-    mockGetAccount.mockResolvedValueOnce({
+    mockGetAccount.mockResolvedValue({
       id: "acc-1",
       accessToken: "gho_plain_access_token",
       refreshToken: "ghr_plain_refresh_token",
       scope: "read:user repo",
       accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
     });
-    mockGetSettings.mockResolvedValueOnce({ includePrivateRepos: true });
+    mockGetSettings.mockResolvedValue({ includePrivateRepos: true });
 
+    await maintainGitHubTokens({} as D1Database, baseEnv, "user-1");
     const result = await getUserGitHubTokenContext(
       {} as D1Database,
       baseEnv,
@@ -119,6 +125,7 @@ describe("getUserGitHubTokenContext", () => {
     );
 
     expect(result).toEqual({
+      maintenanceRequired: false,
       accessToken: "gho_plain_access_token",
       scope: "read:user repo",
       includePrivateRepos: true,
@@ -145,7 +152,7 @@ describe("getUserGitHubTokenContext", () => {
     const encryptedAccess = await encryptToken("gho_old_token", baseEnv);
     const encryptedRefresh = await encryptToken("ghr_old_refresh", baseEnv);
 
-    mockGetAccount.mockResolvedValueOnce({
+    mockGetAccount.mockResolvedValue({
       id: "acc-1",
       accessToken: encryptedAccess,
       refreshToken: encryptedRefresh,
@@ -153,7 +160,7 @@ describe("getUserGitHubTokenContext", () => {
       // Expiring in 60 seconds (< 5 minute refresh buffer)
       accessTokenExpiresAt: new Date(Date.now() + 60 * 1000),
     });
-    mockGetSettings.mockResolvedValueOnce({ includePrivateRepos: true });
+    mockGetSettings.mockResolvedValue({ includePrivateRepos: true });
 
     fetchMock.mockResolvedValueOnce(
       new Response(
@@ -168,6 +175,7 @@ describe("getUserGitHubTokenContext", () => {
       )
     );
 
+    await maintainGitHubTokens({} as D1Database, baseEnv, "user-1");
     const result = await getUserGitHubTokenContext(
       {} as D1Database,
       baseEnv,
@@ -206,6 +214,7 @@ describe("getUserGitHubTokenContext", () => {
     expect(updatePayload.refreshTokenExpiresAt).toBeInstanceOf(Date);
 
     expect(result).toEqual({
+      maintenanceRequired: false,
       accessToken: "gho_fresh_token",
       scope: "read:user repo",
       includePrivateRepos: true,
@@ -218,14 +227,14 @@ describe("getUserGitHubTokenContext", () => {
     const encryptedAccess = await encryptToken("gho_existing_token", baseEnv);
     const encryptedRefresh = await encryptToken("ghr_existing_refresh", baseEnv);
 
-    mockGetAccount.mockResolvedValueOnce({
+    mockGetAccount.mockResolvedValue({
       id: "acc-1",
       accessToken: encryptedAccess,
       refreshToken: encryptedRefresh,
       scope: "read:user repo",
       accessTokenExpiresAt: new Date(Date.now() + 30 * 1000),
     });
-    mockGetSettings.mockResolvedValueOnce({ includePrivateRepos: true });
+    mockGetSettings.mockResolvedValue({ includePrivateRepos: true });
 
     fetchMock.mockResolvedValueOnce(
       new Response(
@@ -237,6 +246,7 @@ describe("getUserGitHubTokenContext", () => {
       )
     );
 
+    await maintainGitHubTokens({} as D1Database, baseEnv, "user-1");
     const result = await getUserGitHubTokenContext(
       {} as D1Database,
       baseEnv,
@@ -247,6 +257,7 @@ describe("getUserGitHubTokenContext", () => {
     // Tokens were already encrypted, and refresh failed -> no D1 update
     expect(mockUpdateSet).not.toHaveBeenCalled();
     expect(result).toEqual({
+      maintenanceRequired: true,
       accessToken: "gho_existing_token",
       scope: "read:user repo",
       includePrivateRepos: true,

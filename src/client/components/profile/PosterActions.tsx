@@ -1,86 +1,143 @@
-import { memo, useState, type RefObject } from "react";
-import { Check, Download, Link2, SlidersHorizontal } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  Download,
+  Link2,
+  RotateCw,
+  SlidersHorizontal,
+} from "lucide-react";
 import toast from "react-hot-toast";
-import type { PosterAvatarMode, PosterBackgroundMode } from "@/shared/poster";
-import type { PrideMetricKey, ProfileView } from "@/shared/types/profile";
-import type { PosterHandle } from "./SoulPosterCard";
-import { downloadPoster } from "./poster-frame";
-import { buildShareUrl } from "@/lib/poster/share-state";
+import type { PrideMetricKey, ProfileView, SoulPortraitResult } from "@/shared/types/profile";
+import { usePortraitOffer } from "@/hooks/use-portrait-offer";
+import { downloadPoster, type PosterFrame } from "./poster-frame";
+import { PortraitAction, type EditorStage } from "./PortraitAction";
+import { SharePoster } from "./PosterDialogs";
 
 interface ActionProps {
-  card: RefObject<PosterHandle | null>;
-  wallpaperId?: string | null;
-  backgroundMode?: PosterBackgroundMode;
-  portraitId?: string | null;
-  latestPortraitId?: string | null;
-  avatarMode?: PosterAvatarMode;
+  frame: PosterFrame;
   profile: ProfileView;
+  soul?: SoulPortraitResult | null;
   metrics: PrideMetricKey[];
   onMetrics: (keys: PrideMetricKey[]) => void;
+  stage: EditorStage;
+  editing: boolean;
+  onEdit: (edit: boolean) => void;
+  wallpaperThumbUrl?: string;
+  changingWallpaper: boolean;
 }
 
-export function PosterActions({
-  card,
-  wallpaperId,
-  backgroundMode,
-  portraitId,
-  latestPortraitId,
-  avatarMode,
-  profile,
-  metrics,
-  onMetrics,
-}: ActionProps) {
+interface PickerProps {
+  profile: ProfileView;
+  draft: PrideMetricKey[];
+  choose: (keys: PrideMetricKey[]) => void;
+  back: () => void;
+}
+
+export function MetricPicker({ profile, draft, choose, back }: PickerProps) {
+  const full = draft.length === 4;
   return (
-    <div className="gp-console-export">
-      {profile.meta.includesPrivate && (
-        <p className="gp-private">
-          海报和导出的 PNG 含私有仓库统计，链接仅分享公开资料。
-        </p>
-      )}
-      <PosterControls
-        card={card}
-        wallpaperId={wallpaperId}
-        backgroundMode={backgroundMode}
-        portraitId={portraitId}
-        latestPortraitId={latestPortraitId}
-        avatarMode={avatarMode}
-        profile={profile}
-        metrics={metrics}
-        onMetrics={onMetrics}
-      />
+    <div className="gp-choose">
+      <div className="gp-choose-head">
+        <span aria-live="polite">
+          已选 {draft.length} / 4{"\u3000"}
+          {full ? "取消一项，再选新指标。" : `再选 ${4 - draft.length} 项即可更新海报。`}
+        </span>
+        <button onClick={() => choose(profile.defaultPrideKeys)}>
+          <RotateCw size={15} aria-hidden />
+          恢复默认
+        </button>
+      </div>
+      <div className="gp-metric-options" role="group" aria-label="选择海报指标">
+        {profile.prideMetrics.map(({ key, labelZh, displayValue }) => {
+          const selected = draft.includes(key);
+          return (
+            <button
+              key={key}
+              className="gp-metric"
+              aria-pressed={selected}
+              disabled={!selected && (full || displayValue === "—")}
+              onClick={() => choose(selected ? draft.filter((x) => x !== key) : [...draft, key])}
+            >
+              <span>{labelZh}</span>
+              <b>{displayValue}</b>
+            </button>
+          );
+        })}
+      </div>
+      <button className="gp-stat-back" onClick={back}>
+        <ArrowLeft size={16} aria-hidden /> 返回调整海报
+      </button>
     </div>
   );
 }
 
-// Saving reads the last visible snapshot through the stable card ref.
-const PosterControls = memo(function PosterControls({
-  card,
-  wallpaperId,
-  backgroundMode,
-  portraitId,
-  latestPortraitId,
-  avatarMode,
-  profile,
-  metrics,
-  onMetrics,
-}: ActionProps) {
+export function PosterActions(props: ActionProps) {
+  const snapshot = props.frame === "failed" ? null : props.frame;
+  const shareUrl = snapshot?.shareUrl;
+  const { profile, soul, metrics, onMetrics, stage, editing, onEdit } = props;
+  const offer = usePortraitOffer(profile, !!soul, stage);
+  const { verifying, cancel } = offer;
+  const [draft, setDraft] = useState<PrideMetricKey[] | null>(null);
   const [saving, setSaving] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [draft, setDraft] = useState(metrics);
-  const [choosing, setChoosing] = useState(false);
-  const { login } = profile.identity;
+  const [sharing, setSharing] = useState<string>();
+  const adjust = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const metricButton = useRef<HTMLButtonElement>(null);
+  const offset = useRef(0);
+  const choosing = !!draft;
+  const mode = choosing ? "picker" : editing ? "edit" : "view";
+  const lastMode = useRef(mode);
+
+  // Keep the small poster and the current tools together. Return to the original button on exit.
+  useLayoutEffect(() => {
+    const previous = lastMode.current;
+    if (mode === previous) return;
+    lastMode.current = mode;
+    const mobile = window.matchMedia("(max-width:740px)").matches;
+    if (mode === "view") {
+      window.scrollTo(0, mobile ? offset.current : 0);
+      adjust.current?.focus({ preventScroll: true });
+      if (mobile) adjust.current?.scrollIntoView({ block: "nearest" });
+    } else {
+      if (mobile) heading.current?.closest(".gp-exhibition")?.scrollIntoView({ block: "start" });
+      else window.scrollTo(0, 0);
+      (previous === "picker" ? metricButton : heading).current?.focus({ preventScroll: true });
+    }
+  }, [mode]);
+
+  function changeMode(next: boolean) {
+    if (verifying) cancel();
+    if (next) offset.current = window.scrollY;
+    setDraft(null);
+    onEdit(next);
+  }
+
+  useEffect(() => {
+    if (!editing && !verifying) return;
+    function escape(event: KeyboardEvent) {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      event.preventDefault();
+      if (verifying) cancel();
+      else if (choosing) setDraft(null);
+      else onEdit(false);
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [editing, verifying, cancel, choosing, onEdit]);
 
   function choose(keys: PrideMetricKey[]) {
     setDraft(keys);
     if (keys.length === 4) onMetrics(keys);
   }
   async function save() {
-    if (saving) return;
-    const snapshot = card.current?.snapshot();
-    if (!snapshot) {
-      toast.error("图片导出失败，请重试。");
-      return;
-    }
+    if (saving || !snapshot) return;
     setSaving(true);
     try {
       await downloadPoster(snapshot);
@@ -90,105 +147,123 @@ const PosterControls = memo(function PosterControls({
       setSaving(false);
     }
   }
-  async function copy() {
-    const url = buildShareUrl({
-      origin: window.location.origin,
-      login,
-      wallpaperId,
-      backgroundMode,
-      portraitId,
-      latestPortraitId,
-      avatarMode,
-      metrics,
-      defaultMetrics: profile.defaultPrideKeys,
-    });
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2400);
-      toast.success("已复制海报链接，打开即可看到相同画面和指标。");
-    } catch {
-      window.prompt("请手动复制链接", url);
-    }
-  }
 
-  const activeCount = choosing ? draft.length : metrics.length;
+  let saveLabel = "保存海报";
+  if (saving) saveLabel = "导出中…";
+  else if (props.frame === "failed") saveLabel = "请更换封面";
+  else if (!snapshot) saveLabel = "准备中…";
 
-  return (
-    <div className="gp-console-actions">
-      <div className="gp-console-row" data-cols="2">
-        <button
-          type="button"
-          className="gp-key-btn"
-          aria-expanded={choosing}
-          aria-controls="pride-picker"
-          onClick={() => {
-            setDraft(metrics);
-            setChoosing(!choosing);
-          }}
-        >
-          <SlidersHorizontal size={14} />
-          选指标 · {activeCount} / 4
-        </button>
-
-        <button
-          type="button"
-          className="gp-key-btn"
-          onClick={copy}
-          title="复制当前海报分享链接（含已选背景和指标）"
-        >
-          {copied ? <Check size={14} /> : <Link2 size={14} />}
-          {copied ? "已复制链接" : "复制链接"}
-        </button>
-      </div>
-
-      <div className="gp-choose" id="pride-picker" hidden={!choosing}>
-        <header>
-          <strong aria-live="polite">{draft.length} / 4</strong>
-          <span>取消一项，再选新指标。选满 4 项即更新海报。</span>
-          <button
-            type="button"
-            onClick={() => choose(profile.defaultPrideKeys)}
-          >
-            恢复默认
-          </button>
-        </header>
-        <div>
-          {profile.prideMetrics.map(({ key, labelZh, displayValue }) => {
-            const selected = draft.includes(key);
-            return (
-              <label key={key} data-selected={selected ? "true" : "false"}>
-                <input
-                  type="checkbox"
-                  checked={selected}
-                  disabled={!selected && draft.length === 4}
-                  onChange={() =>
-                    choose(
-                      selected
-                        ? draft.filter((x) => x !== key)
-                        : [...draft, key],
-                    )
-                  }
-                />
-                <span>{labelZh}</span>
-                <b>{displayValue}</b>
-              </label>
-            );
-          })}
-        </div>
-      </div>
-
-      <button
-        type="button"
-        className="gp-brass-btn gp-save"
-        onClick={save}
-        disabled={saving}
-        title="PNG · 1800 × 2304"
-      >
-        <Download size={15} />
-        <span>{saving ? "导出中…" : "保存海报"}</span>
-        <em className="gp-save-spec">PNG · 1800×2304</em>
-      </button>
-    </div>
+  const privacy = profile.meta.includesPrivate && (
+    <p className="gp-privacy">海报和导出的 PNG 含私有仓库统计，链接仅分享公开资料。</p>
   );
-});
+  const portraits = (
+    <PortraitAction
+      profile={profile}
+      soul={soul}
+      stage={stage}
+      offer={offer}
+      editing={editing}
+      wallpaperThumbUrl={props.wallpaperThumbUrl}
+      changingWallpaper={props.changingWallpaper}
+    />
+  );
+  if (editing)
+    return (
+      <div className="gp-workbench">
+        <div className="gp-edit-head">
+          <h2 tabIndex={-1} ref={heading}>
+            {choosing ? "选择海报指标" : "调整海报"}
+          </h2>
+          <button
+            className="gp-finish"
+            disabled={!!draft && draft.length !== 4}
+            onClick={() => changeMode(false)}
+          >
+            <Check size={17} aria-hidden />
+            完成
+          </button>
+        </div>
+        {draft ? (
+          <MetricPicker
+            profile={profile}
+            draft={draft}
+            choose={choose}
+            back={() => setDraft(null)}
+          />
+        ) : (
+          <div className="gp-settings">
+            {portraits}
+            <button
+              className="gp-setting gp-stat-open"
+              ref={metricButton}
+              onClick={() => {
+                if (verifying) cancel();
+                setDraft(metrics);
+              }}
+              aria-label={`选指标 ${metrics.length}/4`}
+            >
+              <span className="gp-setting-name">
+                <SlidersHorizontal size={17} aria-hidden /> 海报指标
+              </span>
+              <span className="gp-stat-text">
+                {metrics.length} / 4 <ChevronRight size={17} aria-hidden />
+              </span>
+            </button>
+            <div className="gp-current-picks" aria-live="polite">
+              {metrics
+                .map((key) => profile.prideMetrics.find((item) => item.key === key)?.labelZh)
+                .join("　·　")}
+            </div>
+          </div>
+        )}
+        {privacy}
+      </div>
+    );
+  return (
+    <>
+      {portraits}
+      <div className="gp-actions">
+        <div className="gp-export">
+          <button
+            className="gp-save-main"
+            onClick={save}
+            disabled={!snapshot || saving}
+            aria-busy={props.frame === null || saving}
+            title="PNG · 1800 × 2304"
+          >
+            <Download size={18} aria-hidden />
+            {saveLabel}
+          </button>
+          <button className="gp-secondary gp-adjust" onClick={() => changeMode(true)} ref={adjust}>
+            <SlidersHorizontal size={17} aria-hidden />
+            调整海报
+          </button>
+          <button
+            className="gp-copy-open"
+            aria-label="复制链接"
+            aria-haspopup="dialog"
+            title="复制链接"
+            disabled={!shareUrl}
+            onClick={() => setSharing(shareUrl)}
+          >
+            <Link2 size={18} aria-hidden />
+            <span>复制链接</span>
+          </button>
+        </div>
+        <div className="gp-export-size">
+          <span>PNG{"\u3000"}1800 × 2304</span>
+          <i aria-hidden />
+          <span>1 : 1.28</span>
+        </div>
+        {privacy}
+      </div>
+      {sharing && (
+        <SharePoster
+          url={sharing}
+          includesPrivate={!!profile.meta.includesPrivate}
+          onClose={() => setSharing(undefined)}
+        />
+      )}
+    </>
+  );
+}

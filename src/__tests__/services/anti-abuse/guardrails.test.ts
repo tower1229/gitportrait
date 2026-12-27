@@ -2,9 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   checkAndConsumeIpRateLimit,
   checkPortraitAccountEligibility,
-  consumeDailyGlobalCap,
-  getDailyGlobalCapStatus,
-  releaseDailyGlobalCap,
   verifyTurnstileToken,
 } from "@/services/anti-abuse/guardrails";
 import { MemoryKVStore } from "@/__tests__/helpers/memory-kv";
@@ -74,48 +71,6 @@ describe("checkAndConsumeIpRateLimit", () => {
   });
 });
 
-describe.each([
-  { kind: "soul", setting: "DAILY_AI_TEXT_LIMIT" },
-  { kind: "portrait", setting: "DAILY_PORTRAIT_LIMIT" },
-] as const)("$kind daily global cap", ({ kind, setting }) => {
-  it("stops counting at the configured cap and resets on the next UTC day", async () => {
-    const env = { [setting]: "2" };
-    const exhausted = { used: 2, limit: 2, remaining: 0, exhausted: true };
-
-    expect(await consumeDailyGlobalCap(kv, env, kind)).toEqual({
-      used: 1, limit: 2, remaining: 1, exhausted: false,
-    });
-    expect(await consumeDailyGlobalCap(kv, env, kind)).toEqual(exhausted);
-    expect(await getDailyGlobalCapStatus(kv, env, kind)).toEqual(exhausted);
-    expect(await consumeDailyGlobalCap(kv, env, kind)).toEqual(exhausted);
-    expect(kv.put).toHaveBeenCalledTimes(2);
-
-    vi.setSystemTime(Date.UTC(2025, 0, 2));
-    expect(await getDailyGlobalCapStatus(kv, env, kind)).toEqual({
-      used: 0, limit: 2, remaining: 2, exhausted: false,
-    });
-  });
-
-  it("treats zero as an immediate cutoff before the first request", async () => {
-    const env = { [setting]: "0" };
-    const disabled = { used: 0, limit: 0, remaining: 0, exhausted: true };
-    expect(await getDailyGlobalCapStatus(kv, env, kind)).toEqual(disabled);
-    expect(await consumeDailyGlobalCap(kv, env, kind)).toEqual(disabled);
-    expect(kv.put).not.toHaveBeenCalled();
-  });
-
-  it("rolls back a consumed unit via releaseDailyGlobalCap without going negative", async () => {
-    const env = { [setting]: "2" };
-    await consumeDailyGlobalCap(kv, env, kind);
-    expect(await releaseDailyGlobalCap(kv, env, kind)).toEqual({
-      used: 0, limit: 2, remaining: 2, exhausted: false,
-    });
-    expect(await releaseDailyGlobalCap(kv, env, kind)).toEqual({
-      used: 0, limit: 2, remaining: 2, exhausted: false,
-    });
-  });
-});
-
 describe("guardrails KV error logging", () => {
   it("logs structured warnings when KV read or write fails", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -125,8 +80,8 @@ describe("guardrails KV error logging", () => {
       delete: vi.fn(),
     };
 
-    const result = await consumeDailyGlobalCap(failingKv, { DAILY_AI_TEXT_LIMIT: "10" }, "soul");
-    expect(result.used).toBe(1);
+    const result = await checkAndConsumeIpRateLimit(failingKv, ip, "soul");
+    expect(result.allowed).toBe(true);
     expect(warnSpy).toHaveBeenCalled();
     const events = warnSpy.mock.calls.map(([line]) => JSON.parse(String(line)).event);
     expect(events).toContain("guardrails.kv_read_failed");

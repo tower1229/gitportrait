@@ -136,6 +136,25 @@ describe("GeminiImageClient", () => {
     });
   });
 
+  it("keeps the Gemini deadline active while the response body is loading", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementationOnce(async (_, options) => ({
+        ok: true,
+        json: () => new Promise((_, reject) => {
+          options?.signal?.addEventListener("abort", () => reject(new DOMException("Timeout", "AbortError")));
+        }),
+      } as Response));
+      const client = new GeminiImageClient({ provider: "gemini", apiKey: "test", timeout: 100 });
+      const result = expect(client.generateImage({ prompt: "test" })).rejects.toMatchObject({ errorCode: "timeout" });
+      await vi.advanceTimersByTimeAsync(101);
+      await result;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("throws timeout error when fetch aborts", async () => {
     const abortErr = new Error("Aborted");
     abortErr.name = "AbortError";
@@ -445,6 +464,11 @@ describe("3-provider fallback chain (Gemini -> OpenRouter -> AI Gateway)", () =>
     expect(String(fetchMock.mock.calls[2][0])).toContain(
       IMAGE_DEFAULT_CONFIG.AIGATEWAY_BASE_URL
     );
+    for (const [, init] of fetchMock.mock.calls.slice(1)) {
+      const request = JSON.parse(String(init?.body));
+      expect(request.messages).toEqual([{ role: "user", content: "cinema still" }]);
+      expect(request.image_config.aspect_ratio).toBe("1:1");
+    }
     errorSpy.mockRestore();
   });
 

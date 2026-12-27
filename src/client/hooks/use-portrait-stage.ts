@@ -2,40 +2,31 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import type { PosterAvatarMode, PosterBackgroundMode } from "@/shared/poster";
 import type { PortraitRecord, ProfileView } from "@/shared/types/profile";
-import type { CompositionMethod, Photo } from "@/lib/poster/compose";
 import type { Wallpaper } from "@/lib/poster/pool";
-import { evaluatePortraitFit } from "@/lib/poster/portrait-fit";
+import { rankPortraitFrames } from "@/lib/poster/portrait-fit";
 import {
   resolveInitialPosterDisplay,
   type LocalPosterPreference,
 } from "@/lib/poster/share-state";
-import { loadPosterImage } from "@/components/profile/poster-frame";
+import { loadPortraitPreview } from "@/lib/portrait/image";
+import { portraitImageInFlight } from "@/lib/portrait/location";
+import { usePortraitLocation } from "./use-portrait-location";
+import type { useWallpaper } from "./use-wallpaper";
 
-export function initialPortraits(profile: ProfileView): PortraitRecord[] {
-  if (Array.isArray(profile.portraits) && profile.portraits.length > 0) {
-    return profile.portraits;
-  }
-  return profile.portraitImage ? [profile.portraitImage] : [];
+type CoverState = PosterBackgroundMode | "portrait-delayed" | "portrait-failed";
+
+// A temporary landscape can cover a slow or unavailable still. Only the
+// explicit cover choice belongs in preferences, share links and QR codes.
+export function resolveCoverState(cover: CoverState) {
+  return {
+    backgroundMode: cover === "portrait" ? "portrait" : "wallpaper",
+    preferredBackgroundMode: cover === "wallpaper" ? "wallpaper" : "portrait",
+    temporaryWallpaper: cover === "portrait-delayed" || cover === "portrait-failed",
+    loadPortrait: cover === "portrait" || cover === "portrait-delayed",
+  } as const;
 }
 
-export function mergePortraits(
-  existing: PortraitRecord[],
-  incoming: PortraitRecord[],
-): PortraitRecord[] {
-  const byId = new Map<string, PortraitRecord>();
-  for (const item of incoming) byId.set(item.id, item);
-  for (const item of existing) {
-    if (!byId.has(item.id)) byId.set(item.id, item);
-  }
-  return Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
-}
-
-export interface CachedPortraitEntry {
-  picture: HTMLImageElement;
-  move: boolean;
-  method: CompositionMethod;
-  plan?: Photo["plan"];
-}
+export type CachedPortraitEntry = Omit<Wallpaper, "path" | "id">;
 
 export function resolveEffectiveWallpaper({
   backgroundMode,
@@ -52,14 +43,9 @@ export function resolveEffectiveWallpaper({
 }): Wallpaper | null {
   if (backgroundMode === "portrait" && activePortrait) {
     if (loadedPortrait) {
-      const isCurrent = loadedPortrait.id === activePortrait.id;
       return {
-        id: isCurrent ? activePortrait.id : loadedPortrait.id,
-        path: isCurrent ? activePortrait.imageUrl : "",
-        move: loadedPortrait.move,
-        method: loadedPortrait.method,
-        plan: loadedPortrait.plan,
-        picture: loadedPortrait.picture,
+        ...loadedPortrait,
+        path: loadedPortrait.id === activePortrait.id ? activePortrait.imageUrl : "",
       };
     }
     return null;
@@ -67,14 +53,7 @@ export function resolveEffectiveWallpaper({
   // Keep the previously loaded portrait on screen while the first landscape
   // wallpaper is still fetching/decoding to avoid a blank gradient flash.
   if (!wallpaper && changingWallpaper && loadedPortrait) {
-    return {
-      id: loadedPortrait.id,
-      path: "",
-      move: loadedPortrait.move,
-      method: loadedPortrait.method,
-      plan: loadedPortrait.plan,
-      picture: loadedPortrait.picture,
-    };
+    return { ...loadedPortrait, path: "" };
   }
   return wallpaper;
 }
@@ -89,44 +68,24 @@ export function resolveWallpaperDrawFailureMode(
     : currentMode;
 }
 
+interface Display {
+  cover: CoverState;
+  selectedPortraitId: string | null;
+  avatarMode: PosterAvatarMode;
+  edited: boolean;
+}
+
 export function usePortraitStage({
-  profile,
-  initialSearch,
-  localPref,
-  userEditedRef,
-  wallpaper,
-  changingWallpaper = false,
-  onRequireWallpaper,
+  profile, initialSearch, localPref, background, onRequireWallpaper,
 }: {
   profile: ProfileView;
   initialSearch: string;
   localPref: LocalPosterPreference | null;
-  userEditedRef: { current: boolean };
-  wallpaper: Wallpaper | null;
-  changingWallpaper?: boolean;
+  background: ReturnType<typeof useWallpaper>;
   onRequireWallpaper: () => void;
 }) {
-  const portraitCacheRef = useRef<Map<string, CachedPortraitEntry>>(new Map());
-  const [portraits, setPortraits] = useState<PortraitRecord[]>(() =>
-    initialPortraits(profile),
-  );
-  const [initialDisplay] = useState(() =>
-    resolveInitialPosterDisplay({
-      search: initialSearch,
-      cloudPref: profile.posterPreference,
-      localPref,
-      portraits: initialPortraits(profile),
-    }),
-  );
-  const [backgroundMode, setBackgroundMode] = useState<PosterBackgroundMode>(
-    initialDisplay.backgroundMode,
-  );
-  const [selectedPortraitId, setSelectedPortraitId] = useState<string | null>(
-    initialDisplay.selectedPortraitId,
-  );
-  const [avatarMode, setAvatarMode] = useState<PosterAvatarMode>(
-    initialDisplay.avatarMode,
-  );
+  const { wallpaper, changing: changingWallpaper, onChange, onDrawFailedRef } = background;
+  const portraitCacheRef = useRef(new Map<string, CachedPortraitEntry>());
   const [loadedPortrait, setLoadedPortrait] = useState<
     ({ id: string } & CachedPortraitEntry) | null
   >(null);
@@ -139,7 +98,19 @@ export function usePortraitStage({
     isNew: false,
     previewId: null,
   });
-  const [displayVersion, setDisplayVersion] = useState(0);
+
+  const { portraits, syncPortraits, locatingPreview, retrying } = usePortraitLocation(
+    profile, revealState.open ? revealState.previewId : null,
+  );
+  const initialDisplay = useCallback((records: PortraitRecord[]): Display => {
+    const { backgroundMode, selectedPortraitId, avatarMode } = resolveInitialPosterDisplay({
+      search: initialSearch, cloudPref: profile.posterPreference, localPref, portraits: records,
+    });
+    return { cover: backgroundMode, selectedPortraitId, avatarMode, edited: false };
+  }, [initialSearch, localPref, profile.posterPreference]);
+  const [display, setDisplay] = useState(() => initialDisplay(portraits));
+  const { cover, selectedPortraitId, avatarMode, edited } = display;
+  const { backgroundMode, preferredBackgroundMode, temporaryWallpaper, loadPortrait } = resolveCoverState(cover);
 
   const activePortrait = useMemo(() => {
     if (!portraits.length) return null;
@@ -152,47 +123,46 @@ export function usePortraitStage({
 
   const activePortraitId = activePortrait?.id ?? null;
   const activePortraitUrl = activePortrait?.imageUrl ?? null;
+  const loadedFaces = portraits.find(item => item.id === loadedPortrait?.id)?.faceRegions;
 
   useEffect(() => {
-    if (backgroundMode !== "portrait" || !activePortraitId || !activePortraitUrl) {
-      return;
-    }
-    const cached = portraitCacheRef.current.get(activePortraitId);
-    if (cached) {
-      queueMicrotask(() => {
-        setLoadedPortrait({ id: activePortraitId, ...cached });
-      });
+    if (!loadPortrait || !activePortraitId || !activePortraitUrl) {
       return;
     }
     const controller = new AbortController();
     const { signal } = controller;
-    void loadPosterImage(activePortraitUrl, signal).then((picture) => {
+    const cached = portraitCacheRef.current.get(activePortraitId);
+    const image = cached ? Promise.resolve(cached.picture) :
+      loadPortraitPreview(activePortraitUrl, signal, () => {
+        onRequireWallpaper();
+        setDisplay(prev => ({ ...prev, cover: "portrait-delayed" }));
+      }, portraitImageInFlight(activePortraitId));
+    void image.then((picture) => {
       if (signal.aborted) return;
       if (picture) {
-        const fit = evaluatePortraitFit(picture);
-        const entry: CachedPortraitEntry = {
-          picture,
-          move: fit.move,
-          method: fit.method,
-          plan: fit.plan,
-        };
-        portraitCacheRef.current.set(activePortraitId, entry);
+        let entry = cached;
+        if (!entry) {
+          const portraitFrames = rankPortraitFrames(picture);
+          entry = { picture, ...portraitFrames[0], portraitFrames };
+          portraitCacheRef.current.set(activePortraitId, entry);
+        }
         setLoadedPortrait({ id: activePortraitId, ...entry });
+        setDisplay(prev => prev.cover === "portrait-delayed" ? { ...prev, cover: "portrait" } : prev);
       } else {
         onRequireWallpaper();
-        setBackgroundMode("wallpaper");
+        setDisplay(prev => ({ ...prev, cover: "portrait-failed" }));
         toast.error("剧照加载失败，已暂时切换回风景壁纸。");
       }
     });
     return () => controller.abort();
-  }, [backgroundMode, activePortraitId, activePortraitUrl, onRequireWallpaper]);
+  }, [loadPortrait, activePortraitId, activePortraitUrl, onRequireWallpaper]);
 
   const effectiveWallpaper: Wallpaper | null = useMemo(
     () =>
       resolveEffectiveWallpaper({
         backgroundMode,
         activePortrait,
-        loadedPortrait,
+        loadedPortrait: loadedPortrait && { ...loadedPortrait, faces: loadedFaces },
         wallpaper,
         changingWallpaper,
       }),
@@ -200,107 +170,53 @@ export function usePortraitStage({
       backgroundMode,
       activePortrait,
       loadedPortrait,
+      loadedFaces,
       wallpaper,
       changingWallpaper,
     ],
   );
 
-  const handleSetBackgroundMode = useCallback(
-    (mode: PosterBackgroundMode) => {
-      userEditedRef.current = true;
-      if (mode === "wallpaper") onRequireWallpaper();
-      setBackgroundMode(mode);
-      setDisplayVersion((n) => n + 1);
-    },
-    [onRequireWallpaper, userEditedRef],
-  );
+  useEffect(() => {
+    onDrawFailedRef.current = () => {
+      setDisplay(prev => {
+        if (prev.cover !== "wallpaper") return prev;
+        const cover = resolveWallpaperDrawFailureMode(prev.cover, wallpaper, portraits.length);
+        return { ...prev, cover };
+      });
+    };
+    return () => { onDrawFailedRef.current = null; };
+  }, [onDrawFailedRef, wallpaper, portraits.length]);
 
-  const handleSelectPortrait = useCallback(
-    (id: string) => {
-      userEditedRef.current = true;
-      setSelectedPortraitId(id);
-      setDisplayVersion((n) => n + 1);
-    },
-    [userEditedRef],
-  );
-
-  const handleApplyCover = useCallback(
-    (id: string) => {
-      userEditedRef.current = true;
-      setSelectedPortraitId(id);
-      setBackgroundMode("portrait");
-      setDisplayVersion((n) => n + 1);
-    },
-    [userEditedRef],
-  );
-
+  // Only explicit choices count as edits. A delayed decode changes the
+  // visible cover without committing the fallback to local storage or KV.
+  const choose = useCallback((patch: Partial<Omit<Display, "edited">>) => {
+    setDisplay(prev => ({ ...prev, ...patch, edited: true }));
+  }, []);
+  const markEdited = useCallback(() => choose({}), [choose]);
+  const handleApplyCover = useCallback((id: string) => {
+    choose({ selectedPortraitId: id, cover: "portrait" });
+  }, [choose]);
   const handleUseWallpaper = useCallback(() => {
-    userEditedRef.current = true;
     onRequireWallpaper();
-    setBackgroundMode("wallpaper");
-    setDisplayVersion((n) => n + 1);
-  }, [onRequireWallpaper, userEditedRef]);
+    choose({ cover: "wallpaper" });
+    if (preferredBackgroundMode === "wallpaper" || !wallpaper) onChange();
+  }, [choose, onRequireWallpaper, preferredBackgroundMode, wallpaper, onChange]);
+  const handleApplyAvatar = useCallback((id: string) => {
+    choose({ selectedPortraitId: id, avatarMode: "portrait" });
+  }, [choose]);
+  const handleUseGithubAvatar = useCallback(() => choose({ avatarMode: "github" }), [choose]);
 
-  const handleWallpaperDrawFailed = useCallback(() => {
-    setBackgroundMode((prev) =>
-      resolveWallpaperDrawFailureMode(prev, wallpaper, portraits.length),
-    );
-  }, [wallpaper, portraits.length]);
+  const handlePortraitsSync = useCallback((incoming: PortraitRecord[]) => {
+    if (!incoming.length) return;
+    syncPortraits(incoming);
+    setDisplay(prev => prev.edited ? prev : initialDisplay(incoming));
+  }, [initialDisplay, syncPortraits]);
 
-  const handleApplyAvatar = useCallback(
-    (id: string) => {
-      userEditedRef.current = true;
-      setSelectedPortraitId(id);
-      setAvatarMode("portrait");
-      setDisplayVersion((n) => n + 1);
-    },
-    [userEditedRef],
-  );
-
-  const handleUseGithubAvatar = useCallback(() => {
-    userEditedRef.current = true;
-    setAvatarMode("github");
-    setDisplayVersion((n) => n + 1);
-  }, [userEditedRef]);
-
-  const handlePortraitsSync = useCallback(
-    (incoming: PortraitRecord[]) => {
-      if (!incoming.length) return;
-      setPortraits((prev) => mergePortraits(prev, incoming));
-      if (!userEditedRef.current) {
-        const display = resolveInitialPosterDisplay({
-          search: initialSearch,
-          cloudPref: profile.posterPreference,
-          localPref,
-          portraits: incoming,
-        });
-        setBackgroundMode(display.backgroundMode);
-        setSelectedPortraitId(display.selectedPortraitId);
-        setAvatarMode(display.avatarMode);
-      } else {
-        setSelectedPortraitId((prev) =>
-          prev && incoming.some((item) => item.id === prev)
-            ? prev
-            : (prev ?? incoming[0].id),
-        );
-      }
-    },
-    [initialSearch, localPref, profile.posterPreference, userEditedRef],
-  );
-
-  const handlePortraitCreated = useCallback(
-    (record: PortraitRecord, syncedList?: PortraitRecord[]) => {
-      userEditedRef.current = true;
-      setPortraits((prev) =>
-        mergePortraits(prev, syncedList?.length ? [record, ...syncedList] : [record]),
-      );
-      setSelectedPortraitId(record.id);
-      setBackgroundMode("portrait");
-      setDisplayVersion((n) => n + 1);
-      setRevealState({ open: true, isNew: true, previewId: record.id });
-    },
-    [userEditedRef],
-  );
+  const handlePortraitCreated = useCallback((record: PortraitRecord, syncedList?: PortraitRecord[]) => {
+    syncPortraits([...(syncedList ?? []), record]);
+    handleApplyCover(record.id);
+    setRevealState({ open: true, isNew: true, previewId: record.id });
+  }, [handleApplyCover, syncPortraits]);
 
   const handleInspectPortrait = useCallback((record: PortraitRecord) => {
     setRevealState({ open: true, isNew: false, previewId: record.id });
@@ -322,17 +238,22 @@ export function usePortraitStage({
     portraits,
     activePortraitId,
     backgroundMode,
+    preferredBackgroundMode,
     avatarMode,
     effectiveWallpaper,
     revealState,
-    displayVersion,
+    locatingPreview,
+    retrying,
+    temporaryWallpaper,
+    coverPending: backgroundMode === "wallpaper"
+      ? changingWallpaper || cover === "portrait-delayed"
+      : !activePortraitId || loadedPortrait?.id !== activePortraitId,
+    edited,
+    markEdited,
     avatarPortraitUrl:
       avatarMode === "portrait" ? activePortrait?.imageUrl : undefined,
-    handleSetBackgroundMode,
-    handleSelectPortrait,
     handleApplyCover,
     handleUseWallpaper,
-    handleWallpaperDrawFailed,
     handleApplyAvatar,
     handleUseGithubAvatar,
     handlePortraitsSync,

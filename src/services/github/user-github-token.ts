@@ -95,7 +95,8 @@ export async function evaluatePrivateAccess(
 }
 
 export interface UserGitHubTokenContext {
-  accessToken: string;
+  accessToken: string | null;
+  maintenanceRequired?: boolean;
   scope: string | null;
   includePrivateRepos: boolean;
   privateAccessStatus: PrivateAccessStatus;
@@ -151,23 +152,15 @@ async function lazyEncryptAccountTokens(
   }
 }
 
-interface RefreshedGitHubToken {
-  accessToken: string;
-  scope: string | null;
-}
-
 async function refreshGitHubAccessToken(
   db: D1Database,
   env: Bindings,
-  accountRow: {
-    id: string;
-    refreshToken: string | null;
-    scope: string | null;
-  },
+  accountId: string,
   decryptedRefreshToken: string
-): Promise<RefreshedGitHubToken | null> {
+): Promise<void> {
   const response = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
+    signal: AbortSignal.timeout(6_000),
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
@@ -184,7 +177,7 @@ async function refreshGitHubAccessToken(
     console.warn(
       `[UserGitHubToken] GitHub refresh failed: HTTP ${response.status}`
     );
-    return null;
+    return;
   }
 
   const payload = (await response.json()) as GitHubRefreshTokenResponse;
@@ -192,15 +185,11 @@ async function refreshGitHubAccessToken(
     console.warn(
       `[UserGitHubToken] GitHub refresh error: ${payload.error ?? "unknown"}`
     );
-    return null;
+    return;
   }
 
   const encryptedAccess = await encryptToken(payload.access_token, env);
-  const encryptedRefresh = payload.refresh_token
-    ? await encryptToken(payload.refresh_token, env)
-    : accountRow.refreshToken
-      ? await encryptToken(decryptedRefreshToken, env)
-      : null;
+  const encryptedRefresh = await encryptToken(payload.refresh_token || decryptedRefreshToken, env);
 
   const accessTokenExpiresAt =
     typeof payload.expires_in === "number"
@@ -215,58 +204,21 @@ async function refreshGitHubAccessToken(
     .update(account)
     .set({
       accessToken: encryptedAccess,
-      refreshToken: encryptedRefresh ?? undefined,
+      refreshToken: encryptedRefresh,
       scope: payload.scope ?? undefined,
       accessTokenExpiresAt,
       refreshTokenExpiresAt,
       updatedAt: new Date(),
     })
-    .where(eq(account.id, accountRow.id));
-
-  return {
-    accessToken: payload.access_token,
-    scope: payload.scope ?? accountRow.scope ?? null,
-  };
+    .where(eq(account.id, accountId));
 }
 
-async function ensureFreshAccessToken(
-  db: D1Database,
-  env: Bindings,
-  accountRow: {
-    id: string;
-    accessToken: string | null;
-    refreshToken: string | null;
-    scope: string | null;
-    accessTokenExpiresAt: Date | null;
-  }
-): Promise<RefreshedGitHubToken | null> {
-  if (!accountRow.refreshToken) {
-    return null;
-  }
-
-  const expiresAtMs = accountRow.accessTokenExpiresAt?.getTime();
-  const needsRefresh =
-    expiresAtMs !== undefined &&
-    expiresAtMs !== null &&
-    expiresAtMs - Date.now() < TOKEN_REFRESH_BUFFER_MS;
-
-  if (!needsRefresh) {
-    return null;
-  }
-
-  const decryptedRefresh = await decryptToken(accountRow.refreshToken, env);
-  if (!decryptedRefresh) {
-    return null;
-  }
-
-  return refreshGitHubAccessToken(db, env, accountRow, decryptedRefresh);
+function needsRefresh(row: { refreshToken: string | null; accessTokenExpiresAt: Date | null }) {
+  return Boolean(row.refreshToken && row.accessTokenExpiresAt &&
+    row.accessTokenExpiresAt.getTime() - Date.now() < TOKEN_REFRESH_BUFFER_MS);
 }
 
-export async function getUserGitHubTokenContext(
-  db: D1Database,
-  env: Bindings,
-  userId: string
-): Promise<UserGitHubTokenContext | null> {
+async function readAccount(db: D1Database, userId: string) {
   const dbClient = drizzle(db);
   const [accountRow, settingsRow] = await Promise.all([
     dbClient
@@ -287,29 +239,31 @@ export async function getUserGitHubTokenContext(
       .get(),
   ]);
 
-  if (!accountRow?.accessToken) {
-    return null;
-  }
+  return { accountRow, includePrivate: settingsRow?.includePrivateRepos ?? false };
+}
 
-  await lazyEncryptAccountTokens(db, env, accountRow);
-  const refreshed = await ensureFreshAccessToken(db, env, accountRow);
-
-  const accessToken =
-    refreshed?.accessToken ?? (await decryptToken(accountRow.accessToken, env));
-  if (!accessToken) {
-    return null;
-  }
-
-  const effectiveScope = refreshed ? refreshed.scope : (accountRow.scope ?? null);
-  const evaluation = computePrivateAccessEvaluation(
-    settingsRow?.includePrivateRepos ?? false,
-    { accessToken, scope: effectiveScope }
-  );
-
+export async function getUserGitHubTokenContext(
+  db: D1Database, env: Bindings, userId: string,
+): Promise<UserGitHubTokenContext | null> {
+  const { accountRow: row, includePrivate } = await readAccount(db, userId);
+  if (!row?.accessToken) return null;
+  const expired = row.accessTokenExpiresAt && row.accessTokenExpiresAt.getTime() <= Date.now();
+  const accessToken = expired ? null : await decryptToken(row.accessToken, env);
+  const scope = row.scope;
+  const maintenanceRequired = !isEncryptedToken(row.accessToken) ||
+    Boolean(row.refreshToken && !isEncryptedToken(row.refreshToken)) || needsRefresh(row);
   return {
-    accessToken,
-    scope: effectiveScope,
-    includePrivateRepos: evaluation.includePrivateRepos,
-    privateAccessStatus: evaluation.status,
+    accessToken, scope, includePrivateRepos: includePrivate, maintenanceRequired,
+    privateAccessStatus: computePrivateAccessEvaluation(includePrivate, { accessToken, scope }).status,
   };
+}
+
+// Called only by the authenticated owner POST. Never expose token material.
+export async function maintainGitHubTokens(db: D1Database, env: Bindings, userId: string) {
+  const { accountRow } = await readAccount(db, userId);
+  if (!accountRow?.accessToken) return;
+  await lazyEncryptAccountTokens(db, env, accountRow);
+  if (!needsRefresh(accountRow)) return;
+  const refresh = await decryptToken(accountRow.refreshToken, env);
+  if (refresh) await refreshGitHubAccessToken(db, env, accountRow.id, refresh);
 }

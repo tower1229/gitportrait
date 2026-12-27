@@ -52,7 +52,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:wallpapers": "vitest run src/__tests__/services/wallpapers/ src/__tests__/client/poster-pool-assets.test.ts",
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "node --import tsx scripts/db/generate.ts",
     "db:studio": "drizzle-kit studio",
     "db:push": "wrangler d1 migrations apply github-card-db",
     "db:push-remote": "wrangler d1 migrations apply github-card-db --remote",
@@ -63,6 +63,7 @@
     "brand:assets": "node --import tsx scripts/brand/generate-assets.ts"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.5.0",
     "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.5",

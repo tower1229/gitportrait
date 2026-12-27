@@ -206,6 +206,20 @@ describe("requestMessage", () => {
 });
 
 describe("fetchProfile", () => {
+  it.each([true, false])("posts token maintenance once, retaining the public response if refresh fails (%s)", async success => {
+    const profile = { isOwner: true, meta: { includesPrivate: false } };
+    const refreshed = { ...profile, meta: { includesPrivate: true } };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json(profile, { headers: { "x-github-token-maintenance": "required" } }))
+      .mockResolvedValueOnce(success ? Response.json({ reload: true }) : new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json(refreshed));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fetchProfile("octocat", new AbortController().signal)).toEqual(success ? refreshed : profile);
+    expect(fetchMock.mock.calls[1]).toEqual(["/api/profile/octocat/github-token",
+      expect.objectContaining({ method: "POST", credentials: "include" })]);
+    expect(fetchMock).toHaveBeenCalledTimes(success ? 3 : 2);
+  });
+
   it("requests the encoded profile endpoint with signal, include credentials and returns JSON payload", async () => {
     const mockProfile = { identity: { login: "octo cat" } } as unknown as ProfileView;
     const fetchMock = vi.fn().mockResolvedValue(

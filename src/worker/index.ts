@@ -133,19 +133,31 @@ export default {
   ) => {
     const cronPattern = event.cron;
     if (cronPattern === "0 0 * * *" || !cronPattern) {
+      try {
+        await env.DB.prepare("DELETE FROM ai_generation_locks WHERE expires_at <= ?").bind(Date.now()).run();
+      } catch (error) {
+        logError("cron.expired_locks.failed", { error });
+      }
       if (env.R2) {
         logInfo("cron.portrait_cleanup.started", { cron: cronPattern || "manual" });
         try {
+          const cursorKey = "cron:portrait-cleanup:cursor";
+          const cursor = await env.KV.get(cursorKey);
           const portraitResult = await cleanupOrphanedPortraitImages(
             env.DB,
             env.R2,
-            undefined,
+            cursor || undefined,
             {
               maxScanPerRun: 500,
               batchDeleteSize: 100,
               verbose: true,
             }
           );
+          if (portraitResult.hasMore && portraitResult.nextCursor) {
+            await env.KV.put(cursorKey, portraitResult.nextCursor);
+          } else if (cursor) {
+            await env.KV.delete(cursorKey);
+          }
           logInfo("cron.portrait_cleanup.completed", {
             scanned: portraitResult.scanned,
             orphaned: portraitResult.orphaned,

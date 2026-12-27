@@ -1,384 +1,326 @@
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
+import { Link, useLocation, useParams, useOutletContext } from "react-router-dom";
+import { ArrowDown, Expand, Image, RotateCw } from "lucide-react";
+import toast from "react-hot-toast";
+import { ownerCardFor, type GalleryContext } from "@/components/layout/gallery";
+import { featured } from "@/components/profile/featured";
+import { EnlargedPoster } from "@/components/profile/PosterDialogs";
+import type { PosterFrame } from "@/components/profile/poster-frame";
+import type { PosterInput } from "@/lib/poster";
+import { Recovery } from "@/components/ui/Recovery";
+import { formatFrameNumber, isHistoricalPortrait } from "@/shared/poster";
+import type { ProfileView } from "@/shared/types/profile";
 import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
-import { Link, useParams } from "react-router-dom";
-import { LoaderCircle, RotateCw } from "lucide-react";
-import horizonThumb from "../assets/horizon.webp";
-import { BrandMark } from "@/components/ui/brand-mark";
-import {
-  formatFrameNumber,
-  type PosterAvatarMode,
-  type PosterBackgroundMode,
-} from "@/shared/poster";
-import type { PrideMetricKey, ProfileView } from "@/shared/types/profile";
-import {
-  buildShareUrl,
-  isDefaultMetrics,
   parseBackgroundModeParam,
   parseWallpaperParam,
   readLocalPosterPreference,
-  resolveInitialMetrics,
+  recordOwnerPoster,
   resolveInitialPosterDisplay,
-  syncShareUrl,
-  writeLocalPosterPreference,
   type LocalPosterPreference,
 } from "@/lib/poster/share-state";
-import { fetchProfile, requestMessage, savePosterPreference } from "@/lib/profile";
-import { initialPortraits, usePortraitStage } from "@/hooks/use-portrait-stage";
+import { fetchProfile, requestMessage } from "@/lib/profile";
+import { usePosterPreference } from "@/hooks/use-poster-preference";
+import { initialPortraits } from "@/hooks/use-portrait-location";
+import { usePortraitStage } from "@/hooks/use-portrait-stage";
 import { useWallpaper } from "@/hooks/use-wallpaper";
 import { ProfileSearch } from "@/components/profile/ProfileSearch";
 import { Archive } from "@/components/profile/Archive";
 import { DarkroomBackdrop } from "@/components/profile/DarkroomBackdrop";
-import {
-  SoulPosterCard,
-  type PosterHandle,
-} from "@/components/profile/SoulPosterCard";
+import { SoulPosterCard } from "@/components/profile/SoulPosterCard";
 import { ProfileCuratorialHeader } from "@/components/profile/ProfileCuratorialHeader";
 import { PosterActions } from "@/components/profile/PosterActions";
-import { PortraitAction } from "@/components/profile/PortraitAction";
+import "../styles/premiere.css";
+import "../styles/console.css";
+import "../styles/responsive.css";
 import { PortraitRevealModal } from "@/components/profile/PortraitRevealModal";
+import { FramingDialog } from "@/components/profile/PortraitFraming";
 
 const ProfileArchive = memo(Archive);
 const ProfileCard = memo(SoulPosterCard);
-const ProfilePortrait = memo(PortraitAction);
 
-const SAMPLE_PROFILES = [
-  { idx: "01", login: "torvalds" },
-  { idx: "02", login: "antfu" },
-  { idx: "03", login: "yyx990803" },
-  { idx: "04", login: "sindresorhus" },
-] as const;
+function PlateNote({
+  stage,
+  editing,
+  soul,
+  changing,
+  enlarge,
+}: {
+  stage: ReturnType<typeof usePortraitStage>;
+  editing: boolean;
+  soul: ProfileView["cachedSoul"];
+  changing: boolean;
+  enlarge: () => void;
+}) {
+  const { portraits, activePortraitId, backgroundMode, openCurrentReveal, temporaryWallpaper } =
+    stage;
+  const index = portraits.findIndex((item) => item.id === activePortraitId);
+  const current = portraits[index];
+  const cover = backgroundMode === "portrait" ? current : undefined;
+  const caption = temporaryWallpaper
+    ? "临时风景预览"
+    : !cover
+      ? "风景封面"
+      : isHistoricalPortrait(current, soul)
+        ? "过往剧照"
+        : "剧照封面";
+  const pair = !editing && portraits.length > 1;
+  return (
+    <div className="gp-plate-note" data-pair={pair}>
+      {pair ? (
+        <button
+          className="gp-pair-preview"
+          aria-label="查看剧照原图"
+          aria-haspopup="dialog"
+          title="查看两张剧照原图"
+          onClick={openCurrentReveal}
+        >
+          <span className="gp-sleeve" aria-hidden>
+            {portraits.map((item) => (
+              <span key={item.id} className="gp-crop-frame" data-cover={cover?.id === item.id}>
+                <img src={item.imageUrl} alt="" />
+              </span>
+            ))}
+          </span>
+          <span>剧照原图</span>
+          <b>{portraits.length} 张</b>
+        </button>
+      ) : (
+        <span className="gp-caption-label">
+          {cover && (
+            <>
+              <b>{formatFrameNumber(index)}</b>
+              <i aria-hidden />
+            </>
+          )}
+          {caption}
+        </span>
+      )}
+      <span className="gp-caption-tools">
+        {!editing && portraits.length === 1 && (
+          <button
+            aria-label="查看剧照原图"
+            title="查看剧照原图"
+            onClick={openCurrentReveal}
+            aria-haspopup="dialog"
+          >
+            <Image size={15} aria-hidden /> 剧照原图
+          </button>
+        )}
+        {!editing && !portraits.length && (
+          <button
+            onClick={stage.handleUseWallpaper}
+            aria-label="换一张风景"
+            aria-busy={changing}
+            disabled={changing}
+          >
+            <RotateCw className={changing ? "gp-spin" : undefined} size={14} aria-hidden />
+            {changing ? "切换中" : "换风景"}
+          </button>
+        )}
+        <button aria-haspopup="dialog" onClick={enlarge}>
+          <Expand size={15} aria-hidden /> 放大海报
+        </button>
+      </span>
+    </div>
+  );
+}
+
+function continueReading() {
+  const archive = document.getElementById("archive");
+  archive?.focus({ preventScroll: true });
+  archive?.scrollIntoView({
+    block: "start",
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
+}
 
 function Stage({
   profile,
   initialSearch,
   localPref,
-  userEditedRef,
-  wallpaper,
-  changing,
-  onChange,
-  markUserRequest,
-  onDrawFailedRef,
+  background,
   onRequireWallpaper,
-  onHueChange,
 }: {
   profile: ProfileView;
   initialSearch: string;
   localPref: LocalPosterPreference | null;
-  userEditedRef: { current: boolean };
+  background: ReturnType<typeof useWallpaper>;
   onRequireWallpaper: () => void;
-  onHueChange: (hue: number) => void;
-} & ReturnType<typeof useWallpaper>) {
-  const card = useRef<PosterHandle>(null);
-  const cloudSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingCloudPayload = useRef<{
-    wallpaperId: string | null;
-    metrics: PrideMetricKey[] | null;
-    backgroundMode: PosterBackgroundMode | null;
-    portraitId: string | null;
-    avatarMode: PosterAvatarMode | null;
-  } | null>(null);
-
-  const [metrics, setMetrics] = useState(() =>
-    resolveInitialMetrics({
-      search: initialSearch,
-      cloudMetrics: profile.posterPreference?.metrics,
-      localMetrics: localPref?.metrics,
-      available: profile.prideMetrics,
-      defaults: profile.defaultPrideKeys,
-    }),
-  );
+}) {
+  const [frame, setFrame] = useState<PosterFrame>(null);
+  const generated = !!frame && frame !== "failed";
+  const exhibition = useRef<HTMLDivElement>(null);
+  const showingFresh = useRef(false);
   const [soul, setSoul] = useState(profile.cachedSoul);
-  const [metricsVersion, setMetricsVersion] = useState(0);
-
+  const { wallpaper, changing } = background;
   const stage = usePortraitStage({
     profile,
     initialSearch,
     localPref,
-    userEditedRef,
-    wallpaper,
-    changingWallpaper: changing,
+    background,
     onRequireWallpaper,
   });
-
-  useEffect(() => {
-    onDrawFailedRef.current = stage.handleWallpaperDrawFailed;
-    return () => {
-      onDrawFailedRef.current = null;
-    };
-  }, [onDrawFailedRef, stage.handleWallpaperDrawFailed]);
-
-  const handleMetrics = (next: PrideMetricKey[]) => {
-    userEditedRef.current = true;
-    setMetrics(next);
-    setMetricsVersion((n) => n + 1);
-  };
-
-  const handlePosterChange = useCallback(() => {
-    if (stage.backgroundMode === "portrait") {
-      markUserRequest();
-      stage.handleUseWallpaper();
-      if (!wallpaper) onChange();
-      return;
-    }
-    onChange();
-  }, [stage, wallpaper, onChange, markUserRequest]);
-
-  const handleSelectAvatarMode = useCallback(
-    (mode: PosterAvatarMode) => {
-      if (mode === "github") {
-        stage.handleUseGithubAvatar();
-      } else if (stage.activePortraitId) {
-        stage.handleApplyAvatar(stage.activePortraitId);
-      }
-    },
-    [stage],
-  );
-
-  const latestPortraitId = stage.portraits[0]?.id ?? null;
-  const shareUrl = useMemo(() => {
-    const origin = typeof window !== "undefined" ? window.location?.origin : "";
-    if (!origin || origin === "null") return undefined;
-    return buildShareUrl({
-      origin,
-      login: profile.identity.login,
-      wallpaperId: wallpaper?.id,
-      backgroundMode: stage.backgroundMode,
-      portraitId: stage.activePortraitId,
-      latestPortraitId,
-      avatarMode: stage.avatarMode,
-      metrics,
-      defaultMetrics: profile.defaultPrideKeys,
-    });
-  }, [
-    profile.identity.login, profile.defaultPrideKeys, wallpaper?.id,
-    stage.backgroundMode, stage.activePortraitId, latestPortraitId, stage.avatarMode, metrics,
-  ]);
-
-  useEffect(() => {
-    if (stage.backgroundMode === "wallpaper" && !wallpaper?.id && changing) return;
-    if (shareUrl) syncShareUrl(shareUrl);
-  }, [stage.backgroundMode, wallpaper?.id, changing, shareUrl]);
-
-  // Persist user-chosen background & metrics: localStorage immediately + debounced KV for owner.
-  useEffect(() => {
-    if (!userEditedRef.current) return;
-    if (stage.backgroundMode === "wallpaper" && (changing || !wallpaper?.id))
-      return;
-    const savedMetrics = isDefaultMetrics(metrics, profile.defaultPrideKeys)
-      ? null
-      : metrics;
-    const preservedWallpaperId =
-      wallpaper?.id ??
-      profile.posterPreference?.wallpaperId ??
-      localPref?.wallpaperId ??
-      null;
-    const payload = {
-      wallpaperId: preservedWallpaperId,
-      metrics: savedMetrics,
-      backgroundMode: stage.backgroundMode,
-      portraitId: stage.activePortraitId,
-      avatarMode: stage.avatarMode,
-    };
-    writeLocalPosterPreference(profile.identity.login, payload);
-
-    if (!profile.isOwner) return;
-    pendingCloudPayload.current = payload;
-    if (cloudSaveTimer.current) clearTimeout(cloudSaveTimer.current);
-    cloudSaveTimer.current = setTimeout(() => {
-      cloudSaveTimer.current = null;
-      const toSave = pendingCloudPayload.current;
-      pendingCloudPayload.current = null;
-      if (toSave) void savePosterPreference(profile.identity.login, toSave);
-    }, 1200);
-  }, [
-    wallpaper?.id,
+  const { metrics, handleMetrics, shareUrl } = usePosterPreference({
+    profile,
+    initialSearch,
+    localPref,
+    stage,
+    wallpaperId: wallpaper?.id,
     changing,
-    stage.backgroundMode,
-    stage.activePortraitId,
-    stage.avatarMode,
-    stage.displayVersion,
-    metrics,
-    metricsVersion,
-    profile.identity.login,
-    profile.defaultPrideKeys,
-    profile.posterPreference?.wallpaperId,
-    profile.isOwner,
-    localPref?.wallpaperId,
-    userEditedRef,
-  ]);
+  });
+
+  const { showCard } = useOutletContext<GalleryContext>();
+  const [hue, setHue] = useState(212);
+  const [editing, setEditing] = useState(false);
+  const [preview, setPreview] = useState<PosterInput | null>(null);
+  const closePreview = useCallback(() => setPreview(null), []);
+  const weeks = useMemo(
+    () => profile.calendarWeeks.map((week) => week.total),
+    [profile.calendarWeeks],
+  );
+  const cover = stage.effectiveWallpaper?.path;
+  const title = soul?.archetypeTitle;
 
   useEffect(() => {
-    const login = profile.identity.login;
-    return () => {
-      if (cloudSaveTimer.current) {
-        clearTimeout(cloudSaveTimer.current);
-        cloudSaveTimer.current = null;
-        const toSave = pendingCloudPayload.current;
-        pendingCloudPayload.current = null;
-        if (toSave) void savePosterPreference(login, toSave);
-      }
-    };
-  }, [profile.identity.login]);
+    if (!generated) return;
+    const ownerCard = ownerCardFor(profile, cover, title, weeks);
+    if (ownerCard) {
+      recordOwnerPoster(ownerCard.login);
+      showCard(ownerCard);
+    }
+  }, [generated, profile, title, cover, weeks, showCard]);
 
-  const activePortraitIdx = stage.activePortraitId
-    ? stage.portraits.findIndex((item) => item.id === stage.activePortraitId)
-    : -1;
-  const coverMetaLabel =
-    stage.backgroundMode === "portrait" && activePortraitIdx >= 0
-      ? `专属剧照 · ${formatFrameNumber(activePortraitIdx)} 封面`
-      : wallpaper?.id
-        ? `风景壁纸 · #${wallpaper.id}`
-        : "风景壁纸";
-  const pilotColor = stage.backgroundMode === "portrait" ? "#7ec4f8" : "#ffac68";
-  const isChangingWallpaper =
-    stage.backgroundMode === "wallpaper" ? changing : false;
+  // A freshly drawn image replaces the trigger. Regular inspections should
+  // return to their original control, including those far down in the archive.
+  const fresh = stage.revealState.open && stage.revealState.isNew;
+  useLayoutEffect(() => {
+    if (showingFresh.current && !fresh) {
+      const root = exhibition.current;
+      if (editing && window.matchMedia("(max-width:740px)").matches)
+        root?.scrollIntoView({ block: "start", behavior: "instant" });
+      else window.scrollTo(0, 0);
+      root
+        ?.querySelector<HTMLElement>(".gp-show-original, .gp-adjust, .gp-stat-back")
+        ?.focus({ preventScroll: true });
+    }
+    showingFresh.current = fresh;
+  }, [fresh, editing]);
 
+  const changingWallpaper = stage.backgroundMode === "wallpaper" && changing;
+  const enlarge = useCallback(() => {
+    if (frame && frame !== "failed") setPreview(frame);
+    else toast.error("海报尚未准备好，请稍后再试。");
+  }, [frame]);
   return (
     <>
-      <section className="gp-premiere-hero" aria-label="角色海报与控制台">
-        <div className="gp-premiere-left">
-          <ProfileCard
-            ref={card}
-            wallpaper={stage.effectiveWallpaper}
-            profile={profile}
-            soul={soul}
-            metrics={metrics}
-            portrait={stage.avatarPortraitUrl}
-            shareUrl={shareUrl}
-            coverMetaLabel={coverMetaLabel}
-            pilotColor={pilotColor}
-            onHueChange={onHueChange}
-          />
-        </div>
-
-        <div className="gp-premiere-right">
-          <ProfileCuratorialHeader
-            profile={profile}
-            soul={soul}
-            onSoulReady={setSoul}
-          />
-
-          <section aria-label="暗房控制台" className="gp-console">
-            {!profile.meta.publicCalendar ? (
-              <ProfilePortrait
-                profile={profile}
-                soul={soul}
-                ready={!!soul}
-                portraits={stage.portraits}
-                activePortraitId={stage.activePortraitId}
-                backgroundMode={stage.backgroundMode}
-                avatarMode={stage.avatarMode}
-                wallpaperThumbUrl={wallpaper?.path}
-                changingWallpaper={isChangingWallpaper}
-                onSwitchOrShuffleWallpaper={handlePosterChange}
-                onSelectAvatarMode={handleSelectAvatarMode}
-                onPortraitsSync={stage.handlePortraitsSync}
-                onPortraitCreated={stage.handlePortraitCreated}
-                onSelectPortrait={stage.handleSelectPortrait}
-                onSetBackgroundMode={stage.handleSetBackgroundMode}
-                onOpenReveal={stage.openCurrentReveal}
-              />
-            ) : (
-              <div className="gp-console-visual">
-                <div className="gp-guest-row">
-                  <button
-                    type="button"
-                    className="gp-film-thumb gp-film-thumb-guest"
-                    data-active="true"
-                    aria-busy={isChangingWallpaper}
-                    title="随机切换风景背景"
-                    onClick={handlePosterChange}
-                  >
-                    <img src={wallpaper?.path || horizonThumb} alt="换背景" />
-                    <span className="gp-film-badge" aria-hidden="true">
-                      {isChangingWallpaper ? (
-                        <LoaderCircle size={10} className="gp-spin" />
-                      ) : (
-                        <RotateCw size={9} />
-                      )}
-                    </span>
-                    <em className="gp-film-tag">换图</em>
-                  </button>
-                  <div className="gp-ticket-passive">
-                    <span className="gp-visual-kicker">风景壁纸</span>
-                    <strong className="gp-visual-title">
-                      点击左侧缩略图随机切换海报背景
-                    </strong>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div aria-hidden="true" className="gp-console-divider" />
-
-            <PosterActions
-              card={card}
-              wallpaperId={wallpaper?.id}
-              backgroundMode={stage.backgroundMode}
-              portraitId={stage.activePortraitId}
-              latestPortraitId={stage.portraits[0]?.id ?? null}
-              avatarMode={stage.avatarMode}
+      <DarkroomBackdrop
+        wallpaper={stage.effectiveWallpaper}
+        hue={hue}
+        weeks={weeks}
+        reverseLight={
+          stage.portraits.length > 1 &&
+          stage.effectiveWallpaper?.portraitFrames !== undefined &&
+          stage.effectiveWallpaper.id === stage.portraits[0].id
+        }
+      />
+      <div className="gp-exhibition" ref={exhibition}>
+        <section
+          id="poster"
+          tabIndex={-1}
+          className="gp-stage"
+          aria-label="角色海报"
+          data-count={stage.portraits.length}
+          data-offer={!stage.portraits.length && !profile.meta.publicCalendar}
+          data-edit={editing}
+        >
+          <div className="gp-mounted">
+            <ProfileCard
+              onFrame={setFrame}
+              coverPending={stage.coverPending}
+              wallpaper={stage.effectiveWallpaper}
               profile={profile}
+              soul={soul}
+              metrics={metrics}
+              portrait={stage.avatarPortraitUrl}
+              shareUrl={shareUrl}
+              onHueChange={setHue}
+              onEnlarge={enlarge}
+            />
+            <PlateNote
+              stage={stage}
+              editing={editing}
+              soul={soul}
+              changing={changingWallpaper}
+              enlarge={enlarge}
+            />
+          </div>
+          <article className="gp-story">
+            <ProfileCuratorialHeader
+              hidden={editing}
+              profile={profile}
+              soul={soul}
+              onSoulReady={setSoul}
+            />
+            <PosterActions
+              frame={frame}
+              profile={profile}
+              soul={soul}
+              stage={stage}
+              editing={editing}
+              onEdit={setEditing}
+              wallpaperThumbUrl={wallpaper?.path}
+              changingWallpaper={changingWallpaper}
               metrics={metrics}
               onMetrics={handleMetrics}
             />
-          </section>
+          </article>
+        </section>
+        <div className="gp-continue">
+          <button onClick={continueReading} aria-label="继续阅读，查看深度档案">
+            继续阅读 <ArrowDown size={16} aria-hidden />
+          </button>
         </div>
-      </section>
-
+      </div>
+      {preview && <EnlargedPoster snapshot={preview} onClose={closePreview} />}
       <ProfileArchive
         profile={profile}
         soul={soul}
-        metrics={metrics}
+        hue={hue}
         portraits={stage.portraits}
-        activePortraitId={stage.activePortraitId}
+        activePortraitId={stage.backgroundMode === "portrait" ? stage.activePortraitId : null}
         onInspectPortrait={stage.handleInspectPortrait}
       />
 
+      {stage.retrying && <FramingDialog />}
       <PortraitRevealModal
         open={stage.revealState.open}
         isNew={stage.revealState.isNew}
+        locating={stage.locatingPreview}
         login={profile.identity.login}
-        githubAvatarUrl={profile.identity.avatarUrl}
         portraits={stage.portraits}
         previewId={stage.revealState.previewId ?? stage.activePortraitId}
         activePortraitId={stage.activePortraitId}
         soul={soul}
         backgroundMode={stage.backgroundMode}
-        avatarMode={stage.avatarMode}
         onPreviewPortrait={stage.previewPortrait}
-        onApplyCover={stage.handleApplyCover}
-        onUseWallpaper={stage.handleUseWallpaper}
-        onApplyAvatar={stage.handleApplyAvatar}
-        onUseGithubAvatar={stage.handleUseGithubAvatar}
         onClose={stage.closeReveal}
       />
     </>
   );
 }
 
-function Profile({
-  login,
-  onHueChange,
-}: {
-  login: string;
-  onHueChange: (hue: number) => void;
-}) {
+function Profile({ login }: { login: string }) {
   const [initialSearch] = useState(() =>
     typeof window !== "undefined" ? window.location.search : "",
   );
   const [localPref] = useState(() => readLocalPosterPreference(login));
-  const userEditedRef = useRef(false);
   const [profile, setProfile] = useState<ProfileView>();
   const [wallpaperEnabled, setWallpaperEnabled] = useState(false);
-  const [error, setError] = useState("");
+  // Searching the same login again creates a new history entry. Only retry
+  // failed loads, so a new search never discards an already edited poster.
+  const { key } = useLocation();
+  const [failure, setFailure] = useState<{ key: string; message: string }>();
+  const error = failure?.key === key ? failure.message : undefined;
   const explicitBg = parseBackgroundModeParam(initialSearch);
   const explicitWallpaperId = parseWallpaperParam(initialSearch);
   const initialMode = profile
@@ -391,32 +333,22 @@ function Profile({
     : "portrait";
   const canDraw = Boolean(
     (explicitWallpaperId && explicitBg !== "portrait") ||
-      (profile && (wallpaperEnabled || initialMode === "wallpaper")),
+    (profile && (wallpaperEnabled || initialMode === "wallpaper")),
   );
   const resolvedPreferredId =
     explicitWallpaperId ??
     profile?.posterPreference?.wallpaperId ??
     localPref?.wallpaperId ??
     undefined;
-  const background = useWallpaper(
-    !!profile,
-    canDraw,
-    resolvedPreferredId,
-    () => {
-      userEditedRef.current = true;
-    },
-  );
+  const background = useWallpaper(!!profile, canDraw, resolvedPreferredId);
   const handleRequireWallpaper = useCallback(() => {
     setWallpaperEnabled(true);
   }, []);
 
   useEffect(() => {
-    if (error) return;
+    if (profile || error) return;
     const controller = new AbortController();
-    const signal = AbortSignal.any([
-      controller.signal,
-      AbortSignal.timeout(30000),
-    ]);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]);
     queueMicrotask(async () => {
       if (signal.aborted) return;
       try {
@@ -424,11 +356,11 @@ function Profile({
         if (!controller.signal.aborted) setProfile(data);
       } catch (reason) {
         if (!controller.signal.aborted)
-          setError(requestMessage(reason, "暂时无法读取 GitHub 记录"));
+          setFailure({ key, message: requestMessage(reason, "暂时无法读取 GitHub 记录") });
       }
     });
     return () => controller.abort();
-  }, [login, error]);
+  }, [login, key, profile, error]);
 
   if (profile) {
     return (
@@ -436,57 +368,42 @@ function Profile({
         profile={profile}
         initialSearch={initialSearch}
         localPref={localPref}
-        userEditedRef={userEditedRef}
         onRequireWallpaper={handleRequireWallpaper}
-        onHueChange={onHueChange}
-        {...background}
+        background={background}
       />
     );
   }
   return (
-    <div role="status" className="gp-wait">
-      <BrandMark animated={!error} size={36} />
-      {error ? (
-        <>
-          <p>{error}</p>
-          <button onClick={() => setError("")}>重试</button>
-        </>
-      ) : (
-        `正在读取 @${login} 的 GitHub 记录…`
-      )}
-    </div>
+    <>
+      <div className="gp-scene gp-static" aria-hidden />
+      <Recovery
+        compact
+        heading={error || `正在读取 @${login} 的 GitHub 记录…`}
+        onRetry={error ? () => setFailure(undefined) : undefined}
+      />
+    </>
   );
 }
 
 export default function ProfilePage() {
   const { username = "" } = useParams();
-  const [ambientHue, setAmbientHue] = useState(212);
-
   return (
-    <div
-      className="gp-premiere-shell"
-      style={{ "--gp-ambient-hue": ambientHue } as CSSProperties}
-    >
-      <DarkroomBackdrop />
-
-      <div className="gp-stage gp-premiere-stage">
-        <Profile key={username} login={username} onHueChange={setAmbientHue} />
-        <section className="gp-next" aria-label="探索其他开发者">
-          <h2>看看另一位开发者的海报</h2>
-          <ProfileSearch key={username} />
-          <div className="gp-sample-links">
-            {SAMPLE_PROFILES.map((item) => (
-              <Link
-                key={item.login}
-                to={`/p/${item.login}`}
-                className="gp-sample-chip"
-              >
-                <span>{item.idx}</span> @{item.login}
-              </Link>
-            ))}
-          </div>
-        </section>
-      </div>
-    </div>
+    <>
+      <Profile key={username} login={username} />
+      <section className="gp-next" aria-label="探索其他开发者">
+        <h2>看看另一位开发者的海报</h2>
+        <ProfileSearch key={username} />
+        <div className="gp-next-links">
+          {featured.map((item) => (
+            <Link key={item.login} to={`/p/${item.login}`}>
+              <i aria-hidden>
+                <img src={item.src} style={{ objectPosition: item.x + " center" }} alt="" />
+              </i>
+              @{item.login}
+            </Link>
+          ))}
+        </div>
+      </section>
+    </>
   );
 }

@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import build from "@hono/vite-build/cloudflare-workers";
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { localWallpaperPlugin, releaseWallpaperPlugin } from "./scripts/wallpapers/vite.ts";
 
 const rootDir = import.meta.dirname;
@@ -35,7 +36,31 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react(), localWallpaperPlugin(), releaseWallpaperPlugin()],
+    plugins: [
+      react(),
+      localWallpaperPlugin(),
+      releaseWallpaperPlugin(),
+      {
+        name: "portrait-landmarks",
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url?.split("?")[0] === "/src/client/lib/portrait/face.worker.ts") {
+              res.setHeader("Content-Security-Policy",
+                "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'");
+            }
+            next();
+          });
+        },
+        generateBundle() {
+          this.emitFile({
+            type: "asset",
+            fileName: "mediapipe/NOTICE.txt",
+            source: readFileSync(path.join(rootDir, "node_modules/@mediapipe/tasks-vision/NOTICE")),
+          });
+        },
+      },
+    ],
+    worker: { format: "es" },
     resolve: {
       alias: sharedAlias,
     },
@@ -49,6 +74,8 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 3000,
+      // Avoid silently moving the OAuth callback host to an untrusted port.
+      strictPort: true,
       open: true,
       fs: {
         deny: [

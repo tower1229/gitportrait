@@ -42,8 +42,8 @@ describe("Worker routes, CORS, security headers, wallpapers proxy, and scheduled
 
   function createEnv(overrides: Partial<Bindings> = {}): Bindings {
     return {
-      DB: {} as D1Database,
-      KV: {} as KVNamespace,
+      DB: { prepare: () => ({ bind: () => ({ run: vi.fn() }) }) } as unknown as D1Database,
+      KV: { get: vi.fn().mockResolvedValue(null), put: vi.fn(), delete: vi.fn() } as unknown as KVNamespace,
       R2: { get: mockR2Get } as unknown as R2Bucket,
       ASSETS: { fetch: mockAssetsFetch } as unknown as Fetcher,
       APP_URL: "https://gitportrait.example.com",
@@ -353,6 +353,18 @@ describe("Worker routes, CORS, security headers, wallpapers proxy, and scheduled
           verbose: true,
         }
       );
+    });
+
+    it("continues beyond the first page and resets the cursor after the last page", async () => {
+      const get = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("page2");
+      const env = createEnv({ KV: { get, put: vi.fn(), delete: vi.fn() } as unknown as KVNamespace });
+      const event = { cron: "0 0 * * *" } as ScheduledEvent;
+      mockCleanupOrphanedPortraitImages.mockResolvedValueOnce({ hasMore: true, nextCursor: "page2" });
+      await worker.scheduled(event, env, createExecutionContext());
+      expect(env.KV.put).toHaveBeenCalledWith("cron:portrait-cleanup:cursor", "page2");
+      await worker.scheduled(event, env, createExecutionContext());
+      expect(mockCleanupOrphanedPortraitImages.mock.calls[1][2]).toBe("page2");
+      expect(env.KV.delete).toHaveBeenCalledWith("cron:portrait-cleanup:cursor");
     });
 
     it("skips cleanup safely on 0 0 * * * when R2 is unbound", async () => {

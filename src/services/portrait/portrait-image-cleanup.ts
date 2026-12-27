@@ -4,8 +4,8 @@
  *
  * 功能说明：
  * - 扫描 R2 中所有 ai-portraits/ 前缀的图片文件
- * - 检查数据库中是否存在对应的 ai_portraits 记录
- * - 删除孤立的文件（数据库中不存在对应记录的文件）
+ * - 仅扫描上传超过一天的文件，保留有效引用和仍在生成的剧照
+ * - 删除孤立的文件，包括中断或归档后从未完成关联的上传
  *
  * 性能约束：
  * - 必须在 30 秒内完成（Cloudflare Workers 免费计划限制）
@@ -18,8 +18,8 @@
  */
 
 import { drizzle } from "drizzle-orm/d1";
-import { inArray } from "drizzle-orm";
-import { aiPortraits } from "../db/schema";
+import { inArray, sql } from "drizzle-orm";
+import { aiGenerationLocks, aiPortraits } from "../db/schema";
 import type { D1DatabaseLike, R2BucketLike } from "@/shared/types/bindings";
 
 // =================================================================
@@ -69,6 +69,7 @@ const DEFAULT_CONFIG: Required<CleanupConfig> = {
 };
 
 // R2 路径前缀
+const GRACE_MS = 24 * 60 * 60 * 1000;
 const R2_PREFIX = "ai-portraits/";
 
 // =================================================================
@@ -140,7 +141,8 @@ export async function cleanupOrphanedPortraitImages(
     }
 
     // Step 2: 从 R2 key 中提取 portraitId
-    const portraitIds = extractPortraitIds(r2Objects.objects);
+    const mature = r2Objects.objects.filter(obj => obj.uploaded.getTime() <= startTime - GRACE_MS);
+    const portraitIds = extractPortraitIds(mature);
 
     if (portraitIds.length === 0) {
       result.duration = Date.now() - startTime;
@@ -152,7 +154,7 @@ export async function cleanupOrphanedPortraitImages(
       return result;
     }
 
-    // Step 3: 批量查询数据库，找出不存在的 portraitId
+    // Step 3: 批量查询数据库，找出无有效引用的 portraitId
     const orphanedIds = await findOrphanedPortraits(db, portraitIds);
 
     result.orphaned = orphanedIds.length;
@@ -173,7 +175,7 @@ export async function cleanupOrphanedPortraitImages(
 
     // Step 4: 找出对应的 R2 keys 并计算释放的空间
     const orphanedR2Keys = findOrphanedR2Keys(
-      r2Objects.objects,
+      mature,
       orphanedIds
     );
 
@@ -335,12 +337,7 @@ function extractPortraitIds(
   return portraitIds;
 }
 
-/**
- * 查找数据库中不存在的 portraitId（孤立文件）
- *
- * 使用批量查询避免 N+1 问题
- * 注意：SQLite 的 IN 查询有参数限制（通常是 999 个），需要分批查询
- */
+// Protect every referenced image, including archived and legacy records.
 async function findOrphanedPortraits(
   db: D1DatabaseLike,
   portraitIds: string[]
@@ -352,21 +349,30 @@ async function findOrphanedPortraits(
   const drizzleDb = drizzle(db);
   const existingIds = new Set<string>();
 
-  // SQLite IN 查询参数限制（保守估计，实际可能是 999）
-  const SQLITE_IN_LIMIT = 999;
+  // Leave room for the lease timestamp in each D1 query.
+  const SQLITE_IN_LIMIT = 90;
 
   // 分批查询，避免超过 SQLite 参数限制
   for (let i = 0; i < portraitIds.length; i += SQLITE_IN_LIMIT) {
     const batch = portraitIds.slice(i, i + SQLITE_IN_LIMIT);
     const existingPortraits = await drizzleDb
-      .select({ id: aiPortraits.id })
+      .select({
+        id: aiPortraits.id,
+        status: aiPortraits.status,
+        imageUrl: aiPortraits.imageUrl,
+        active: sql<number>`EXISTS (SELECT 1 FROM ${aiGenerationLocks}
+          WHERE resource = 'portrait:' || ${aiPortraits.userId} AND expires_at > ${Date.now()})`,
+      })
       .from(aiPortraits)
       .where(inArray(aiPortraits.id, batch));
 
-    existingPortraits.forEach((p) => existingIds.add(p.id));
+    for (const row of existingPortraits) {
+      if (row.imageUrl || row.active || !["failed", "archived", "generating_image"].includes(row.status)) {
+        existingIds.add(row.id);
+      }
+    }
   }
 
-  // 找出不存在的 portraitId
   return portraitIds.filter((id) => !existingIds.has(id));
 }
 

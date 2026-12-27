@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { fetchPublishBaseline, manifestCondition } from "./refill-manifest";
 import { readLocal98 } from "./local98";
 import { digest, imageFormat, MAX_IMAGE_BYTES, MAX_POOL_SIZE } from "./release";
 
@@ -99,25 +101,6 @@ async function fetchWithRetry(
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
-async function fetchLiveManifest(appUrl: string): Promise<ManifestPayload> {
-  const res = await fetchWithRetry(`${appUrl}/wallpapers.json?t=${Date.now()}`, {
-    headers: { "cache-control": "no-cache" },
-  });
-  if (!res.ok) {
-    throw new Error(`读取线上 /wallpapers.json 失败：HTTP ${res.status}`);
-  }
-  const source = res.headers.get("x-wallpaper-source");
-  if (source !== "r2") {
-    // Static empty manifest before R2 initialization
-    return { version: 1, items: [] };
-  }
-  const data = (await res.json()) as ManifestPayload;
-  if (data.version !== 1 || !Array.isArray(data.items)) {
-    throw new Error("线上 manifest 格式无效");
-  }
-  return data;
-}
-
 async function uploadMissingFiles(
   appUrl: string,
   token: string,
@@ -194,16 +177,20 @@ async function publishManifest(
   token: string,
   payload: ManifestPayload,
   dryRun: boolean,
+  etag: string | null,
 ) {
   if (dryRun) {
     console.log(`[dry-run] 将发布 manifest：共 ${payload.items.length} 条`);
     return null;
   }
-  const res = await fetchWithRetry(`${appUrl}/api/wallpapers/admin/manifest`, {
+  const res = await fetch(`${appUrl}/api/wallpapers/admin/manifest`, {
+    redirect: "error",
+    signal: AbortSignal.timeout(30_000),
     method: "PUT",
     headers: {
       authorization: `Bearer ${token}`,
       "content-type": "application/json",
+      ...manifestCondition(etag),
     },
     body: JSON.stringify(payload),
   });
@@ -266,8 +253,9 @@ function usage(): string {
   --app-url URL                             目标站点地址（也可通过 WALLPAPERS_APP_URL / APP_URL 环境变量或 .dev.vars 配置）`;
 }
 
-async function main() {
+export async function main(args = process.argv.slice(2)) {
   const { positionals, values } = parseArgs({
+    args,
     allowPositionals: true,
     options: {
       "app-url": { type: "string" },
@@ -306,7 +294,7 @@ async function main() {
   if (command === "seed-local98") {
     const pool = await readLocal98(process.cwd(), { readOnly: true });
     const parsed = JSON.parse(pool.manifest) as ManifestPayload;
-    const live = await fetchLiveManifest(appUrl);
+    const { live, etag } = await fetchPublishBaseline(appUrl, token);
     console.log(`准备同步本机 98 张冻结图：local=${parsed.items.length}, live=${live.items.length}, dryRun=${dryRun}`);
     const uploadStats = await uploadMissingFiles(
       appUrl,
@@ -326,7 +314,7 @@ async function main() {
       appUrl,
       token,
       { version: 1, items: merged.items },
-      dryRun,
+      dryRun, etag,
     );
     console.log(JSON.stringify({ ok: true, dryRun, uploadStats, merge: { added: merged.added, updated: merged.updated, evicted: merged.evicted, total: merged.items.length }, published }, null, 2));
     return;
@@ -357,7 +345,7 @@ async function main() {
       throw new Error("过滤后没有可发布的图片");
     }
 
-    const live = await fetchLiveManifest(appUrl);
+    const { live, etag } = await fetchPublishBaseline(appUrl, token);
     const uploadStats = await uploadMissingFiles(
       appUrl,
       token,
@@ -385,7 +373,7 @@ async function main() {
       appUrl,
       token,
       { version: 1, items: merged.items },
-      dryRun,
+      dryRun, etag,
     );
     console.log(JSON.stringify({ ok: true, dryRun, selected: selected.length, excluded: staged.items.length - selected.length, uploadStats, merge: { added: merged.added, updated: merged.updated, evicted: merged.evicted, total: merged.items.length }, published }, null, 2));
     return;
@@ -394,7 +382,7 @@ async function main() {
   if (command === "remove") {
     if (rest.length === 0) throw new Error("请至少提供一个 10 位短 ID 或 SHA-256 前缀");
     const prefixes = rest.map((s) => s.trim().toLowerCase()).filter(Boolean);
-    const live = await fetchLiveManifest(appUrl);
+    const { live, etag } = await fetchPublishBaseline(appUrl, token);
     const removed: string[] = [];
     const kept = live.items.filter((item) => {
       const hash = hashOf(item.path);
@@ -405,14 +393,21 @@ async function main() {
     if (removed.length === 0) {
       throw new Error("未在当前线上清单中找到匹配的 ID");
     }
-    const published = await publishManifest(appUrl, token, { version: 1, items: kept }, dryRun);
+    const published = await publishManifest(appUrl, token, { version: 1, items: kept }, dryRun, etag);
     console.log(JSON.stringify({ ok: true, dryRun, removed, remaining: kept.length, published }, null, 2));
     return;
   }
 
   if (command === "rollback") {
     const releaseKey = rest[0];
-    const res = await fetchWithRetry(`${appUrl}/api/wallpapers/admin/rollback`, {
+    if (dryRun) {
+      console.log("[dry-run] 跳过回滚", releaseKey ?? "上一版本");
+      return;
+    }
+    // A retry after a lost response could undo a successful rollback.
+    const res = await fetch(`${appUrl}/api/wallpapers/admin/rollback`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(30_000),
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
@@ -431,7 +426,9 @@ async function main() {
   throw new Error(usage());
 }
 
-main().catch((error) => {
-  console.error("[wallpapers:sync]", error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error("[wallpapers:sync]", error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}

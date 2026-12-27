@@ -1,30 +1,42 @@
-export function DarkroomBackdrop() {
+import { Waveform } from "@/components/ui/Waveform";
+import type { Wallpaper } from "@/lib/poster/pool";
+
+export function DarkroomBackdrop({
+  wallpaper,
+  hue,
+  weeks,
+  reverseLight = false,
+}: {
+  wallpaper: Wallpaper | null;
+  hue: number;
+  weeks: number[];
+  reverseLight?: boolean;
+}) {
+  // During a switch the previous decoded frame is still on the easel.
+  const url = wallpaper?.path || wallpaper?.picture.src;
   return (
     <>
-      <div aria-hidden="true" className="gp-ambient-center" />
-      <div aria-hidden="true" className="gp-ambient-fresnel" />
-      <div aria-hidden="true" className="gp-ambient-tungsten" />
-      <div aria-hidden="true" className="gp-ambient-backlight" />
-      <div aria-hidden="true" className="gp-ambient-vignette" />
-      <div aria-hidden="true" className="gp-ambient-edges" />
-
-      <svg aria-hidden="true" className="gp-silver-grain">
-        <filter id="gp-silver-grain-filter">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.68"
-            numOctaves="3"
-            stitchTiles="stitch"
-          />
-          <feColorMatrix type="saturate" values="0" />
-          <feComponentTransfer>
-            <feFuncR type="linear" slope="2.4" intercept="-0.72" />
-            <feFuncG type="linear" slope="2.4" intercept="-0.72" />
-            <feFuncB type="linear" slope="2.4" intercept="-0.72" />
-          </feComponentTransfer>
-        </filter>
-        <rect width="100%" height="100%" filter="url(#gp-silver-grain-filter)" />
-      </svg>
+      <div
+        className="gp-scene gp-screen"
+        style={{ color: reverseLight ? "#a9673347" : `hsl(${hue} 50% 31% / 36%)` }}
+        aria-hidden
+      >
+        <div className="gp-project">
+          {url && (
+            <div
+              className="gp-projection"
+              data-scene={wallpaper?.portraitFrames ? "portrait" : "land"}
+              data-reverse={reverseLight}
+            >
+              <img src={url} alt="" draggable={false} />
+            </div>
+          )}
+        </div>
+        <div className="gp-grain" />
+      </div>
+      <div className="gp-soundtrack" aria-hidden>
+        <Waveform weeks={weeks} className="gp-score-wave" />
+      </div>
     </>
   );
 }

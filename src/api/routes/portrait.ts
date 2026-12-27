@@ -1,13 +1,16 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import type { Bindings } from "@/shared/types/bindings";
+import { normalizeFaceRegions } from "@/shared/portrait-faces";
 import {
   extractR2Key,
   normalizeSafeImageMimeType,
 } from "@/shared/utils/image-url";
-import { adminBearerAuthMiddleware } from "../middleware/auth";
+import { adminBearerAuthMiddleware, resolveOptionalSessionUser } from "../middleware/auth";
 import { aiPortraits } from "../../services/db/schema";
+import { claimPortraitFaceRetry, savePortraitFaceRegions } from "../../services/portrait/portrait-face-regions";
 import { logError } from "../utils/logger";
 import { errorResponse, HttpStatus, handleError } from "../utils/response";
 import {
@@ -19,6 +22,45 @@ import {
 
 // Generation and eligibility live under /api/profile/:username/portrait.
 const portrait = new Hono<{ Bindings: Bindings }>();
+
+const faceBodyLimit = bodyLimit({
+  maxSize: 2048,
+  onError: (c) => errorResponse(c, 413, "剧照定位数据过大。"),
+});
+
+async function handleFaceRequest(c: Context<{ Bindings: Bindings }>, action: "retry" | "save") {
+  const id = c.req.param("id");
+  if (!id || !/^[\w-]{1,128}$/.test(id) ||
+      !/^application\/json(?:\s*;|$)/i.test(c.req.header("Content-Type") ?? "")) {
+    return errorResponse(c, HttpStatus.BAD_REQUEST, "剧照定位请求无效。");
+  }
+  try {
+    const user = await resolveOptionalSessionUser(c.env, c.req.raw.headers);
+    if (!user) return errorResponse(c, HttpStatus.UNAUTHORIZED, "请先登录。");
+    const body = await parseJsonObject(c);
+    if (action === "retry") {
+      if (Object.keys(body).length) return errorResponse(c, HttpStatus.BAD_REQUEST, "补检请求无效。");
+      const result = await claimPortraitFaceRetry(c.env.DB, user.id, id);
+      if (!result) return errorResponse(c, HttpStatus.NOT_FOUND, "未找到剧照。");
+      return c.json(result);
+    }
+    const regions = normalizeFaceRegions(body.faceRegions);
+    if (!regions || Object.keys(body).length !== 1) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, "剧照定位数据无效。");
+    }
+    const faceRegions = await savePortraitFaceRegions(c.env.DB, user.id, id, regions);
+    if (!faceRegions) return errorResponse(c, HttpStatus.NOT_FOUND, "未找到剧照。");
+    return c.json({ faceRegions });
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return errorResponse(c, HttpStatus.BAD_REQUEST, error.message);
+    }
+    return handleError(c, error, action === "retry" ? "申请剧照补检失败。" : "保存剧照定位数据失败。");
+  }
+}
+
+portrait.post("/:id/face-regions/retry", faceBodyLimit, c => handleFaceRequest(c, "retry"));
+portrait.put("/:id/face-regions", faceBodyLimit, c => handleFaceRequest(c, "save"));
 
 /**
  * GET /api/ai/portrait/view/:id

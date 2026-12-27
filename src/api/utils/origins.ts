@@ -57,6 +57,10 @@ export function resolveTrustedOrigins(appUrl?: string): string[] {
   const parsedApp = parseOrigin(appUrl);
   if (parsedApp) {
     origins.add(parsedApp.origin);
+    // The preview proxies /api locally. GitHub still calls back on port 3000.
+    if (parsedApp.origin === "http://localhost:3000") {
+      origins.add("http://localhost:3001");
+    }
   }
   if (isLocalDevAppUrl(appUrl)) {
     for (const devOrigin of DEV_ALLOWED_ORIGINS) {

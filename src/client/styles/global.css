@@ -30,14 +30,6 @@
   font-display: swap;
 }
 
-:root {
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-serif: Didot, "Bodoni 72", Baskerville, "Iowan Old Style", Georgia,
-    "Songti SC", "Noto Serif CJK SC", STSong, serif;
-  --font-mono: "JetBrains Mono", "Fira Code", "SF Mono", "Monaco", "Inconsolata",
-    "Roboto Mono", monospace;
-}
-
 @layer base {
   *,
   *::before,
@@ -54,12 +46,6 @@
     -webkit-text-size-adjust: 100%;
     tab-size: 4;
     -webkit-tap-highlight-color: transparent;
-  }
-
-  body {
-    background-color: #080b10;
-    color: #fcf8ef;
-    font-family: var(--font-sans);
   }
 
   h1,
@@ -84,7 +70,7 @@
 
   code,
   pre {
-    font-family: var(--font-mono);
+    font-family: var(--gp-mono);
     font-size: 1em;
   }
 
@@ -143,17 +129,4 @@
   [hidden]:where(:not([hidden="until-found"])) {
     display: none !important;
   }
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border-width: 0;
 }

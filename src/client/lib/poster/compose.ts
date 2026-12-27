@@ -1,19 +1,23 @@
 import { analyze, clamp, gray, W, H, type Exposure } from "./analyze";
-import { surface, type Context } from "./canvas";
+import { POSTER_GRID, posterRatio, surface, type Context } from "./canvas";
 import {
   COMPOSITION_METHODS as compositionMethods,
   type CompositionMethod,
 } from "../../../shared/poster";
 
 export { compositionMethods, type CompositionMethod };
-export type Photo = Exposure & { plan: ReturnType<typeof geometry> | null };
+export type Photo = Exposure & {
+  plan: (ReturnType<typeof geometry> & { staging?: "scene" | "close" }) | null;
+};
+
+const { normal, split: splitFrame } = POSTER_GRID.photo;
 
 // All coordinates are fractions of the poster. Source scale matches frame().
 // The score is computed only on source pixels; stretched/blurred margins never vote.
 export function geometry(aspect: number, split = false) {
-  const h = Math.max(25 / 32 / aspect, split ? 0.515 : 0.485);
-  const w = h * aspect * 1.28;
-  const top = h > 1 ? (1 - h) / 2 : split ? 0 : (1 - h) * 0.266;
+  const h = Math.max(1 / posterRatio / aspect, split ? splitFrame.minHeight : normal.minHeight);
+  const w = h * aspect * posterRatio;
+  const top = h > 1 ? (1 - h) / 2 : split ? 0 : (1 - h) * normal.topBias;
   return { w, h, left: (1 - w) / 2, top };
 }
 
@@ -53,7 +57,7 @@ export function chooseFrame(
 ) {
   const base = geometry(aspect, split);
   // The image must cover the whole clear band even when its subject sits at an edge.
-  const low = (split ? 0.51 : 0.635) - base.h;
+  const low = (split ? splitFrame.clearBottom : normal.clearBottom) - base.h;
   // Keep extended sky behind the opaque part of the top blur.
   const high = split ? 0 : Math.max(base.top, 0.12);
   const center = split ? 0.285 : 0.435;
@@ -141,11 +145,11 @@ export function frame(
   const { width: w, height: h } = ctx.canvas,
     iw = img.naturalWidth,
     ih = img.naturalHeight;
-  const scale = Math.max(w / iw, (h * (split ? 0.515 : 0.485)) / ih);
+  const scale = Math.max(w / iw, (h * (split ? splitFrame.minHeight : normal.minHeight)) / ih);
   const sw = w / scale,
     sx = (iw - sw) / 2;
   const span = Math.min(ih, h / scale);
-  const top = split ? 0 : Math.max(0, Math.round((h - span * scale) * 0.266));
+  const top = split ? 0 : Math.max(0, Math.round((h - span * scale) * normal.topBias));
   const leftOver = (ih - span) / 2;
   const first = top ? Math.round(h * 0.04) : 0;
   const last = span * scale < h - 1 ? Math.round(h * 0.009) : 0;
@@ -189,14 +193,14 @@ export function frame(
 export function composition(
   img: HTMLImageElement,
   move: boolean,
-  precomputed?: { map: Float32Array; w: number; h: number },
+  precomputed?: { map: Float32Array; w: number; h: number; original: Exposure },
 ) {
   const scan = surface(W, H);
   let thumb: ReturnType<typeof surface> | undefined;
   try {
     const read = () => analyze(scan.getImageData(0, 0, W, H).data);
-    frame(scan, img);
-    const original = read();
+    if (!precomputed) frame(scan, img);
+    const original = precomputed?.original ?? read();
     if (!move) return { ...original, plan: null };
     const aspect = img.naturalWidth / img.naturalHeight;
     let map: Float32Array;
@@ -246,13 +250,81 @@ export function reframedPlan(
   return {
     ...split,
     left: Math.min(0, Math.max(1 - split.w, 0.5 - (0.5 - original.left) * split.w / original.w)),
-    top: Math.min(0, Math.max(0.515 - split.h, original.top)),
+    top: Math.min(0, Math.max(splitFrame.minHeight - split.h, original.top)),
   };
 }
 
+// Feather the actual photograph over a diffuse continuation of its colours.
+// Work directly on the empty plate, including the small exposure scan, so no
+// extra export-sized canvas is needed. Only the out-of-focus layer is stretched.
+function drawStill(ctx: Context, img: HTMLImageElement, plan: NonNullable<Photo["plan"]>) {
+  const { width, height } = ctx.canvas;
+  const w = plan.w * width, h = plan.h * height;
+  const x = plan.left * width, y = plan.top * height;
+  ctx.drawImage(img, x, y, w, h);
+  const scene = plan.staging === "scene";
+  const matte = surface(36, 46);
+  ctx.save();
+  try {
+    ctx.globalCompositeOperation = "destination-in";
+    const feather = (mask: CanvasGradient, span: number) => {
+      mask.addColorStop(0, "#0000");
+      mask.addColorStop(span, "#000");
+      mask.addColorStop(1 - span, "#000");
+      mask.addColorStop(1, "#0000");
+      ctx.fillStyle = mask;
+      ctx.fillRect(0, 0, width, height);
+    };
+    // A close group can touch the source edges. Keep those pixels intact.
+    if (w < width) feather(ctx.createLinearGradient(x, 0, x + w, 0), scene ? 0.14 : 0.018);
+    feather(ctx.createLinearGradient(0, y, 0, y + h), scene ? 0.08 : 0.018);
+    ctx.globalCompositeOperation = "destination-over";
+    const { naturalWidth: iw, naturalHeight: ih } = img;
+    const mw = matte.canvas.width, mh = matte.canvas.height;
+    matte.drawImage(img, 0, 0, mw, mh);
+    // Carry the edge lighting out at the same vertical position as the still.
+    // Let the soft periphery overlap the feather, without duplicating the face.
+    const edge = (plan.left + plan.w * 0.14) * mw;
+    if (w < width) {
+      for (const right of [false, true]) {
+        const start = right ? iw * 0.86 : 0;
+        const dx = right ? mw - edge : 0;
+        const dy = plan.top * mh, dh = plan.h * mh;
+        matte.drawImage(img, start, 0, iw * 0.14, ih, dx, dy, edge, dh);
+        if (dy > 0) matte.drawImage(img, start, 0, iw * 0.14, 1, dx, 0, edge, dy);
+        if (dy + dh < mh) {
+          matte.drawImage(img, start, ih - 1, iw * 0.14, 1, dx, dy + dh, edge, mh - dy - dh);
+        }
+      }
+    }
+    ctx.drawImage(matte.canvas, 0, 0, width, height);
+  } finally {
+    ctx.restore();
+    matte.canvas.width = 0;
+  }
+}
+
 export function drawPhoto(ctx: Context, img: HTMLImageElement, { plan, mode }: Pick<Photo, "plan" | "mode">) {
-  if (plan) drawFrame(ctx, img, plan);
-  else frame(ctx, img, mode === 3);
+  if (!plan) return frame(ctx, img, mode === 3);
+  if (plan.staging) return drawStill(ctx, img, plan);
+  if (mode !== 3 || (plan.w >= 1 - 1e-6 && plan.top <= 0 && plan.top + plan.h >= splitFrame.clearBottom)) {
+    return drawFrame(ctx, img, plan);
+  }
+  // Close-ups may not fit between the wordmark and the title at cover
+  // scale. Keep their aspect ratio and extend only the surrounding colours.
+  const { width: w, height: h } = ctx.canvas;
+  const matte = surface(6, 8);
+  try {
+    matte.drawImage(img, 0, 0, 6, 8);
+    ctx.drawImage(matte.canvas, 0, 0, w, h);
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,.46)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    ctx.drawImage(img, plan.left * w, plan.top * h, plan.w * w, plan.h * h);
+  } finally {
+    matte.canvas.width = 0;
+  }
 }
 
 // A fixed crop can be scanned directly without exposing the original first.
@@ -289,11 +361,13 @@ export function developPlan(
   const scan = surface(W, H);
   try {
     drawPhoto(scan, img, { plan, mode: split ? 3 : 1 });
-    return develop({
+    const photo = develop({
       pixels: scan.getImageData(0, 0, W, H).data,
       plan,
       split,
     });
+    // A measured upper title already has its own shade and safe area.
+    return plan.staging === "scene" ? { ...photo, mode: 1 } : photo;
   } finally {
     scan.canvas.width = 0;
   }

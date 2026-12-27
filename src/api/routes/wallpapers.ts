@@ -9,12 +9,14 @@ import {
   rollbackR2Manifest,
   validateWallpaperFilename,
   WALLPAPER_FILES_PREFIX,
+  WallpaperSnapshotError,
   WallpaperValidationError,
 } from "@/services/wallpapers/r2-wallpapers";
 
 const wallpapers = new Hono<{ Bindings: Bindings }>();
 
 function handleWallpaperError(c: Context, error: unknown) {
+  if (error instanceof WallpaperSnapshotError) return c.json({ error: error.message }, 503);
   if (error instanceof WallpaperValidationError) {
     return c.json(
       {
@@ -40,15 +42,17 @@ wallpapers.use("/admin/*", adminBearerAuthMiddleware, async (c, next) => {
 
 wallpapers.get("/admin/status", async (c) => {
   try {
+    const include = c.req.query("includeManifest") === "1";
+    c.header("Cache-Control", "private, no-store");
     const [manifest, releases] = await Promise.all([
       getR2Manifest(c.env.R2),
-      listR2Releases(c.env.R2, 10),
+      include ? [] : listR2Releases(c.env.R2, 10),
     ]);
     return c.json({
       count: manifest?.payload.items.length ?? 0,
       etag: manifest?.etag ?? null,
       initialized: Boolean(manifest),
-      releases,
+      ...(include ? { manifest: manifest?.payload ?? null } : { releases }),
     });
   } catch (error) {
     return handleWallpaperError(c, error);
@@ -93,7 +97,14 @@ wallpapers.put("/admin/files/:file", async (c) => {
 wallpapers.put("/admin/manifest", async (c) => {
   try {
     const payload = await c.req.json();
-    const result = await publishR2Manifest(c.env.R2, payload);
+    const match = c.req.header("if-match");
+    const none = c.req.header("if-none-match");
+    if ((match !== undefined && (none !== undefined || !/^"[a-zA-Z0-9-]+"$/.test(match))) ||
+        (none !== undefined && none !== "*")) {
+      throw new WallpaperValidationError("清单版本条件无效");
+    }
+    // Legacy requests without an ETag can initialize but never replace a live pool.
+    const result = await publishR2Manifest(c.env.R2, payload, match ?? null);
     return c.json({
       count: result.payload.items.length,
       releaseKey: result.releaseKey,

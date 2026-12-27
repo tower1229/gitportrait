@@ -51,20 +51,20 @@
 GitHub contribution graphs are useful, but dry to share. GitPortrait pulls a user's public activity and turns it into a poster you can save or link directly:
 
 1. **Public GitHub snapshot**: Two GraphQL queries fetch multi-year totals, the past 365 days of activity, language share, pinned and flagship repos, longest streak, peak day, and four-dimension scores. Cached in Cloudflare KV for 24 hours.
-2. **Character reading**: Looks at repos, languages, and commit habits, pairs the profile with a fitting film or literature character, and lists three repo-backed reasons. Streamed over SSE and cached in KV for 7 days.
-3. **1:1.28 poster rendering**: Drawn client-side with native HTML5 Canvas 2D and exported as `1800 × 2304` PNG. Whenever a wallpaper or portrait cover is painted, it scores luminance and dual-layout framing (`normal` vs `split` with upward lift) so subjects are never bisected or covered by headlines. The lower darkroom area pairs a luminous glass contribution chart (with subtle in-pillar sparks on live previews), 4 selectable metrics, and an archival film colophon footer with a built-in, zero-dependency scannable QR seal snapped to crisp device pixels on export. Both copied share links and the poster QR seal encode the exact WYSIWYG parameters (`?w=<id>&m=...` or `?bg=portrait&p=<id>&av=portrait`) so scanning opens the exact background, portrait, and metrics shown on the poster.
+2. **Character reading** matches a profile to a character from film or literature using repos, languages, and commit habits. The reading includes evidence from public work, streams over SSE, and stays in KV for 7 days. For a film still, the image model uses cues from one production and scene, including the character's appearance, costume, actions, and surroundings. Your GitHub avatar stays on the poster and is never sent to the image model.
+3. **High-resolution posters**. The browser renders a 1:1.28 poster with Canvas 2D and exports a `1800 × 2304` PNG. After generation, the creator’s browser loads MediaPipe Face Landmarker from the same site and saves face bounding boxes in D1. If the page closes or reloads before the result is saved, detection can resume once when the signed-in creator next opens the poster. Visitors can view and export posters without downloading the model. The layout uses the stored boxes and measured headline lines to adjust the crop, type size, and split. Portraits without boxes use brightness and texture analysis. Each poster includes a contribution chart, four selectable metrics, and a QR code that shares the same background, avatar mode, and metrics as the copied link.
 4. **Optional owner features**: GitHub OAuth defaults to `read:user` and `user:email` only. Signing in syncs your default poster settings to KV and lets you generate free `3:4` cinematic portrait stills (for accounts at least 7 days old with activity). Stills can be used directly as the poster cover with multi-frame switching, full-size textless download, and role-separated archival in the Deep Archive, while the small badge keeps your GitHub avatar by default (switchable anytime). Including private repo counts uses incremental `repo` authorization that you can turn on or off anytime in Settings; tokens are encrypted with AES-GCM before entering D1.
 
 <p align="center">
-  <img src="docs/assets/preview-premiere.jpg" alt="GitPortrait profile share page with framed poster and darkroom console" width="100%" />
+  <img src="docs/assets/preview-premiere.jpg" alt="GitPortrait poster, character profile and export controls" width="100%" />
   <br />
-  <sub>Profile share page: double-matted poster stage, in-pillar sparks, still/wallpaper film console, and curatorial header.</sub>
+  <sub>Poster page with sample data. Open the editor to change the cover, avatar and four metrics. <a href="docs/assets/preview-home.jpg">View the home page</a></sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/preview-archive.jpg" alt="GitPortrait deep archive 01-07 darkroom folio and still dossier" width="84%" />
+  <img src="docs/assets/preview-archive.jpg" alt="GitPortrait archive with film stills, scores, a contribution calendar and projects" width="84%" />
   <br />
-  <sub>Deep archive (01 — 07): long-form reading, role & still dossier, repo-backed traits, 4-dimension scores, language share, and 52-week heatmap.</sub>
+  <sub>Scroll down the same page for the character reading, film stills, coding traits, scores, languages, contribution history and projects. The example uses sample data.</sub>
 </p>
 
 ## Stack
@@ -73,7 +73,7 @@ No Tailwind and no component library. Everything runs on Cloudflare Workers with
 
 | Layer | Implementation |
 | --- | --- |
-| Runtime & storage | Cloudflare Workers, KV (profile/reading/preference cache), D1 (users & portrait records), R2 (portraits & wallpaper gallery) |
+| Runtime & storage | Cloudflare Workers, KV (profile/reading/preference cache), D1 (users, portraits, generation locks and daily usage), R2 (portraits & wallpaper gallery) |
 | Server & auth | Hono + Better Auth (minimal GitHub OAuth scopes, incremental `repo` opt-in, AES-GCM token encryption) |
 | Client & canvas | React 19 + Vite 8 + native Canvas 2D, Simplified Chinese UI |
 | AI fallback chain | Character reading: OpenAI `gpt-6.2-sol` (`reasoning_effort: low`), falling back to DeepSeek Flash (`thinking: disabled`). Portraits: Gemini → OpenRouter → AI Gateway, with global UTC daily caps and per-user limits |
@@ -109,13 +109,43 @@ npx wrangler r2 bucket create gitportrait-images-preview
 
 ### 2. Initialize D1
 
-For a fresh deployment, apply the idempotent 6-table baseline in `drizzle/bootstrap.sql`:
+For a fresh deployment, apply the idempotent 8-table baseline in `drizzle/bootstrap.sql`:
 
 ```bash
 npx wrangler d1 execute github-card-db --remote --file=drizzle/bootstrap.sql
 ```
 
-> The default D1 database name is `github-card-db` (matching `wrangler.example.jsonc` and `db:push*` in `package.json`). If you choose a different name, update `database_name` and those scripts to match. If you are upgrading an existing deployment or need full historical migration tracking, use `npm run db:push-remote`. Do not edit or renumber historical files in `drizzle/migrations/`.
+If you rename the database, update `database_name`, the `db:push*` scripts in `package.json`, and `github-card-db` in the commands below.
+
+<details>
+<summary>Upgrading portrait framing and AI quotas</summary>
+
+Upgrade D1 before deploying the Worker. Choose one path based on how you initialized the database.
+
+- **Wrangler migrations with a complete history** in `d1_migrations` — run `npm run db:push-remote` or `npm run db:push` locally. Do not also apply individual migrations.
+- **The previous six-table `bootstrap.sql` baseline** has no migration history. Reapplying the baseline leaves existing tables unchanged, and replaying all migrations attempts to recreate them. Check the portrait table first.
+
+```bash
+npx wrangler d1 execute github-card-db --remote --command "PRAGMA table_info(ai_portraits)"
+```
+
+Only if that baseline has an `ai_portraits` table without `face_regions`, run the following migration once. Skip it if the column already exists. For local testing, replace `--remote` with `--local` in both commands.
+
+```bash
+npx wrangler d1 execute github-card-db --remote --file=drizzle/migrations/0053_add_portrait_face_regions.sql
+```
+
+Check the columns again to confirm `face_regions` exists. Existing portraits are preserved with `NULL` coordinates. Do not edit or renumber historical migrations.
+
+For the six-table baseline, also create the daily usage and generation lock tables. Skip this command if you already applied the Wrangler migrations.
+
+```bash
+npx wrangler d1 execute github-card-db --remote --file=drizzle/migrations/0054_ai_usage.sql
+```
+
+Let in-flight requests finish before switching versions to avoid charging two counters. The first reservation carries over that UTC day's KV usage. Subsequent reservations use D1 and reset at midnight UTC. The `--reset-daily-cap` option of `portrait:reset-quota` also resets site-wide portrait usage for today. Preview with `--dry-run` first.
+
+</details>
 
 ### 3. GitHub OAuth and secrets
 
@@ -161,7 +191,8 @@ cp .env.example .dev.vars
 Fill in only what you need in `.dev.vars`:
 - Public profiles and posters only: `GITHUB_TOKENS`
 - Character reading: add `OPENAI_API_KEY` and/or `DEEPSEEK_API_KEY`
-- Sign-in, private repo toggle, cloud defaults, and self-portrait: add `GITHUB_ID`, `GITHUB_SECRET`, `BETTER_AUTH_SECRET`, and set `APP_URL=http://localhost:3000`
+- Sign-in, the private repo toggle, and cloud defaults require `GITHUB_ID`, `GITHUB_SECRET`, `BETTER_AUTH_SECRET`, and `APP_URL=http://localhost:3000`.
+- To draw a still with Gemini, also set `GEMINI_API_KEY`, sign in to your own account, and finish the character reading.
 
 Initialize local D1 and start the dev server:
 
@@ -189,6 +220,8 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on Node `24` fo
 
 <details>
 <summary>Wallpaper gallery CLI</summary>
+
+Upgrade the Worker before updating the wallpaper scripts. Replacing a manifest requires its current ETag. On HTTP 409, read the latest manifest and recompute the changes.
 
 Wallpaper scripts read the target domain from `--app-url`, `WALLPAPERS_APP_URL` / `APP_URL`, or `.dev.vars`:
 

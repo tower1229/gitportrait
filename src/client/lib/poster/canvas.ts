@@ -1,6 +1,7 @@
 // Shared logical grid. Only physical pixel buffers depend on the output size.
 export const width = 640;
 export const height = 819.2;
+export const posterRatio = height / width;
 export const ink = "#fff4df";
 export const serif =
   '"Songti SC","Noto Serif CJK SC","Noto Serif SC",STSong,serif';
@@ -10,10 +11,23 @@ export const roman =
 // Single source of truth for vertical poster coordinates shared by layout,
 // details, sparks overlay, legibility bands, colophon footer, and glass backdrop.
 export const POSTER_GRID = {
+  // Photo geometry is normalized to the poster, typography uses grid units.
+  photo: {
+    normal: { minHeight: 0.485, clearBottom: 0.635, topBias: 0.266 },
+    split: { minHeight: 0.515, clearBottom: 0.51, maxCut: 0.56 },
+    faceBand: { top: 0.31, bottom: 0.557 },
+  },
+  wordmark: { y: 62, size: 14 },
+  headlineGap: {
+    normal: { regular: 9, dense: 6 },
+    low: { regular: 8, dense: 4 },
+    portraitSplit: { regular: 5, dense: 4 },
+  },
+  avatarRadius: 35,
   headlineCenterY: { normal: 162, low: 468 },
   headlineBand: {
     normal: [98, 225] as const,
-    low: [412, 524] as const,
+    low: [399, 524] as const,
   },
   identityY: { normal: 528, low: 558 },
   waveBaselineY: { normal: 608, low: 632 },

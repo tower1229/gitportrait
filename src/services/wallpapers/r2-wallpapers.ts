@@ -49,6 +49,8 @@ export interface ParsedWallpaperFile {
   contentType: string;
 }
 
+export class WallpaperSnapshotError extends Error {}
+
 export class WallpaperValidationError extends Error {
   constructor(
     message: string,
@@ -208,7 +210,7 @@ export function serializeManifest(payload: WallpaperManifestPayload): string {
 
 function makeReleaseKey(): string {
   const iso = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  const randBytes = new Uint8Array(2);
+  const randBytes = new Uint8Array(16);
   crypto.getRandomValues(randBytes);
   const rand = Array.from(randBytes, (b) => b.toString(16).padStart(2, "0")).join("");
   return `${WALLPAPER_RELEASES_PREFIX}${iso}-${rand}.json`;
@@ -294,6 +296,7 @@ export async function putR2WallpaperFile(
 export async function publishR2Manifest(
   r2: R2Bucket,
   rawPayload: unknown,
+  expectedEtag: string | null,
 ): Promise<{
   payload: WallpaperManifestPayload;
   releaseKey: string;
@@ -329,8 +332,19 @@ export async function publishR2Manifest(
     cacheControl: WALLPAPER_MANIFEST_CACHE,
   };
 
-  await r2.put(releaseKey, body, { httpMetadata: metadata });
-  const live = await r2.put(WALLPAPER_MANIFEST_KEY, body, { httpMetadata: metadata });
+  const onlyIf = expectedEtag === null
+    ? new Headers({ "If-None-Match": "*" })
+    : new Headers({ "If-Match": expectedEtag });
+  const live = await r2.put(WALLPAPER_MANIFEST_KEY, body, { httpMetadata: metadata, onlyIf });
+  if (!live) {
+    throw new WallpaperValidationError("图库已更新，请重新读取清单再发布", 409);
+  }
+  // Rollback may only see versions whose conditional write actually committed.
+  try {
+    await r2.put(releaseKey, body, { httpMetadata: metadata });
+  } catch (cause) {
+    throw new WallpaperSnapshotError("清单已更新，历史快照写入未确认，请先核对图库状态", { cause });
+  }
   return { payload, releaseKey, etag: live.httpEtag };
 }
 
@@ -351,7 +365,7 @@ export async function listR2Releases(
   } while (cursor);
 
   return keys
-    .sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0))
+    .sort((a, b) => b.uploaded.getTime() - a.uploaded.getTime() || b.key.localeCompare(a.key))
     .slice(0, limit)
     .map((obj) => ({
       key: obj.key,
@@ -369,6 +383,7 @@ export async function rollbackR2Manifest(
   count: number;
   etag: string;
 }> {
+  const current = await r2.get(WALLPAPER_MANIFEST_KEY);
   let targetKey = releaseKey;
   if (targetKey) {
     if (!RELEASE_KEY_PATTERN.test(targetKey)) {
@@ -379,7 +394,6 @@ export async function rollbackR2Manifest(
     if (releases.length === 0) {
       throw new WallpaperValidationError("暂无可回滚的历史快照", 404);
     }
-    const current = await r2.get(WALLPAPER_MANIFEST_KEY);
     const currentBody = current ? await current.text() : null;
     let found: string | undefined;
     for (const rel of releases) {
@@ -402,7 +416,7 @@ export async function rollbackR2Manifest(
     throw new WallpaperValidationError(`未找到快照：${targetKey}`, 404);
   }
   const parsed = JSON.parse(await targetObj.text());
-  const published = await publishR2Manifest(r2, parsed);
+  const published = await publishR2Manifest(r2, parsed, current?.httpEtag ?? null);
   return {
     restoredFrom: targetKey,
     releaseKey: published.releaseKey,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   analyzeGraphQLProfile,
   formatCompactNumber,
@@ -82,6 +82,19 @@ describe("formatCompactNumber", () => {
 });
 
 describe("analyzeGraphQLProfile", () => {
+  it("uses options.nowMs for account age, dimension scores and metadata", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2010, 2, 10));
+    try {
+      const first = analyze([1, 2, 3], [repo("example", { Go: 50 }, 250)]);
+      clock.mockReturnValue(Date.UTC(2040, 0, 1));
+      const second = analyze([1, 2, 3], [repo("example", { Go: 50 }, 250)]);
+      expect(second).toEqual(first);
+      expect(first.meta.fetchedAt).toBe(Date.UTC(2023, 11, 31));
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("measures cross-week streaks, the gap, peak and weighted weekend share over 365 days", () => {
     const counts = Array<number>(365).fill(0);
     counts.fill(2, 4, 14); // Jan 5–14, including three weekend days

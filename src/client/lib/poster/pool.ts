@@ -3,6 +3,8 @@ import signalPhoto from "../../assets/signal.webp";
 import skyline from "../../assets/skyline.webp";
 import temple from "../../assets/temple.webp";
 import { compositionMethods, type CompositionMethod, type Photo } from "./compose";
+import type { PortraitFrames } from "./portrait-fit";
+import type { FaceRegion } from "@/shared/portrait-faces";
 
 interface Candidate {
   id: string;
@@ -14,6 +16,8 @@ interface Candidate {
 export interface Wallpaper extends Candidate {
   picture: HTMLImageElement;
   plan?: Photo["plan"];
+  faces?: readonly FaceRegion[];
+  portraitFrames?: PortraitFrames;
 }
 
 const builtIn: Candidate[] = [

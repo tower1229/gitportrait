@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 export const DEFAULT_DATABASE_NAME = "github-card-db";
-export const DEFAULT_KV_BINDING = "KV";
 export const GITHUB_USERNAME_REGEX =
   /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
 
@@ -29,8 +28,6 @@ export interface ResetQuotaOptions {
 
 export interface WranglerResources {
   databaseName: string;
-  kvNamespaceId?: string;
-  kvBinding: string;
 }
 
 export interface WranglerExecutionContext {
@@ -86,9 +83,9 @@ export function getUsageText(): string {
     "  -u, --user <name>   目标 GitHub 用户名（支持带 @ 前缀）",
     "  --all               重置所有用户的生图额度（与用户名互斥）",
     "  --delete            改为硬删除记录（后续孤儿清理任务会回收对应 R2 图片）",
-    "  --local             操作本地 D1/KV（默认为生产环境 --remote）",
-    "  --dry-run           仅查询并打印将执行的 SQL/KV 操作，不修改数据",
-    "  --reset-daily-cap   同时删除今日 UTC 的全站 KV 计数 daily_cap:portrait:YYYY-MM-DD",
+    "  --local             操作本地 D1（默认为生产环境 --remote）",
+    "  --dry-run           仅查询并打印将执行的 SQL 操作，不修改数据",
+    "  --reset-daily-cap   同时重置今日 UTC 的全站 D1 绘图计数",
     "  --use-env-token     保留 CLOUDFLARE_API_TOKEN 并在项目目录执行 Wrangler",
     "  --db <name>         覆盖 D1 数据库名（默认从 wrangler.jsonc 读取）",
     "  -h, --help          显示此帮助信息",
@@ -236,27 +233,17 @@ export function readWranglerResources(configPath: string): WranglerResources {
   if (!existsSync(configPath)) {
     return {
       databaseName: DEFAULT_DATABASE_NAME,
-      kvBinding: DEFAULT_KV_BINDING,
     };
   }
 
   const raw = readFileSync(configPath, "utf8");
   const parsed = JSON.parse(stripJsoncComments(raw)) as {
     d1_databases?: Array<{ database_name?: string }>;
-    kv_namespaces?: Array<{ id?: string; binding?: string }>;
   };
 
   const databaseName =
     parsed.d1_databases?.[0]?.database_name?.trim() || DEFAULT_DATABASE_NAME;
-  const kvNamespaceId = parsed.kv_namespaces?.[0]?.id?.trim() || undefined;
-  const kvBinding =
-    parsed.kv_namespaces?.[0]?.binding?.trim() || DEFAULT_KV_BINDING;
-
-  return {
-    databaseName,
-    kvNamespaceId,
-    kvBinding,
-  };
+  return { databaseName };
 }
 
 export function findWranglerOAuthConfig(
@@ -373,8 +360,10 @@ export function buildResetSql(target: ResetTarget, mode: ResetMode): string {
   return `UPDATE ai_portraits SET status = 'archived', updated_at = ${updatedAtExpr} WHERE user_id IN (SELECT id FROM users WHERE lower(username) = lower('${safe}')) AND status IN ('done', 'generating_image');`;
 }
 
-export function getUtcDateKey(nowMs = Date.now()): string {
-  return new Date(nowMs).toISOString().slice(0, 10);
+export function buildDailyCapResetSql(nowMs = Date.now()): string {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  // A zero row supersedes the legacy KV seed. Earlier refunds cannot affect new draws.
+  return `INSERT INTO ai_daily_usage (bucket, used, epoch) VALUES ('daily_cap:portrait:${day}', 0, 1) ON CONFLICT(bucket) DO UPDATE SET used = 0, epoch = epoch + 1;`;
 }
 
 function parseWranglerJson<T>(rawStdout: string): D1QueryResult<T>[] {
@@ -484,13 +473,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   console.log(`[portrait:reset-quota] 重置前：${formatSummary(beforeRow)}`);
 
   const resetSql = buildResetSql(options.target, options.mode);
-  const dailyCapKey = `daily_cap:portrait:${getUtcDateKey()}`;
+  const dailyCapSql = buildDailyCapResetSql();
 
   if (options.dryRun) {
     console.log("[portrait:reset-quota] --dry-run 模式，未执行任何修改。");
     console.log(`[portrait:reset-quota] 计划执行 SQL：${resetSql}`);
     if (options.resetDailyCap) {
-      console.log(`[portrait:reset-quota] 计划删除 KV 键：${dailyCapKey}`);
+      console.log(`[portrait:reset-quota] 计划执行 SQL：${dailyCapSql}`);
     }
     return;
   }
@@ -512,26 +501,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   }
 
   if (options.resetDailyCap) {
-    const kvArgs = options.remote
-      ? (() => {
-          if (!resources.kvNamespaceId) {
-            throw new Error(
-              "未在 wrangler.jsonc 中找到 kv_namespaces[0].id，无法删除远端 KV 键。",
-            );
-          }
-          return [
-            "kv",
-            "key",
-            "delete",
-            dailyCapKey,
-            "--namespace-id",
-            resources.kvNamespaceId,
-            "--remote",
-          ];
-        })()
-      : ["kv", "key", "delete", dailyCapKey, "--binding", resources.kvBinding, "--local"];
-    runWrangler(ctx, kvArgs);
-    console.log(`[portrait:reset-quota] 已删除 KV 计数键：${dailyCapKey}`);
+    executeD1Json(ctx, databaseName, options.remote, dailyCapSql, true);
+    console.log("[portrait:reset-quota] 已重置今日 UTC 的全站绘图额度。");
   }
 
   const afterQuery = executeD1Json<UsageSummaryRow>(

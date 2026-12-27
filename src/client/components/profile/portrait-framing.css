@@ -1,0 +1,78 @@
+.gp-framing-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 500 14px/1.5 var(--gp-ui);
+  color: var(--gp-hi);
+  letter-spacing: 0.06em;
+}
+
+.gp-framing-focus {
+  display: grid;
+  place-items: center;
+  position: relative;
+  color: var(--gp-gold);
+}
+
+.gp-framing-focus::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 1px;
+  background: currentColor;
+  box-shadow: 0 0 5px currentColor;
+}
+
+.gp-framing-dialog {
+  margin: auto;
+  padding: 0;
+  color: var(--gp-ink);
+  background: #0c1018;
+  border: 1px solid var(--gp-rule);
+  border-radius: 6px;
+  box-shadow: 0 16px 48px #0009;
+}
+
+.gp-framing-dialog::backdrop {
+  background: rgb(3 5 10 / 38%);
+  backdrop-filter: blur(2px);
+}
+
+dialog.gp-framing-dialog:focus-visible {
+  outline: none;
+  border-color: #ffd6ad55;
+}
+
+.gp-framing-dialog > div {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 10px 10px 10px 20px;
+}
+
+.gp-framing-dialog button {
+  width: 40px;
+  height: 40px;
+  color: var(--gp-muted);
+  border-radius: 3px;
+}
+
+.gp-framing-dialog button:hover {
+  background: #101822;
+  color: var(--gp-ink);
+}
+
+.gp-framing-dialog button:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gp-framing-focus::after {
+    animation: gp-framing-scan 1s ease-in-out infinite alternate;
+  }
+
+  @keyframes gp-framing-scan {
+    from { transform: translateY(-4px); }
+    to { transform: translateY(4px); }
+  }
+}

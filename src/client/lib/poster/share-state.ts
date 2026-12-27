@@ -87,11 +87,9 @@ export interface ShareUrlInput {
   login: string;
   wallpaperId?: string | null;
   metrics: PrideMetricKey[];
-  defaultMetrics: PrideMetricKey[];
   backgroundMode?: PosterBackgroundMode;
   portraitId?: string | null;
   avatarMode?: PosterAvatarMode;
-  latestPortraitId?: string | null;
 }
 
 export function buildShareUrl({
@@ -99,11 +97,9 @@ export function buildShareUrl({
   login,
   wallpaperId,
   metrics,
-  defaultMetrics,
   backgroundMode = "wallpaper",
   portraitId,
   avatarMode = "github",
-  latestPortraitId,
 }: ShareUrlInput): string {
   const url = new URL(`/p/${encodeURIComponent(login)}`, origin);
   const validPortraitId =
@@ -123,20 +119,17 @@ export function buildShareUrl({
         url.searchParams.set(WALLPAPER_PARAM, normalized);
       }
     }
-    if (
-      avatarMode === "portrait" &&
-      validPortraitId &&
-      validPortraitId !== latestPortraitId
-    ) {
+    if (!url.searchParams.has(WALLPAPER_PARAM)) {
+      url.searchParams.set(BACKGROUND_MODE_PARAM, "wallpaper");
+    }
+    if (avatarMode === "portrait" && validPortraitId) {
       url.searchParams.set(PORTRAIT_PARAM, validPortraitId);
     }
   }
 
-  if (avatarMode === "portrait") {
-    url.searchParams.set(AVATAR_MODE_PARAM, "portrait");
-  }
-
-  if (metrics.length === 4 && !isDefaultMetrics(metrics, defaultMetrics)) {
+  // Old bare URLs still inherit preferences. New links pin even default selections.
+  url.searchParams.set(AVATAR_MODE_PARAM, avatarMode);
+  if (metrics.length === 4) {
     url.searchParams.set(METRICS_PARAM, metrics.join(","));
   }
   return url.href;
@@ -179,6 +172,28 @@ function getDefaultStorage(): Storage | undefined {
     return typeof window === "undefined" ? undefined : window.localStorage;
   } catch {
     return undefined;
+  }
+}
+
+// Independent of edits: a visitor can customize somebody else's poster.
+const generatedKey = (login: string) => "gp:poster-generated:" + login.trim().toLowerCase();
+
+export function recordOwnerPoster(login: string, storage: Pick<Storage, "setItem"> | undefined = getDefaultStorage()) {
+  try {
+    if (!storage || !login.trim()) return false;
+    storage.setItem(generatedKey(login), "1");
+    return true;
+  } catch {
+    // Storage can be denied. The current session still has its owner card.
+    return false;
+  }
+}
+
+export function hasOwnerPoster(login: string, storage: Pick<Storage, "getItem"> | undefined = getDefaultStorage()) {
+  try {
+    return storage?.getItem(generatedKey(login)) === "1";
+  } catch {
+    return false;
   }
 }
 

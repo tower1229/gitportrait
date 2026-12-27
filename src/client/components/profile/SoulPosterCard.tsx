@@ -1,47 +1,38 @@
-import {
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type Ref,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Maximize2 } from "lucide-react";
 import toast from "react-hot-toast";
 import type { PosterInput } from "@/lib/poster";
 import { height as gridHeight, width as gridWidth } from "@/lib/poster/canvas";
 import type { Wallpaper } from "@/lib/poster/pool";
+import { withPortraitLayout } from "@/lib/poster/portrait-layout";
 import {
   createSparkSystem,
   paintSparksFrame,
   SPARK_BAND_HEIGHT_GRID,
   SPARK_BAND_TOP_GRID,
 } from "@/lib/poster/sparks";
-import { loadAvatar, paintPreview, type PreviewMeta } from "./poster-frame";
+import { AVATAR_MODE_PARAM } from "@/lib/poster/share-state";
+import { exportFrame, loadAvatar, paintPreview, type PosterFrame, type PreviewMeta } from "./poster-frame";
 import "./poster.css";
 
-export interface PosterHandle {
-  snapshot: () => PosterInput | null;
-}
-
 export function SoulPosterCard({
-  ref,
+  onFrame,
+  coverPending,
   profile,
   soul,
   portrait,
   metrics,
   wallpaper,
   shareUrl,
-  coverMetaLabel,
-  pilotColor,
+  onEnlarge,
   onHueChange,
 }: Pick<PosterInput, "profile" | "soul" | "metrics"> & {
-  ref: Ref<PosterHandle>;
+  onFrame: (frame: PosterFrame) => void;
+  coverPending: boolean;
   portrait?: string;
   wallpaper: Wallpaper | null;
   shareUrl?: string;
-  coverMetaLabel?: string;
-  pilotColor?: string;
+  onEnlarge: () => void;
   onHueChange?: (hue: number) => void;
 }) {
   const { identity } = profile;
@@ -53,8 +44,10 @@ export function SoulPosterCard({
   const widthRef = useRef<540 | 720>(720);
   const [metaVersion, setMetaVersion] = useState(0);
 
-  useImperativeHandle(ref, () => ({ snapshot: () => displayed.current }), []);
-  const [avatar, setAvatar] = useState<HTMLImageElement | null>(null);
+  const avatarUrl = portrait || identity.avatarUrl;
+  const [decoded, setDecoded] = useState<{ url: string; image: HTMLImageElement | null }>();
+  const avatarPending = decoded?.url !== avatarUrl;
+  const avatar = decoded?.image ?? null;
 
   const sparkSystem = useMemo(
     () => createSparkSystem(profile.calendarWeeks),
@@ -65,10 +58,10 @@ export function SoulPosterCard({
     const controller = new AbortController();
     const { signal } = controller;
     void loadAvatar(portrait, identity.avatarUrl, signal).then((image) => {
-      if (!signal.aborted) setAvatar(image);
+      if (!signal.aborted) setDecoded({ url: avatarUrl, image });
     });
     return () => controller.abort();
-  }, [portrait, identity.avatarUrl]);
+  }, [portrait, identity.avatarUrl, avatarUrl]);
 
   useLayoutEffect(() => {
     const target = canvas.current;
@@ -77,17 +70,22 @@ export function SoulPosterCard({
     let active = true;
     function paint() {
       if (!active || !target) return;
+      // Freeze the previous canvas while replacing a photo. Never pair it with
+      // the next frame's QR, even when the user has already left the editor.
+      const pending = coverPending || avatarPending;
+      if (pending) {
+        onFrame(null);
+        if (displayed.current && (avatarPending || !wallpaper?.path)) return;
+      }
       const renderWidth: 540 | 720 = narrow.matches ? 540 : 720;
       widthRef.current = renderWidth;
-      const resolvedShareUrl =
-        shareUrl ||
-        (window.location?.origin && window.location.origin !== "null"
-          ? new URL(
-              `/p/${encodeURIComponent(profile.identity.login)}`,
-              window.location.origin,
-            ).toString()
-          : undefined);
-      const input: PosterInput = {
+      let resolvedShareUrl = shareUrl;
+      if (portrait && shareUrl && avatar?.getAttribute("src") !== portrait) {
+        const fallback = new URL(shareUrl);
+        fallback.searchParams.set(AVATAR_MODE_PARAM, "github");
+        resolvedShareUrl = fallback.href;
+      }
+      const base: PosterInput = {
         profile,
         metrics,
         soul,
@@ -99,14 +97,17 @@ export function SoulPosterCard({
         shareUrl: resolvedShareUrl,
       };
       try {
+        const input = withPortraitLayout(base, wallpaper?.faces, wallpaper?.portraitFrames);
         const next = paintPreview(target, input, renderWidth, displayed.current, (meta) => {
           metaRef.current = meta;
           onHueChange?.(meta.hue);
           setMetaVersion((v) => v + 1);
         });
         displayed.current = next;
+        onFrame(exportFrame(input, next, pending));
         if (next !== input) toast.error("暂时无法更换背景，请稍后再试。");
       } catch {
+        onFrame("failed");
         toast.error("海报绘制失败，请重试。");
       }
     }
@@ -117,7 +118,7 @@ export function SoulPosterCard({
       active = false;
       narrow.removeEventListener("change", paint);
     };
-  }, [avatar, metrics, profile, shareUrl, soul, wallpaper, onHueChange]);
+  }, [avatar, avatarPending, portrait, coverPending, metrics, profile, shareUrl, soul, wallpaper, onHueChange, onFrame]);
 
   // Lightweight contained in-pillar micro-sparks overlay (never re-runs renderPoster)
   useEffect(() => {
@@ -211,70 +212,56 @@ export function SoulPosterCard({
     };
   }, [sparkSystem, metaVersion]);
 
-  const dotColor = pilotColor || "#7ec4f8";
   const sparksTopPct = `${(SPARK_BAND_TOP_GRID / gridHeight) * 100}%`;
   const sparksHeightPct = `${(SPARK_BAND_HEIGHT_GRID / gridHeight) * 100}%`;
-
   return (
-    <div className="gp-poster-stage">
-      {coverMetaLabel && (
-        <div className="gp-poster-meta">
-          <span className="gp-poster-meta-status">
-            <i
-              aria-hidden="true"
-              style={{
-                backgroundColor: dotColor,
-                boxShadow: `0 0 8px ${dotColor}`,
-              }}
-            />
-            {coverMetaLabel}
-          </span>
-          <span className="gp-poster-meta-spec">1:1.28 · 导出 1800×2304 PNG</span>
-        </div>
-      )}
-
-      <div className="gp-poster-mount" ref={mountRef}>
-        <span aria-hidden="true" className="gp-crop-mark gp-crop-tl" />
-        <span aria-hidden="true" className="gp-crop-mark gp-crop-tr" />
-        <span aria-hidden="true" className="gp-crop-mark gp-crop-bl" />
-        <span aria-hidden="true" className="gp-crop-mark gp-crop-br" />
-        <div aria-hidden="true" className="gp-poster-halo" />
-
-        <figure className="gp-poster-frame">
-          <div className="gp-poster-bevel">
-            <div className="gp-poster">
-              <canvas ref={canvas} aria-hidden="true" />
+    <div className="gp-plate" ref={mountRef}>
+      <i aria-hidden />
+      <i aria-hidden />
+      <i aria-hidden />
+      <i aria-hidden />
+      <figure>
+        <button
+          className="gp-mat"
+          aria-label="放大查看角色海报"
+          aria-haspopup="dialog"
+          onClick={onEnlarge}
+        >
+          <span>
+            <span className="gp-rendered">
+              <canvas ref={canvas} aria-hidden />
               <canvas
                 ref={sparksCanvas}
                 className="gp-poster-sparks"
-                aria-hidden="true"
+                aria-hidden
                 style={{ top: sparksTopPct, height: sparksHeightPct }}
               />
-            </div>
-          </div>
-          <figcaption className="sr-only">
-            <h2>
-              {identity.name} @{identity.login}
-            </h2>
-            <p>{soul?.tagline || profile.stats.influenceArchetypeZh}</p>
-            <p>
-              {soul?.archetypeTitle || `${identity.createdAt.slice(0, 4)} 年加入 GitHub`}
-            </p>
-            <dl>
-              {metrics.map((key) => {
-                const item = profile.prideMetrics.find((m) => m.key === key);
-                if (!item) return null;
-                return (
-                  <div key={key}>
-                    <dt>{item.labelZh}</dt>
-                    <dd>{item.displayValue}</dd>
-                  </div>
-                );
-              })}
-            </dl>
-          </figcaption>
-        </figure>
-      </div>
+            </span>
+          </span>
+          <span className="gp-zoom-lens" aria-hidden>
+            <Maximize2 size={17} />
+          </span>
+        </button>
+        <figcaption className="gp-skip">
+          <h2>
+            {identity.name} @{identity.login}
+          </h2>
+          <p>{soul?.tagline || profile.stats.influenceArchetypeZh}</p>
+          <p>{soul?.archetypeTitle || `${identity.createdAt.slice(0, 4)} 年加入 GitHub`}</p>
+          <dl>
+            {metrics.map((key) => {
+              const item = profile.prideMetrics.find((m) => m.key === key);
+              if (!item) return null;
+              return (
+                <div key={key}>
+                  <dt>{item.labelZh}</dt>
+                  <dd>{item.displayValue}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        </figcaption>
+      </figure>
     </div>
   );
 }

@@ -244,6 +244,7 @@ describe("照片与主体", () => {
   it("预览缓存区分方法、图源和移动设置，跨尺寸复用构图并从原图重绘", () => {
     const picture = { src: "a", naturalWidth: 1200, naturalHeight: 800 } as HTMLImageElement;
     const sourceDraws: number[] = [];
+    const stillPlacements: number[][] = [];
     const gradient = () => ({ addColorStop() {} });
     function canvas(width: number) {
       return {
@@ -251,8 +252,12 @@ describe("照片与主体", () => {
         getContext() {
           return {
             canvas: this,
-            drawImage: (source: unknown) => {
+              drawImage: (source: unknown, ...args: number[]) => {
               if (source === picture) sourceDraws.push(this.width);
+                if (source === picture && this.width >= 540 && args.length === 4) {
+                  const [x, y, w, h] = args;
+                  stillPlacements.push([x / this.width, y / this.height, w / this.width, h / this.height]);
+                }
             },
             getImageData: () => ({ data: new Uint8ClampedArray(this.width * this.height * 4) }),
             createLinearGradient: gradient, createRadialGradient: gradient,
@@ -267,6 +272,9 @@ describe("照片与主体", () => {
       const preview = canvas(540).getContext();
       expect(paintBackground(preview, picture, false).mode).toBe(1);
       expect(paintBackground(preview, picture, false, undefined, "split").mode).toBe(3);
+      const raised = paintBackground(preview, picture, false, undefined, "split", undefined, 430);
+      expect(paintBackground(preview, picture, false, undefined, "split", undefined, 430)).toBe(raised);
+      expect(paintBackground(preview, picture, false, undefined, "split", undefined, 418)).not.toBe(raised);
       const a = paintBackground(preview, picture, false, undefined, "shift-0.025");
       const b = paintBackground(preview, picture, false, undefined, "shift-0.045");
       expect(b).not.toBe(a);
@@ -279,6 +287,14 @@ describe("照片与主体", () => {
       const changed = paintBackground(canvas(720).getContext(), picture, false, undefined, "shift-0.045");
       expect(changed).not.toBe(b);
       expect(paintBackground(canvas(720).getContext(), picture, true, undefined, "shift-0.045")).not.toBe(changed);
+      const plan = { left: 0.25, top: 0.125, w: 0.5, h: 0.5, staging: "scene" } as const;
+      for (const size of [540, 720, 1800]) {
+        const scene = paintBackground(canvas(size).getContext(), picture, true, undefined, "original", plan);
+        expect(scene.mode).toBe(1);
+      }
+      expect(stillPlacements).toEqual(Array(3).fill([0.25, 0.125, 0.5, 0.5]));
+      const close = { ...plan, staging: "close" } as const;
+      expect(paintBackground(preview, picture, true, undefined, "split", close, 389).mode).toBe(3);
     } finally {
       vi.unstubAllGlobals();
     }

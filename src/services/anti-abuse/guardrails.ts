@@ -2,7 +2,7 @@
  * Anti-Abuse & Cost Guardrails for Free-Tier GitPortrait v4
  *
  * Defense-in-depth layers:
- * 1. Global Daily Hard Caps (KV UTC day counters, configurable via wrangler vars, 0 = instant kill switch)
+ * 1. Global Daily Hard Caps (D1 UTC day counters, configurable via wrangler vars, 0 = instant kill switch)
  * 2. IP Sliding Window Rate Limits (only charged on Cache Miss)
  * 3. Cloudflare Turnstile verification (active whenever TURNSTILE_SECRET_KEY is configured)
  * 4. Account Anti-Sybil eligibility check for expensive L3 AI portrait image generation
@@ -102,20 +102,6 @@ async function incrementCounter(
   return next;
 }
 
-async function decrementCounter(
-  kv: KVNamespaceLike | undefined,
-  key: string,
-  ttlSeconds: number
-): Promise<number> {
-  if (!kv) return 0;
-  const current = await readCounter(kv, key);
-  const next = Math.max(0, current - 1);
-  if (current > 0) {
-    await writeCounter(kv, key, next, ttlSeconds);
-  }
-  return next;
-}
-
 export interface RateLimitCheckResult {
   allowed: boolean;
   reason?: string;
@@ -163,76 +149,6 @@ export async function checkAndConsumeIpRateLimit(
 
   await incrementCounter(kv, hourKey, 3600);
   return { allowed: true };
-}
-
-export interface DailyCapStatus {
-  used: number;
-  limit: number;
-  remaining: number;
-  exhausted: boolean;
-}
-
-export async function getDailyGlobalCapStatus(
-  kv: KVNamespaceLike | undefined,
-  env: Partial<Bindings>,
-  kind: "soul" | "portrait"
-): Promise<DailyCapStatus> {
-  const limits = getGuardrailLimits(env);
-  const limit =
-    kind === "soul" ? limits.dailyAiTextLimit : limits.dailyPortraitLimit;
-  if (limit <= 0) {
-    return { used: 0, limit: 0, remaining: 0, exhausted: true };
-  }
-  const key = `daily_cap:${kind}:${getUtcDateKey()}`;
-  const used = await readCounter(kv, key);
-  const remaining = Math.max(0, limit - used);
-  return {
-    used,
-    limit,
-    remaining,
-    exhausted: used >= limit,
-  };
-}
-
-export async function consumeDailyGlobalCap(
-  kv: KVNamespaceLike | undefined,
-  env: Partial<Bindings>,
-  kind: "soul" | "portrait"
-): Promise<DailyCapStatus> {
-  const status = await getDailyGlobalCapStatus(kv, env, kind);
-  if (status.exhausted) return status;
-  const key = `daily_cap:${kind}:${getUtcDateKey()}`;
-  const nextUsed = await incrementCounter(kv, key, 26 * 3600);
-  return {
-    used: nextUsed,
-    limit: status.limit,
-    remaining: Math.max(0, status.limit - nextUsed),
-    exhausted: nextUsed >= status.limit,
-  };
-}
-
-/**
- * Rolls back a previously reserved daily global cap unit when an upstream call fails.
- */
-export async function releaseDailyGlobalCap(
-  kv: KVNamespaceLike | undefined,
-  env: Partial<Bindings>,
-  kind: "soul" | "portrait"
-): Promise<DailyCapStatus> {
-  const limits = getGuardrailLimits(env);
-  const limit =
-    kind === "soul" ? limits.dailyAiTextLimit : limits.dailyPortraitLimit;
-  if (limit <= 0) {
-    return { used: 0, limit: 0, remaining: 0, exhausted: true };
-  }
-  const key = `daily_cap:${kind}:${getUtcDateKey()}`;
-  const nextUsed = await decrementCounter(kv, key, 26 * 3600);
-  return {
-    used: nextUsed,
-    limit,
-    remaining: Math.max(0, limit - nextUsed),
-    exhausted: nextUsed >= limit,
-  };
 }
 
 /**

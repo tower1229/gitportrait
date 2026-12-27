@@ -65,7 +65,6 @@ export class OpenAICompatibleImageClient implements IImageClient {
 
     console.log(`[${logPrefix}] Generating image with model: ${this.model}`);
 
-    const enhancedPrompt = this.enhancePrompt(prompt, aspectRatio);
     const url = `${this.baseURL}/chat/completions`;
 
     const requestBody = {
@@ -73,7 +72,7 @@ export class OpenAICompatibleImageClient implements IImageClient {
       messages: [
         {
           role: "user",
-          content: enhancedPrompt,
+          content: prompt,
         },
       ],
       modalities: ["image", "text"],
@@ -98,7 +97,7 @@ export class OpenAICompatibleImageClient implements IImageClient {
         method: "POST",
         headers,
         body: JSON.stringify(requestBody),
-        signal: controller.signal,
+        signal: options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal,
       });
 
       if (!response.ok) {
@@ -175,19 +174,6 @@ export class OpenAICompatibleImageClient implements IImageClient {
 
   async healthCheck(): Promise<boolean> {
     return !!this.config.apiKey;
-  }
-
-  private enhancePrompt(prompt: string, aspectRatio: string): string {
-    const styleConstraints = [
-      "Cinematic movie poster style",
-      "Dramatic lighting with strong contrast",
-      "Professional quality composition",
-      "Clear focal point with dramatic presence",
-      "High-end production value aesthetic",
-      `${aspectRatio} aspect ratio`,
-    ].join(". ");
-
-    return `${prompt}. ${styleConstraints}`;
   }
 
   private extractImageFromResponse(

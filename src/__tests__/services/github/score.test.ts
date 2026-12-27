@@ -4,7 +4,8 @@
  * Tests for the multi-dimension scoring algorithm (PRD core feature).
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { DIMENSION_WEIGHTS } from "@/shared/constants/score";
 import {
   calculateMultiDimensionScores,
   calculateDirectScore,
@@ -31,6 +32,42 @@ describe("calculateMultiDimensionScores", () => {
     publicRepos: 25,
     createdAt: Date.now() - 3 * 365 * 24 * 60 * 60 * 1000, // 3 years ago
   };
+
+  it.each([
+    ["CODE_ARCHITECT", "commitScore"],
+    ["COMMUNITY_BUILDER", "collaborationScore"],
+    ["OPEN_SOURCE_PIONEER", "influenceScore"],
+    ["INNOVATION_EXPLORER", "explorationScore"],
+  ] as const)("uses the configured %s weight for %s", (weight, dimension) => {
+    const original = { ...DIMENSION_WEIGHTS };
+    try {
+      Object.assign(DIMENSION_WEIGHTS, {
+        CODE_ARCHITECT: 0, COMMUNITY_BUILDER: 0, OPEN_SOURCE_PIONEER: 0, INNOVATION_EXPLORER: 0,
+        [weight]: 1,
+      });
+      const result = calculateMultiDimensionScores(baseData);
+      expect(result.totalScore).toBe(Math.floor(result[dimension] * 100) / 100);
+    } finally {
+      Object.assign(DIMENSION_WEIGHTS, original);
+    }
+  });
+
+  it("preserves the original equal-weight scores with a single reference time", () => {
+    const fixedTime = Date.UTC(2025, 11, 31);
+    const spy = vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2035, 0, 1));
+    try {
+      const result = calculateMultiDimensionScores({
+        ...baseData, createdAt: Date.UTC(2023, 0, 1),
+      }, fixedTime);
+      expect(result).toEqual({
+        commitScore: 71.91, collaborationScore: 67.9, influenceScore: 59.7, explorationScore: 92.5,
+        overallGrade: "B", totalScore: 73, bestDimension: "创新探索者", bestDimensionScore: 92.5,
+        dataVersion: "v4.2", calculatedAt: fixedTime,
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
 
   it("returns all required fields", () => {
     const result = calculateMultiDimensionScores(baseData);

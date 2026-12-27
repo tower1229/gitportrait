@@ -1,29 +1,21 @@
-/**
- * High-Availability 2-Request GitHub GraphQL Profile Fetcher
- *
- * Replaces fragile multi-request REST Search API + 202 stats polling with:
- * - Query #1 (cost 1): Profile + Top 30 repos w/ exact language bytes + recent + pinned + 365-day calendar
- * - Query #2 (cost 1, degradable): Aliased multi-year career contributions (up to 10 years)
- * - Health-aware PAT rotation with KV cooldown on 401/403/429
- * - Seamless private contribution support when supplied a user OAuth token
- * - Never silently returns zeros on upstream errors
- */
-
+import { logWarn } from "@/api/utils/logger";
 import type { KVNamespaceLike } from "@/shared/types/bindings";
 import type { ProfileDataResponse } from "@/shared/types/profile";
+import { analyzeGraphQLProfile } from "./profile-analyzer";
 import {
-  analyzeGraphQLProfile,
-  formatPrideMetrics,
+  QUERY_PRIMARY,
+  buildYearsQuery,
   type RawGraphQLPrimaryUser,
   type RawGraphQLYearCollection,
-} from "./profile-analyzer";
-import { getBestDimension } from "./score";
+} from "./graphql-queries";
+import { cacheProfile, getCachedProfile } from "./profile-cache";
+
+export { getCachedProfile, getProfileCacheKey, PROFILE_CACHE_TTL_SECONDS } from "./profile-cache";
 
 const GITHUB_GRAPHQL_ENDPOINT = "https://api.github.com/graphql";
 const PRIMARY_TIMEOUT_MS = 10_000;
 const YEARS_TIMEOUT_MS = 8_000;
 const MAX_CAREER_YEARS = 10;
-export const PROFILE_CACHE_TTL_SECONDS = 24 * 60 * 60; // 24h
 
 export class ProfileNotFoundError extends Error {
   readonly code = "USER_NOT_FOUND";
@@ -54,149 +46,6 @@ export function isValidGitHubUsername(username: string): boolean {
   return GITHUB_USERNAME_REGEX.test(username);
 }
 
-const QUERY_PRIMARY = `
-query($login: String!) {
-  user(login: $login) {
-    login
-    name
-    avatarUrl
-    bio
-    company
-    location
-    websiteUrl
-    createdAt
-    followers { totalCount }
-    following { totalCount }
-    repositories(
-      ownerAffiliations: OWNER
-      isFork: false
-      privacy: PUBLIC
-      first: 30
-      orderBy: { field: STARGAZERS, direction: DESC }
-    ) {
-      totalCount
-      nodes {
-        name
-        description
-        url
-        stargazerCount
-        forkCount
-        createdAt
-        pushedAt
-        isArchived
-        primaryLanguage { name color }
-        languages(first: 5, orderBy: { field: SIZE, direction: DESC }) {
-          edges {
-            size
-            node { name color }
-          }
-        }
-        repositoryTopics(first: 6) {
-          nodes { topic { name } }
-        }
-      }
-    }
-    recentRepos: repositories(
-      ownerAffiliations: OWNER
-      isFork: false
-      privacy: PUBLIC
-      first: 8
-      orderBy: { field: PUSHED_AT, direction: DESC }
-    ) {
-      nodes {
-        name
-        description
-        url
-        stargazerCount
-        forkCount
-        createdAt
-        pushedAt
-        primaryLanguage { name color }
-        repositoryTopics(first: 4) {
-          nodes { topic { name } }
-        }
-      }
-    }
-    pinnedItems(first: 6, types: REPOSITORY) {
-      nodes {
-        ... on Repository {
-          name
-          description
-          url
-          stargazerCount
-          forkCount
-          createdAt
-          pushedAt
-          primaryLanguage { name color }
-          repositoryTopics(first: 4) {
-            nodes { topic { name } }
-          }
-        }
-      }
-    }
-    repositoriesContributedTo(
-      first: 1
-      includeUserRepositories: true
-      contributionTypes: [COMMIT, ISSUE, PULL_REQUEST, PULL_REQUEST_REVIEW]
-    ) {
-      totalCount
-    }
-    contributionsCollection {
-      contributionYears
-      totalCommitContributions
-      totalPullRequestContributions
-      totalIssueContributions
-      totalPullRequestReviewContributions
-      restrictedContributionsCount
-      contributionCalendar {
-        totalContributions
-        weeks {
-          contributionDays {
-            date
-            weekday
-            contributionCount
-          }
-        }
-      }
-    }
-  }
-  rateLimit {
-    cost
-    remaining
-    resetAt
-  }
-}
-`;
-
-function buildYearsQuery(years: number[]): string {
-  const fields = years
-    .map(
-      (y) => `
-    y${y}: contributionsCollection(from: "${y}-01-01T00:00:00Z", to: "${y}-12-31T23:59:59Z") {
-      totalCommitContributions
-      totalPullRequestContributions
-      totalIssueContributions
-      totalPullRequestReviewContributions
-      restrictedContributionsCount
-      contributionCalendar { totalContributions }
-    }`
-    )
-    .join("\n");
-
-  return `
-query($login: String!) {
-  user(login: $login) {
-    ${fields}
-  }
-  rateLimit {
-    cost
-    remaining
-    resetAt
-  }
-}
-`;
-}
-
 function tokenFingerprint(token: string): string {
   // Non-sensitive short fingerprint for KV cooldown keys
   let hash = 2166136261;
@@ -216,6 +65,7 @@ async function isTokenInCooldown(
     const val = await kv.get(`gh_pat_cooldown:${tokenFingerprint(token)}`);
     return val !== null;
   } catch {
+    logWarn("github.token_cooldown.read_failed");
     return false;
   }
 }
@@ -232,7 +82,7 @@ async function markTokenCooldown(
       expirationTtl: clamped,
     });
   } catch {
-    // Ignore KV failures
+    logWarn("github.token_cooldown.write_failed");
   }
 }
 
@@ -339,54 +189,6 @@ export interface FetchGraphQLProfileParams {
   forceRefresh?: boolean;
 }
 
-export function getProfileCacheKey(
-  username: string,
-  includesPrivate: boolean,
-  ownerUserId?: string
-): string {
-  // v4 public snapshots may have used owner OAuth even with private stats off.
-  const normalized = username.toLowerCase();
-  if (!includesPrivate) {
-    return `profile_v5:pub:${normalized}`;
-  }
-  const scopedOwner = ownerUserId?.trim();
-  return scopedOwner
-    ? `profile_v5:priv:${scopedOwner}:${normalized}`
-    : `profile_v4:priv:${normalized}`;
-}
-
-export async function getCachedProfile(
-  kv: KVNamespaceLike | undefined,
-  username: string,
-  includesPrivate: boolean,
-  ownerUserId?: string
-): Promise<ProfileDataResponse | null> {
-  if (!kv) return null;
-  try {
-    const raw = await kv.get(
-      getProfileCacheKey(username, includesPrivate, ownerUserId)
-    );
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as ProfileDataResponse;
-    if (!includesPrivate && parsed.meta?.includesPrivate !== false) return null;
-    // 复用旧版 24 小时数据缓存，仅重建展示字段，避免再次请求 GitHub。
-    if (parsed.rhythm && "rhythmTypeEn" in parsed.rhythm) {
-      delete parsed.rhythm.rhythmTypeEn;
-      if ("influenceArchetypeEn" in parsed.stats) {
-        delete parsed.stats.influenceArchetypeEn;
-      }
-      parsed.scores.bestDimension = getBestDimension(parsed.scores).label;
-      parsed.prideMetrics = formatPrideMetrics(parsed.prideMetrics, parsed);
-    }
-    return {
-      ...parsed,
-      meta: { ...parsed.meta, cached: true },
-    };
-  } catch {
-    return null;
-  }
-}
-
 async function resolveCandidateTokens(
   params: FetchGraphQLProfileParams
 ): Promise<Array<{ token: string; isUserOAuth: boolean }>> {
@@ -424,42 +226,9 @@ async function resolveCandidateTokens(
   return candidates;
 }
 
-export async function fetchGitHubProfileV4(
-  params: FetchGraphQLProfileParams
-): Promise<ProfileDataResponse> {
-  const username = normalizeGitHubUsername(params.username);
-  if (!isValidGitHubUsername(username)) {
-    throw new ProfileNotFoundError(username);
-  }
-
-  const includesPrivate = Boolean(params.userOAuthToken && params.includePrivate);
-  const cacheOwnerId = includesPrivate ? params.ownerUserId : undefined;
-
-  if (!params.forceRefresh && params.kv) {
-    const cached = await getCachedProfile(
-      params.kv,
-      username,
-      includesPrivate,
-      cacheOwnerId
-    );
-    if (cached) {
-      return cached;
-    }
-  }
-
+async function fetchPrimary(username: string, params: FetchGraphQLProfileParams) {
   const candidates = await resolveCandidateTokens(params);
-  if (candidates.length === 0) {
-    throw new GitHubUpstreamError(
-      "Server GitHub token pool is not configured",
-      503,
-      "GITHUB_TOKEN_UNCONFIGURED"
-    );
-  }
-
-  let primaryUser: RawGraphQLPrimaryUser | null = null;
-  let activeToken = "";
-  let activeIsUserOAuth = false;
-  let lastError: Error | null = null;
+  let lastError: Error | undefined;
 
   for (const candidate of candidates) {
     try {
@@ -470,10 +239,6 @@ export async function fetchGitHubProfileV4(
       if (!res.data.user) {
         throw new ProfileNotFoundError(username);
       }
-
-      primaryUser = res.data.user;
-      activeToken = candidate.token;
-      activeIsUserOAuth = candidate.isUserOAuth;
 
       // Proactively cool down PAT if remaining quota is nearly exhausted
       if (
@@ -486,7 +251,7 @@ export async function fetchGitHubProfileV4(
           : 600;
         await markTokenCooldown(params.kv, candidate.token, ttl);
       }
-      break;
+      return { primaryUser: res.data.user, ...candidate };
     } catch (err) {
       if (err instanceof ProfileNotFoundError) {
         throw err;
@@ -500,61 +265,56 @@ export async function fetchGitHubProfileV4(
         const cooldownSec = err.statusCode === 401 ? 3600 : 600;
         await markTokenCooldown(params.kv, candidate.token, cooldownSec);
       }
-      // Try next token
     }
   }
 
-  if (!primaryUser) {
-    throw (
-      lastError ||
-      new GitHubUpstreamError("All GitHub tokens failed to fetch profile", 503)
-    );
+  throw lastError ?? new GitHubUpstreamError(
+    "Server GitHub token pool is not configured",
+    503,
+    "GITHUB_TOKEN_UNCONFIGURED",
+  );
+}
+
+async function fetchHistory(username: string, token: string, years: number[]) {
+  if (!years.length) return { yearlyMap: null, yearsPartial: false };
+
+  try {
+    const { data } = await executeGraphQLWithToken<{
+      user: Record<string, RawGraphQLYearCollection | undefined> | null;
+    }>(token, buildYearsQuery(years), { login: username }, YEARS_TIMEOUT_MS);
+    return { yearlyMap: data.user, yearsPartial: false };
+  } catch (err) {
+    logWarn("github.history.unavailable", {
+      code: err instanceof GitHubUpstreamError ? err.code : "UNKNOWN",
+    });
+    return { yearlyMap: null, yearsPartial: true };
+  }
+}
+
+export async function fetchGitHubProfileV4(
+  params: FetchGraphQLProfileParams
+): Promise<ProfileDataResponse> {
+  const username = normalizeGitHubUsername(params.username);
+  if (!isValidGitHubUsername(username)) {
+    throw new ProfileNotFoundError(username);
   }
 
-  // Query #2: Multi-year career totals (degradable — never fails the whole profile)
-  const years = (
-    primaryUser.contributionsCollection.contributionYears || []
-  ).slice(0, MAX_CAREER_YEARS);
+  const includesPrivate = Boolean(params.userOAuthToken && params.includePrivate);
+  const cacheOwnerId = includesPrivate ? params.ownerUserId : undefined;
 
-  let yearlyMap: Record<string, RawGraphQLYearCollection | undefined> | null =
-    null;
-  let yearsPartial = false;
-
-  if (years.length > 0) {
-    try {
-      const res2 = await executeGraphQLWithToken<{
-        user: Record<string, RawGraphQLYearCollection | undefined> | null;
-      }>(activeToken, buildYearsQuery(years), { login: username }, YEARS_TIMEOUT_MS);
-      yearlyMap = res2.data.user;
-    } catch (err) {
-      console.warn(
-        `[GraphQLProfile] Query #2 degraded to 1-year snapshot for ${username}:`,
-        err instanceof Error ? err.message : String(err)
-      );
-      yearsPartial = true;
-    }
+  if (!params.forceRefresh) {
+    const cached = await getCachedProfile(params.kv, username, includesPrivate, cacheOwnerId);
+    if (cached) return cached;
   }
 
+  const { primaryUser, token, isUserOAuth } = await fetchPrimary(username, params);
+  const years = (primaryUser.contributionsCollection.contributionYears ?? []).slice(0, MAX_CAREER_YEARS);
+  const { yearlyMap, yearsPartial } = await fetchHistory(username, token, years);
   const profile = analyzeGraphQLProfile(primaryUser, yearlyMap, years, {
-    includesPrivate: activeIsUserOAuth && includesPrivate,
+    includesPrivate: isUserOAuth,
     yearsPartial,
-    cached: false,
   });
 
-  if (params.kv) {
-    try {
-      const cacheKey = getProfileCacheKey(
-        username,
-        includesPrivate,
-        cacheOwnerId
-      );
-      await params.kv.put(cacheKey, JSON.stringify(profile), {
-        expirationTtl: PROFILE_CACHE_TTL_SECONDS,
-      });
-    } catch {
-      // Cache write failure is non-fatal
-    }
-  }
-
+  await cacheProfile(params.kv, username, profile, includesPrivate, cacheOwnerId);
   return profile;
 }

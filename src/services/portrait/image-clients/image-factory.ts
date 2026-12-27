@@ -185,6 +185,13 @@ export class ImageClientFactory {
  * Creates AI Image configuration from Cloudflare Worker bindings.
  */
 export class ImageConfigFactory {
+  static timeoutMs(bindings: ImageBindings) {
+    const configured = Number(bindings.IMAGE_GENERATION_TIMEOUT);
+    return Number.isSafeInteger(configured) && configured > 0
+      ? configured
+      : IMAGE_DEFAULT_CONFIG.TIMEOUT;
+  }
+
   /**
    * Create AIImageConfig from bindings
    *
@@ -200,9 +207,7 @@ export class ImageConfigFactory {
    * @throws ImageClientError if no API key is configured
    */
   static createConfig(bindings: ImageBindings): AIImageConfig {
-    const timeout = bindings.IMAGE_GENERATION_TIMEOUT
-      ? parseInt(bindings.IMAGE_GENERATION_TIMEOUT, 10)
-      : IMAGE_DEFAULT_CONFIG.TIMEOUT;
+    const timeout = this.timeoutMs(bindings);
 
     const providers: ImageConfig[] = [];
     if (bindings.GEMINI_API_KEY) {

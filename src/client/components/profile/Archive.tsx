@@ -5,24 +5,33 @@ import {
   isHistoricalPortrait,
 } from "@/shared/poster";
 import { pairedArchiveRepos } from "@/lib/profile";
-import type {
-  PortraitRecord,
-  PrideMetricKey,
-  ProfileView,
-  SoulPortraitResult,
-} from "@/shared/types/profile";
+import { roleProject } from "./portrait-text";
+import type { PortraitRecord, ProfileView, SoulPortraitResult } from "@/shared/types/profile";
 import { ContributionsBlock } from "./archive/ContributionsBlock";
 import { ProjectsColumn } from "./archive/ProjectsColumn";
 import { StillDossierList, type NumberedPortrait } from "./archive/StillDossierList";
 
+import { ArrowUp } from "lucide-react";
+import type { CSSProperties } from "react";
+import "../../styles/archive.css";
+
+function backToPoster() {
+  document.getElementById("poster")?.focus({ preventScroll: true });
+  window.scrollTo({
+    top: 0,
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
+}
+
 export function Archive({
   profile,
+  hue = 212,
   soul,
   portraits,
   activePortraitId,
   onInspectPortrait,
 }: {
-  metrics?: PrideMetricKey[];
+  hue?: number;
   profile: ProfileView;
   soul?: SoulPortraitResult | null;
   portraits?: PortraitRecord[];
@@ -30,24 +39,19 @@ export function Archive({
   onInspectPortrait?: (portrait: PortraitRecord) => void;
 }) {
   const { identity, scores, languages, yearlyTrend } = profile;
-  const numberedPortraits: NumberedPortrait[] = (portraits ?? []).map(
-    (portrait, idx) => ({ portrait, frameNumber: formatFrameNumber(idx) }),
-  );
+  const numberedPortraits: NumberedPortrait[] = (portraits ?? []).map((portrait, idx) => ({
+    portrait,
+    frameNumber: formatFrameNumber(idx),
+  }));
   const hasPortraits = numberedPortraits.length > 0;
-  const hasRoleBlock = Boolean(
-    soul && hasRoleText(soul.movieWork) && hasRoleText(soul.movieRole),
-  );
+  const hasRoleBlock = Boolean(soul && hasRoleText(soul.movieWork) && hasRoleText(soul.movieRole));
   const currentRoleStills =
     hasRoleBlock && soul
-      ? numberedPortraits.filter(
-          ({ portrait }) => !isHistoricalPortrait(portrait, soul),
-        )
+      ? numberedPortraits.filter(({ portrait }) => !isHistoricalPortrait(portrait, soul))
       : [];
   const historicalStills =
     hasRoleBlock && soul
-      ? numberedPortraits.filter(({ portrait }) =>
-          isHistoricalPortrait(portrait, soul),
-        )
+      ? numberedPortraits.filter(({ portrait }) => isHistoricalPortrait(portrait, soul))
       : [];
   const dimensions = scores
     ? [
@@ -59,11 +63,10 @@ export function Archive({
     : [];
 
   const showRoleCol = hasRoleBlock || hasPortraits;
-  const showSpread1 = Boolean(soul || hasPortraits);
+  const showSpread1 = Boolean(soul?.gazeParagraph || showRoleCol);
   const showTraits = Boolean(soul && soul.traits.length > 0);
   const showSpread2 = Boolean(showTraits || scores);
-  const { featured: featuredRepos, recent: recentRepos } =
-    pairedArchiveRepos(profile);
+  const { featured: featuredRepos, recent: recentRepos } = pairedArchiveRepos(profile);
 
   const joinYear = identity.createdAt.slice(0, 4);
   const latestYear =
@@ -71,229 +74,174 @@ export function Archive({
       ? String(yearlyTrend[yearlyTrend.length - 1].year)
       : String(new Date().getFullYear());
   const spanLabel =
-    joinYear && latestYear && joinYear !== latestYear
-      ? `${joinYear} — ${latestYear}`
-      : joinYear;
+    joinYear && latestYear && joinYear !== latestYear ? `${joinYear} — ${latestYear}` : joinYear;
 
+  const stillProps = { login: identity.login, activePortraitId, onInspectPortrait };
   return (
     <section
-      aria-label="深度档案"
-      className="gp-archive gp-folio-section"
+      className="gp-arc"
+      aria-labelledby="archive"
+      style={{ "--gp-tint": `hsl(${hue} 44% 23% / 26%)` } as CSSProperties}
     >
-      <div className="gp-archive-titlebar">
-        <span aria-hidden="true" className="gp-slate-stripe" />
-        <h2>深度档案</h2>
-        <span aria-hidden="true" className="gp-archive-rule" />
-        <span className="gp-archive-index">01 — 07</span>
-      </div>
-
-      {profile.meta.publicCalendar && (
-        <p className="gp-public-disclaimer">
-          本机预览仅使用公开资料生成判词；使用免费模型时，服务提供商可能保留输入和输出用于改进模型。
-        </p>
-      )}
-
-      <div className="gp-folio">
-        {/* Spread 1: 01 深度凝视 | 02 角色映射与电影剧照 */}
-        {showSpread1 && (
-          <div
-            className="gp-folio-spread gp-folio-spread-lead"
-            data-cols={soul && showRoleCol ? "2" : "1"}
+      <div className="gp-arc-inner">
+        <header className="gp-arc-h">
+          <h2 id="archive" tabIndex={-1}>
+            深度档案
+          </h2>
+          <span className="gp-arc-rule" aria-hidden />
+          <span className="gp-arc-index">01 — 07</span>
+          <button
+            className="gp-arc-back"
+            onClick={backToPoster}
+            aria-label="返回海报"
+            title="返回海报"
           >
-            {soul && (
-              <article className="gp-folio-cell gp-folio-gaze">
-                <div className="gp-folio-head">
+            <ArrowUp size={17} aria-hidden />
+          </button>
+        </header>
+        {profile.meta.publicCalendar && (
+          <p className="gp-arc-note">
+            本机预览仅使用公开资料生成判词。使用免费模型时，服务提供商可能保留输入和输出用于改进模型。
+          </p>
+        )}
+        {showSpread1 && (
+          <div className="gp-arc-group" data-paired={Boolean(soul?.gazeParagraph && showRoleCol)}>
+            {soul?.gazeParagraph && (
+              <section className="gp-arc-story">
+                <div className="gp-arc-title">
+                  <span>01</span>
                   <h3>深度凝视</h3>
-                  <span className="gp-folio-num">01</span>
                 </div>
-                <p className="gp-folio-prose">{soul.gazeParagraph}</p>
-                <div className="gp-folio-foot">
-                  <span>灵魂原型 · {soul.archetypeTitle}</span>
-                  <span className="gp-mono-accent">{spanLabel}</span>
+                <p className="gp-arc-gaze">{soul.gazeParagraph}</p>
+                <div className="gp-arc-source">
+                  <span>灵魂原型</span>
+                  <strong>{soul.archetypeTitle}</strong>
+                  <span className="gp-arc-code">{spanLabel}</span>
                 </div>
-              </article>
+              </section>
             )}
-
             {showRoleCol && (
-              <article className="gp-folio-cell gp-folio-role">
-                <div className="gp-folio-head">
+              <section>
+                <div className="gp-arc-title">
+                  <span>02</span>
                   <h3>
-                    {hasRoleBlock
-                      ? currentRoleStills.length > 0
-                        ? "角色映射与电影剧照"
-                        : "角色映射"
-                      : "电影剧照"}
+                    {hasRoleBlock ? (hasPortraits ? "角色映射与电影剧照" : "角色映射") : "电影剧照"}
                   </h3>
-                  <span className="gp-folio-num">02</span>
                 </div>
-
                 {hasRoleBlock && soul ? (
-                  currentRoleStills.length > 0 ? (
-                    <StillDossierList
-                      login={identity.login}
-                      items={currentRoleStills}
-                      activePortraitId={activePortraitId}
-                      compact={historicalStills.length > 0}
-                      roleOverride={{
-                        work: cleanRoleText(soul.movieWork),
-                        role: cleanRoleText(soul.movieRole),
-                        reason: hasRoleText(soul.roleReason)
-                          ? cleanRoleText(soul.roleReason)
-                          : "",
-                      }}
-                      onInspectPortrait={onInspectPortrait}
-                    />
-                  ) : (
-                    <div className="gp-folio-role-body">
-                      <div className="gp-role-text-card">
-                        <div className="gp-folio-role-text">
-                          <strong>
-                            {cleanRoleText(soul.movieWork)} ·{" "}
-                            {cleanRoleText(soul.movieRole)}
-                          </strong>
-                          {hasRoleText(soul.roleReason) && (
-                            <p>{cleanRoleText(soul.roleReason)}</p>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )
+                  <StillDossierList
+                    {...stillProps}
+                    items={currentRoleStills}
+                    roleOverride={{
+                      work: cleanRoleText(soul.movieWork),
+                      role: cleanRoleText(soul.movieRole),
+                      reason: cleanRoleText(soul.roleReason),
+                      project: roleProject(profile, soul),
+                    }}
+                  />
                 ) : (
                   <StillDossierList
-                    login={identity.login}
+                    {...stillProps}
                     items={numberedPortraits}
-                    activePortraitId={activePortraitId}
-                    compact
                     kickerLabel="电影剧照"
-                    onInspectPortrait={onInspectPortrait}
                   />
                 )}
-
-                {hasRoleBlock && historicalStills.length > 0 && (
-                  <div className="gp-folio-historical">
-                    <div className="gp-folio-subhead">
+                {historicalStills.length > 0 && (
+                  <>
+                    <div className="gp-arc-past">
                       <h4>过往剧照</h4>
                       <span>此前角色留影</span>
                     </div>
                     <StillDossierList
-                      login={identity.login}
+                      {...stillProps}
                       items={historicalStills}
-                      activePortraitId={activePortraitId}
-                      compact
                       kickerLabel="过往角色留影"
-                      onInspectPortrait={onInspectPortrait}
                     />
-                  </div>
+                  </>
                 )}
-              </article>
+              </section>
             )}
           </div>
         )}
-
-        {/* Spread 2: 03 代码特质 | 04 四维能力 */}
         {showSpread2 && (
-          <div
-            className="gp-folio-spread gp-folio-spread-alt"
-            data-cols={showTraits && scores ? "2" : "1"}
-          >
+          <div className="gp-arc-group" data-paired={Boolean(showTraits && scores)}>
             {showTraits && soul && (
-              <article className="gp-folio-cell">
-                <div className="gp-folio-head">
+              <section>
+                <div className="gp-arc-title">
+                  <span>03</span>
                   <h3>代码特质</h3>
-                  <span className="gp-folio-num">03</span>
                 </div>
-                <div className="gp-trait-list">
-                  {soul.traits.map(({ label, evidence }, index) => (
-                    <div className="gp-trait" key={index}>
-                      <span className="gp-trait-idx">
-                        {formatFrameNumber(index)}
-                      </span>
+                <div className="gp-arc-traits">
+                  {soul.traits.map(({ label, evidence }, i) => (
+                    <div key={i} className="gp-arc-trait">
                       <strong>{label}</strong>
                       <p>{evidence}</p>
                     </div>
                   ))}
                 </div>
-              </article>
+              </section>
             )}
-
             {scores && (
-              <article className="gp-folio-cell gp-skills">
-                <div className="gp-folio-head">
+              <section>
+                <div className="gp-arc-title">
+                  <span>04</span>
                   <h3>四维能力</h3>
-                  <div className="gp-folio-head-right">
-                    <div className="gp-grade-mini">
-                      <span>{scores.overallGrade}</span>
-                      <em>{scores.totalScore.toFixed(1)}</em>
-                    </div>
-                    <span className="gp-folio-num">04</span>
-                  </div>
+                  <span className="gp-arc-score">
+                    <span className="gp-skip">综合评级</span>
+                    <b>{scores.overallGrade}</b>
+                    <span>{scores.totalScore.toFixed(1)}</span>
+                  </span>
                 </div>
-                <span className="sr-only">
-                  综合评级 {scores.overallGrade} · {scores.totalScore.toFixed(1)}
-                </span>
-                <div className="gp-skills-bars">
+                <div className="gp-arc-skills">
                   {dimensions.map(({ name, score }) => (
-                    <div className="gp-skill-row" key={name}>
+                    <div key={name} className="gp-arc-skill">
                       <span>{name}</span>
-                      <div className="gp-scale-track">
-                        <i
-                          style={{
-                            width: `${Math.max(0, Math.min(100, score))}%`,
-                          }}
-                        />
-                      </div>
+                      <span aria-hidden>
+                        <i style={{ width: `${Math.max(0, Math.min(100, score))}%` }} />
+                      </span>
                       <b>{score.toFixed(1)}</b>
                     </div>
                   ))}
                 </div>
-              </article>
+              </section>
             )}
           </div>
         )}
-
-        {/* Spread 3: 05 语言分布 & 06 历年贡献 + 四阶显影热力图 */}
-        <article className="gp-folio-data">
-          <div className="gp-folio-languages">
-            <div className="gp-folio-head">
-              <h3>语言分布</h3>
-              <span className="gp-folio-num">
-                05{languages.length ? ` · ${languages.length} 种语言` : ""}
+        <section className="gp-arc-section">
+          <div className="gp-arc-title">
+            <span>05</span>
+            <h3>语言分布</h3>
+            {languages.length > 0 && (
+              <span className="gp-arc-side">
+                <b>{languages.length}</b> 种语言
               </span>
-            </div>
-            {languages.length ? (
-              <>
-                <div className="gp-languages" aria-hidden="true">
-                  {languages.map((lang) => (
-                    <i
-                      key={lang.name}
-                      style={{
-                        width: `${lang.percentage}%`,
-                        backgroundColor: lang.color,
-                      }}
-                    />
-                  ))}
-                </div>
-                <div className="gp-legend">
-                  {languages.map((lang) => (
-                    <span key={lang.name}>
-                      <i style={{ backgroundColor: lang.color }} />
-                      {lang.name} <b>{lang.percentage}%</b>
-                    </span>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <p className="gp-folio-empty">暂无记录</p>
             )}
           </div>
-
-          <div aria-hidden="true" className="gp-folio-hairline" />
-
-          <ContributionsBlock profile={profile} />
-        </article>
-
-        {/* Spread 4: 07 代表作 | 最近活跃 */}
-        <div className="gp-folio-spread gp-projects" data-cols="2">
+          {languages.length ? (
+            <>
+              <div className="gp-arc-spectrum" aria-hidden>
+                {languages.map((lang) => (
+                  <i
+                    key={lang.name}
+                    style={{ width: `${lang.percentage}%`, background: lang.color }}
+                  />
+                ))}
+              </div>
+              <div className="gp-arc-legend">
+                {languages.map((lang) => (
+                  <span key={lang.name} className="gp-arc-lang">
+                    <i style={{ background: lang.color }} />
+                    {lang.name} <b>{lang.percentage}%</b>
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="gp-arc-empty">暂无记录</p>
+          )}
+        </section>
+        <ContributionsBlock profile={profile} />
+        <div className="gp-arc-group gp-arc-projects">
           <ProjectsColumn
             title="代表作"
             meta="07"
@@ -301,12 +249,17 @@ export function Archive({
             spanPrefix="维护"
             accentIndex
           />
-          <ProjectsColumn
-            title="最近活跃"
-            meta="近期更新"
-            repos={recentRepos}
-            spanPrefix="跨度"
-          />
+          <ProjectsColumn title="最近活跃" meta="近期更新" repos={recentRepos} spanPrefix="跨度" />
+        </div>
+        <div className="gp-arc-end">
+          <span>
+            @{identity.login}
+            {spanLabel && `\u3000/\u3000${spanLabel}`}
+          </span>
+          <button className="gp-arc-back" onClick={backToPoster}>
+            <ArrowUp size={16} aria-hidden />
+            回到海报
+          </button>
         </div>
       </div>
     </section>

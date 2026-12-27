@@ -36,7 +36,7 @@ npm run build
 
 ## 重要约束
 
-- **数据库迁移冻结**：`drizzle/migrations/` 中的历史迁移文件已应用于生产 D1，**禁止修改、删除或重编号任何历史迁移文件**。所有 Schema 变更必须通过 `npm run db:generate` 追加新迁移文件，并在必要时同步更新 `drizzle/bootstrap.sql`。
+- **数据库迁移冻结**：`drizzle/migrations/` 中的历史迁移文件已应用于生产 D1，**禁止修改、删除或重编号任何历史迁移文件**。修改 Schema 后执行 `npm run db:generate -- --name <name>`，核对生成的增量 SQL，同步更新 `drizzle/bootstrap.sql`。一并提交新 SQL 和 `drizzle/generation/meta/` 下的快照、日志。直接运行 `drizzle-kit generate` 会跳过编号校验和 SQL 归档。
 - **配置与密钥**：切勿提交 `.dev.vars`、`.env` 或任何真实 API Key / Token / 个人 Cloudflare 资源 ID；自托管配置变更请同步更新 `wrangler.example.jsonc` 和 `.env.example`。
 - **界面语言**：当前前端 UI 统一为简洁中文，无需引入多语言框架；开源门面文档同时维护 `README.md`（中文）与 `README.en.md`（英文）。
 - **代码风格**：保持 TypeScript 严格类型检查与 ESLint 0 error / 0 warning；变更尽量聚焦单一主题。

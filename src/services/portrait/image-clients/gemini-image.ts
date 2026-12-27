@@ -101,10 +101,8 @@ export class GeminiImageClient implements IImageClient {
             },
           },
         }),
-        signal: controller.signal,
+        signal: options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal,
       });
-
-      clearTimeout(timeoutId);
 
       if (!response.ok) {
         const errorText = (await response.text()).slice(0, 300);
@@ -159,7 +157,6 @@ export class GeminiImageClient implements IImageClient {
         mimeType,
       };
     } catch (error) {
-      clearTimeout(timeoutId);
       if (error instanceof ImageClientError) {
         throw error;
       }
@@ -177,6 +174,8 @@ export class GeminiImageClient implements IImageClient {
         "network_error",
         true
       );
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 

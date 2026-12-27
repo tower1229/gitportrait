@@ -1,3 +1,5 @@
+import { createTestD1 } from "@/__tests__/helpers/sqlite-d1";
+import { acquireGenerationLock } from "@/services/anti-abuse/generation-lock";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { profileRoutes } from "@/api/routes/profile";
 import type { Bindings } from "@/shared/types/bindings";
@@ -7,7 +9,6 @@ vi.mock("@/auth", () => ({
   createAuth: () => ({ api: { getSession } }),
 }));
 vi.mock("@/services/portrait/free-portrait-service", () => ({
-  getPublicLatestPortraitByUsername: async () => null,
   getPublicPortraitsByUsername: async () => [],
 }));
 
@@ -27,6 +28,7 @@ const post = {
 };
 
 beforeEach(() => {
+  env.DB = createTestD1().binding;
   getSession.mockResolvedValue(null);
   records.clear();
   records.set("profile_v5:pub:octocat", JSON.stringify(profile));
@@ -56,7 +58,7 @@ describe("个人页的中文契约", () => {
 
   it("未命中时使用同一把中文并发锁", async () => {
     records.delete("soul_v8:zh:octocat");
-    records.set("soul_lock_v8:zh:octocat", "1");
+    await acquireGenerationLock(env.DB, "soul:octocat", 120_000);
     const res = await profileRoutes.request("/OctoCat/soul/stream", post, env);
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({

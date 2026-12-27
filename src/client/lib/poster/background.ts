@@ -80,13 +80,41 @@ function tint(ctx: Context, color: string, stops: OpacityStops) {
   ctx.fillRect(0, 0, width, height);
 }
 
-function glassPath(c: Context, mode: number) {
+// Let the light fall away continuously into the typography, with no rim or
+// glass seam through the subject. All stops use the same logical coordinates
+// as the crop, including the transition behind a lower headline.
+function exposeStill(ctx: Context, plate: Context["canvas"], photo: Photo, splitTop: number) {
+  const scene = photo.plan?.staging === "scene";
+  const edge = scene ? 0.585 : splitTop / height;
+  ctx.drawImage(plate, 0, 0, width, height);
+  frost(ctx, plate, 24, [
+    [0, 1], [0.065, 0.85], [scene ? 0.255 : 0.105, 0],
+    [edge - 0.025, 0], [edge + 0.075, 1], [1, 1],
+  ]);
+  tint(ctx, photo.night, scene
+    ? [[0, 0.96], [0.12, 0.87], [0.215, 0.78], [0.29, 0.26], [0.365, 0]]
+    : [[0, 0.8], [0.08, 0.54], [0.16, 0]]);
+  const edges = ctx.createLinearGradient(0, 0, width, 0);
+  for (const [p, alpha] of [[0, 0.89], [0.22, 0.43], [0.39, 0], [0.61, 0], [0.78, 0.43], [1, 0.89]]) {
+    edges.addColorStop(p, `rgba(3,7,12,${alpha})`);
+  }
+  ctx.fillStyle = edges;
+  ctx.fillRect(0, 0, width, height);
+  tint(ctx, photo.surface, [
+    [edge - 0.07, 0], [edge, 0.18], [edge + 0.059, 0.77], [1, 0.96],
+  ]);
+  tint(ctx, photo.night, [
+    [edge - 0.025, 0], [edge + 0.06, 0.4], [0.8, 0.57], [1, 0.89],
+  ]);
+}
+
+function glassPath(c: Context, mode: number, splitTop: number) {
   c.beginPath();
   if (mode === 2) {
     const g = POSTER_GRID.mode2Glass;
     c.roundRect(g.x, g.y, g.w, g.h, g.r);
   }
-  if (mode === 3) c.rect(-2, POSTER_GRID.mode3GlassTopY, 644, 416);
+  if (mode === 3) c.rect(-2, splitTop, width + 4, height - splitTop + 4);
 }
 function backdrop(ctx: Context, base: Context["canvas"], a: Exposure) {
   const { mode } = a;
@@ -150,10 +178,10 @@ function backdrop(ctx: Context, base: Context["canvas"], a: Exposure) {
     ctx.restore();
   }
 }
-function glass(ctx: Context, base: Context["canvas"], a: Exposure) {
+function glass(ctx: Context, base: Context["canvas"], a: Exposure, splitTop: number) {
   const { mode } = a;
   ctx.save();
-  glassPath(ctx, mode);
+  glassPath(ctx, mode, splitTop);
   ctx.clip();
   frost(ctx, base, 29, [
     [0, 1],
@@ -171,7 +199,7 @@ function glass(ctx: Context, base: Context["canvas"], a: Exposure) {
     [1, 0.6],
   ]);
   const glassTop =
-    mode === 2 ? POSTER_GRID.mode2Glass.y : POSTER_GRID.mode3GlassTopY;
+    mode === 2 ? POSTER_GRID.mode2Glass.y : splitTop;
   ctx.fillStyle = gradient(
     ctx,
     [
@@ -184,11 +212,11 @@ function glass(ctx: Context, base: Context["canvas"], a: Exposure) {
   ctx.fillRect(0, 0, width, height);
   ctx.restore();
 }
-function rim(c: Context, a: Exposure) {
+function rim(c: Context, a: Exposure, splitTop: number) {
   const { mode } = a;
   if (mode === 1) return;
   c.save();
-  glassPath(c, mode);
+  glassPath(c, mode, splitTop);
   const g = POSTER_GRID.mode2Glass;
   const edge = c.createLinearGradient(g.x + 1, g.y, g.x + g.w - 3, g.y + g.h);
   ["#fff7ecca", "#ffffff34", a.accent, "#ffffff38", "#fff9ebc0"].forEach(
@@ -198,7 +226,7 @@ function rim(c: Context, a: Exposure) {
   c.lineWidth = 1.5;
   c.stroke();
   c.clip();
-  const y = mode === 2 ? g.y : POSTER_GRID.mode3GlassTopY;
+  const y = mode === 2 ? g.y : splitTop;
   for (const x of [58, 578]) {
     const flare = c.createRadialGradient(x, y, 0, x, y, 100);
     flare.addColorStop(0, a.accent);
@@ -244,12 +272,13 @@ interface Background {
   move: boolean;
   method: CompositionMethod;
   planKey: string;
+  splitTop?: number;
   src: string;
 }
 
 function serializePlan(plan?: Photo["plan"]): string {
   if (!plan) return "";
-  return `${plan.left.toFixed(4)},${plan.top.toFixed(4)},${plan.w.toFixed(4)},${plan.h.toFixed(4)}`;
+  return [plan.staging, plan.left, plan.top, plan.w, plan.h].join(",");
 }
 
 // No user data on the cached layer. Keep at most one preview per live image,
@@ -268,8 +297,8 @@ export function cachePreview(
   ctx.drawImage(layer, 0, 0);
   if (exposure.mode > 1) {
     ctx.scale(plate.width / width, plate.height / height);
-    glass(ctx, plate, exposure);
-    rim(ctx, exposure);
+    glass(ctx, plate, exposure, POSTER_GRID.mode3GlassTopY);
+    rim(ctx, exposure, POSTER_GRID.mode3GlassTopY);
   }
   previews.set(picture, {
     ...result,
@@ -290,6 +319,7 @@ export function paintBackground(
   palette: SoulPalette = "noir",
   method: CompositionMethod = "original",
   explicitPlan?: Photo["plan"],
+  splitTop: number = POSTER_GRID.mode3GlassTopY,
 ): Exposure {
   const { width: w, height: h } = ctx.canvas;
   const src = picture?.currentSrc || picture?.src || "";
@@ -300,6 +330,7 @@ export function paintBackground(
     cached.move === move &&
     cached.method === method &&
     cached.planKey === planKey &&
+    (cached.splitTop ?? POSTER_GRID.mode3GlassTopY) === splitTop &&
     cached.src === src;
   if (samePhoto && cached.layer.width === w && cached.layer.height === h) {
     ctx.drawImage(cached.layer, 0, 0, width, height);
@@ -320,9 +351,13 @@ export function paintBackground(
     exposure = { ...paintGradient(plate, palette), plan: null };
   }
   if (picture) drawPhoto(plate, picture, exposure);
-  finishBackground(ctx, plate.canvas, exposure);
-  if (exposure.mode > 1) glass(ctx, plate.canvas, exposure);
-  rim(ctx, exposure);
+  if (exposure.plan?.staging) {
+    exposeStill(ctx, plate.canvas, exposure, splitTop);
+  } else {
+    finishBackground(ctx, plate.canvas, exposure);
+    if (exposure.mode > 1) glass(ctx, plate.canvas, exposure, splitTop);
+    rim(ctx, exposure, splitTop);
+  }
   if (picture && w <= 960) {
     plate.drawImage(ctx.canvas, 0, 0);
     previews.set(picture, {
@@ -331,6 +366,7 @@ export function paintBackground(
       move,
       method,
       planKey,
+      splitTop,
       src,
     });
   } else {

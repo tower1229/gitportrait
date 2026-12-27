@@ -27,7 +27,7 @@ const SAMPLE_JPEG_2 = new Uint8Array([
   0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x02, 0xff, 0xd9,
 ]);
 
-function createFakeR2() {
+function createFakeR2(rejectWrite?: (key: string) => boolean) {
   const store = new Map<
     string,
     { body: Uint8Array; httpMetadata?: R2HTTPMetadata; httpEtag: string; uploaded: Date }
@@ -70,6 +70,13 @@ function createFakeR2() {
       };
     },
     async put(key: string, value: Uint8Array | string, options?: R2PutOptions) {
+      if (rejectWrite?.(key)) throw new Error("internal storage error");
+      const guard = options?.onlyIf;
+      if (guard instanceof Headers) {
+        const expected = guard.get("if-match");
+        if (expected && store.get(key)?.httpEtag !== expected) return null;
+        if (guard.get("if-none-match") === "*" && store.has(key)) return null;
+      }
       const body = typeof value === "string" ? new TextEncoder().encode(value) : value.slice();
       const etag = `"etag-${++seq}"`;
       const uploaded = new Date(Date.UTC(2026, 11, 24, 12, 0, seq));
@@ -81,6 +88,7 @@ function createFakeR2() {
         uploaded,
       };
     },
+    async delete(key: string) { store.delete(key); },
     async list(options?: R2ListOptions) {
       const prefix = options?.prefix ?? "";
       const objects = [...store.entries()]
@@ -188,14 +196,14 @@ describe("r2 wallpaper gallery service", () => {
       publishR2Manifest(r2, {
         version: 1,
         items: [{ path: `/static/wall/${h1}.jpg`, move: false }],
-      }),
+      }, null),
     ).rejects.toMatchObject({ status: 409, missing: [`/static/wall/${h1}.jpg`] });
 
     await putR2WallpaperFile(r2, `${h1}.jpg`, SAMPLE_JPEG);
     const r1 = await publishR2Manifest(r2, {
       version: 1,
       items: [{ path: `/static/wall/${h1}.jpg`, move: false }],
-    });
+    }, null);
     expect(r1.payload.items).toHaveLength(1);
 
     await putR2WallpaperFile(r2, `${h2}.jpg`, SAMPLE_JPEG_2);
@@ -205,7 +213,7 @@ describe("r2 wallpaper gallery service", () => {
         { path: `/static/wall/${h1}.jpg`, move: false },
         { path: `/static/wall/${h2}.jpg`, move: true, method: "shift-0.045" },
       ],
-    });
+    }, r1.etag);
     expect(r2Pub.payload.items).toHaveLength(2);
 
     const rolled = await rollbackR2Manifest(r2);
@@ -247,6 +255,42 @@ describe("wallpapers admin HTTP API", () => {
         )
       ).status,
     ).toBe(200);
+  });
+
+  it("never offers an unconfirmed update for rollback and distinguishes a lost snapshot", async () => {
+    const manifest = { version: 1, items: [] };
+    const blocked = createFakeR2(key => key === WALLPAPER_MANIFEST_KEY);
+    await expect(publishR2Manifest(blocked.r2, manifest, null)).rejects.toThrow();
+    expect(blocked.store.size).toBe(0);
+
+    const { r2, store } = createFakeR2(key => key !== WALLPAPER_MANIFEST_KEY);
+    const call = buildApp({ R2: r2, REFRESH_CACHE_TOKEN: "test" });
+    const res = await call(new Request("http://local/api/wallpapers/admin/manifest", {
+      method: "PUT", headers: { authorization: "Bearer test" }, body: JSON.stringify(manifest),
+    }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "清单已更新，历史快照写入未确认，请先核对图库状态" });
+    expect([...store.keys()]).toEqual([WALLPAPER_MANIFEST_KEY]);
+  });
+
+  it("rejects stale versions and concurrent first publication without leaving a rollback target", async () => {
+    const { r2, store } = createFakeR2();
+    const call = buildApp({ R2: r2, REFRESH_CACHE_TOKEN: "test" });
+    const base = "http://local/api/wallpapers/admin/";
+    const headers = { authorization: "Bearer test" };
+    const put = (condition: Record<string, string>) => call(new Request(base + "manifest", {
+      method: "PUT", headers: { ...headers, ...condition }, body: JSON.stringify({ version: 1, items: [] }),
+    }));
+    expect((await put({ "if-none-match": "*" })).status).toBe(200);
+    const live = await getR2Manifest(r2);
+    const status = await call(new Request(base + "status?includeManifest=1", { headers }));
+    expect(await status.json()).toMatchObject({ initialized: true, etag: live!.etag, manifest: live!.payload });
+    expect((await put({ "if-none-match": "*" })).status).toBe(409);
+    expect((await put({ "if-match": '"outdated"' })).status).toBe(409);
+    expect((await put({})).status).toBe(409);
+    expect(store.size).toBe(2);
+    expect((await getR2Manifest(r2))?.etag).toBe(live!.etag);
+    expect((await put({ "if-match": live!.etag })).status).toBe(200);
   });
 
   it("supports HEAD, PUT file, PUT manifest, and POST rollback end-to-end", async () => {

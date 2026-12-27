@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { geometry } from "@/lib/poster/compose";
-import { evaluatePortraitFit } from "@/lib/poster/portrait-fit";
+import { rankPortraitFrames } from "@/lib/poster/portrait-fit";
 
 type PixelSampler = (u: number, v: number) => [number, number, number];
 
@@ -95,7 +95,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("evaluatePortraitFit", () => {
+describe("rankPortraitFrames", () => {
   it("switches to split framing without cropping the head when a subject sits in the top title band", () => {
     stubCanvasForSampler();
     // 3:4 portrait with dark room background and a centered face/head silhouette across v in [0.10, 0.27]
@@ -107,7 +107,7 @@ describe("evaluatePortraitFit", () => {
       return [18, 16, 15];
     });
 
-    const fit = evaluatePortraitFit(img);
+    const [fit] = rankPortraitFrames(img);
     expect(fit.method).toBe("split");
     expect(fit.move).toBe(false);
   });
@@ -121,8 +121,9 @@ describe("evaluatePortraitFit", () => {
       return [14, 16, 22];
     });
 
-    const fit = evaluatePortraitFit(img);
+    const [fit] = rankPortraitFrames(img);
     expect(fit.method).toBe("original");
+    expect(rankPortraitFrames(img).at(-1)?.method).toBe("split");
   });
 
   it("moves, shifts down, or splits when a subject grazes the bottom edge of the title band", () => {
@@ -134,7 +135,7 @@ describe("evaluatePortraitFit", () => {
       return [16, 18, 24];
     });
 
-    const fit = evaluatePortraitFit(img);
+    const [fit] = rankPortraitFrames(img);
     expect(fit.move || fit.method !== "original").toBe(true);
   });
 
@@ -152,7 +153,7 @@ describe("evaluatePortraitFit", () => {
       return [10, 18, 30];
     });
 
-    const fit = evaluatePortraitFit(img);
+    const [fit] = rankPortraitFrames(img);
     expect(fit.method).not.toBe("split");
   });
 
@@ -170,7 +171,7 @@ describe("evaluatePortraitFit", () => {
       return [14, 16, 22];
     });
 
-    const fit = evaluatePortraitFit(img);
+    const [fit] = rankPortraitFrames(img);
     expect(fit.method).toBe("split");
     expect(fit.plan).toBeDefined();
     expect(fit.plan!.top).toBeLessThan(geometry(900 / 1200, true).top);
@@ -178,7 +179,7 @@ describe("evaluatePortraitFit", () => {
 
   it("falls back safely to split framing for zero-dimension images or canvas errors", () => {
     const emptyImg = { naturalWidth: 0, naturalHeight: 0 } as HTMLImageElement;
-    expect(evaluatePortraitFit(emptyImg)).toEqual({ move: false, method: "split" });
+    expect(rankPortraitFrames(emptyImg)).toEqual([{ move: false, method: "split" }]);
 
     vi.stubGlobal("document", {
       createElement: () => {
@@ -186,6 +187,6 @@ describe("evaluatePortraitFit", () => {
       },
     });
     const img = createSyntheticImage(900, 1200, () => [20, 20, 20]);
-    expect(evaluatePortraitFit(img)).toEqual({ move: false, method: "split" });
+    expect(rankPortraitFrames(img)).toEqual([{ move: false, method: "split" }]);
   });
 });

@@ -1,5 +1,5 @@
 -- GitPortrait Lean v4 D1 Bootstrap Schema
--- Clean, idempotent schema containing only the 6 active Lean v4 tables.
+-- Clean, idempotent schema containing only the 8 active Lean v4 tables.
 -- Intended for fresh self-hosted deployments:
 --   npx wrangler d1 execute <YOUR_D1_DATABASE_NAME> --remote --file=drizzle/bootstrap.sql
 --   (or locally: npx wrangler d1 execute <YOUR_D1_DATABASE_NAME> --local --file=drizzle/bootstrap.sql)
@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS `ai_portraits` (
   `movie_work` text,
   `movie_role` text,
   `image_url` text,
+  `face_regions` text,
   `locale` text DEFAULT 'en' NOT NULL,
   `status` text DEFAULT 'not_generated' NOT NULL,
   `error_message` text,
@@ -107,3 +108,16 @@ CREATE TABLE IF NOT EXISTS `ai_portraits` (
 CREATE INDEX IF NOT EXISTS `idx_portraits_user` ON `ai_portraits` (`user_id`);
 CREATE INDEX IF NOT EXISTS `idx_portraits_user_status` ON `ai_portraits` (`user_id`, `status`);
 CREATE INDEX IF NOT EXISTS `idx_portraits_analysis_id` ON `ai_portraits` (`analysis_id`);
+
+-- 7–8. UTC daily budgets and short-lived generation locks
+CREATE TABLE IF NOT EXISTS `ai_daily_usage` (
+  `bucket` text PRIMARY KEY NOT NULL,
+  `used` integer DEFAULT 0 NOT NULL,
+  `epoch` integer DEFAULT 0 NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS `ai_generation_locks` (
+  `resource` text PRIMARY KEY NOT NULL,
+  `token` text NOT NULL,
+  `expires_at` integer NOT NULL
+);

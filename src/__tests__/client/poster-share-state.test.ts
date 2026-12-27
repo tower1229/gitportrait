@@ -83,7 +83,7 @@ describe("poster share state helpers", () => {
     ).toEqual(DEFAULT_KEYS);
   });
 
-  it("builds minimal share URLs, omitting m when metrics equal defaults", () => {
+  it("locks the avatar and four metrics even for default selections", () => {
     expect(isDefaultMetrics(DEFAULT_KEYS, [...DEFAULT_KEYS])).toBe(true);
     expect(
       isDefaultMetrics(["accountYears", "careerTotal", "peakDay", "totalStars"], DEFAULT_KEYS),
@@ -95,9 +95,8 @@ describe("poster share state helpers", () => {
         login: "tower1229",
         wallpaperId: "36fb6b51e8",
         metrics: DEFAULT_KEYS,
-        defaultMetrics: DEFAULT_KEYS,
       }),
-    ).toBe("https://gitportrait.example/p/tower1229?w=36fb6b51e8");
+    ).toBe("https://gitportrait.example/p/tower1229?w=36fb6b51e8&av=github&m=totalStars%2CcareerTotal%2CpeakDay%2CaccountYears");
 
     expect(
       buildShareUrl({
@@ -105,10 +104,9 @@ describe("poster share state helpers", () => {
         login: "tower1229",
         wallpaperId: "temple",
         metrics: ["followers", "longestStreak", "totalStars", "peakDay"],
-        defaultMetrics: DEFAULT_KEYS,
       }),
     ).toBe(
-      "https://gitportrait.example/p/tower1229?w=temple&m=followers%2ClongestStreak%2CtotalStars%2CpeakDay",
+      "https://gitportrait.example/p/tower1229?w=temple&av=github&m=followers%2ClongestStreak%2CtotalStars%2CpeakDay",
     );
 
     expect(
@@ -117,9 +115,31 @@ describe("poster share state helpers", () => {
         login: "tower1229",
         wallpaperId: "https://evil.example/a.jpg",
         metrics: DEFAULT_KEYS,
-        defaultMetrics: DEFAULT_KEYS,
       }),
-    ).toBe("https://gitportrait.example/p/tower1229");
+    ).toBe("https://gitportrait.example/p/tower1229?bg=wallpaper&av=github&m=totalStars%2CcareerTotal%2CpeakDay%2CaccountYears");
+  });
+
+  it.each(["github", "portrait"] as const)("restores a landscape with %s avatar despite conflicting preferences", (avatarMode) => {
+    const search = new URL(buildShareUrl({
+      origin: "https://example.org", login: "sample", wallpaperId: "temple",
+      portraitId: "latest", avatarMode, metrics: DEFAULT_KEYS,
+    })).search;
+    const pref = {
+      backgroundMode: "portrait", avatarMode: "portrait", portraitId: "older",
+      metrics: null, wallpaperId: null, updatedAt: 1,
+    } as const;
+    const overridden: PrideMetricKey[] = ["followers", "peakDay", "totalForks", "totalStars"];
+    expect(resolveInitialMetrics({
+      search, available: ALL_METRICS, defaults: DEFAULT_KEYS,
+      localMetrics: overridden, cloudMetrics: overridden,
+    })).toEqual(DEFAULT_KEYS);
+    const display = resolveInitialPosterDisplay({
+      search, cloudPref: pref, localPref: pref, portraits: [{ id: "latest" }, { id: "older" }],
+    });
+    expect(display.backgroundMode).toBe("wallpaper");
+    expect(display.avatarMode).toBe(avatarMode);
+    if (avatarMode === "portrait") expect(display.selectedPortraitId).toBe("latest");
+    expect(parseWallpaperParam(search)).toBe("temple");
   });
 
   it("syncs browser URL via replaceState while preserving state and hash", () => {
@@ -241,9 +261,8 @@ describe("poster share state helpers", () => {
         portraitId: "p-01",
         avatarMode: "github",
         metrics: DEFAULT_KEYS,
-        defaultMetrics: DEFAULT_KEYS,
       }),
-    ).toBe("https://gitportrait.example/p/tower1229?bg=portrait&p=p-01");
+    ).toBe("https://gitportrait.example/p/tower1229?bg=portrait&p=p-01&av=github&m=totalStars%2CcareerTotal%2CpeakDay%2CaccountYears");
 
     // Wallpaper mode with portrait avatar includes av=portrait and non-latest p
     expect(
@@ -253,12 +272,10 @@ describe("poster share state helpers", () => {
         wallpaperId: "temple",
         backgroundMode: "wallpaper",
         portraitId: "p-01",
-        latestPortraitId: "p-02",
         avatarMode: "portrait",
         metrics: DEFAULT_KEYS,
-        defaultMetrics: DEFAULT_KEYS,
       }),
-    ).toBe("https://gitportrait.example/p/tower1229?w=temple&p=p-01&av=portrait");
+    ).toBe("https://gitportrait.example/p/tower1229?w=temple&p=p-01&av=portrait&m=totalStars%2CcareerTotal%2CpeakDay%2CaccountYears");
 
     const map = new Map<string, string>();
     const storage = {

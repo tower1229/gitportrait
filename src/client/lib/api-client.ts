@@ -97,11 +97,13 @@ export async function apiGet<T>(
 
 export async function apiPost<T, B = unknown>(
   url: string,
-  body?: B
+  body?: B,
+  options?: { signal?: AbortSignal }
 ): Promise<T> {
   const response = await fetch(url, {
     method: "POST",
     credentials: "include",
+    signal: options?.signal,
     headers: { "Content-Type": "application/json" },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
@@ -116,10 +118,13 @@ export async function apiPost<T, B = unknown>(
 
 export async function apiPut<T, B = unknown>(
   url: string,
-  body?: B
+  body?: B,
+  options?: Pick<RequestInit, "keepalive" | "signal">
 ): Promise<T> {
   const response = await fetch(url, {
     method: "PUT",
+    keepalive: options?.keepalive,
+    signal: options?.signal,
     credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: body !== undefined ? JSON.stringify(body) : undefined,

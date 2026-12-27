@@ -7,12 +7,14 @@ import type {
 import {
   context,
   surface,
+  posterRatio,
   width as gridWidth,
   height as gridHeight,
 } from "./canvas";
 import { paintBackground } from "./background";
 import type { CompositionMethod, Photo } from "./compose";
-import { paintWords, posterContent } from "./layout";
+import type { FaceRegion } from "@/shared/portrait-faces";
+import { paintWords, posterContent, type HeadlineLayout } from "./layout";
 import { details } from "./details";
 import { protect, repairBands, type GlyphMask } from "./legibility";
 
@@ -25,6 +27,8 @@ export interface PosterInput {
   move: boolean;
   method?: CompositionMethod;
   plan?: Photo["plan"];
+  headline?: HeadlineLayout;
+  faces?: readonly FaceRegion[];
   shareUrl?: string;
 }
 
@@ -50,7 +54,7 @@ function previewText(input: PosterInput, width: number) {
     textLayers.delete(input.profile);
     return;
   }
-  const key = JSON.stringify([width, fonts.size, posterContent(input)]);
+  const key = JSON.stringify([width, fonts.size, posterContent(input), input.headline]);
   let entry = textLayers.get(input.profile);
   if (entry?.key !== key || entry.ready !== fonts.ready) {
     entry = { key, ready: fonts.ready };
@@ -65,7 +69,7 @@ export function renderPoster(
   width: number,
 ): { mode: number; hue: number; after: [number, number] } {
   canvas.width = width;
-  canvas.height = Math.round(width * 1.28);
+  canvas.height = Math.round(width * posterRatio);
   const ctx = context(canvas);
   const scale = width / gridWidth;
   let temporary: TextLayer["words"] | undefined;
@@ -78,6 +82,7 @@ export function renderPoster(
       input.soul?.palette,
       input.method,
       input.plan,
+      input.headline?.splitTop,
     );
     const { mode } = exposure;
     const entry = previewText(input, width);

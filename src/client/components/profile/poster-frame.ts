@@ -1,8 +1,18 @@
 import { renderPoster, type PosterInput } from "@/lib/poster";
+import { withPortraitLayout } from "@/lib/poster/portrait-layout";
 
 export interface PreviewMeta {
   mode: number;
   hue: number;
+}
+
+// null = still waiting. A recovery paint can reuse the previous picture, but
+// must never become downloadable with a new QR or new face bounds.
+export type PosterFrame = PosterInput | null | "failed";
+
+export function exportFrame(requested: PosterInput, painted: PosterInput, pending: boolean): PosterFrame {
+  if (pending) return null;
+  return painted === requested && painted.picture ? painted : "failed";
 }
 
 // Keep the last successfully painted inputs together. A pending wallpaper,
@@ -26,13 +36,16 @@ export function paintPreview(
       (previous.method ?? "original") !== (input.method ?? "original") ||
       previous.plan !== input.plan
     );
-    input = {
+    // Keep the previous photo's face bounds, but always fit the current copy.
+    input = withPortraitLayout({
       ...input,
       picture: reuse ? previous.picture : null,
       move: reuse ? previous.move : false,
       method: reuse ? previous.method : "original",
       plan: reuse ? previous.plan : undefined,
-    };
+      headline: undefined,
+      faces: undefined,
+    }, reuse ? previous.faces : undefined);
     result = renderPoster(frame, input, width);
   }
   const context = canvas.getContext("2d");
@@ -103,35 +116,6 @@ export async function loadAvatar(
     if (image && !signal.aborted) return image;
   }
   return null;
-}
-
-export function loadPosterImage(
-  url: string,
-  signal: AbortSignal
-): Promise<HTMLImageElement | null> {
-  if (signal.aborted || !url) return Promise.resolve(null);
-  return new Promise<HTMLImageElement | null>((resolve) => {
-    const image = new Image();
-    const timer = setTimeout(cancel, 8000);
-    function finish(value: HTMLImageElement | null) {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", cancel);
-      resolve(value);
-    }
-    function cancel() {
-      image.removeAttribute("src");
-      finish(null);
-    }
-    signal.addEventListener("abort", cancel, { once: true });
-    // Set CORS mode before src so an unreadable image fails here, not at export.
-    image.crossOrigin = "anonymous";
-    image.referrerPolicy = "no-referrer";
-    image.src = url;
-    image.decode().then(
-      () => finish(image.naturalWidth > 0 && image.naturalHeight > 0 ? image : null),
-      () => finish(null)
-    );
-  });
 }
 
 function extensionFromMime(mimeType: string): string {

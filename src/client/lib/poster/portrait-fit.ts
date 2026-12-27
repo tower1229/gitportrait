@@ -1,4 +1,4 @@
-import { surface } from "./canvas";
+import { POSTER_GRID, surface } from "./canvas";
 import {
   chooseFrame,
   composition,
@@ -10,11 +10,18 @@ import {
   type Photo,
 } from "./compose";
 
-export interface PortraitFitDecision {
+interface PortraitFrame<Method extends CompositionMethod> {
   move: boolean;
-  method: CompositionMethod;
+  method: Method;
   plan?: Photo["plan"];
 }
+
+// Texture analysis always supplies a split fallback as the final candidate.
+type FullFrame = PortraitFrame<Exclude<CompositionMethod, "split">>;
+export type PortraitFrames = readonly [...FullFrame[], PortraitFrame<"split">];
+
+const fallback: PortraitFrames = [{ move: false, method: "split" }];
+const splitFrame = POSTER_GRID.photo.split;
 
 interface BandSaliency {
   logoTopMean: number;
@@ -130,7 +137,7 @@ function measureBandSaliency(
 
   const titleEnergy = titleCoreMean + titleEdgeMean * 0.22;
   const titleShare = titleEnergy / Math.max(1e-6, titleEnergy + clearMidMean);
-  // A face bisected at y = 407/820 (0.496) has high energy on BOTH sides of the cut.
+  // A subject crossing the glass edge has high energy on both sides.
   const cutBisect =
     Math.min(aboveCutMean, belowCutMean) + cutBandMean * 0.35;
 
@@ -190,19 +197,12 @@ function chooseBestSplitCandidate(
   thumbH: number,
   aspect: number,
   moved: Photo,
-): { move: boolean; plan?: Photo["plan"]; cost: number; sal: BandSaliency } {
+) {
   const baseGeo = geometry(aspect, true);
   const baseSal = measureBandSaliency(map, thumbW, thumbH, aspect, null, true);
-  let best: {
-    move: boolean;
-    plan?: Photo["plan"];
-    cost: number;
-    sal: BandSaliency;
-  } = {
+  let best: { move: boolean; plan?: Photo["plan"]; cost: number } = {
     move: false,
-    plan: undefined,
     cost: splitFramingCost(baseSal),
-    sal: baseSal,
   };
 
   // Only consider lifting/re-framing in split mode when the native split cut
@@ -237,7 +237,7 @@ function chooseBestSplitCandidate(
   }
 
   // 3. Controlled upward lift steps to eat unused dark headroom above a low-sitting face
-  const minTop = Math.max(0.515 - baseGeo.h, baseGeo.top - 0.24);
+  const minTop = Math.max(splitFrame.minHeight - baseGeo.h, baseGeo.top - 0.24);
   for (let shift = 0.04; shift <= 0.24 + 1e-6; shift += 0.04) {
     const nextTop = baseGeo.top - shift;
     if (nextTop < minTop - 1e-6) break;
@@ -248,8 +248,8 @@ function chooseBestSplitCandidate(
   }
 
   for (const plan of candidates) {
-    // Keep image covering the entire [0, 0.515] upper clear band
-    if (plan.top > 0 || plan.top + plan.h < 0.51) continue;
+    // Keep the image covering the entire clear band.
+    if (plan.top > 0 || plan.top + plan.h < splitFrame.clearBottom) continue;
     const sal = measureBandSaliency(map, thumbW, thumbH, aspect, plan, true);
     // Must meaningfully reduce 49.6% cut-line bisection.
     if (sal.cutBisect >= baseSal.cutBisect * 0.78) continue;
@@ -257,22 +257,18 @@ function chooseBestSplitCandidate(
     const liftPenalty = Math.abs(plan.top - baseGeo.top) * 0.45;
     const cost = splitFramingCost(sal) + liftPenalty;
     if (cost + 0.08 < best.cost) {
-      best = { move: true, plan, cost, sal };
+      best = { move: true, plan, cost };
     }
   }
 
   return best;
 }
 
-/**
- * Evaluate framing and layout for a portrait still before painting the poster.
- * Balances top-headline occlusion in full-bleed mode against bottom-glass
- * bisection (y = 407/820 = 49.6%) in split mode, lifting low subjects upward
- * into unused headroom when split framing is required.
- */
-export function evaluatePortraitFit(img: HTMLImageElement): PortraitFitDecision {
+// Analyze a still once. Only the layout pass knows the actual title and
+// face coordinates, so keep every viable crop until then.
+export function rankPortraitFrames(img: HTMLImageElement): PortraitFrames {
   if (!img || !img.naturalWidth || !img.naturalHeight) {
-    return { move: false, method: "split" };
+    return fallback;
   }
 
   const aspect = img.naturalWidth / img.naturalHeight;
@@ -290,18 +286,17 @@ export function evaluatePortraitFit(img: HTMLImageElement): PortraitFitDecision 
     );
 
     const base = composition(img, false);
-    const moved = composition(img, true, { map, w: thumbW, h: thumbH });
+    const moved = composition(img, true, { map, w: thumbW, h: thumbH, original: base });
     const baseGeo = geometry(aspect, false);
     // Prevent portrait frames (baseGeo.top <= 0) from stretching a single top
     // pixel row across > 4.5% of the poster height.
     const maxAllowedTop = Math.max(baseGeo.top + 0.05, 0.045);
-    const useMove =
-      Boolean(moved.plan) &&
-      moved.plan!.top <= maxAllowedTop &&
+    const move =
+      moved.plan !== null &&
+      moved.plan.top <= maxAllowedTop &&
       moved.mode <= base.mode &&
       moved.blur <= base.blur + 0.15;
-    const move = useMove;
-    const chosen = useMove ? moved : base;
+    const chosen = move ? moved : base;
 
     const splitCandidate = chooseBestSplitCandidate(
       map,
@@ -311,64 +306,30 @@ export function evaluatePortraitFit(img: HTMLImageElement): PortraitFitDecision 
       moved,
     );
 
-    // Evaluate full-bleed candidates: original, shift-0.025, shift-0.045
-    const fullBleedMethods: readonly ("original" | "shift-0.025" | "shift-0.045")[] =
-      chosen.mode === 3 ? [] : ["original", "shift-0.025", "shift-0.045"];
-
-    let bestFull: {
-      method: "original" | "shift-0.025" | "shift-0.045";
-      cost: number;
-      hardBlocked: boolean;
-      sal: BandSaliency;
-    } | null = null;
-
-    for (const method of fullBleedMethods) {
-      const candidatePhoto =
-        method === "original" ? chosen : reframe(img, chosen, method);
-      if (candidatePhoto.plan && candidatePhoto.plan.top > maxAllowedTop) {
-        continue;
-      }
-      const sal = measureBandSaliency(
-        map,
-        thumbW,
-        thumbH,
-        aspect,
-        candidatePhoto.plan,
-        candidatePhoto.mode === 3,
-      );
-      const hardBlocked = isFullBleedHardBlocked(candidatePhoto, sal);
-      // Small bias to keep original when shifts don't materially lower occlusion
-      const shiftBias =
-        method === "original" ? 0 : method === "shift-0.025" ? 0.04 : 0.08;
-      const cost = fullBleedOcclusionCost(candidatePhoto, sal) + shiftBias;
-      if (
-        !bestFull ||
-        (bestFull.hardBlocked && !hardBlocked) ||
-        (bestFull.hardBlocked === hardBlocked && cost < bestFull.cost)
-      ) {
-        bestFull = { method, cost, hardBlocked, sal };
-      }
-    }
-
-    // Prefer full-bleed whenever a non-blocked full-bleed framing exists and
-    // doesn't severely lose to split (preserving full-frame portrait composition
-    // and avoiding bisecting centered faces at 49.6%).
-    if (bestFull && !bestFull.hardBlocked) {
-      if (
-        bestFull.sal.titleCoreMean < 9 ||
-        bestFull.cost <= splitCandidate.cost + 0.25
-      ) {
-        return { move, method: bestFull.method };
-      }
-    }
-
-    return {
+    const split: PortraitFrame<"split"> = {
       move: splitCandidate.move,
       method: "split",
       ...(splitCandidate.plan ? { plan: splitCandidate.plan } : {}),
     };
+    if (chosen.mode === 3) return [split];
+
+    const full: { frame: FullFrame; cost: number }[] = [];
+    for (const method of ["original", "shift-0.025", "shift-0.045"] as const) {
+      const photo = reframe(img, chosen, method);
+      if (photo.plan && photo.plan.top > maxAllowedTop) continue;
+      const sal = measureBandSaliency(map, thumbW, thumbH, aspect, photo.plan, false);
+      if (isFullBleedHardBlocked(photo, sal)) continue;
+
+      // Keep the native frame unless a shift materially improves readability.
+      const shiftBias = method === "original" ? 0 : method === "shift-0.025" ? 0.04 : 0.08;
+      const cost = fullBleedOcclusionCost(photo, sal) + shiftBias;
+      if (sal.titleCoreMean >= 9 && cost > splitCandidate.cost + 0.25) continue;
+      full.push({ frame: { move, method, ...(photo.plan ? { plan: photo.plan } : {}) }, cost });
+    }
+    full.sort((a, b) => a.cost - b.cost);
+    return [...full.map(candidate => candidate.frame), split];
   } catch {
-    return { move: false, method: "split" };
+    return fallback;
   } finally {
     if (thumb) thumb.canvas.width = 0;
   }

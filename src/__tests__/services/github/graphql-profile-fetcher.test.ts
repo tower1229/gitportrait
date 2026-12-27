@@ -172,6 +172,39 @@ describe("fetchGitHubProfileV4", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("retries owner OAuth immediately after a PAT fallback without caching a public snapshot as private", async () => {
+    const request = { ...params, kv, userOAuthToken: "oauth", ownerUserId: "owner", includePrivate: true };
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    queueSuccess();
+    const degraded = await fetchGitHubProfileV4(request);
+    expect(authorizations()).toEqual(["Bearer oauth", "Bearer pat-one", "Bearer pat-one"]);
+    expect(degraded.meta.includesPrivate).toBe(false);
+    expect(await kv.get("profile_v5:priv:owner:octocat")).toBeNull();
+
+    fetchMock.mockClear();
+    queueSuccess();
+    const restored = await fetchGitHubProfileV4(request);
+    expect(authorizations()).toEqual(["Bearer oauth", "Bearer oauth"]);
+    expect(restored.meta).toMatchObject({ cached: false, includesPrivate: true });
+    expect(await kv.get("profile_v5:priv:owner:octocat")).toBe(JSON.stringify(restored));
+  });
+
+  it("ignores old public data under a private key and preserves a good private record on forced fallback", async () => {
+    const key = "profile_v5:priv:owner:octocat";
+    const request = { ...params, kv, userOAuthToken: "oauth", ownerUserId: "owner", includePrivate: true };
+    await kv.put(key, JSON.stringify({ meta: { includesPrivate: false } }));
+    queueSuccess();
+    const owner = await fetchGitHubProfileV4(request);
+    expect(owner.meta).toMatchObject({ cached: false, includesPrivate: true });
+    expect(authorizations()).toEqual(["Bearer oauth", "Bearer oauth"]);
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    queueSuccess();
+    const fallback = await fetchGitHubProfileV4({ ...request, forceRefresh: true });
+    expect(fallback.meta.includesPrivate).toBe(false);
+    expect(await kv.get(key)).toBe(JSON.stringify(owner));
+  });
+
   it("keeps the owner's private OAuth result separate from the public cache", async () => {
     queueSuccess();
     await fetchGitHubProfileV4({ ...params, kv });
@@ -218,6 +251,21 @@ describe("fetchGitHubProfileV4", () => {
     queueSuccess();
     await fetchGitHubProfileV4({ ...params, kv, forceRefresh: true });
     expect(authorizations()).toEqual(["Bearer pat-two", "Bearer pat-two"]);
+  });
+
+  it("skips the history request for a profile without contribution years", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({
+      data: {
+        user: {
+          ...user,
+          contributionsCollection: { ...user.contributionsCollection, contributionYears: [] },
+        },
+      },
+    }));
+    const profile = await fetchGitHubProfileV4({ ...params, kv });
+    expect(authorizations()).toEqual(["Bearer pat-one"]);
+    expect(profile.meta).toMatchObject({ yearsPartial: false, yearsCovered: 1 });
+    expect(profile.stats.careerTotal).toBe(currentYear.contributionCalendar.totalContributions);
   });
 
   it.each(["timeout", "GraphQL error"])("degrades on Query #2 %s", async (failure) => {

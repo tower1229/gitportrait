@@ -1,3 +1,6 @@
+import { createTestD1 } from "@/__tests__/helpers/sqlite-d1";
+import { getDailyGlobalCapStatus, reserveDailyCap } from "@/services/anti-abuse/daily-cap";
+import { acquireGenerationLock } from "@/services/anti-abuse/generation-lock";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type { Bindings } from "@/shared/types/bindings";
@@ -5,7 +8,6 @@ import type { ProfileDataResponse, SoulPortraitResult } from "@/shared/types/pro
 import { aiPortraits, users } from "@/services/db/schema";
 
 const mockGetUserRow = vi.fn();
-const mockGetLatestPortraitRow = vi.fn();
 const mockGetPortraitRows = vi.fn();
 const mockGetCountRow = vi.fn();
 const mockInsertPortraitValues = vi.fn();
@@ -16,7 +18,6 @@ const mockUpdatePortraitSet = vi.fn((_values: Record<string, unknown>) => ({
 
 const mockResolveOptionalSessionUser = vi.fn();
 const mockFetchGitHubProfileV4 = vi.fn();
-const mockGetCachedSoulPortrait = vi.fn();
 
 vi.mock("drizzle-orm/d1", () => ({
   drizzle: vi.fn(() => ({
@@ -34,7 +35,6 @@ vi.mock("drizzle-orm/d1", () => ({
             get: () => mockGetCountRow(),
             orderBy: () => ({
               limit: () => ({
-                get: () => mockGetLatestPortraitRow(),
                 all: () => mockGetPortraitRows(),
               }),
             }),
@@ -76,14 +76,6 @@ vi.mock("@/services/github/graphql-profile-fetcher", async (importOriginal) => {
   };
 });
 
-vi.mock("@/services/soul/soul-service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/soul/soul-service")>();
-  return {
-    ...actual,
-    getCachedSoulPortrait: (...args: unknown[]) => mockGetCachedSoulPortrait(...args),
-  };
-});
-
 import {
   generateFreeOwnerPortrait,
   getPublicPortraitsByUsername,
@@ -103,6 +95,7 @@ function createProfile(overrides?: {
   lastYearTotal?: number;
 }): ProfileDataResponse {
   return {
+    meta: { includesPrivate: false },
     identity: {
       login: overrides?.login ?? "OctoCat",
       name: "Octo Cat",
@@ -192,13 +185,14 @@ describe("generateFreeOwnerPortrait", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetUserRow.mockReset().mockResolvedValue(null);
-    mockGetLatestPortraitRow.mockReset().mockResolvedValue(null);
     mockGetPortraitRows.mockReset().mockResolvedValue([]);
     mockGetCountRow
       .mockReset()
-      .mockResolvedValue({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null });
+      .mockResolvedValue({ count: 0, activeGenerating: 0 });
     mockInsertPortraitValues.mockReset().mockResolvedValue(undefined);
-    mockUpdatePortraitWhere.mockReset().mockResolvedValue(undefined);
+    mockUpdatePortraitWhere.mockReset().mockReturnValue({
+      returning: () => ({ get: async () => ({ id: "saved" }) }),
+    });
 
     createConfigSpy = vi.spyOn(ImageConfigFactory, "createConfig").mockReturnValue({
       image: { provider: "gemini", apiKey: "gemini-key" },
@@ -214,6 +208,7 @@ describe("generateFreeOwnerPortrait", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   function createEnv(options?: {
@@ -228,17 +223,87 @@ describe("generateFreeOwnerPortrait", () => {
     const r2 =
       options?.hasR2 === false
         ? undefined
-        : (options?.r2 ?? ({ put: r2Put } as unknown as R2Bucket));
+        : (options?.r2 ?? ({ put: r2Put, delete: vi.fn() } as unknown as R2Bucket));
+    const { db, binding } = createTestD1();
     const env = {
-      DB: {} as D1Database,
+      DB: binding,
       KV: kv as unknown as KVNamespace,
       R2: r2 as R2Bucket,
       GEMINI_API_KEY: "gemini-key",
       DAILY_PORTRAIT_LIMIT: options?.dailyLimit,
       USER_PORTRAIT_LIMIT: options?.userLimit,
     } as unknown as Bindings;
-    return { env, kv, r2Put };
+    return { env, kv, r2Put, db };
   }
+
+  it("passes the selected screen version from a single reading through KV to the native Gemini request", async () => {
+    createConfigSpy.mockRestore();
+    executeWithFallbackSpy.mockRestore();
+    const { env, kv, r2Put } = createEnv();
+    env.OPENAI_API_KEY = "text-key";
+    env.AI_GATEWAY_API_KEY = "backup-key";
+    mockResolveOptionalSessionUser.mockResolvedValue(owner);
+    mockFetchGitHubProfileV4.mockResolvedValue(createProfile());
+    const visualProfile = {
+      medium: "live-action",
+      originalTitle: "Apollo 13",
+      originalCharacterName: "Gene Kranz",
+      releaseYear: 1995,
+      actorName: "Ed Harris",
+      appearance: "Short blond crew cut",
+      costume: "White waistcoat, white shirt and dark tie",
+      era: "April 1970",
+      scene: "Houston Mission Control, rows of consoles in practical light",
+      expression: "Listening intently through his headset",
+    };
+    const delta = { content: JSON.stringify({
+      ...sampleSoul, movieWork: "《阿波罗13号》", movieRole: "吉恩·克兰兹", roleReason: "",
+      archetypeTitle: "冷静掌舵者", visualProfile,
+    }) };
+    const inlineData = { mimeType: "image/png", data: VALID_PNG_BASE64 };
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("data: " + JSON.stringify({ choices: [{ delta }] }) + "\n\n"))
+      .mockResolvedValueOnce(Response.json({ candidates: [{ content: { parts: [{ inlineData }] } }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const post = { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" };
+    const live = await profileRoutes.request("/OctoCat/soul/stream", post, env);
+    const liveBody = await live.text();
+    expect(liveBody).toContain("吉恩·克兰兹");
+    expect(liveBody).not.toContain("visualProfile");
+    expect(JSON.parse(kv.store.get("soul_v8:zh:octocat")!)).toMatchObject({ visualProfile });
+    const cached = await profileRoutes.request("/OctoCat/soul/stream", post, env);
+    expect(await cached.text()).not.toContain("visualProfile");
+
+    const draw = await profileRoutes.request("/OctoCat/portrait/generate", {
+      ...post, body: JSON.stringify({ visualProfile: { actorName: "Client override" } }),
+    }, env);
+    expect(draw.status).toBe(200);
+    expect(await draw.json()).toMatchObject({ movieWork: "《阿波罗13号》", movieRole: "吉恩·克兰兹" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, options] = fetchMock.mock.calls[1];
+    expect(String(url)).toContain("generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image-preview:generateContent");
+    const body = JSON.parse(String(options?.body));
+    expect(body.generationConfig.imageConfig.aspectRatio).toBe("3:4");
+    const prompt = body.contents[0].parts[0].text;
+    expect(body.contents).toEqual([{ parts: [{ text: prompt }] }]);
+    for (const value of Object.values(visualProfile)) expect(prompt).toContain(String(value));
+    expect(prompt).not.toMatch(/TypeScript|OctoCat|avatars|Client override|cobalt|冷静掌舵者|Metaphor|夜航/i);
+    expect(r2Put).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["—", "—"],
+    ["《作品名》", "吉恩·克兰兹"],
+    ["《阿波罗13号》", "主角名"],
+  ])("rejects placeholders %s / %s before reserving quota or calling a model", async (movieWork, movieRole) => {
+    const { env, kv } = createEnv();
+    const empty = { ...sampleSoul, movieRole, movieWork };
+    await expect(generateFreeOwnerPortrait(env, createProfile(), empty, owner))
+      .rejects.toMatchObject({ status: 400, code: "PORTRAIT_SOURCE_MISSING" });
+    expect(kv.put).not.toHaveBeenCalled();
+    expect(mockInsertPortraitValues).not.toHaveBeenCalled();
+    expect(executeWithFallbackSpy).not.toHaveBeenCalled();
+  });
 
   it("throws PortraitServiceError 403 NOT_OWNER when caller is not the profile owner", async () => {
     const { env } = createEnv();
@@ -257,7 +322,7 @@ describe("generateFreeOwnerPortrait", () => {
   });
 
   it("throws PortraitServiceError 429 USER_QUOTA_EXHAUSTED when per-user quota is exhausted", async () => {
-    mockGetCountRow.mockResolvedValue({ count: 2, doneCount: 2, activeGenerating: 0 });
+    mockGetCountRow.mockResolvedValue({ count: 2, activeGenerating: 0 });
     const { env } = createEnv();
 
     await expect(
@@ -273,9 +338,7 @@ describe("generateFreeOwnerPortrait", () => {
   it("throws PortraitServiceError 409 PORTRAIT_IN_PROGRESS when D1 already has an active generating row", async () => {
     mockGetCountRow.mockResolvedValue({
       count: 1,
-      doneCount: 0,
       activeGenerating: 1,
-      winnerId: "other-id",
     });
     const { env } = createEnv();
 
@@ -338,9 +401,9 @@ describe("generateFreeOwnerPortrait", () => {
     expect(kv.put).not.toHaveBeenCalled();
   });
 
-  it("throws PortraitServiceError 409 PORTRAIT_IN_PROGRESS when KV concurrency lock exists", async () => {
-    const kv = createKvMock({ "portrait_draw_lock:user-1": "1" });
-    const { env } = createEnv({ kv });
+  it("throws PortraitServiceError 409 PORTRAIT_IN_PROGRESS when a generation lease exists", async () => {
+    const { env } = createEnv();
+    await acquireGenerationLock(env.DB, "portrait:user-1", 90_000);
 
     await expect(
       generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner)
@@ -356,15 +419,13 @@ describe("generateFreeOwnerPortrait", () => {
     const fixedUuid = "00000000-2222-4333-8444-555555555555";
     vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
     mockGetCountRow
-      .mockResolvedValueOnce({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null })
+      .mockResolvedValueOnce({ count: 0, activeGenerating: 0 })
       .mockResolvedValueOnce({
         count: 2,
-        doneCount: 0,
         activeGenerating: 2,
-        winnerId: "001767225600000:ffffffff-1111-4111-8111-111111111111",
       });
 
-    const { env, kv } = createEnv();
+    const { env, db } = createEnv();
 
     await expect(
       generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner)
@@ -377,22 +438,20 @@ describe("generateFreeOwnerPortrait", () => {
     expect(mockUpdatePortraitSet).toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed" })
     );
-    expect(kv.delete).toHaveBeenCalledWith("portrait_draw_lock:user-1");
+    expect(db.prepare("SELECT * FROM ai_generation_locks").all()).toEqual([]);
   });
 
   it("aborts and marks reservation failed when post-insert D1 check detects quota race", async () => {
     const fixedUuid = "11111111-2222-4333-8444-555555555555";
     vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
     mockGetCountRow
-      .mockResolvedValueOnce({ count: 1, doneCount: 1, activeGenerating: 0, winnerId: null })
+      .mockResolvedValueOnce({ count: 1, activeGenerating: 0 })
       .mockResolvedValueOnce({
         count: 3,
-        doneCount: 2,
         activeGenerating: 1,
-        winnerId: fixedUuid,
       });
 
-    const { env, kv } = createEnv();
+    const { env, db } = createEnv();
 
     await expect(
       generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner)
@@ -405,21 +464,20 @@ describe("generateFreeOwnerPortrait", () => {
     expect(mockUpdatePortraitSet).toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed" })
     );
-    expect(kv.delete).toHaveBeenCalledWith("portrait_draw_lock:user-1");
+    expect(db.prepare("SELECT * FROM ai_generation_locks").all()).toEqual([]);
   });
 
-  it("runs full success flow: D1 reserve -> generate -> R2 put -> D1 update done -> daily cap -> unlock", async () => {
+  it("runs full success flow: D1 reservation and daily cap -> generate -> R2 put -> D1 update done -> unlock", async () => {
     const fixedNow = Date.UTC(2026, 2, 15, 12, 0, 0);
     const fixedUuid = "11111111-2222-4333-8444-555555555555";
     vi.spyOn(Date, "now").mockReturnValue(fixedNow);
     vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
 
     mockGetCountRow
-      .mockResolvedValueOnce({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null })
-      .mockResolvedValueOnce({ count: 1, doneCount: 0, activeGenerating: 1, winnerId: fixedUuid })
-      .mockResolvedValueOnce({ count: 1, doneCount: 1, activeGenerating: 0, winnerId: null });
+      .mockResolvedValueOnce({ count: 0, activeGenerating: 0 })
+      .mockResolvedValueOnce({ count: 1, activeGenerating: 1 });
 
-    const { env, kv, r2Put } = createEnv();
+    const { env, kv, db, r2Put } = createEnv();
 
     const result = await generateFreeOwnerPortrait(
       env,
@@ -429,7 +487,6 @@ describe("generateFreeOwnerPortrait", () => {
     );
 
     const expectedR2Key = `ai-portraits/user-1/${fixedUuid}.png`;
-    const expectedDailyKey = `daily_cap:portrait:${new Date(fixedNow).toISOString().slice(0, 10)}`;
 
     expect(createConfigSpy).toHaveBeenCalledWith(env);
     expect(executeWithFallbackSpy).toHaveBeenCalledTimes(1);
@@ -478,20 +535,16 @@ describe("generateFreeOwnerPortrait", () => {
     // D1 update to done
     expect(mockUpdatePortraitSet).toHaveBeenCalledWith({
       imageUrl: expectedR2Key,
+      faceRegions: JSON.stringify({ pending: true }),
       status: "done",
       errorMessage: null,
       failedStage: null,
       updatedAt: fixedNow,
     });
 
-    // KV daily cap consumed & lock released
-    expect(kv.put).toHaveBeenCalledWith("portrait_draw_lock:user-1", "1", {
-      expirationTtl: 90,
-    });
-    expect(kv.put).toHaveBeenCalledWith(expectedDailyKey, "1", {
-      expirationTtl: 26 * 3600,
-    });
-    expect(kv.delete).toHaveBeenCalledWith("portrait_draw_lock:user-1");
+    expect((await getDailyGlobalCapStatus(env, "portrait")).used).toBe(1);
+    expect(kv.put).not.toHaveBeenCalled();
+    expect(db.prepare("SELECT * FROM ai_generation_locks").all()).toEqual([]);
 
     // Return payload
     expect(result).toMatchObject({
@@ -504,9 +557,49 @@ describe("generateFreeOwnerPortrait", () => {
         userUsed: 1,
         userRemaining: 1,
         dailyGlobalUsed: 1,
-        portraits: [],
+        latestPortrait: { id: fixedUuid },
+        portraits: [{ id: fixedUuid }],
       },
     });
+  });
+
+  it("never calls Gemini or refunds the winner when another request takes the final slot", async () => {
+    const { env, db } = createEnv({ dailyLimit: "1" });
+    mockInsertPortraitValues.mockImplementationOnce(async () => {
+      await reserveDailyCap(env, "portrait");
+    });
+    await expect(generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner))
+      .rejects.toMatchObject({ status: 429, code: "DAILY_CAP_EXHAUSTED" });
+    expect(executeWithFallbackSpy).not.toHaveBeenCalled();
+    expect((await getDailyGlobalCapStatus(env, "portrait")).used).toBe(1);
+    expect(mockUpdatePortraitSet).toHaveBeenCalledWith(expect.objectContaining({ status: "failed" }));
+    expect(db.prepare("SELECT * FROM ai_generation_locks").all()).toEqual([]);
+  });
+
+  it("releases the budget if the reservation was archived before committing the upload", async () => {
+    const { env, db, r2Put } = createEnv();
+    mockUpdatePortraitWhere.mockReturnValueOnce({ returning: () => ({ get: async () => undefined }) });
+    await expect(generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner))
+      .rejects.toThrow("Portrait reservation no longer active");
+    expect(r2Put).toHaveBeenCalledOnce();
+    expect((await getDailyGlobalCapStatus(env, "portrait")).used).toBe(0);
+    expect(db.prepare("SELECT * FROM ai_generation_locks").all()).toEqual([]);
+  });
+
+  it("returns the committed portrait even if a later quota lookup would fail", async () => {
+    const { env } = createEnv({ userLimit: "1", dailyLimit: "1" });
+    mockGetUserRow.mockResolvedValueOnce(null).mockRejectedValue(new Error("D1 read offline"));
+    mockGetCountRow
+      .mockResolvedValueOnce({ count: 0, activeGenerating: 0 })
+      .mockResolvedValueOnce({ count: 1, activeGenerating: 1 });
+    const result = await generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner);
+    expect(result.quota).toMatchObject({
+      eligible: false, userUsed: 1, userRemaining: 0, dailyGlobalRemaining: 0,
+      latestPortrait: { id: result.id }, portraits: [{ imageUrl: result.imageUrl }],
+    });
+    expect(mockGetUserRow).toHaveBeenCalledOnce();
+    expect(mockUpdatePortraitSet).toHaveBeenCalledOnce();
+    expect(mockUpdatePortraitSet).toHaveBeenCalledWith(expect.objectContaining({ status: "done" }));
   });
 
   it("returns multiple completed portraits and filters invalid entries", async () => {
@@ -563,16 +656,15 @@ describe("generateFreeOwnerPortrait", () => {
     const fixedUuid = "11111111-2222-4333-8444-555555555555";
     vi.spyOn(Date, "now").mockReturnValue(fixedNow);
     vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
-    const expectedDailyKey = `daily_cap:portrait:${new Date(fixedNow).toISOString().slice(0, 10)}`;
 
     mockGetCountRow
-      .mockResolvedValueOnce({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null })
-      .mockResolvedValueOnce({ count: 1, doneCount: 0, activeGenerating: 1, winnerId: fixedUuid });
+      .mockResolvedValueOnce({ count: 0, activeGenerating: 0 })
+      .mockResolvedValueOnce({ count: 1, activeGenerating: 1 });
 
-    let dailyCapDuringGeneration: string | undefined;
-    const { env, kv, r2Put } = createEnv();
+    let dailyCapDuringGeneration: number | undefined;
+    const { env, db, r2Put } = createEnv();
     executeWithFallbackSpy.mockImplementationOnce(async () => {
-      dailyCapDuringGeneration = kv.store.get(expectedDailyKey);
+      dailyCapDuringGeneration = (await getDailyGlobalCapStatus(env, "portrait")).used;
       throw new Error("upstream failure");
     });
 
@@ -580,8 +672,8 @@ describe("generateFreeOwnerPortrait", () => {
       generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner)
     ).rejects.toThrow("upstream failure");
 
-    expect(dailyCapDuringGeneration).toBe("1");
-    expect(kv.store.get(expectedDailyKey)).toBe("0");
+    expect(dailyCapDuringGeneration).toBe(1);
+    expect((await getDailyGlobalCapStatus(env, "portrait")).used).toBe(0);
     expect(r2Put).not.toHaveBeenCalled();
     expect(mockInsertPortraitValues).toHaveBeenCalledTimes(1);
     expect(mockUpdatePortraitSet).toHaveBeenCalledWith(
@@ -591,7 +683,7 @@ describe("generateFreeOwnerPortrait", () => {
         errorMessage: "upstream failure",
       })
     );
-    expect(kv.delete).toHaveBeenCalledWith("portrait_draw_lock:user-1");
+    expect(db.prepare("SELECT * FROM ai_generation_locks").all()).toEqual([]);
   });
 
   it("rejects non-image payloads (e.g. SVG/HTML) before uploading to R2 and rolls back daily cap", async () => {
@@ -599,17 +691,16 @@ describe("generateFreeOwnerPortrait", () => {
     const fixedUuid = "11111111-2222-4333-8444-555555555555";
     vi.spyOn(Date, "now").mockReturnValue(fixedNow);
     vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
-    const expectedDailyKey = `daily_cap:portrait:${new Date(fixedNow).toISOString().slice(0, 10)}`;
 
     mockGetCountRow
-      .mockResolvedValueOnce({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null })
-      .mockResolvedValueOnce({ count: 1, doneCount: 0, activeGenerating: 1, winnerId: fixedUuid });
+      .mockResolvedValueOnce({ count: 0, activeGenerating: 0 })
+      .mockResolvedValueOnce({ count: 1, activeGenerating: 1 });
     executeWithFallbackSpy.mockResolvedValueOnce({
       base64: btoa("<svg xmlns='http://www.w3.org/2000/svg'></svg>"),
       mimeType: "image/png",
     });
 
-    const { env, kv, r2Put } = createEnv();
+    const { env, r2Put } = createEnv();
 
     await expect(
       generateFreeOwnerPortrait(env, createProfile(), sampleSoul, owner)
@@ -619,7 +710,7 @@ describe("generateFreeOwnerPortrait", () => {
     });
 
     expect(r2Put).not.toHaveBeenCalled();
-    expect(kv.store.get(expectedDailyKey)).toBe("0");
+    expect((await getDailyGlobalCapStatus(env, "portrait")).used).toBe(0);
     expect(mockUpdatePortraitSet).toHaveBeenCalledWith(
       expect.objectContaining({
         status: "failed",
@@ -632,9 +723,8 @@ describe("generateFreeOwnerPortrait", () => {
     const fixedUuid = "22222222-2222-4333-8444-555555555555";
     vi.spyOn(crypto, "randomUUID").mockReturnValue(fixedUuid);
     mockGetCountRow
-      .mockResolvedValueOnce({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null })
-      .mockResolvedValueOnce({ count: 1, doneCount: 0, activeGenerating: 1, winnerId: fixedUuid })
-      .mockResolvedValueOnce({ count: 1, doneCount: 1, activeGenerating: 0, winnerId: null });
+      .mockResolvedValueOnce({ count: 0, activeGenerating: 0 })
+      .mockResolvedValueOnce({ count: 1, activeGenerating: 1 });
     executeWithFallbackSpy.mockResolvedValueOnce({
       base64: VALID_JPEG_BASE64,
       mimeType: "image/svg+xml",
@@ -661,11 +751,9 @@ describe("POST /api/profile/:username/portrait/generate error passthrough", () =
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetUserRow.mockResolvedValue(null);
-    mockGetLatestPortraitRow.mockResolvedValue(null);
     mockGetPortraitRows.mockResolvedValue([]);
-    mockGetCountRow.mockResolvedValue({ count: 0, doneCount: 0, activeGenerating: 0, winnerId: null });
+    mockGetCountRow.mockResolvedValue({ count: 0, activeGenerating: 0 });
     mockFetchGitHubProfileV4.mockResolvedValue(createProfile());
-    mockGetCachedSoulPortrait.mockResolvedValue(sampleSoul);
 
     app = new Hono<{ Bindings: Bindings }>();
     app.route("/api/profile", profileRoutes);
@@ -687,7 +775,7 @@ describe("POST /api/profile/:username/portrait/generate error passthrough", () =
       caseName: "429 USER_QUOTA_EXHAUSTED",
       session: { id: "user-1", username: "octocat" },
       setup: () => {
-        mockGetCountRow.mockResolvedValue({ count: 2, doneCount: 2, activeGenerating: 0 });
+        mockGetCountRow.mockResolvedValue({ count: 2, activeGenerating: 0 });
         return { kv: createKvMock(), hasR2: true };
       },
       expectedStatus: 429,
@@ -727,7 +815,7 @@ describe("POST /api/profile/:username/portrait/generate error passthrough", () =
       caseName: "409 PORTRAIT_IN_PROGRESS",
       session: { id: "user-1", username: "octocat" },
       setup: () => ({
-        kv: createKvMock({ "portrait_draw_lock:user-1": "1" }),
+        kv: createKvMock(),
         hasR2: true,
       }),
       expectedStatus: 409,
@@ -738,6 +826,11 @@ describe("POST /api/profile/:username/portrait/generate error passthrough", () =
     async ({ session, setup, expectedStatus, expectedCode }) => {
       mockResolveOptionalSessionUser.mockResolvedValue(session);
       const { kv, hasR2 } = setup();
+      const { binding } = createTestD1();
+      if (expectedCode === "PORTRAIT_IN_PROGRESS") {
+        await acquireGenerationLock(binding, "portrait:user-1", 90_000);
+      }
+      kv.store.set("soul_v8:zh:octocat", JSON.stringify(sampleSoul));
 
       const res = await app.request(
         "/api/profile/OctoCat/portrait/generate",
@@ -747,7 +840,7 @@ describe("POST /api/profile/:username/portrait/generate error passthrough", () =
           body: JSON.stringify({ locale: "zh" }),
         },
         {
-          DB: {} as D1Database,
+          DB: binding,
           KV: kv as unknown as KVNamespace,
           R2: (hasR2 ? { put: vi.fn() } : undefined) as unknown as R2Bucket,
           GITHUB_TOKENS: "ghp_test",

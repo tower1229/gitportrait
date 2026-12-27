@@ -250,10 +250,11 @@ export function details(
   { initial, avatarX, divider, dividerEnd, y }: ReturnType<typeof paintWords>,
 ) {
   const low = exposure.mode === 3;
+  const radius = POSTER_GRID.avatarRadius;
   projectorLamp(ctx);
   ctx.save();
   ctx.beginPath();
-  ctx.arc(avatarX, y, 35, 0, Math.PI * 2);
+  ctx.arc(avatarX, y, radius, 0, Math.PI * 2);
   ctx.clip();
   const { avatar } = input;
   if (avatar && avatar.naturalWidth && avatar.naturalHeight) {
@@ -264,10 +265,10 @@ export function details(
       (avatar.naturalHeight - size) / 2,
       size,
       size,
-      avatarX - 35,
-      y - 35,
-      70,
-      70,
+      avatarX - radius,
+      y - radius,
+      radius * 2,
+      radius * 2,
     );
   } else {
     ctx.fillStyle = exposure.surface;

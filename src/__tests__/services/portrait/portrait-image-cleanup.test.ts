@@ -64,8 +64,25 @@ describe("portrait-image-cleanup", () => {
     warnSpy.mockRestore();
   });
 
+  it("recovers old failed uploads but preserves archived references and recent uploads", async () => {
+    const old = new Date(Date.now() - 2 * 86_400_000);
+    const ids = [validId1, validId2, validId3];
+    const objects = ids.map((id, i) => ({
+      key: `ai-portraits/user-1/${id}.png`, size: 100, uploaded: i === 2 ? new Date() : old,
+    }));
+    const remove = vi.fn();
+    const r2 = { list: async () => ({ objects, truncated: false }), delete: remove } as unknown as R2BucketLike;
+    selectWhere.mockResolvedValue([
+      { id: validId1, status: "archived", imageUrl: objects[0].key },
+      { id: validId2, status: "failed", imageUrl: null },
+    ]);
+    await cleanupOrphanedPortraitImages({} as never, r2);
+    expect(remove).toHaveBeenCalledExactlyOnceWith([objects[1].key]);
+  });
+
   it("deletes orphaned files across both 3-segment and 5-segment paths while preserving existing DB records", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 11, 26));
     const deleteMock = vi.fn().mockResolvedValue(undefined);
     const listMock = vi.fn().mockResolvedValue({
       objects: [
@@ -103,6 +120,7 @@ describe("portrait-image-cleanup", () => {
 
     const result = await cleanupOrphanedPortraitImages({} as never, mockR2);
 
+    clock.mockRestore();
     expect(result.scanned).toBe(4);
     expect(result.orphaned).toBe(2);
     expect(result.deleted).toBe(2);
