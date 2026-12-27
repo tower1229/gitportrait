@@ -49,6 +49,7 @@
     }
   ],
   // 4. 非敏感运行变量（敏感密钥请通过 .dev.vars 或 wrangler secret put 配置）
+  // 可选的 EdgeOne Makers 回源密钥请使用 wrangler secret put EDGE_ORIGIN_SECRET，勿写入 vars。
   "vars": {
     "APP_URL": "https://<YOUR_WORKER_DOMAIN>",
     "AI_MODEL_SOUL": "gpt-6.2-sol",

@@ -16,6 +16,8 @@ wrangler.jsonc
 # IDE
 .idea/
 .vscode/
+/.codex-attachments/
+/.cursor/.lingxi/workspace/
 *.swp
 *.swo
 
@@ -37,3 +39,12 @@ coverage/
 /.wallpaper-refill/
 # Original design lab with unpublished image caches and manual reviews
 /prototypes/poster-lab/
+# Local design exports and network measurements
+/output/pdf/
+/output/posters/
+/output/year-in-review/
+/output/network/
+
+# Tencent Cloud EdgeOne
+.edgeone/
+.tef_dist/

@@ -1,5 +1,27 @@
 # GitPortrait 架构说明
 
+## 可选的 EdgeOne Makers 前端
+
+单独使用 Workers 的部署方式不变。需要大陆节点时，可以把同一份前端构建发布到 Makers。
+浏览器始终使用 `APP_URL`，OAuth 回调和分享链接也使用这个地址。为 Worker 另配一个独立的
+HTTPS 回源域名，不能指回 Makers。切换后从本机 Wrangler 的 `routes` 中移除前端域名，保留回源域名。
+
+- Makers 直接分发首页、JS、字体和封面。动态路由 `/api/*`、`/p/*`、`/year/*`、
+  `/wallpapers.json`、`/static/wall/*` 仍由 Worker 提供。不要对会话、接口或分享 HTML 配置整站强制缓存。
+- 为两端配置同一独立密钥 `EDGE_ORIGIN_SECRET`（32 个随机字节编码为 64 位小写十六进制）。
+  Worker 使用 Wrangler secret，Makers 使用隔离构建的服务端变量。回源只接受预设地址，不跟随重定向。
+  通过密钥校验后 Worker 才会采用边缘节点取得的客户端 IP 和公开域名。直连仍采用 Cloudflare 的访客地址。
+- 对列明的只读路径，网络异常或网关暂时不可用时最多重试一次。保留带请求 ID 或重试提示的后端响应。
+  OAuth 回调、管理请求及写操作均不重试。透传流式响应，不在边缘拼接或缓存会话数据。
+- 运行 `npm run build`。使用相同产物部署 Worker，并在本地构建进程提供 `WORKER_ORIGIN`
+  （仅 HTTPS 源地址，不带尾斜线）和 `EDGE_ORIGIN_SECRET`，运行
+  `node --import tsx scripts/makers/prepare.ts <Makers CLI 的 makers-bin/makers.js 路径>`。
+  适配版本为 `@edgeone/makers@1.0.5`。脚本仅复制前端和边缘函数，检查路由后打印包路径。
+  在已登录且选中正确工作区的环境运行 `makers deploy <包路径> -n <项目名> -e production --skip-ai-gateway-sync`。
+  包含密钥的边缘函数只能随 Makers 完整服务端包部署，切勿把包作为静态目录公开，发布后清理临时构建目录。
+- 切换 DNS 前核实证书和回源，验证 `/api/health`、匿名会话、壁纸清单、个人档案和年度回顾。
+  后续前后端使用同一构建，避免分享 HTML 依赖不存在的资源。回退时移除前端 CNAME 并恢复 Worker 的原自定义域名。
+
 ## 目录结构
 
 ```text

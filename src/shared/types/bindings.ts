@@ -5,6 +5,7 @@ export interface Bindings {
   ASSETS: Fetcher;
 
   APP_URL: string;
+  EDGE_ORIGIN_SECRET?: string;
 
   GITHUB_ID: string;
   GITHUB_SECRET: string;

@@ -8,6 +8,7 @@ import { cleanupRetiredEditions } from "../services/annual/archive";
 import { clearExpiredAnnualQueries } from "../services/anti-abuse/guardrails";
 import { handleProfileOgPage } from "../services/seo/profile-og";
 import { annualPage } from "./annual-page";
+import { restoreEdgeRequest } from "./edge-origin";
 import {
   handleWallpaperFile,
   handleWallpaperManifest,
@@ -130,7 +131,13 @@ app.get("*", async (c) => {
 });
 
 export default {
-  fetch: app.fetch,
+  fetch(request: Request, env: Bindings, ctx?: ExecutionContext) {
+    const received = restoreEdgeRequest(request, env);
+    if (!received) return new Response("Forbidden", {
+      status: 403, headers: { ...SECURITY_HEADERS, "Cache-Control": "no-store" },
+    });
+    return app.fetch(received, env, ctx);
+  },
   scheduled: async (
     event: ScheduledEvent,
     env: Bindings,

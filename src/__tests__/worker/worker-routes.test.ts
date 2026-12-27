@@ -52,6 +52,23 @@ describe("Worker routes, CORS, security headers, wallpapers proxy, and scheduled
   }
 
   describe("CORS policy on /api/* and trustedOrigins", () => {
+    it("only restores the public hostname and client address after verifying the edge key", async () => {
+      const env = createEnv({ EDGE_ORIGIN_SECRET: "ab".repeat(32) });
+      const request = (key: string) => new Request("https://origin.example.com/about", {
+        headers: { "x-gp-edge-key": key, "x-gp-edge-ip": "192.0.2.3" },
+      });
+      const blocked = await worker.fetch(request("forged"), env);
+      expect(blocked.status).toBe(403);
+      expect(blocked.headers.get("cache-control")).toBe("no-store");
+      expect(mockAssetsFetch).not.toHaveBeenCalled();
+      const accepted = await worker.fetch(request("ab".repeat(32)), env);
+      expect(accepted.status).toBe(200);
+      const forwarded: Request = mockAssetsFetch.mock.calls[0][0];
+      expect(forwarded.url).toBe(env.APP_URL + "/about");
+      expect(forwarded.headers.get("cf-connecting-ip")).toBe("192.0.2.3");
+      expect(forwarded.headers.has("x-gp-edge-key")).toBe(false);
+    });
+
     it("allows APP_URL origin with credentials", async () => {
       const res = await worker.fetch(
         new Request("https://gitportrait.example.com/api/health", {
