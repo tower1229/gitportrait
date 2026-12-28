@@ -41,11 +41,21 @@ describe("shared annual metadata", () => {
       const snapshot = { ...edition.snapshot, contributions, reviewed, joined, nightSample: undefined };
       return annualMeta({ ...edition, snapshot }, origin).fields['meta[name="description"]'];
     }
-    expect(summary([0])).not.toContain("0 次");
-    expect(summary([0, 1])).toContain("1 月 2 日");
-    expect(summary([1, 1], 0, "2024-01-01")).toContain("第一卷胶片");
-    expect(summary([1, 1], 15)).toContain("15 个");
-    expect(summary(Array.from({ length: 28 }, (_, day) => +(day % 7 === 5)))).toContain("4 个周末");
-    expect(summary(Array.from({ length: 210 }, (_, day) => +(day % 7 === 0)))).toContain("连续 30 周");
+    const summaries = [
+      summary([0]),
+      summary([0, 1]),
+      summary([1, 1], 0, "2024-01-01"),
+      summary([1, 1], 15),
+      summary(Array.from({ length: 28 }, (_, day) => +(day % 7 === 5))),
+      summary(Array.from({ length: 210 }, (_, day) => +(day % 7 === 0))),
+      summary(Array.from({ length: 12 }, () => 2)),
+    ];
+    expect(summaries[0]).not.toContain("0 次");
+    expect(summaries[1]).toContain("1 月 2 日");
+    expect(summaries[2]).toContain("第一卷胶片");
+    expect(summaries[3]).toContain("15 个");
+    expect(summaries[4]).toContain("4 个周末");
+    expect(summaries[5]).toContain("连续 30 周");
+    for (const text of summaries) expect(text).not.toContain("我");
   });
 });

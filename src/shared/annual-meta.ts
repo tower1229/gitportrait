@@ -6,19 +6,21 @@ function describe({ snapshot }: AnnualEdition, kind: AnnualFeature["kind"], rhyt
   const count = total.toLocaleString("zh-CN");
   switch (kind) {
     case "streak": {
-      const duration = continuity === "day" ? `连续 ${runs[0].length} 天，每天都有贡献。` : `连续 ${longestWeeks.length} 周，每周都有贡献。`;
-      return duration + (weekends ? `这一年，${weekends} 个周末留下了 ${weekend.toLocaleString("zh-CN")} 次贡献。` : `这一年，共 ${count} 次贡献。`);
+      const duration = continuity === "day"
+        ? `连续 ${runs[0].length} 天提交不断档，一定在做什么大项目吧。`
+        : `连续 ${longestWeeks.length} 周准时报到，稳如闹钟。`;
+      return duration + (weekends ? `全年 ${weekends} 个周末也没闲着，攒下 ${weekend.toLocaleString("zh-CN")} 次贡献。` : `全年共 ${count} 次贡献。`);
     }
-    case "weekend": return `在 ${weekends} 个周末，留下了 ${weekend.toLocaleString("zh-CN")} 次贡献。`;
-    case "review": return `这一年他人发起的公开 PR 中，有 ${snapshot.reviewed.toLocaleString("zh-CN")} 个留下了我的评审。`;
-    case "debut": return `加入 GitHub 后，已经有 ${active} 天留下了记录。来看看我的第一卷胶片。`;
+    case "weekend": return `全年 ${weekends} 个周末没闲着，折腾出 ${weekend.toLocaleString("zh-CN")} 次贡献。`;
+    case "review": return `帮着把关了 ${snapshot.reviewed.toLocaleString("zh-CN")} 个他人公开 PR，妥妥的靠谱评审。`;
+    case "debut": return `刚来 GitHub 报到的第一卷胶片，已经活跃了 ${active} 天。`;
     case "single": {
       const date = new Date(Date.UTC(snapshot.year, 0, runs[0].start + 1));
-      return `${date.getUTCMonth() + 1} 月 ${date.getUTCDate()} 日，这场放映留给那天的我。`;
+      return `${date.getUTCMonth() + 1} 月 ${date.getUTCDate()} 日，全年限定出场这一天。`;
     }
-    case "empty": return "年度留念。还有许多故事，在公开日历之外。";
+    case "empty": return "年度留念。公开日历一尘不染，大概都在幕后干大事吧。";
     default: return `${active} 个活跃日，${count} 次贡献。` +
-      (snapshot.repositoryCount ? `我名下有 ${snapshot.repositoryCount} 个公开仓库诞生于这一年。` : "向上滑动，放映这一年。");
+      (snapshot.repositoryCount ? `当年名下冒出 ${snapshot.repositoryCount} 个新公开仓库。` : "滑一下，看看今年折腾了些什么。");
   }
 }
 

@@ -22,7 +22,7 @@ const film = (data: AnnualSnapshot, hash?: string) =>
 
 const themes = [
   ["streak", "日复一日", snapshot([...daily(25), 0, ...daily(12)])],
-  ["month", "二月的我", snapshot([...daily(9), ...still(22), ...daily(12).map(() => 3)])],
+  ["month", "最忙的二月", snapshot([...daily(9), ...still(22), ...daily(12).map(() => 3)])],
   ["weekend", "周末见", snapshot(Array.from({ length: 50 }, (_, i) => i % 7 >= 5 ? 2 : 0))],
   ["review", "另一双眼睛", snapshot(daily(366), { reviewed: 60, reviewMonths: Array(12).fill(5) })],
   ["debut", "第一卷胶片", snapshot([...still(350), ...daily(16)], { joined: "2024-12-16" })],
@@ -40,7 +40,7 @@ describe("data-driven programming of an annual film", () => {
     expect(story.stamp?.date).toBe("07.24");
     expect(story.title).toBe("日复一日");
     expect(story.intro).toContain("36 天");
-    expect(film(data)).toContain("5 个完整的周末");
+    expect(film(data)).toContain("5 个完整周末");
     expect(film(data)).not.toMatch(/留白|再次亮起|只空一格/);
     expect(film(data, "#day=207")).toContain("你选中的日期");
     expect(film(data, "#day=207")).toContain("这一天有 2 次贡献");
@@ -62,10 +62,14 @@ describe("data-driven programming of an annual film", () => {
     expect(html).toContain(`截至 ${data.year}.${story.calendar.cutoff.date}`);
     expect(html).not.toMatch(/NaN|undefined|Infinity|\/api\/ai|user-token/);
     expect(html.includes("这一年的刻度")).toBe(story.showTime);
+    expect([
+      story.title, story.chapter, story.intro, story.highlight, story.deck,
+      story.closing, story.stampLabel, story.stampDetail, ...story.tags.map(tag => tag.caption),
+    ].join("")).not.toContain("我");
     for (let i = 0; i <= 100; i++) {
       const index = featureIndex(story, i / 100);
       const caption = featureCaption(story, index);
-      expect(JSON.stringify(caption)).not.toMatch(/NaN|undefined|Infinity/);
+      expect(JSON.stringify(caption)).not.toMatch(/NaN|undefined|Infinity|我/);
       if (story.showTime) {
         const day = timelineIndex(story.tags, story.calendar.events, i / 100, false);
         expect(story.calendar.days[day].count).toBeGreaterThan(0);

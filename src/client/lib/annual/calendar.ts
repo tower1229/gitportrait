@@ -120,8 +120,8 @@ export function annotate(calendar: Calendar, theme: AnnualFeature["kind"]): Anno
   const start = events[0], end = events[events.length - 1];
   const work = calendar.monthWorks[0];
   if (theme === "month") {
-    if (work) add(work.day, "新仓库诞生", `${work.day.cn}，\n一个新仓库诞生了。`);
-    add(monthPeak, "月内最高", `${monthName}最忙的那天，\n我留下了 ${format(monthPeak.count)} 次贡献。`);
+    if (work) add(work.day, "新仓库亮相", `${work.day.cn}，\n冒出了一个新仓库。`);
+    add(monthPeak, "月内最高", `${monthName}最猛的一天，\n单日打出 ${format(monthPeak.count)} 次贡献。`);
   }
   function weekends() {
     if (weekendPeak) {
@@ -131,28 +131,28 @@ export function annotate(calendar: Calendar, theme: AnnualFeature["kind"]): Anno
   }
   if (theme === "weekend") {
     weekends();
-    add(weekendEvents[0], "第一个周末", "今年第一次，\n在周末留下记录。");
-    add(weekendEvents.at(-1), `第 ${calendar.weekends} 个周末`, `又到了周末。\n这是今年的第 ${calendar.weekends} 次。`);
+    add(weekendEvents[0], "第一个周末", "今年头一回，\n周末也没闲着。");
+    add(weekendEvents.at(-1), `第 ${calendar.weekends} 个周末`, `又一个周末，\n今年第 ${calendar.weekends} 次打卡。`);
   }
   if (theme === "streak" || theme === "review") {
     if (calendar.continuity === "day") {
-      add(longest, `连续 ${longest.streak} 天`, `从 ${days[longest.index - longest.streak + 1].cn}起，\n每天都来，第 ${longest.streak} 天。`);
+      add(longest, `连续 ${longest.streak} 天`, `从 ${days[longest.index - longest.streak + 1].cn}起，\n连着第 ${longest.streak} 天没断。`);
     }
     if (longestWeeks.length >= 4) {
-      add(days[longestWeeks.end], `连续 ${longestWeeks.length} 周`, `连续 ${longestWeeks.length} 周，\n每一周，都有我。`);
+      add(days[longestWeeks.end], `连续 ${longestWeeks.length} 周`, `连着 ${longestWeeks.length} 周，\n周周准时报到。`);
     }
     weekends();
   }
   if (theme !== "weekend") {
-    add(peak, "单日最高", `${peak.cn}，\n一天留下 ${format(peak.count)} 次。`);
+    add(peak, "单日最高", `${peak.cn}，\n单日飙到 ${format(peak.count)} 次。`);
   }
   if (longest.streak > 1) {
-    add(longest, `连续 ${longest.streak} 天`, `连着 ${longest.streak} 天，\n每天都有记录。`);
+    add(longest, `连续 ${longest.streak} 天`, `连着 ${longest.streak} 天，\n一天没断过档。`);
   }
-  add(start, "年内第一格", "这一年，从这天开始。");
-  add(end, "最近一格", "最近一次，\n我在这天留下了记录。");
+  add(start, "年内第一格", "这一年，\n从这天正式开工。");
+  add(end, "最近一格", "最近一次公开更新，\n就落在这天。");
   for (const n of [200, 100, 50, 10]) {
-    add(events[n - 1], `第 ${n} 个活跃日`, `数到这里，\n已经来了 ${n} 天。`);
+    add(events[n - 1], `第 ${n} 个活跃日`, `不知不觉，\n已经攒满 ${n} 个活跃日。`);
   }
   return selected.sort((a, b) => a.day.index - b.day.index).map((t, i) => ({
     ...t, x: (t.day.column + 0.5) / calendar.bars.length, anchor: (i + 0.5) / selected.length,

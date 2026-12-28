@@ -67,17 +67,19 @@ function continuity(c: Calendar, reels: Reels): StoryCopy {
   const best = reels.find(reel => reel.to === c.longest) ?? reels[0];
   const { length, weekly, from, to, full, total } = best;
   const highlight = c.weekends
-    ? `这一年，${c.weekends} 个周末留下了 ${format(c.weekend)} 次贡献。`
-    : `从 ${from.cn}到 ${to.cn}，我来了 ${best.active} 天。`;
+    ? `全年 ${c.weekends} 个周末也没闲着，顺手攒下 ${format(c.weekend)} 次贡献。`
+    : `${from.cn}到 ${to.cn}，一口气连跑 ${best.active} 个活跃日。`;
   return {
     number: "01", accent: "#ffbd82", cool: "#9ed4ee", background: "#0a111a",
-    title: weekly ? "每周见" : "日复一日", chapter: weekly ? "每一周的约定" : "那些连在一起的日子",
-    intro: weekly ? `连续 ${length} 周，每周都有我。\n从 ${from.cn}，一直到 ${to.cn}。`
-      : `有那么 ${length} 天，我每天都来。\n中间，走过了 ${full} 个完整的周末。`,
-    headline: String(length), deck: weekly ? "周，周周有我的记录。" : "天，每天都有我的贡献。",
-    highlight, closing: weekly ? "一周一周，我都在。" : "把这些日子，连起来看。",
+    title: weekly ? "每周见" : "日复一日", chapter: weekly ? "周周不落的节奏" : "停不下来的日子",
+    intro: weekly ? `连续 ${length} 周准时报到，一周没落空，\n这节奏稳得像闹钟一样。`
+      : full ? `连续 ${length} 天提交，连周末都不间断，\n一定在做什么了不得的大项目吧。`
+        : `从 ${from.cn}起连续 ${length} 天不断档，\n一定在做什么了不得的大项目吧。`,
+    headline: String(length), deck: weekly ? "周不断档，周周准时报到。" : "天连轴转，一天没落下。",
+    highlight, closing: weekly ? "稳如闹钟，其实最难得。" : "这股劲头，键盘都得服气。",
     stamp: to, stampLabel: `${from.date} — ${to.date}\u3000·\u3000${format(total)} 次贡献`,
-    stampDetail: weekly ? `连续 ${length} 周，每周都有我。` : `连续第 ${length} 天，走过 ${full} 个完整的周末。`,
+    stampDetail: weekly ? `连着 ${length} 周准时报到，一周没落空。`
+      : full ? `连着 ${length} 天，${full} 个完整周末都没歇。` : `连着 ${length} 天不断档，就停在这一天。`,
   };
 }
 
@@ -86,19 +88,18 @@ function focusedMonth(c: Calendar): StoryCopy {
   const work = monthWorks[0];
   const stamp = work?.day ?? monthPeak;
   const bookends = stamp.streak > 1 && monthWorks.some(w => w.day.index === stamp.index - stamp.streak + 1);
-  const start = c.days[stamp.index - stamp.streak + 1];
-  const highlight = bookends ? `连续 ${stamp.streak} 天，首尾两天都有新仓库诞生。`
-    : `${monthName}，我在 ${monthActive} 个日子里留下了记录。`;
-  const intro = bookends ? `${start.cn}到 ${stamp.day} 日，连续 ${stamp.streak} 天。\n首尾两天，都有新仓库诞生。`
-    : `这一年，${monthName}最忙。\n有 ${monthActive} 天，我在这里留下了记录。`;
+  const highlight = bookends ? `连续 ${stamp.streak} 天没松手，头尾两天还都有新仓库亮相。`
+    : `单是${monthName}就忙活了 ${monthActive} 天，火力全开。`;
+  const intro = bookends ? `连着 ${stamp.streak} 天火力全开，\n头尾两天各冒出个新仓库，真能出活。`
+    : `全年${monthName}手最热，${monthActive} 天都在出活，\n那阵子灵感大概拦都拦不住吧。`;
   return {
     number: "02", accent: "#ffb196", cool: "#ffe0ad", background: "#160f16",
-    title: monthName + (work ? "的作品" : "的我"), chapter: monthName + "的放映盘",
-    intro, highlight, headline: format(monthTotal), deck: `次贡献，写在${monthName}。`,
-    closing: work ? "记住它有了名字的那天。" : `把这个${monthName}，留给自己。`,
-    stamp, stampLabel: work ? `${monthName}的新仓库` : `${monthName}贡献最多的一天`,
-    stampDetail: work ? (work.repo.name.length <= 21 ? `这天，${work.repo.name} 诞生了。` : "这一天，一个新仓库诞生了。")
-      : `这一天，我留下了 ${format(stamp.count)} 次贡献。`,
+    title: work ? monthName + "的作品" : "最忙的" + monthName, chapter: monthName + "的放映盘",
+    intro, highlight, headline: format(monthTotal), deck: `次贡献，全砸进了${monthName}。`,
+    closing: work ? "折腾出真东西，痛快。" : "那阵子，状态好到飞起。",
+    stamp, stampLabel: work ? `${monthName}的新仓库` : `${monthName}最忙的一天`,
+    stampDetail: work ? (work.repo.name.length <= 19 ? `这天，${work.repo.name} 正式亮相。` : "这天，一个新仓库正式亮相。")
+      : `这天一口气打出 ${format(stamp.count)} 次贡献。`,
   };
 }
 
@@ -109,15 +110,15 @@ function collaboration(s: AnnualSnapshot): StoryCopy {
   const total = format(s.reviewed);
   return {
     number: "04", accent: "#e2baff", cool: "#ffcf96", background: "#100e20",
-    title: "另一双眼睛", chapter: "写在别人的作品里",
-    intro: `这一年，别人发起的公开 PR 里，\n有 ${total} 个，我参与了评审。`,
-    headline: total, deck: "个公开 PR，有我的评审。",
-    highlight: month === undefined ? "这一笔，记下我为别人的代码花的时间。"
-      : `${months[month]}新开的公开 PR，我评审了 ${format(peak)} 个。`,
-    closing: "也把这份时间，算给自己。",
+    title: "另一双眼睛", chapter: "替人把关的时刻",
+    intro: `${total} 个他人公开 PR 都经过这双眼睛，\n摊上这么靠谱的评审，真是赚大了。`,
+    headline: total, deck: "个公开 PR，帮着把过关。",
+    highlight: month === undefined ? "肯认真读别人代码的人，向来是开源圈的稀缺物种。"
+      : `${months[month]}新开的公开 PR，单月就帮着把关了 ${format(peak)} 个。`,
+    closing: "有这双眼睛把关，稳了。",
     stamp: null, stampMonth: month,
     stampLabel: month === undefined ? "参与评审的公开 PR" : `${months[month]}发起的公开 PR`,
-    stampDetail: `有 ${month === undefined ? total : format(peak)} 个，我参与了评审。`,
+    stampDetail: `这一批里，一口气帮着评了 ${month === undefined ? total : format(peak)} 个。`,
   };
 }
 
@@ -133,12 +134,12 @@ function writeStory(s: AnnualSnapshot, c: Calendar, feature: AnnualFeature, reel
       const both = c.fullWeekends;
       return {
         number: "03", accent: "#a7daff", cool: "#ffce90", background: "#071421",
-        title: "周末见", chapter: "我的星期六和星期日",
-        intro: `这一年，有 ${c.weekends} 个周末，\n我把时间留给了这里。`,
-        highlight: both ? `有 ${both} 个周末，周六和周日我都在。` : `${format(total)} 次贡献里，${format(c.weekend)} 次写在周末。`,
-        headline: String(c.weekends), deck: `个周末，${format(c.weekend)} 次贡献。`,
-        closing: "这张票，留给那些周末。", stamp: best, stampLabel: "周末里，最忙的一天",
-        stampDetail: `这个${best.week}，我留下了 ${format(best.count)} 次贡献。`,
+        title: "周末见", chapter: "周末不躺平",
+        intro: `${c.weekends} 个周末没闲着，休息日照样出活，\n喜欢的事果然不看星期几。`,
+        highlight: both ? `其中 ${both} 个周末，周六周日两天都没落空，铁杆爱好无疑。` : `全年 ${format(total)} 次贡献里，${format(c.weekend)} 次都落在周末。`,
+        headline: String(c.weekends), deck: `个周末，折腾出 ${format(c.weekend)} 次贡献。`,
+        closing: "休息日，全凭一腔真爱。", stamp: best, stampLabel: "周末里最猛的一天",
+        stampDetail: `这个${best.week}，单日打出 ${format(best.count)} 次贡献。`,
       };
     }
     case "debut": {
@@ -147,45 +148,45 @@ function writeStory(s: AnnualSnapshot, c: Calendar, feature: AnnualFeature, reel
       const later = again.index - first.index;
       return {
         number: "05", accent: "#ffdf93", cool: "#94dacc", background: "#081916",
-        title: "第一卷胶片", chapter: "从第一步到第二步",
-        intro: `${joined}，我加入了 GitHub。\n第一天之后，我又来了 ${active - 1} 天。`,
-        highlight: s.repositoryCount ? `我的 ${format(s.repositoryCount)} 个公开仓库，诞生在这一年。`
-          : `${first.cn}，第一次贡献。到 ${last.cn}，已经来了 ${active} 天。`,
-        headline: format(total), deck: `次贡献，写在最初的 ${accountDays(s)} 天。`,
-        closing: "第一步之后，还有第二步。",
-        stamp: again, stampLabel: `${first.date} 第一次贡献\u3000·\u3000${again.date} 再来`,
-        stampDetail: later === 1 ? "第一次贡献的第二天，我又来了。" : `第一次贡献的 ${later} 天后，我又来了。`,
+        title: "第一卷胶片", chapter: "刚入坑的头几天",
+        intro: `${joined} 刚来 GitHub 报到，\n开了头又回来 ${active - 1} 天，看来真上头了。`,
+        highlight: s.repositoryCount ? `刚入场第一年，名下就已经攒出 ${format(s.repositoryCount)} 个公开仓库。`
+          : `${first.cn}头一回动手，到 ${last.cn}已有 ${active} 天记录。`,
+        headline: format(total), deck: `次贡献，全在头 ${accountDays(s)} 天里。`,
+        closing: "欢迎入坑，好戏才刚开始。",
+        stamp: again, stampLabel: `${first.date} 首次贡献\u3000·\u3000${again.date} 再次回来`,
+        stampDetail: later === 1 ? "头一回贡献隔天，就忍不住又来了。" : `首次贡献 ${later} 天后，又回来接着写。`,
       };
     }
     case "moments":
       return {
         number: "06", accent: "#ffda9a", cool: "#94cdf9", background: "#07131e",
-        title: "又见面了", chapter: "有记录的这几天",
-        intro: `从 ${first.cn}到 ${last.cn}，\n有 ${active} 天，我在这里留下了记录。`,
-        highlight: `${active} 个日子，一天一张，收在这一卷。`,
-        headline: String(active), deck: `个日子，${format(total)} 次贡献。`,
-        closing: "记得这几次相遇。", stamp: last,
-        stampLabel: `${first.date} — ${last.date}\u3000·\u3000第 ${active} 次相见`,
-        stampDetail: `这个${last.week}，我又来了。`,
+        title: "又见面了", chapter: "难得露面的几天",
+        intro: `全年公开露面 ${active} 天，行踪够低调，\n平时一定在幕后闷声憋大招吧。`,
+        highlight: "出场次数不多，但每次露面都实打实算一笔。",
+        headline: String(active), deck: `天露面，共 ${format(total)} 次贡献。`,
+        closing: "出场不多，但次次算数。", stamp: last,
+        stampLabel: `${first.date} — ${last.date}\u3000·\u3000第 ${active} 次露面`,
+        stampDetail: `这个${last.week}，公开日历又抓拍到一次。`,
       };
     case "single":
       return {
         number: "06", accent: "#ffda9a", cool: "#94cdf9", background: "#07131e",
-        title: months[first.month] + dayName(first.day) + "日", chapter: months[first.month] + "的取景框",
-        intro: `${first.cn}，${first.week}。\n这场放映，专门留给那天的我。`,
-        highlight: `那天是${first.week}，我留下了 ${format(total)} 次贡献。`,
+        title: months[first.month] + dayName(first.day) + "日", chapter: months[first.month] + "的限定出场",
+        intro: `${first.cn}，全年限定出场这一天，\n留下记录就转身深藏功与名。`,
+        highlight: `全年只亮这一格，单日留下 ${format(total)} 次贡献，够酷。`,
         headline: first.date, deck: "/ " + first.week,
-        closing: "这一天，值得单独留一张。", stamp: first, stampLabel: "那天的我",
-        stampDetail: `${first.week}，我在这里留下了 ${format(total)} 次贡献。`,
+        closing: "限定出场，一格也够酷。", stamp: first, stampLabel: "全年限定出场日",
+        stampDetail: `这个${first.week}，留下 ${format(total)} 次公开贡献。`,
       };
     case "empty":
       return {
         number: "00", accent: "#e8d6ac", cool: "#afc6cb", background: "#0c151b",
         title: "日历之外", chapter: "公开日历",
-        intro: "这一年的故事，\n还有许多在公开日历之外。",
-        highlight: "公开日历只能看见生活的一部分。", headline: String(s.year), deck: "年 · 日历之外",
-        closing: "也留一张给这一年。", stamp: null, stampLabel: "年度留念",
-        stampDetail: "日历之外的故事，留给自己。",
+        intro: "公开日历一尘不染，\n真正的忙碌大概全藏在幕后了吧。",
+        highlight: "没在公开日历打卡，不代表这一年没干大事。", headline: String(s.year), deck: "年 · 日历之外",
+        closing: "幕后干大事，一样精彩。", stamp: null, stampLabel: "年度留念",
+        stampDetail: "没上公开日历的故事，照样算数。",
       };
   }
 }

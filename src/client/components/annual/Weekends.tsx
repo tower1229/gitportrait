@@ -37,13 +37,13 @@ export function Weekends({ story }: { story: AnnualStory }) {
       {c.weekends > 0 && (
         <div className="gp-film-saturdays">
           <div className="gp-film-subject">
-            <h2>还有这 {c.weekends} 个周末。</h2>
+            <h2>{c.weekends} 个没闲着的周末。</h2>
             <p>每一对灯，左边是周六，右边是周日。</p>
           </div>
           <WeekendLights pairs={c.weekendPairs} />
           <div className="gp-film-summary">
             <div><em>{format(c.weekend)}</em>次周末贡献</div>
-            <p>{c.fullWeekends ? `有 ${c.fullWeekends} 个周末，周六和周日我都在。` : "一盏灯，记下一次周末的相遇。"}</p>
+            <p>{c.fullWeekends ? `其中 ${c.fullWeekends} 个周末，周六周日两天都在，够拼。` : "一盏灯亮起，就是一个没躺平的周末。"}</p>
             <span>周六 {format(c.weekdays[5])} 次&emsp;·&emsp;周日 {format(c.weekdays[6])} 次</span>
           </div>
         </div>
@@ -51,7 +51,7 @@ export function Weekends({ story }: { story: AnnualStory }) {
       {sample && (
         <div className="gp-film-nights">
           <div className="gp-film-subject">
-            <h2>记得这 {sample.nights} 个夜晚。</h2>
+            <h2>亮过灯的 {sample.nights} 个夜晚。</h2>
             <p>每颗星，记下一个有提交的夜晚。</p>
           </div>
           <div className="gp-film-stars" aria-hidden>

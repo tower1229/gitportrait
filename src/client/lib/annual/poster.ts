@@ -109,7 +109,7 @@ function reviewChart(ctx: Context, { snapshot, accent, cool, calendar }: AnnualS
   const counts = snapshot.reviewMonths;
   if (!counts) {
     write(ctx, `${snapshot.year} 年，别人发起的公开 PR 里`, 195, 550, `15px ${sans}`, muted, "center");
-    write(ctx, `有 ${format(snapshot.reviewed)} 个，留下了我的评审。`, 195, 595, `600 20px ${title}`, accent, "center");
+    write(ctx, `有 ${format(snapshot.reviewed)} 个，参与了评审。`, 195, 595, `600 20px ${title}`, accent, "center");
     return;
   }
   const peak = Math.max(...counts);

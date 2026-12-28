@@ -23,8 +23,8 @@ export function Works({ story }: { story: AnnualStory }) {
     <Scene className="gp-film-projects" distance={works.length * .65} onFrame={advance}>
       <Chapter number={2 + Number(story.showTime) + Number(story.showWeekends)} title="作品选映" year={snapshot.year} />
       <div className="gp-film-subject">
-        <h2>给想法起个名字。</h2>
-        <p>选自我名下的 {format(snapshot.repositoryCount)} 个当年新建的公开非复刻仓库</p>
+        <h2>今年折腾出的新作。</h2>
+        <p>选自当年名下新建的 {format(snapshot.repositoryCount)} 个公开非复刻仓库</p>
       </div>
       <div className="gp-film-works">
         <div>
@@ -49,8 +49,8 @@ export function Works({ story }: { story: AnnualStory }) {
           </a>
         </div>
         <p>{date?.count
-          ? `这一天，公开日历里留下了 ${format(date.count)} 次贡献。`
-          : "这一天，一个新仓库有了自己的名字。"}</p>
+          ? `这天公开日历共记下 ${format(date.count)} 次贡献。`
+          : "这天，这个新仓库正式亮相。"}</p>
         <div className="gp-film-reel" aria-hidden>
           {works.map((work, i) => <i key={work.name} style={{ "--i": i } as CSSProperties} />)}
         </div>
