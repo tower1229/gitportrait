@@ -224,6 +224,8 @@ VITE_CONTACT_EMAIL=admin@example.com npm run deploy
 npm run deploy
 ```
 
+If you also use EdgeOne Makers, [deploy both targets from GitHub Actions](docs/deployment.md). The workflow defaults to a dry run and verifies the live home and annual assets after publishing.
+
 ## Local development
 
 ```bash

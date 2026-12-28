@@ -1,0 +1,88 @@
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "发布到生产环境（不勾选时只检查配置和构建）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gitportrait-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      WRANGLER_HIDE_BANNER: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Require successful main CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1" --jq '.workflow_runs[0].conclusion')
+          test "$result" = success || { echo "::error::Wait for CI to pass on main"; exit 1; }
+      - name: Build both targets once
+        env:
+          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+        run: |
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/makers" --ignore-scripts --no-audit --no-fund @edgeone/makers@1.0.5
+          echo "MAKERS_CLI=$RUNNER_TEMP/makers/node_modules/@edgeone/makers/makers-bin/makers.js" >> "$GITHUB_ENV"
+          npm run build
+      - name: Validate Worker and package Makers
+        env:
+          WORKER_CONFIG: ${{ secrets.WORKER_CONFIG }}
+          MAKERS_PROJECT: ${{ secrets.MAKERS_PROJECT }}
+          MAKERS_API_TOKEN: ${{ secrets.MAKERS_API_TOKEN }}
+        run: node --import tsx scripts/deploy/prepare.ts
+      - name: Check Worker access and bundle
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?}" "${CLOUDFLARE_API_TOKEN:?}"
+          node_modules/.bin/wrangler deployments list --json > /dev/null
+          node_modules/.bin/wrangler deploy --dry-run --keep-vars > /dev/null
+      - name: Reject stale runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - name: Deploy Worker
+        if: inputs.publish
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -o pipefail
+          node_modules/.bin/wrangler deploy --keep-vars --message "$GITHUB_SHA" | grep 'Current Version ID:'
+      - name: Deploy Makers
+        if: inputs.publish
+        env:
+          MAKERS_API_TOKEN: ${{ secrets.MAKERS_API_TOKEN }}
+        run: |
+          project=$(node -p "require('./.edgeone/project.json').Name")
+          node "$MAKERS_CLI" deploy "$MAKERS_BUNDLE" -n "$project" -e production --skip-ai-gateway-sync --json > /dev/null
+      - name: Verify production
+        if: inputs.publish
+        run: node --import tsx scripts/deploy/verify.ts
+      - name: Remove private config and server bundle
+        if: always()
+        run: rm -rf -- dist/makers-*/ .edgeone/project.json wrangler.jsonc

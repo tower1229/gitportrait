@@ -224,6 +224,8 @@ VITE_CONTACT_EMAIL=admin@example.com npm run deploy
 npm run deploy
 ```
 
+同时使用 EdgeOne Makers 时，可从 GitHub Actions [手动发布两端](docs/deployment.md)。默认只演练，发布时会校验首页和年度回顾的线上资源。
+
 ## 本地开发
 
 ```bash
