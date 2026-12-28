@@ -78,6 +78,8 @@ jobs:
         env:
           MAKERS_API_TOKEN: ${{ secrets.MAKERS_API_TOKEN }}
         run: |
+          # GitHub masks the whole JSON secret, but the CLI logs the ID separately on stderr.
+          node -e "console.log('::add-mask::' + require('./.edgeone/project.json').ProjectId)"
           project=$(node -p "require('./.edgeone/project.json').Name")
           node "$MAKERS_CLI" deploy "$MAKERS_BUNDLE" -n "$project" -e production --skip-ai-gateway-sync --json > /dev/null
       - name: Verify production
